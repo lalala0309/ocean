@@ -1,10 +1,8 @@
-import './App.css'
-import AppRouter from './routes/AppRouter'
-function App() {
+import "./App.css";
+import AppRouter from "./routes/AppRouter";
 
-  return (
-    <AppRouter />
-  )
+function App() {
+  return <AppRouter />;
 }
 
-export default App
+export default App;

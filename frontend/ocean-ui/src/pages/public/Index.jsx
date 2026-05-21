@@ -13,77 +13,10 @@ import {
     User,
     Briefcase,
     X,
-    Menu,
-    ChevronRight,
-    Check,
-    TrendingUp,
-    DollarSign,
-    SlidersHorizontal,
-    ThumbsUp
+    Check
 } from "lucide-react";
 
-// Định nghĩa dữ liệu mẫu cho hệ thống đặt dịch vụ
-const MOCK_CATEGORIES = [
-    { id: "cleaning", label: "Dọn dẹp nhà", icon: "" },
-    { id: "plumbing", label: "Sửa điện nước", icon: "" },
-    { id: "ac", label: "Sửa điều hòa", icon: "" },
-    { id: "pet", label: "Chăm sóc thú cưng", icon: "" }
-];
 
-const MOCK_PROVIDERS = [
-    {
-        id: 1,
-        name: "Nguyễn Văn Hùng",
-        category: "plumbing",
-        categoryLabel: "Sửa điện nước",
-        rating: 4.9,
-        reviews: 124,
-        price: "250.000đ/giờ",
-        experience: "5 năm kinh nghiệm",
-        verified: true,
-        avatar: "https://images.unsplash.com/photo-1540569014015-19a7be504e3a?auto=format&fit=crop&q=80&w=150",
-        badges: ["Chuyên nghiệp", "Đúng hẹn"]
-    },
-    {
-        id: 2,
-        name: "Trần Thị Mai",
-        category: "cleaning",
-        categoryLabel: "Dọn dẹp nhà",
-        rating: 4.8,
-        reviews: 98,
-        price: "150.000đ/giờ",
-        experience: "3 năm kinh nghiệm",
-        verified: true,
-        avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=150",
-        badges: ["Tỉ mỉ", "Thân thiện"]
-    },
-    {
-        id: 3,
-        name: "Phạm Minh Tuấn",
-        category: "ac",
-        categoryLabel: "Sửa điều hòa",
-        rating: 5.0,
-        reviews: 76,
-        price: "300.000đ/thiết bị",
-        experience: "7 năm kinh nghiệm",
-        verified: true,
-        avatar: "https://images.unsplash.com/photo-1566492031773-4f4e44671857?auto=format&fit=crop&q=80&w=150",
-        badges: ["Tay nghề cao", "Giá tốt"]
-    },
-    {
-        id: 4,
-        name: "Lê Hoàng Yến",
-        category: "pet",
-        categoryLabel: "Chăm sóc thú cưng",
-        rating: 4.7,
-        reviews: 45,
-        price: "180.000đ/giờ",
-        experience: "2 năm kinh nghiệm",
-        verified: false,
-        avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=150",
-        badges: ["Yêu động vật"]
-    }
-];
 
 export default function App() {
     const navigate = useNavigate();
@@ -91,15 +24,6 @@ export default function App() {
     // Navigation & UI States
     const [currentPage, setCurrentPage] = useState("home"); // home, dashboard
     const [activeTab, setActiveTab] = useState("customer"); // customer, partner
-    const [selectedCategory, setSelectedCategory] = useState("all");
-    const [searchQuery, setSearchQuery] = useState("");
-
-    // Auth state
-    const [isLoggedIn, setIsLoggedIn] = useState(false);
-    const [userRole, setUserRole] = useState(null); // 'customer' or 'partner'
-    const [userProfile, setUserProfile] = useState(null);
-    const [showAuthModal, setShowAuthModal] = useState(false);
-    const [authType, setAuthType] = useState("login"); // login, register
 
     // Interactive Flow States
     const [selectedProvider, setSelectedProvider] = useState(null);
@@ -115,50 +39,6 @@ export default function App() {
         setTimeout(() => setToast(null), 4000);
     };
 
-    // Lọc thợ theo danh mục & ô tìm kiếm
-    const filteredProviders = MOCK_PROVIDERS.filter(provider => {
-        const matchCategory = selectedCategory === "all" || provider.category === selectedCategory;
-        const matchQuery = provider.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            provider.categoryLabel.toLowerCase().includes(searchQuery.toLowerCase());
-        return matchCategory && matchQuery;
-    });
-
-    // Xử lý đăng nhập giả lập
-    const handleAuthSubmit = (e) => {
-        e.preventDefault();
-        if (authType === "login") {
-            setIsLoggedIn(true);
-            setUserRole("customer");
-            setUserProfile({ name: "Nguyễn Minh Anh", email: "minhanh@gmail.com", avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=150" });
-            triggerToast("Chào mừng bạn quay trở lại với ServiceMarket!");
-        } else {
-            setIsLoggedIn(true);
-            setUserRole("customer");
-            setUserProfile({ name: "Thành viên mới", email: "newuser@gmail.com", avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&q=80&w=150" });
-            triggerToast("Đăng ký tài khoản thành công!");
-        }
-        setShowAuthModal(false);
-    };
-
-    // Hoàn tất đặt lịch
-    const handleConfirmBooking = () => {
-        if (!bookingDetails.date || !bookingDetails.time || !bookingDetails.address) {
-            triggerToast("Vui lòng điền đầy đủ thông tin đặt lịch!", "error");
-            return;
-        }
-
-        const newBooking = {
-            id: Date.now(),
-            provider: selectedProvider,
-            ...bookingDetails,
-            status: "Đang chờ thợ xác nhận",
-            price: selectedProvider.price
-        };
-
-        setMyBookings([newBooking, ...myBookings]);
-        setBookingStep(2);
-        triggerToast("Yêu cầu đặt lịch của bạn đã được gửi!");
-    };
 
     return (
         <div className="min-h-screen bg-white text-slate-800 font-sans selection:bg-[#CBD9E6] selection:text-[#2F416D]">

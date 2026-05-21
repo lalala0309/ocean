@@ -7,18 +7,48 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies
 node_modules
+
+# Build
 dist
 dist-ssr
+build
+
+# Environment files
+.env
+.env.*
 *.local
 
-# Editor directories and files
+# Cache
+.cache
+.parcel-cache
+.vite
+coverage
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
 .vscode/*
 !.vscode/extensions.json
 .idea
-.DS_Store
+
+# Visual Studio
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+
+# Temporary files
+tmp
+temp
+*.tmp
+
+# Optional
+package-lock.json
+package.json
+yarn.lock
+pnpm-lock.yaml

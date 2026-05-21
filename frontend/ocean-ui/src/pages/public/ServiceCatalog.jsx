@@ -1,19 +1,23 @@
-import React from "react";
+import React, { useState } from "react";
 
-const services = [
-  { id: "01", title: "Làm Đẹp Tại Nhà" },
-  { id: "02", title: "Chăm Sóc Thú Cưng" },
-  { id: "03", title: "Chăm Sóc Nhà Cửa" },
-  { id: "04", title: "Sửa Chữa Điện" },
+const allServices = [
+  { id: 1, title: "Làm Đẹp Tại Nhà", description: "Trang điểm tiệc, làm móng và chăm sóc da mặt chuyên sâu ngay tại không gian riêng tư của bạn." },
+  { id: 2, title: "Chăm Sóc Thú Cưng", description: "Tắm rửa, cắt tỉa lông và vệ sinh toàn diện cho thú cưng một cách an toàn, yêu thương." },
+  { id: 3, title: "Chăm Sóc Nhà Cửa", description: "Dọn dẹp định kỳ, vệ sinh thiết bị điện lạnh và khử khuẩn không gian sống sạch sẽ." },
+  { id: 4, title: "Sửa Chữa Điện Nước", description: "Khắc phục nhanh chóng các sự cố điện chập, đường ống nước rò rỉ ngay tại nhà." },
+  { id: 5, title: "Trợ Lý Đi Chợ", description: "Lựa chọn thực phẩm tươi ngon, an toàn theo yêu cầu và giao tận bếp gia đình bạn." },
+  { id: 6, title: "Vận Chuyển Đồ Đạc", description: "Hỗ trợ đóng gói, bốc xếp và di chuyển đồ đạc gia đình, văn phòng nhanh gọn." }
 ];
 
 export default function ServiceCatalog() {
+  const [currentPage, setCurrentPage] = useState(0);
+  const itemsPerPage = 3;
+  const totalPages = Math.ceil(allServices.length / itemsPerPage);
+
   return (
     <div className="w-full min-h-screen bg-beige text-navy overflow-x-hidden pb-24 font-sans relative">
-
-      {/* Đốm sáng lớn mờ ở góc nền tạo chiều sâu (Đúng style phối cảnh của ảnh mẫu) */}
-      <div className="absolute top-1/3 left-[-10%] w-[500px] h-[500px] bg-sky/20 rounded-full blur-[120px] pointer-events-none z-0" />
-      <div className="absolute top-1/4 right-[-10%] w-[400px] h-[400px] bg-teal/10 rounded-full blur-[100px] pointer-events-none z-0" />
+      <div className="absolute top-1/4 left-[-10%] w-[500px] h-[500px] bg-sky/20 rounded-full blur-[120px] pointer-events-none z-0" />
+      <div className="absolute top-1/3 right-[-10%] w-[400px] h-[400px] bg-teal/10 rounded-full blur-[100px] pointer-events-none z-0" />
 
       {/* HEADER LOGO TRÊN CÙNG */}
       <div className="w-full flex justify-center pt-12 mb-[-16px] relative z-10">
@@ -36,6 +40,10 @@ export default function ServiceCatalog() {
             <br />
             <span className="text-teal font-extrabold">phục vụ tận nhà ngay</span>
           </h1>
+
+          <p className="text-xs md:text-[14.5px] text-teal/70 max-w-2xl mx-auto leading-relaxed font-medium">
+            Đặt lịch nhanh chóng, minh bạch và an toàn. Đội ngũ chuyên gia lành nghề luôn sẵn sàng hỗ trợ cuộc sống của bạn tiện nghi hơn.
+          </p>
         </div>
       </header>
 
@@ -44,7 +52,7 @@ export default function ServiceCatalog() {
         <div className="max-w-[1000px] mx-auto">
 
           {/* Title Section */}
-          <div className="text-center mb-16">
+          <div className="text-center mb-7">
             <span className="text-[11px] text-teal/50 block mb-1 font-semibold tracking-wider">Khám phá ngay</span>
             <h2 className="text-2xl md:text-[28px] font-bold text-navy tracking-tight">
               Danh mục dịch vụ
@@ -57,27 +65,74 @@ export default function ServiceCatalog() {
             </div>
           </div>
 
-          {/* ================= LAYOUT KHỐI DỊCH VỤ PREMIUM HIGHLIGHT ================= */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 items-stretch">
-            {services.map((service) => (
+          {/* ================= KHU VỰC KHỐI DỊCH VỤ ================= */}
+          <div className="relative group/container px-2">
+
+            {/* NÚT PREV */}
+            <button
+              onClick={() => setCurrentPage((prev) => Math.max(0, prev - 1))}
+              disabled={currentPage === 0}
+              className={`absolute left-[-24px] top-1/2 -translate-y-1/2 w-12 h-12 rounded-full border bg-white/90 backdrop-blur-sm flex items-center justify-center z-20 shadow-[0_8px_24px_rgba(47,65,109,0.08)] transition-all duration-500 cubic-bezier(0.16, 1, 0.3, 1) md:opacity-0 md:-translate-x-4 group-hover/container:opacity-100 group-hover/container:translate-x-0 ${currentPage === 0
+                ? "border-sky/10 text-navy/20 cursor-not-allowed !opacity-0 pointer-events-none"
+                : "border-sky/50 text-navy hover:border-teal hover:text-teal hover:scale-110 hover:bg-white"
+                }`}
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" />
+              </svg>
+            </button>
+
+            {/* KHUNG VIEWPORT BAO BỌC (ẨN PHẦN THỪA) */}
+            <div className="w-full overflow-hidden py-4 px-1">
+              {/* THANH TRƯỢT DÀI */}
               <div
-                key={service.id}
-                className="group relative bg-white/90 border border-sky/40 rounded-[28px] p-8 h-36 flex items-center justify-center text-center transition-all duration-500 ease-out shadow-[0_24px_50px_-12px_rgba(47,65,109,0.03)] hover:-translate-y-1.5 hover:border-teal/40 hover:bg-white hover:shadow-[0_32px_64px_-12px_rgba(47,65,109,0.09)] cursor-pointer overflow-hidden"
+                className="flex transition-transform duration-700 cubic-bezier(0.25, 1, 0.5, 1)"
+                style={{
+                  transform: `translateX(-${currentPage * 100}%)`
+                }}
               >
-                {/* Lớp phủ phát sáng mờ hắt từ viền ngoài vào khi hover */}
-                <div className="absolute inset-0 border border-transparent group-hover:border-teal/20 rounded-[28px] transition-all duration-500 pointer-events-none" />
+                {allServices.map((service) => (
+                  <div
+                    key={service.id}
+                    className="w-full sm:w-1/3 flex-shrink-0 px-3"
+                  >
 
-                {/* Ánh sáng Gradient nền siêu nhẹ ở góc trên bên phải kích hoạt khi hover */}
-                <div className="absolute top-0 right-0 w-24 h-24 bg-sky/20 rounded-full blur-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
+                    <div className="group/card relative bg-white/80 backdrop-blur-md border border-sky/30 rounded-[32px] p-8 h-52 flex flex-col justify-center transition-all duration-500 ease-out shadow-[0_20px_48px_-12px_rgba(47,65,109,0.04)] hover:-translate-y-2 hover:border-teal/40 hover:bg-white hover:shadow-[0_32px_64px_-16px_rgba(47,65,109,0.12)] cursor-pointer overflow-hidden">
 
-                {/* TIÊU ĐỀ DỊCH VỤ - Chuyển sắc thái từ Navy nhẹ sang đậm cá tính */}
-                <h3 className="text-lg md:text-[19px] font-bold tracking-tight text-navy/80 group-hover:text-navy transition-colors duration-300 relative z-10 select-none">
-                  {service.title}
-                </h3>
+
+                      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-sky/20 via-transparent to-transparent opacity-0 group-hover/card:opacity-100 transition-opacity duration-500 pointer-events-none" />
+                      <div className="absolute inset-0 border border-transparent group-hover/card:border-teal/10 rounded-[32px] transition-all duration-500 pointer-events-none" />
+
+                      {/* TIÊU ĐỀ DỊCH VỤ */}
+                      <h3 className="text-[18px] font-black tracking-tight text-navy/90 text-center mb-3.5 transition-colors duration-300 group-hover/card:text-teal relative z-10 select-none">
+                        {service.title}
+                      </h3>
+
+                      {/* ĐOẠN GIỚI THIỆU  */}
+                      <p className="text-teal/80 text-center leading-relaxed text-[13.5px] font-medium relative z-10 select-none px-2 opacity-90 group-hover/card:opacity-100 transition-opacity duration-300">
+                        {service.description}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+            </div>
+
+            {/* NÚT NEXT */}
+            <button
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages - 1, prev + 1))}
+              disabled={currentPage >= totalPages - 1}
+              className={`absolute right-[-24px] top-1/2 -translate-y-1/2 w-12 h-12 rounded-full border bg-white/90 backdrop-blur-sm flex items-center justify-center z-20 shadow-[0_8px_24px_rgba(47,65,109,0.08)] transition-all duration-500 cubic-bezier(0.16, 1, 0.3, 1) md:opacity-0 md:translate-x-4 group-hover/container:opacity-100 group-hover/container:translate-x-0 ${currentPage >= totalPages - 1
+                ? "border-sky/10 text-navy/20 cursor-not-allowed !opacity-0 pointer-events-none"
+                : "border-sky/50 text-navy hover:border-teal hover:text-teal hover:scale-110 hover:bg-white"
+                }`}
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+              </svg>
+            </button>
+
           </div>
-          {/* ========================================================================= */}
 
         </div>
       </main>

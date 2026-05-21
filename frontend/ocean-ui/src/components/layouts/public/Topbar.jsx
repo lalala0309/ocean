@@ -1,15 +1,15 @@
 import Logo from "../../../assets/images/logo.png";
-
+import { useNavigate } from "react-router-dom";
 import {
     House,
     Search,
-    CircleHelp,
-    Sparkles
+    CircleHelp
 } from "lucide-react";
 
 import { NavLink } from "react-router-dom";
 
 export default function Topbar() {
+    const navigate = useNavigate();
 
     const navClass = ({ isActive }) =>
         `flex items-center gap-2 px-4 py-2 rounded-xl font-bold text-base
@@ -69,12 +69,14 @@ export default function Topbar() {
                 <div className="flex items-center gap-4">
 
                     <button
+                        onClick={() => navigate("/login")}
                         className="text-sm font-semibold text-white hover:text-[#587C8D] transition-colors px-3 py-2"
                     >
                         Đăng nhập
                     </button>
 
                     <button
+                        onClick={() => navigate("/register")}
                         className="rounded-xl bg-[#2F416D] hover:bg-[#587C8D] text-white font-medium px-5 py-2.5 transition-all shadow-md shadow-[#2F416D]/10 hover:shadow-lg hover:-translate-y-0.5"
                     >
                         Đăng ký
