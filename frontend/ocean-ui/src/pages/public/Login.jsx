@@ -174,7 +174,7 @@ export default function Login() {
               <ChevronLeft size={16} />
 
               <span className="text-sm">
-                Quay lại
+                Quay lại trang chủ
               </span>
 
             </button>
