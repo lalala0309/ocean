@@ -11,7 +11,7 @@ export default function Login() {
     <div className="min-h-screen flex">
 
       {/* LEFT SIDE - DARK */}
-      <div className="hidden lg:flex w-1/2 bg-[#2F416D] relative px-12 overflow-hidden">
+      <div className="hidden lg:flex w-1/2 bg-[#2F416D] relative px-10 overflow-hidden">
 
         {/* GLOW */}
         <div className="absolute w-[420px] h-[420px] bg-blue-500/20 rounded-full blur-3xl top-[-120px] left-[-120px]" />
@@ -29,14 +29,14 @@ export default function Login() {
         <div className="absolute inset-0 bg-[#2F416D]/20 pointer-events-none" />
 
         {/* CONTENT */}
-        <div className="absolute z-10 text-white max-w-lg w-full left-1/2 top-[33%] -translate-x-1/2 -translate-y-1/2">
+        <div className="absolute z-10 text-white max-w-[500px] w-full left-1/2 top-[31%] -translate-x-1/2 -translate-y-1/2">
           {/* LOGO */}
           <div className="mb-8">
-            <img src={logo} alt="Ocean Logo" className="h-[62px] object-contain" />
+            <img src={logo} alt="Ocean Logo" className="h-[52px] object-contain" />
           </div>
 
           {/* TITLE */}
-          <h1 className="text-5xl font-bold leading-tight">
+          <h1 className="text-[40px] font-bold leading-tight">
             Chào mừng đến với
             <br />
 
@@ -46,13 +46,13 @@ export default function Login() {
           </h1>
 
           {/* DESCRIPTION */}
-          <p className="mt-6 text-gray-200 text-lg leading-8 max-w-md">
+          <p className="mt-5 text-gray-200 text-[16px] leading-7 max-w-[420px]">
             Giải pháp toàn diện để quản lý dịch vụ,
             đặt chỗ và trải nghiệm
           </p>
 
           {/* DOTS */}
-          <div className="flex gap-2 mt-10">
+          <div className="flex gap-2 mt-8">
 
             <span className="w-10 h-1 bg-cyan-400 rounded-full"></span>
 
@@ -67,46 +67,46 @@ export default function Login() {
       </div>
 
       {/* RIGHT SIDE */}
-      <div className="w-full lg:w-1/2 bg-white flex items-center justify-center px-8 py-10">
-        <div className="w-full max-w-[430px] flex flex-col items-center">
+      <div className="w-full lg:w-1/2 bg-white flex items-center justify-center px-6 py-8">
+        <div className="w-full max-w-[350px] flex flex-col items-center">
 
-          <h2 className="text-[40px] font-bold text-[#111827] text-center">
+          <h2 className="text-[32px] font-bold text-[#111827] text-center">
             Đăng nhập
           </h2>
 
-          <p className="text-center text-gray-400 mt-2 mb-8">
+          <p className="text-center text-gray-400 mt-1 mb-4 text-[13px]">
             Đăng nhập để tiếp tục sử dụng hệ thống
           </p>
 
-          <form className="w-full flex flex-col gap-4">
+          <form className="w-full flex flex-col gap-2">
             <div>
-              <label className="block text-[14px] font-medium text-gray-700 mb-2">
+              <label className="block text-[13px] font-medium text-gray-700 mb-2">
                 Email
               </label>
 
-              <div className="h-[52px] border border-[#E5E7EB] rounded-2xl flex items-center px-5">
-                <Mail size={18} strokeWidth={1.8} className="mr-3 text-[#98A2B3]" />
+              <div className="h-[42px] border border-[#E5E7EB] rounded-2xl flex items-center px-3">
+                <Mail size={16} strokeWidth={1.8} className="mr-3 text-[#98A2B3]" />
 
                 <input
                   type="email"
                   placeholder="Nhập email"
-                  className="flex-1 outline-none text-[15px]"
+                  className="flex-1 outline-none text-[14px]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[14px] font-medium text-gray-700 mb-2">
+              <label className="block text-[13px] font-medium text-gray-700 mb-2">
                 Mật khẩu
               </label>
 
-              <div className="h-[52px] border border-[#E5E7EB] rounded-2xl flex items-center px-5">
-                <Lock size={18} strokeWidth={1.8} className="mr-3 text-[#98A2B3]" />
+              <div className="h-[42px] border border-[#E5E7EB] rounded-2xl flex items-center px-3">
+                <Lock size={16} strokeWidth={1.8} className="mr-3 text-[#98A2B3]" />
 
                 <input
                   type="password"
                   placeholder="Nhập mật khẩu"
-                  className="flex-1 outline-none text-[15px]"
+                  className="flex-1 outline-none text-[14px]"
                 />
               </div>
 
@@ -123,7 +123,7 @@ export default function Login() {
             <button type="submit"
               className="
               w-full
-              h-[52px]
+              h-[40px]
               rounded-2xl
               bg-gradient-to-r
               from-[#17338B]
@@ -150,7 +150,7 @@ export default function Login() {
             <button type="button"
               className="
               w-full
-              h-[52px]
+              h-[40px]
               border
               border-[#E5E7EB]
               rounded-2xl
@@ -174,7 +174,7 @@ export default function Login() {
             </button>
           </form>
 
-          <div className="mt-6 w-full flex justify-between items-center">
+          <div className="mt-4 w-full flex justify-between items-center text-sm">
 
             <p className="text-gray-500">
               Chưa có tài khoản?
