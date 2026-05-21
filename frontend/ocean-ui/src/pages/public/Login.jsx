@@ -64,57 +64,54 @@ export default function Login() {
       </div>
 
       {/* RIGHT SIDE */}
-      <div className="w-full lg:w-1/2 bg-white flex items-center justify-center px-8 py-20">
-        <div className="w-full max-w-[460px] flex flex-col items-center">
+      <div className="w-full lg:w-1/2 bg-white flex items-center justify-center px-8 py-10">
+        <div className="w-full max-w-[430px] flex flex-col items-center">
 
-          <h2 className="text-[44px] font-bold text-[#111827] text-center">
+          <h2 className="text-[40px] font-bold text-[#111827] text-center">
             Đăng nhập
           </h2>
 
-          <p className="text-center text-gray-400 mt-4 mb-14">
+          <p className="text-center text-gray-400 mt-2 mb-8">
             Đăng nhập để tiếp tục sử dụng hệ thống
           </p>
 
-          <form className="w-full flex flex-col gap-7">
+          <form className="w-full flex flex-col gap-4">
             <div>
-              <label className="block text-[15px] font-medium text-gray-700 mb-3">
+              <label className="block text-[14px] font-medium text-gray-700 mb-2">
                 Email
               </label>
 
-              <div className="h-[56px] border border-[#E5E7EB] rounded-2xl flex items-center px-5">
-                <Mail
-                  size={18}
-                  strokeWidth={1.8}
-                  className="mr-3 text-[#98A2B3]"
-                />
+              <div className="h-[52px] border border-[#E5E7EB] rounded-2xl flex items-center px-5">
+                <Mail size={18} strokeWidth={1.8} className="mr-3 text-[#98A2B3]" />
+
                 <input
                   type="email"
-                  placeholder=" Nhập email"
-                  className="flex-1 outline-none text-[15px] placeholder:text-[#B8C0CC]"
+                  placeholder="Nhập email"
+                  className="flex-1 outline-none text-[15px]"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-[15px] font-medium text-gray-700 mb-3">
+              <label className="block text-[14px] font-medium text-gray-700 mb-2">
                 Mật khẩu
               </label>
 
-              <div className="h-[56px] border border-[#E5E7EB] rounded-2xl flex items-center px-5">
-                <Lock
-                  size={18}
-                  strokeWidth={1.8}
-                  className="mr-3 text-[#98A2B3]"
-                />
+              <div className="h-[52px] border border-[#E5E7EB] rounded-2xl flex items-center px-5">
+                <Lock size={18} strokeWidth={1.8} className="mr-3 text-[#98A2B3]" />
+
                 <input
                   type="password"
-                  placeholder=" Nhập mật khẩu"
-                  className="flex-1 outline-none text-[15px] placeholder:text-[#B8C0CC]"
+                  placeholder="Nhập mật khẩu"
+                  className="flex-1 outline-none text-[15px]"
                 />
               </div>
 
-              <div className="text-right mt-3">
-                <button type="button" className="text-[#456EFF] text-sm hover:underline">
+              <div className="text-right mt-2">
+                <button
+                  type="button"
+                  className="text-[#456EFF] text-sm hover:underline"
+                >
                   Quên mật khẩu?
                 </button>
               </div>
@@ -122,12 +119,12 @@ export default function Login() {
 
             <button
               type="submit"
-              className="w-full h-[56px] rounded-2xl bg-gradient-to-r from-[#17338B] to-[#0F2466] text-white text-[16px] font-semibold shadow-lg"
+              className="w-full h-[52px] rounded-2xl bg-gradient-to-r from-[#17338B] to-[#0F2466] text-white font-semibold shadow-lg mt-1"
             >
               Đăng nhập
             </button>
 
-            <div className="flex items-center gap-5">
+            <div className="flex items-center gap-4">
               <div className="flex-1 h-[1px] bg-gray-200" />
               <span className="text-gray-400 text-sm">hoặc</span>
               <div className="flex-1 h-[1px] bg-gray-200" />
@@ -135,22 +132,27 @@ export default function Login() {
 
             <button
               type="button"
-              className="w-full h-[56px] border border-[#E5E7EB] rounded-2xl flex items-center justify-center gap-3 font-medium text-gray-700"
+              className="w-full h-[52px] border border-[#E5E7EB] rounded-2xl flex items-center justify-center gap-3 font-medium"
             >
-              <img src="https://www.google.com/favicon.ico" alt="Google" className="w-5 h-5" />
+              <img
+                src="https://www.google.com/favicon.ico"
+                className="w-5"
+                alt="Google"
+              />
               Đăng nhập với Google
             </button>
           </form>
 
-          <br>
-          </br>
-          
-          <p className="mt-12 text-center text-gray-500">
-            Chưa có tài khoản? 
-            <Link to="/register" className="ml-2 text-[#456EFF] font-semibold hover:underline">
+          <p className="mt-6 text-center text-gray-500">
+            Chưa có tài khoản?
+            <Link
+              to="/register"
+              className="ml-2 text-[#456EFF] font-semibold"
+            >
               Đăng ký
             </Link>
           </p>
+
         </div>
       </div>
 
