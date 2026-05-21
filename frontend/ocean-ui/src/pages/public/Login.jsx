@@ -1,9 +1,12 @@
-import { Link } from "react-router-dom";
-import {User, Mail, Lock, KeyRound} from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { User, Mail, Lock, ChevronLeft } from "lucide-react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
 
 export default function Login() {
+
+  const navigate = useNavigate();
+
   return (
     <div className="min-h-screen flex">
 
@@ -143,15 +146,40 @@ export default function Login() {
             </button>
           </form>
 
-          <p className="mt-6 text-center text-gray-500">
-            Chưa có tài khoản?
-            <Link
-              to="/register"
-              className="ml-2 text-[#456EFF] font-semibold"
+          <div className="mt-6 w-full flex justify-between items-center">
+
+            <p className="text-gray-500">
+              Chưa có tài khoản?
+              <Link
+                to="/register"
+                className="ml-2 text-[#456EFF] font-semibold"
+              >
+                Đăng ký
+              </Link>
+
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="
+                flex
+                items-center
+                gap-1
+                text-[#64748B]
+                hover:text-[#17338B]
+                transition
+              "
             >
-              Đăng ký
-            </Link>
-          </p>
+
+              <ChevronLeft size={16} />
+
+              <span className="text-sm">
+                Quay lại
+              </span>
+
+            </button>
+
+          </div>
 
         </div>
       </div>
