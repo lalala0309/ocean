@@ -120,9 +120,23 @@ export default function Login() {
               </div>
             </div>
 
-            <button
-              type="submit"
-              className="w-full h-[52px] rounded-2xl bg-gradient-to-r from-[#17338B] to-[#0F2466] text-white font-semibold shadow-lg mt-1"
+            <button type="submit"
+              className="
+              w-full
+              h-[52px]
+              rounded-2xl
+              bg-gradient-to-r
+              from-[#17338B]
+              to-[#0F2466]
+              text-white
+              font-semibold
+              shadow-lg
+              mt-1
+              transition-all
+              duration-300
+              hover:from-[#2143A4]
+              hover:to-[#17338B]
+              "
             >
               Đăng nhập
             </button>
@@ -133,9 +147,23 @@ export default function Login() {
               <div className="flex-1 h-[1px] bg-gray-200" />
             </div>
 
-            <button
-              type="button"
-              className="w-full h-[52px] border border-[#E5E7EB] rounded-2xl flex items-center justify-center gap-3 font-medium"
+            <button type="button"
+              className="
+              w-full
+              h-[52px]
+              border
+              border-[#E5E7EB]
+              rounded-2xl
+              flex
+              items-center
+              justify-center
+              gap-3
+              font-medium
+              transition-all
+              duration-300
+              hover:bg-[#F8FAFC]
+              hover:border-[#D0D5DD]
+              "
             >
               <img
                 src="https://www.google.com/favicon.ico"
