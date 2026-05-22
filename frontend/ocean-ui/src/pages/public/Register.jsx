@@ -147,35 +147,6 @@ export default function Register() {
 
             </div>
 
-            <button
-              type="button"
-              className="
-              w-full
-              h-[40px]
-              border
-              border-[#E5E7EB]
-              rounded-2xl
-              flex
-              items-center
-              justify-center
-              gap-3
-              font-medium
-              transition-all
-              duration-300
-              hover:bg-[#F8FAFC]
-              hover:border-[#D0D5DD]
-              "
-            >
-
-              <img
-                src="https://www.google.com/favicon.ico"
-                className="w-5"
-              />
-
-              Đăng ký với Google
-
-            </button>
-
           </form>
 
           <div className="mt-4 w-full flex justify-between items-center text-sm">
