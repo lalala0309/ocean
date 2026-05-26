@@ -10,7 +10,7 @@ export default function Login() {
   return (
     <div className="min-h-screen flex">
 
-      {/* LEFT SIDE - DARK */}
+      {/* LEFT SIDE */}
       <div className="hidden lg:flex w-1/2 bg-[#2F416D] relative px-10 overflow-hidden">
 
         {/* GLOW */}
@@ -22,7 +22,7 @@ export default function Login() {
         <img
           src={wave}
           alt="Ocean wave"
-          className="absolute bottom-[-180px] left-0 w-full h-[70%] object-cover object-bottom opacity-20 pointer-events-none select-none" 
+          className="absolute bottom-[-180px] left-0 w-full h-[70%] object-cover object-bottom opacity-20 pointer-events-none select-none"
         />
 
         {/* DARK OVERLAY */}
