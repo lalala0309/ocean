@@ -1,55 +1,26 @@
-import { Outlet, NavLink, useLocation } from "react-router-dom";
-import {
-    Activity
-} from "lucide-react";
-
+import { Outlet } from "react-router-dom";
+import Sidebar from "../components/layouts/public/Sidebar";
+// Đổi hẳn tên import ở đây thành TopbarAdmin cho khớp với thẻ bên dưới
+import TopbarAdmin from "../components/layouts/public/TopbarAdmin";
 
 const AdminLayout = () => {
-    return (
-        <div >
-            <aside>
+  return (
+    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans antialiased text-slate-800">
+      {/* Thanh menu bên trái độc lập */}
+      <Sidebar />
 
-                <nav >
-                    <NavLink to="/admin/dashboard">
-                        {({ isActive }) => (
-                            <>
-                                <Activity size={18} strokeWidth={isActive ? 2.5 : 2} />
-                                <span className="text-[13px] whitespace-nowrap">Trang chủ</span>
-                            </>
-                        )}
-                    </NavLink>
+      <div className="flex flex-col flex-1 h-full overflow-hidden">
+        {/* Thanh công cụ phía trên độc lập */}
+        <TopbarAdmin />
 
-                    <NavLink to="/admin/management-user">
-                        {({ isActive }) => (
-                            <>
-                                <Activity size={18} strokeWidth={isActive ? 2.5 : 2} />
-                                <span className="text-[13px] whitespace-nowrap">Quản lý thành viên</span>
-                            </>
-                        )}
-                    </NavLink>
-
-                    <NavLink to="/admin/profile">
-                        {({ isActive }) => (
-                            <>
-                                <Activity size={18} strokeWidth={isActive ? 2.5 : 2} />
-                                <span className="text-[13px] whitespace-nowrap">Trang cá nhân</span>
-                            </>
-                        )}
-                    </NavLink>
-
-
-                </nav>
-            </aside>
-
-            {/* MAIN */}
-            <main>
-                <div className="flex-1">
-                    <Outlet />
-                </div>
-
-            </main>
-        </div>
-    );
+        {/* VÙNG CHỨA CÁC TRANG CON VIẾT RIÊNG - Thay đổi linh hoạt theo URL */}
+        {/* Vùng thay đổi nội dung trang theo Route bên trong AdminLayout */}
+        <main className="flex-1 overflow-y-auto bg-beige p-6 md:p-8">
+        <Outlet />
+        </main>
+      </div>
+    </div>
+  );
 };
 
 export default AdminLayout;
