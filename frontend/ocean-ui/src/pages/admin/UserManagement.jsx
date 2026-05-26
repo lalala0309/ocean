@@ -1,8 +1,8 @@
 import React, { useState } from "react";
 import { Users, ArrowLeft, CheckCircle2, Lock, Ban } from "lucide-react";
-import CustomerDetail from "../../components/layouts/public/CustomerDetail";
-import ProviderDetail from "../../components/layouts/public/ProviderDetail";
-import StaffList from "../../components/layouts/public/StaffList";
+import CustomerDetail from "../../components/layouts/admin/CustomerDetail";
+import ProviderDetail from "../../components/layouts/admin/ProviderDetail";
+import StaffList from "../../components/layouts/admin/StaffList";
 
 const UserManagement = () => {
   const [mainTab, setMainTab] = useState("providers");
@@ -229,27 +229,27 @@ const UserManagement = () => {
       )}
 
       {activeCustomerDetail && (
-        <CustomerDetail 
-          customer={activeCustomerDetail} 
-          renderStatusBadge={renderStatusBadge} 
-          onBack={goBack} 
+        <CustomerDetail
+          customer={activeCustomerDetail}
+          renderStatusBadge={renderStatusBadge}
+          onBack={goBack}
         />
       )}
 
       {activeProviderDetail && !viewingStaffProvider && (
-        <ProviderDetail 
-          provider={activeProviderDetail} 
-          renderStatusBadge={renderStatusBadge} 
-          onBack={goBack} 
-          onViewStaff={setViewingStaffProvider} 
+        <ProviderDetail
+          provider={activeProviderDetail}
+          renderStatusBadge={renderStatusBadge}
+          onBack={goBack}
+          onViewStaff={setViewingStaffProvider}
         />
       )}
 
       {activeProviderStaff && (
         <StaffList
-          provider={activeProviderStaff} 
-          renderStaffStatusBadge={renderStaffStatusBadge} 
-          onBack={goBack} 
+          provider={activeProviderStaff}
+          renderStaffStatusBadge={renderStaffStatusBadge}
+          onBack={goBack}
         />
       )}
 

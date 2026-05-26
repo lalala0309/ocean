@@ -6,10 +6,10 @@ const TopbarAdmin = () => {
       {/* Ô tìm kiếm nhanh hệ thống */}
       <div className="flex items-center gap-3 w-96 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5 focus-within:border-teal-500/50 focus-within:bg-white transition-all">
         <Search size={18} className="text-slate-400" />
-        <input 
-          type="text" 
-          placeholder="Tìm kiếm nhanh hệ thống..." 
-          className="bg-transparent text-sm w-full outline-none text-slate-700 placeholder-slate-400" 
+        <input
+          type="text"
+          placeholder="Tìm kiếm nhanh hệ thống..."
+          className="bg-transparent text-sm w-full outline-none text-slate-700 placeholder-slate-400"
         />
       </div>
 
@@ -20,7 +20,7 @@ const TopbarAdmin = () => {
           <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full" />
         </button>
         <div className="h-8 w-[1px] bg-slate-200 mx-1" />
-        
+
         <div className="flex items-center gap-3 group">
           <div className="w-9 h-9 rounded-full bg-teal-500/10 border border-teal-500/20 flex items-center justify-center font-bold text-teal-600 text-sm">
             AD

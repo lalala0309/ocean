@@ -1,17 +1,13 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap&subset=vietnamese');
 @import "tailwindcss";
 
 @theme {
-
   --color-navy: #2F416D;
   --color-teal: #587C8D;
   --color-sky: #CBD9E6;
   --color-beige: #F5EFEB;
   --color-white: #FFFFFF;
-
 }
-
-/* RESET */
-
 
 html,
 body,
@@ -21,5 +17,5 @@ body,
 }
 
 body {
-  font-family: Inter, sans-serif;
+  font-family: "Inter", sans-serif;
 }

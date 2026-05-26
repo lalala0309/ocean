@@ -12,9 +12,10 @@ import {
     ChevronDown,
     Truck,
     AlertCircle,
-    Star
+    Star,
+    MessageCircleMore // Đổi sang icon bong bóng chat hình tròn có 3 chấm hiện đại hơn
 } from "lucide-react";
-import NotificationSidebar from "./NotificationSidebar"; // Import component mới tách
+import NotificationSidebar from "./NotificationSidebar";
 
 export default function Topbar() {
     const navigate = useNavigate();
@@ -22,17 +23,25 @@ export default function Topbar() {
 
     const hideSearchBar =
         location.pathname === "/user/booking-map" ||
-        location.pathname === "/user/profile";
+        location.pathname === "/user/profile" ||
+        location.pathname === "/user/chat";
+
+    const isChatPage =
+        location.pathname === "/user/chat";
+
     const [radius, setRadius] = useState("0");
     const [serviceType, setServiceType] = useState("all");
     const [priceRange, setPriceRange] = useState("all");
+
+    // Số lượng tin nhắn chưa đọc mẫu
+    const [unreadChatCount, setUnreadChatCount] = useState(5);
 
     // Quản lý Trạng thái Ẩn/Hiện Sidebar thông báo
     const [isOpenNotification, setIsOpenNotification] = useState(false);
     const notificationRef = useRef(null);
     const bellButtonRef = useRef(null);
 
-    // Mock data thông báo (đã tinh chỉnh lại các icon badge cho gọn gàng)
+    // Mock data thông báo 
     const [notificationSections, setNotificationSections] = useState([
         {
             title: "Mới nhất",
@@ -107,8 +116,7 @@ export default function Topbar() {
         }`;
 
     return (
-        // Thêm `overflow-x-hidden` ở container cha để chặn hoàn toàn thanh cuộn ngang khi sidebar dịch chuyển ra ngoài màn hình
-        <header className="w-full border-b border-sky/20 sticky top-0 z-50 shadow-lg select-none ">
+        <header className="w-full border-b border-sky/20 sticky top-0 z-50 shadow-lg select-none">
 
             {/* TẦNG TRÊN: NỀN NAVY */}
             <div className="w-full bg-navy backdrop-blur relative z-30">
@@ -128,9 +136,7 @@ export default function Topbar() {
                         <NavLink to="/user" end className={navClass}>
                             <House size={16} />Trang chủ
                         </NavLink>
-                        <NavLink to="/about" className={navClass}>
-                            <CircleHelp size={16} />Giới thiệu
-                        </NavLink>
+
                         <NavLink to="/user/booking-map" className={navClass}>
                             <Map size={16} />Bản đồ
                         </NavLink>
@@ -152,28 +158,53 @@ export default function Topbar() {
                             />
                         </button>
 
+                        {/* NÚT BONG BÓNG CHAT MỚI */}
+                        <div className="relative">
+                            <button
+                                onClick={() => navigate("/user/chat")}
+                                className={`p-2.5 rounded-xl transition-all group relative ${isChatPage ? "bg-white/15" : "hover:bg-white/10"}`}
+                                title="Tin nhắn trò chuyện"
+                            >
+                                <MessageCircleMore
+                                    size={22} /* Tăng nhẹ size lên 22 nhìn sẽ vừa vặn và đẹp hơn */
+                                    className={`transition-all ${isChatPage
+                                        ? "text-sky fill-sky/15"
+                                        : "text-white group-hover:text-sky group-hover:fill-sky/10"
+                                        }`}
+                                />
+
+                                {/* Badge hiển thị số lượng tin nhắn chưa đọc ở góc phải */}
+                                {unreadChatCount > 0 && (
+                                    <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white border border-navy shadow-sm animate-fadeIn">
+                                        {unreadChatCount > 99 ? "99+" : unreadChatCount}
+                                    </span>
+                                )}
+                            </button>
+                        </div>
+
                         {/* NÚT CHUÔNG THÔNG BÁO */}
                         <div className="relative">
                             <button
                                 ref={bellButtonRef}
                                 onClick={() => setIsOpenNotification(!isOpenNotification)}
                                 className={`p-2.5 rounded-xl transition-all relative group ${isOpenNotification ? 'bg-white/15' : 'hover:bg-white/10'}`}
+                                title="Thông báo"
                             >
                                 <Bell
                                     size={20}
                                     className={`transition-colors ${isOpenNotification
-                                        ? 'text-amber-400 fill-amber-400' // Khi MỞ, Chuyển sang màu Vàng
-                                        : 'text-white group-hover:text-sky group-hover:fill-sky' // Bình thường: Màu trắng / hover màu xanh sky
+                                        ? 'text-amber-400 fill-amber-400'
+                                        : 'text-white group-hover:text-sky group-hover:fill-sky'
                                         }`}
                                 />
 
                                 {/* Chấm ĐỎ thông báo khi có thư chưa đọc và đang ĐÓNG bảng */}
-
-                                <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border border-navy"></span>
-
+                                {hasUnread && !isOpenNotification && (
+                                    <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border border-navy"></span>
+                                )}
                             </button>
 
-                            {/* SIDEBAR THÔNG BÁO (Đã tách thành Component riêng) */}
+                            {/* SIDEBAR THÔNG BÁO */}
                             <NotificationSidebar
                                 sidebarRef={notificationRef}
                                 isOpen={isOpenNotification}
@@ -274,6 +305,6 @@ export default function Topbar() {
                     </div>
                 </div>
             )}
-        </header >
+        </header>
     );
 }

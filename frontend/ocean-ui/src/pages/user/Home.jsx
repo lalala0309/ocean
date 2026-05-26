@@ -164,7 +164,7 @@ const ServiceCard = ({ item }) => {
 
     return (
         <div
-            onClick={() => navigate(`/service/${item.id.split('-inf-')[0]}`)}
+            onClick={() => navigate(`/user/service/${item.id.split('-inf-')[0]}`)}
             className="w-full bg-white border border-sky/30 rounded-xl overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer select-none relative group flex flex-col justify-between"
         >
             {/* Nhãn giảm giá ở góc phải */}
@@ -252,7 +252,7 @@ const ServiceSection = ({ title, icon: Icon, services, categoryKey, currentLimit
                 <div className="p-1.5 bg-sky/20 rounded-xl text-navy">
                     <Icon size={20} className="stroke-[2.5]" />
                 </div>
-                <h3 className="text-base sm:text-lg font-extrabold text-navy uppercase tracking-tight">
+                <h3 className="text-base font-extrabold text-navy uppercase tracking-tight">
                     {title}
                 </h3>
             </div>

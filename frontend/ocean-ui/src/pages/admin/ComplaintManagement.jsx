@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { ArrowLeft, Clock, CheckCircle2 } from "lucide-react";
-import ComplaintDetail, { GalleryModal, ZoomModal } from "../../components/layouts/public/ComplaintDetail";
+import ComplaintDetail, { GalleryModal, ZoomModal } from "../../components/layouts/admin/ComplaintDetail";
 
 const ComplaintManagement = () => {
   const [statusTab, setStatusTab] = useState("Chờ xử lý");
@@ -140,11 +140,10 @@ const ComplaintManagement = () => {
                 <button
                   key={tab}
                   onClick={() => setStatusTab(tab)}
-                  className={`px-3 py-1 text-[11px] font-bold rounded-md border transition-all duration-200 cursor-pointer ${
-                    isSelected
+                  className={`px-3 py-1 text-[11px] font-bold rounded-md border transition-all duration-200 cursor-pointer ${isSelected
                       ? "bg-[#4A677A] text-white border-[#4A677A] shadow-xs"
                       : "bg-white text-teal/70 hover:text-navy border-sky/20"
-                  }`}
+                    }`}
                 >
                   {tab} ({count})
                 </button>

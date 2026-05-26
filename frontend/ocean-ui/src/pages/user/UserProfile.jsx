@@ -398,7 +398,7 @@ export default function UserProfile() {
                                 <div className="space-y-2.5">
                                     {userData.violations.length === 0 ? (
                                         <div className="bg-white border border-sky/15 rounded-xl p-6 text-center text-navy/40 font-medium">
-                                            Tài khoản hoạt động chuẩn mực. Chưa ghi nhận vi phạm nào từ hệ thống.
+                                            Chưa ghi nhận vi phạm nào từ hệ thống.
                                         </div>
                                     ) : (
                                         userData.violations.map(violation => (

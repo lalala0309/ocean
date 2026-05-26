@@ -1,7 +1,6 @@
 import { Outlet } from "react-router-dom";
-import Sidebar from "../components/layouts/public/Sidebar";
-// Đổi hẳn tên import ở đây thành TopbarAdmin cho khớp với thẻ bên dưới
-import TopbarAdmin from "../components/layouts/public/TopbarAdmin";
+import Sidebar from "../components/layouts/admin/Sidebar";
+import TopbarAdmin from "../components/layouts/admin/TopbarAdmin";
 
 const AdminLayout = () => {
   return (
@@ -12,7 +11,7 @@ const AdminLayout = () => {
         <TopbarAdmin />
 
         <main className="flex-1 overflow-y-auto bg-beige p-6 md:p-8">
-        <Outlet />
+          <Outlet />
         </main>
       </div>
     </div>

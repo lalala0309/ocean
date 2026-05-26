@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Plus, ArrowLeft, Edit2, Trash2 } from "lucide-react";
-import ProviderList from "../../components/layouts/public/ProviderList"; // Import component vừa tách
+import ProviderList from "../../components/layouts/admin/ProviderList"; // Import component vừa tách
 
 const ServiceCategoryManagement = () => {
   const [categories, setCategories] = useState([
@@ -104,11 +104,10 @@ const ServiceCategoryManagement = () => {
                       <button
                         onClick={() => cat.totalProviders > 0 && setViewingCategoryId(cat.id)}
                         disabled={cat.totalProviders === 0}
-                        className={`text-[10px] font-bold px-2.5 py-1 rounded border transition-all ${
-                          cat.totalProviders > 0
+                        className={`text-[10px] font-bold px-2.5 py-1 rounded border transition-all ${cat.totalProviders > 0
                             ? "bg-white text-teal border-sky/60 hover:bg-teal hover:text-white hover:border-teal cursor-pointer shadow-2xs"
                             : "text-navy/30 border-transparent bg-transparent cursor-not-allowed"
-                        }`}
+                          }`}
                       >
                         {cat.totalProviders > 0 ? `Xem ${cat.totalProviders} Đối tác` : "0 Đối tác"}
                       </button>
