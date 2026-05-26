@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Logo from "../../../assets/images/logo.png";
 import { useNavigate, NavLink, useLocation } from "react-router-dom";
 import {
@@ -9,19 +9,96 @@ import {
     Bell,
     CircleHelp,
     Heart,
-    ChevronDown
+    ChevronDown,
+    Truck,
+    AlertCircle,
+    Star
 } from "lucide-react";
+import NotificationSidebar from "./NotificationSidebar"; // Import component mới tách
 
 export default function Topbar() {
     const navigate = useNavigate();
-
     const location = useLocation();
 
     const hideSearchBar =
-        location.pathname === "/user/booking-map";
+        location.pathname === "/user/booking-map" ||
+        location.pathname === "/user/profile";
     const [radius, setRadius] = useState("0");
     const [serviceType, setServiceType] = useState("all");
     const [priceRange, setPriceRange] = useState("all");
+
+    // Quản lý Trạng thái Ẩn/Hiện Sidebar thông báo
+    const [isOpenNotification, setIsOpenNotification] = useState(false);
+    const notificationRef = useRef(null);
+    const bellButtonRef = useRef(null);
+
+    // Mock data thông báo (đã tinh chỉnh lại các icon badge cho gọn gàng)
+    const [notificationSections, setNotificationSections] = useState([
+        {
+            title: "Mới nhất",
+            items: [
+                {
+                    id: 1,
+                    type: "service",
+                    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
+                    badgeIcon: <Truck className="w-2.5 h-2.5 text-white" />,
+                    badgeBg: "bg-blue-600",
+                    title: "Dịch vụ tận nhà",
+                    content: "Kỹ thuật viên Nguyễn Văn A đang trên đường di chuyển đến nhà bạn. Dự kiến tới sau 15 phút.",
+                    time: "Vừa xong",
+                    isUnread: true
+                },
+                {
+                    id: 2,
+                    type: "complaint",
+                    avatar: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=100&auto=format&fit=crop&q=80",
+                    badgeIcon: <AlertCircle className="w-2.5 h-2.5 text-white" />,
+                    badgeBg: "bg-red-500",
+                    title: "Khiếu nại của bạn",
+                    content: "Yêu cầu hoàn tiền mã đơn #OCEAN-9921 đã được Ban quản trị phê duyệt thành công.",
+                    time: "2 giờ trước",
+                    isUnread: true
+                }
+            ]
+        },
+        {
+            title: "Trước đó",
+            items: [
+                {
+                    id: 3,
+                    type: "review",
+                    avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
+                    badgeIcon: <Star className="w-2.5 h-2.5 text-white fill-white" />,
+                    badgeBg: "bg-amber-500",
+                    title: "Đánh giá dịch vụ",
+                    content: "Trải nghiệm của bạn thế nào về 'Tour lặn biển'? Hãy để lại phản hồi để chúng tôi cải thiện nhé.",
+                    time: "1 ngày trước",
+                    isUnread: false
+                }
+            ]
+        }
+    ]);
+
+    // Kiểm tra xem hệ thống có thông báo chưa đọc nào không để hiện chấm đỏ
+    const hasUnread = notificationSections.some(section =>
+        section.items.some(item => item.isUnread)
+    );
+
+    // Click ra ngoài tự động đóng sidebar
+    useEffect(() => {
+        function handleClickOutside(event) {
+            if (
+                notificationRef.current &&
+                !notificationRef.current.contains(event.target) &&
+                bellButtonRef.current &&
+                !bellButtonRef.current.contains(event.target)
+            ) {
+                setIsOpenNotification(false);
+            }
+        }
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => document.removeEventListener("mousedown", handleClickOutside);
+    }, []);
 
     const navClass = ({ isActive }) =>
         `flex items-center gap-2 px-3.5 py-1.5 rounded-xl font-semibold text-sm transition-all duration-300 ${isActive
@@ -29,14 +106,12 @@ export default function Topbar() {
             : "text-white hover:bg-white/10 hover:text-beige"
         }`;
 
-    const selectClass =
-        "bg-navy/25 border border-white/20 text-white text-xs rounded-xl py-2 px-3 font-semibold focus:outline-none hover:bg-navy/35 transition-all cursor-pointer appearance-none";
-
     return (
-        <header className="w-full border-b border-sky/20 sticky top-0 z-50 shadow-lg select-none">
+        // Thêm `overflow-x-hidden` ở container cha để chặn hoàn toàn thanh cuộn ngang khi sidebar dịch chuyển ra ngoài màn hình
+        <header className="w-full border-b border-sky/20 sticky top-0 z-50 shadow-lg select-none ">
 
             {/* TẦNG TRÊN: NỀN NAVY */}
-            <div className="w-full bg-navy backdrop-blur">
+            <div className="w-full bg-navy backdrop-blur relative z-30">
                 <div className="max-w-8xl mx-auto flex items-center justify-between px-6 xl:px-20 py-2.5">
 
                     {/* LOGO */}
@@ -68,30 +143,49 @@ export default function Topbar() {
                     <div className="flex items-center gap-2 sm:gap-3 shrink-0">
                         <button
                             onClick={() => navigate("/user/favorites")}
-                            className={`p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites"
-                                ? "bg-white/10"
-                                : "hover:bg-white/10"
-                                }`}
+                            className={`p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites" ? "bg-white/10" : "hover:bg-white/10"}`}
                             title="Danh mục yêu thích"
                         >
                             <Heart
                                 size={20}
-                                className={`transition-all ${location.pathname === "/user/favorites"
-                                    ? "text-red-400 fill-red-400"
-                                    : "text-white group-hover:text-red-400 group-hover:fill-red-400"
-                                    }`}
+                                className={`transition-all ${location.pathname === "/user/favorites" ? "text-red-400 fill-red-400" : "text-white group-hover:text-red-400 group-hover:fill-red-400"}`}
                             />
                         </button>
 
-                        <button className="relative p-2.5 text-white hover:bg-white/10 rounded-xl transition-all group">
-                            <Bell size={20} className="group-hover:text-yellow-400 transition-colors group-hover:fill-yellow-400" />
-                            <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border border-navy"></span>
-                        </button>
+                        {/* NÚT CHUÔNG THÔNG BÁO */}
+                        <div className="relative">
+                            <button
+                                ref={bellButtonRef}
+                                onClick={() => setIsOpenNotification(!isOpenNotification)}
+                                className={`p-2.5 rounded-xl transition-all relative group ${isOpenNotification ? 'bg-white/15' : 'hover:bg-white/10'}`}
+                            >
+                                <Bell
+                                    size={20}
+                                    className={`transition-colors ${isOpenNotification
+                                        ? 'text-amber-400 fill-amber-400' // Khi MỞ, Chuyển sang màu Vàng
+                                        : 'text-white group-hover:text-sky group-hover:fill-sky' // Bình thường: Màu trắng / hover màu xanh sky
+                                        }`}
+                                />
+
+                                {/* Chấm ĐỎ thông báo khi có thư chưa đọc và đang ĐÓNG bảng */}
+
+                                <span className="absolute top-2 right-2 w-2.5 h-2.5 bg-red-500 rounded-full border border-navy"></span>
+
+                            </button>
+
+                            {/* SIDEBAR THÔNG BÁO (Đã tách thành Component riêng) */}
+                            <NotificationSidebar
+                                sidebarRef={notificationRef}
+                                isOpen={isOpenNotification}
+                                onClose={() => setIsOpenNotification(false)}
+                                sections={notificationSections}
+                            />
+                        </div>
 
                         <div className="w-[1px] h-6 bg-sky/20 hidden sm:block mx-1"></div>
 
                         <div
-                            onClick={() => navigate("/profile")}
+                            onClick={() => navigate("/user/profile")}
                             className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-xl hover:bg-white/10 cursor-pointer transition-all group"
                         >
                             <img
@@ -109,12 +203,13 @@ export default function Topbar() {
                     </div>
                 </div>
             </div>
+
             {/* TẦNG DƯỚI: SEARCH + FILTERS INLINE */}
             {!hideSearchBar && (
-                <div className="w-full bg-teal py-2.5 border-t border-white/10 px-20">
+                <div className="w-full bg-teal py-2.5 border-t border-white/10 px-20 relative z-10">
                     <div className="max-w-8xl mx-auto flex items-center gap-2 px-6 xl:px-20">
 
-                        {/* Search */}
+                        {/* Search Input */}
                         <div className="relative flex-[2] min-w-0">
                             <input
                                 type="text"
@@ -137,11 +232,7 @@ export default function Topbar() {
                                 <option value="5">Trong vòng 5 km</option>
                                 <option value="10">Trong vòng 10 km</option>
                             </select>
-
-                            <ChevronDown
-                                size={12}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none"
-                            />
+                            <ChevronDown size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none" />
                         </div>
 
                         {/* Loại dịch vụ */}
@@ -157,11 +248,7 @@ export default function Topbar() {
                                 <option value="tour">Tour du lịch biển</option>
                                 <option value="vehicle">Thuê xe / Phương tiện</option>
                             </select>
-
-                            <ChevronDown
-                                size={12}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none"
-                            />
+                            <ChevronDown size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none" />
                         </div>
 
                         {/* Khoảng giá */}
@@ -177,11 +264,7 @@ export default function Topbar() {
                                 <option value="high">1.5tr – 3tr</option>
                                 <option value="luxury">Trên 3.000.000đ</option>
                             </select>
-
-                            <ChevronDown
-                                size={12}
-                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none"
-                            />
+                            <ChevronDown size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none" />
                         </div>
 
                         <button className="flex-shrink-0 px-4 py-2 text-xs font-bold bg-white/15 hover:bg-white/25 text-white border border-white/20 rounded-xl transition-colors">
