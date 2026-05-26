@@ -91,7 +91,7 @@ export default function ProviderDashboard() {
         <div className="space-y-5">
             <div className="flex items-center justify-between">
                 <div>
-                    <h1 className="text-[25px] font-bold text-navy">
+                    <h1 className="text-[26px] font-bold text-navy">
                         Trang tổng quan
                     </h1>
                     <p className="text-sm text-teal mt-1">
