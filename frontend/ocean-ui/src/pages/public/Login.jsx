@@ -1,11 +1,37 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { User, Mail, Lock, ChevronLeft } from "lucide-react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
 
-export default function Login() {
+// DỮ LIỆU TÀI KHOẢN GIẢ LẬP
+const MOCK_ACCOUNTS = {
+  "admin@gmail.com": { password: "123456", target: "/admin" },
+  "provider@gmail.com": { password: "123456", target: "/provider" },
+  "user@gmail.com": { password: "123456", target: "/user" }
+};
 
+export default function Login() {
   const navigate = useNavigate();
+
+  // Khai báo state lưu giá trị input và thông báo lỗi
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
+
+  // Hàm xử lý khi bấm nút Đăng nhập
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setErrorMsg("");
+
+    const account = MOCK_ACCOUNTS[email.trim().toLowerCase()];
+
+    if (account && account.password === password) {
+      navigate(account.target);
+    } else {
+      setErrorMsg("Email hoặc mật khẩu không đúng!");
+    }
+  };
 
   return (
     <div className="min-h-screen flex">
@@ -78,7 +104,7 @@ export default function Login() {
             Đăng nhập để tiếp tục sử dụng hệ thống
           </p>
 
-          <form className="w-full flex flex-col gap-2">
+          <form onSubmit={handleSubmit} className="w-full flex flex-col gap-2">
             <div>
               <label className="block text-[13px] font-medium text-gray-700 mb-2">
                 Email
@@ -89,6 +115,9 @@ export default function Login() {
 
                 <input
                   type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   placeholder="Nhập email"
                   className="flex-1 outline-none text-[14px]"
                 />
@@ -105,6 +134,9 @@ export default function Login() {
 
                 <input
                   type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   placeholder="Nhập mật khẩu"
                   className="flex-1 outline-none text-[14px]"
                 />
@@ -119,6 +151,13 @@ export default function Login() {
                 </button>
               </div>
             </div>
+
+            {/* HIỂN THỊ BÁO LỖI NẾU ĐĂNG NHẬP SAI */}
+            {errorMsg && (
+              <span className="text-red-500 text-xs font-medium text-center block mt-1">
+                {errorMsg}
+              </span>
+            )}
 
             <button type="submit"
               className="
