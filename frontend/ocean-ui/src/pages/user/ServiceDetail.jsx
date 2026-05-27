@@ -105,10 +105,10 @@ export default function ServiceDetail() {
     const finalPrice = (currentPriceNum + addedPrice).toLocaleString("vi-VN") + "đ";
 
     return (
-        <div className="min-h-screen bg-[#F5EFEB] text-[#2F416D] pb-12 select-none">
+        <div className="min-h-screen bg-[#F5EFEB] text-[#2F416D] pb-12px select-none">
 
             {/* 1. STICKY TOP HEADER */}
-            <div className="bg-white border-b border-[#CBD9E6] sticky top-0 z-50 shadow-sm">
+            <div className="bg-white border-b border-[#CBD9E6] sticky top-0 z-30 shadow-sm">
                 <div className="max-w-7xl mx-auto h-12 px-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <button
@@ -127,7 +127,7 @@ export default function ServiceDetail() {
             </div>
 
             {/* 2. MAIN LAYOUT */}
-            <main className="max-w-7xl mx-auto px-4 pt-4 space-y-4">
+            <main className="max-w-7xl mx-auto pt-2 space-y-2 px-8">
 
                 {/* === KHỐI TỔNG QUAN DỊCH VỤ TRÊN CÙNG === */}
                 <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs">
@@ -287,10 +287,10 @@ export default function ServiceDetail() {
                 </div>
 
                 {/* === KHỐI BÊN DƯỚI: THÔNG TIN SHOP + CHI TIẾT & ĐÁNH GIÁ === */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
 
                     {/* KHỐI TRÁI (RỘNG 8 CỘT): CHI TIẾT DỊCH VỤ & PHẢN HỒI KHÁCH HÀNG */}
-                    <div className="lg:col-span-8 space-y-4">
+                    <div className="lg:col-span-8 space-y-2">
 
                         {/* Chi tiết mô tả dịch vụ */}
                         <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-4">

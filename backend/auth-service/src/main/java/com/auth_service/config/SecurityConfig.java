@@ -1,0 +1,85 @@
+package com.auth_service.config;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import com.auth_service.security.jwt.JwtAuthenticationFilter;
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+
+@Configuration
+@EnableWebSecurity
+@RequiredArgsConstructor
+public class SecurityConfig {
+
+        private final JwtAuthenticationFilter jwtAuthenticationFilter;
+
+        /*
+         * Bean mã hoá password
+         * BCrypt mã hoá mật khẩu khi đăng ký và so sánh khi login
+         */
+        @Bean
+        public PasswordEncoder passwordEncoder() {
+                return new BCryptPasswordEncoder();
+        }
+
+        /*
+         * AuthenticationManager dùng để xử lý đăng nhập
+         * kiểm tra username/password có đúng không
+         */
+        @Bean
+        public AuthenticationManager authenticationManager(
+                        AuthenticationConfiguration config) throws Exception {
+
+                return config.getAuthenticationManager();
+        }
+
+        /*
+         * Cấu hình bảo mật chính của hệ thống
+         */
+        @Bean
+        public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+                http
+                                /*
+                                 * Tắt CSRF vì dùng JWT (stateless API)
+                                 */
+                                .csrf(csrf -> csrf.disable())
+
+                                /*
+                                 * Không dùng session, REST API dùng JWT
+                                 * Mỗi request đều phải có token riêng
+                                 */
+                                .sessionManagement(session -> session
+                                                .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+                                /*
+                                 * Phân quyền endpoint
+                                 */
+                                .authorizeHttpRequests(auth -> auth
+                                                /*
+                                                 * Cho phép truy cập tự do (không cần token)
+                                                 * - login
+                                                 * - register
+                                                 */
+                                                .requestMatchers(
+                                                                "/api/auth/login",
+                                                                "/api/auth/register")
+                                                .permitAll())
+
+                                /*
+                                 * Thêm JWT Filter vào trước filter mặc định của Spring
+                                 * check token trước khi vào controller
+                                 */
+                                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+
+                return http.build();
+        }
+}
