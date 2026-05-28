@@ -3,6 +3,7 @@ package com.auth_service.entity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -29,15 +30,35 @@ public class AuthUser {
 
     private String email;
     private String phone;
+
+    @Column(name = "password_hash")
     private String passwordHash;
+
+    @Column(name = "full_name")
     private String fullName;
-    private LocalDate dateBirth;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
     private String gender;
-    private String avataUrl;
+
+    @Column(name = "avatar_url")
+    private String avatarUrl;
+
     private String status;
+
+    @Column(name = "email_verified")
     private Boolean emailVerified;
+
+    @Column(name = "phone_verified")
     private Boolean phoneVerified;
+
+    @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
-    private LocalDateTime createAt;
-    private LocalDateTime updateAt;
+
+    @Column(name = "created_at")
+    private LocalDateTime createdAt;
+   
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
 }

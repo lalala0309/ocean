@@ -22,7 +22,7 @@ public class UserService {
                     .authId(user.getAuthId())
                     .fullName(user.getFullName())
                     .email(user.getEmail())
-                    .avataUrl(user.getAvataUrl())
+                    .avataUrl(user.getAvatarUrl())
                     .status(user.getStatus())
                     .build();
             listUserResponse.add(userResponseDTO);

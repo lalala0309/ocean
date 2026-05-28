@@ -1,11 +1,87 @@
 import { Link, useNavigate } from "react-router-dom";
-import { User, Mail, Lock, KeyRound, ChevronLeft } from "lucide-react";
+import { useState } from "react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
+
+import {
+  User,
+  Mail,
+  Lock,
+  KeyRound,
+  ChevronLeft,
+  Phone,
+  CalendarDays,
+} from "lucide-react";
 
 export default function Register() {
 
   const navigate = useNavigate();
+
+  const [formData, setFormData] = useState({
+    fullName: "",
+    email: "",
+    phone: "",
+    dateOfBirth: "",
+    gender: "",
+    password: "",
+    confirmPassword: "",
+  });
+
+  const [message, setMessage] = useState("");
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData({
+      ...formData,
+      [name]: value,
+    });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    /*
+    * Kiểm tra xác nhận mật khẩu
+    */
+    if (formData.password !== formData.confirmPassword) {
+      setMessage("Mật khẩu xác nhận không khớp");
+      return;
+    }
+    /*
+    * Dữ liệu gửi backend
+    */
+    const dataSend = {
+      fullName: formData.fullName,
+      email: formData.email,
+      phone: formData.phone,
+      password: formData.password,
+      dateOfBirth: formData.dateOfBirth,
+      gender: formData.gender,
+    };
+    try {
+      const response = await fetch(
+        "http://localhost:8081/api/auth/register",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(dataSend),
+        }
+      );
+      const result = await response.text();
+      /*
+      * Đăng ký thành công
+      */
+      if (result === "Register success") {
+        alert("Đăng ký thành công!");
+        navigate("/login");
+      } else {
+        setMessage(result);
+      }
+    } catch (error) {
+      setMessage("Không thể kết nối server");
+    }
+  };
 
   return (
     <div className="min-h-screen flex">
@@ -13,24 +89,45 @@ export default function Register() {
       {/* LEFT SIDE - FORM */}
       <div className="w-full lg:w-1/2 bg-white flex items-center justify-center px-6 py-8">
 
-        <div className="w-full max-w-[350px] flex flex-col items-center">
+        <div className="w-full max-w-[380px] flex flex-col items-center">
 
           <h2 className="text-[32px] font-bold text-[#111827]">
             Đăng ký
           </h2>
 
-          <p className="text-gray-400 mt-1 mb-4 text-center text-[13px]">
+          <p className="text-gray-400 mt-1 mb-5 text-center text-[13px]">
             Tạo tài khoản để bắt đầu sử dụng hệ thống
           </p>
 
-          <form className="w-full flex flex-col gap-2">
+          <form
+            onSubmit={handleSubmit}
+            className="w-full flex flex-col gap-3"
+          >
 
+            {message && (
+              <p className="text-[13px] text-red-500 text-center">
+                {message}
+              </p>
+            )}
+
+            {/* HỌ TÊN */}
             <div>
               <label className="block mb-2 text-[13px] font-medium">
                 Họ và tên
               </label>
 
-              <div className="h-[42px] border border-[#E5E7EB] rounded-2xl flex items-center px-3">
+              <div
+                className="
+                  h-[44px]
+                  border border-[#E5E7EB]
+                  rounded-2xl
+                  flex items-center px-3
+                  bg-white
+                  transition-all duration-300
+                  focus-within:border-[#17338B]
+                  focus-within:shadow-[0_0_0_4px_rgba(23,51,139,0.08)]
+                "
+              >
 
                 <User
                   size={16}
@@ -40,6 +137,9 @@ export default function Register() {
 
                 <input
                   type="text"
+                  name="fullName"
+                  value={formData.fullName}
+                  onChange={handleChange}
                   placeholder="Nhập họ tên"
                   className="flex-1 outline-none text-[14px]"
                 />
@@ -47,12 +147,24 @@ export default function Register() {
               </div>
             </div>
 
+            {/* EMAIL */}
             <div>
               <label className="block mb-2 text-[13px] font-medium">
                 Email
               </label>
 
-              <div className="h-[42px] border border-[#E5E7EB] rounded-2xl flex items-center px-3">
+              <div
+                className="
+                  h-[44px]
+                  border border-[#E5E7EB]
+                  rounded-2xl
+                  flex items-center px-3
+                  bg-white
+                  transition-all duration-300
+                  focus-within:border-[#17338B]
+                  focus-within:shadow-[0_0_0_4px_rgba(23,51,139,0.08)]
+                "
+              >
 
                 <Mail
                   size={16}
@@ -62,6 +174,9 @@ export default function Register() {
 
                 <input
                   type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
                   placeholder="Nhập email"
                   className="flex-1 outline-none text-[14px]"
                 />
@@ -69,12 +184,147 @@ export default function Register() {
               </div>
             </div>
 
+            {/* PHONE + BIRTHDAY */}
+            <div className="grid grid-cols-2 gap-3">
+
+              {/* PHONE */}
+              <div>
+                <label className="block mb-2 text-[13px] font-medium">
+                  Số điện thoại
+                </label>
+
+                <div
+                  className="
+                    h-[44px]
+                    border border-[#E5E7EB]
+                    rounded-2xl
+                    flex items-center px-3
+                    bg-white
+                    transition-all duration-300
+                    focus-within:border-[#17338B]
+                    focus-within:shadow-[0_0_0_4px_rgba(23,51,139,0.08)]
+                  "
+                >
+
+                  <Phone
+                    size={16}
+                    strokeWidth={1.8}
+                    className="mr-2 text-[#98A2B3]"
+                  />
+
+                  <input
+                    type="tel"
+                    name="phone"
+                    value={formData.phone}
+                    onChange={handleChange}
+                    placeholder="SĐT"
+                    className="flex-1 outline-none text-[14px]"
+                  />
+
+                </div>
+              </div>
+
+              {/* BIRTHDAY */}
+              <div>
+                <label className="block mb-2 text-[13px] font-medium">
+                  Ngày sinh
+                </label>
+
+                <div
+                  className="
+                    h-[44px]
+                    border border-[#E5E7EB]
+                    rounded-2xl
+                    flex items-center px-3
+                    bg-white
+                    transition-all duration-300
+                    focus-within:border-[#17338B]
+                    focus-within:shadow-[0_0_0_4px_rgba(23,51,139,0.08)]
+                  "
+                >
+
+                  <CalendarDays
+                    size={16}
+                    strokeWidth={1.8}
+                    className="mr-2 text-[#98A2B3]"
+                  />
+
+                  <input
+                    type="date"
+                    name="dateOfBirth"
+                    value={formData.dateOfBirth}
+                    onChange={handleChange}
+                    className="flex-1 outline-none text-[14px] text-gray-500"
+                  />
+
+                </div>
+              </div>
+
+            </div>
+
+            {/* GIỚI TÍNH */}
+            <div>
+              <label className="block mb-2 text-[13px] font-medium">
+                Giới tính
+              </label>
+
+              <div
+                className="
+                  h-[44px]
+                  rounded-2xl
+                  bg-[#F5F8FF]
+                  border border-[#E5EAF8]
+                  flex items-center
+                  px-4
+                  gap-8
+                "
+              >
+
+                <label className="flex items-center gap-2 cursor-pointer text-[14px] text-[#344054]">
+                  <input
+                    type="radio"
+                    name="gender"
+                    value="MALE"
+                    checked={formData.gender === "MALE"}
+                    onChange={handleChange}
+                    className="accent-[#17338B] w-4 h-4"
+                  />
+                  Nam
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer text-[14px] text-[#344054]">
+                  <input
+                    type="radio"
+                    name="gender"
+                    value="FEMALE"
+                    checked={formData.gender === "FEMALE"}
+                    onChange={handleChange}
+                    className="accent-[#17338B] w-4 h-4"
+                  />
+                  Nữ
+                </label>
+
+              </div>
+            </div>
+
+            {/* PASSWORD */}
             <div>
               <label className="block mb-2 text-[13px] font-medium">
                 Mật khẩu
               </label>
 
-              <div className="h-[42px] border border-[#E5E7EB] rounded-2xl flex items-center px-3">
+              <div
+                className="
+                  h-[44px]
+                  border border-[#E5E7EB]
+                  rounded-2xl
+                  flex items-center px-3
+                  bg-white
+                  transition-all duration-300
+                  focus-within:border-[#17338B]
+                  focus-within:shadow-[0_0_0_4px_rgba(23,51,139,0.08)]
+                "
+              >
 
                 <Lock
                   size={16}
@@ -84,6 +334,9 @@ export default function Register() {
 
                 <input
                   type="password"
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
                   placeholder="Nhập mật khẩu"
                   className="flex-1 outline-none text-[14px]"
                 />
@@ -91,12 +344,24 @@ export default function Register() {
               </div>
             </div>
 
+            {/* CONFIRM PASSWORD */}
             <div>
               <label className="block mb-2 text-[13px] font-medium">
                 Xác nhận mật khẩu
               </label>
 
-              <div className="h-[42px] border border-[#E5E7EB] rounded-2xl flex items-center px-3">
+              <div
+                className="
+                  h-[44px]
+                  border border-[#E5E7EB]
+                  rounded-2xl
+                  flex items-center px-3
+                  bg-white
+                  transition-all duration-300
+                  focus-within:border-[#17338B]
+                  focus-within:shadow-[0_0_0_4px_rgba(23,51,139,0.08)]
+                "
+              >
 
                 <KeyRound
                   size={16}
@@ -106,6 +371,9 @@ export default function Register() {
 
                 <input
                   type="password"
+                  name="confirmPassword"
+                  value={formData.confirmPassword}
+                  onChange={handleChange}
                   placeholder="Nhập lại mật khẩu"
                   className="flex-1 outline-none text-[14px]"
                 />
@@ -113,43 +381,35 @@ export default function Register() {
               </div>
             </div>
 
+            {/* BUTTON */}
             <button
               type="submit"
               className="
-              w-full
-              h-[40px]
-              rounded-2xl
-              bg-gradient-to-r
-              from-[#17338B]
-              to-[#0F2466]
-              text-white
-              font-semibold
-              shadow-lg
-              mt-1
-              transition-all
-              duration-300
-              hover:from-[#2143A4]
-              hover:to-[#17338B]
+                w-full
+                h-[44px]
+                rounded-2xl
+                bg-gradient-to-r
+                from-[#17338B]
+                to-[#0F2466]
+                text-white
+                text-[15px]
+                font-semibold
+                shadow-lg
+                mt-1
+                transition-all
+                duration-300
+                hover:from-[#2143A4]
+                hover:to-[#17338B]
+                hover:shadow-[0_10px_30px_rgba(23,51,139,0.25)]
               "
             >
               Tạo tài khoản
             </button>
 
-            <div className="flex items-center gap-4">
-
-              <div className="flex-1 h-[1px] bg-gray-200"></div>
-
-              <span className="text-gray-400 text-sm">
-                hoặc
-              </span>
-
-              <div className="flex-1 h-[1px] bg-gray-200"></div>
-
-            </div>
-
           </form>
 
-          <div className="mt-4 w-full flex justify-between items-center text-sm">
+          {/* FOOTER */}
+          <div className="mt-5 w-full flex justify-between items-center text-sm">
 
             <p className="text-gray-500">
 
@@ -157,7 +417,7 @@ export default function Register() {
 
               <Link
                 to="/login"
-                className="ml-2 text-[#456EFF] font-semibold"
+                className="ml-2 text-[#456EFF] font-semibold hover:underline"
               >
                 Đăng nhập
               </Link>
@@ -168,19 +428,19 @@ export default function Register() {
               type="button"
               onClick={() => navigate("/")}
               className="
-              flex
-              items-center
-              gap-1
-              text-[#64748B]
-              hover:text-[#17338B]
-              transition
+                flex
+                items-center
+                gap-1
+                text-[#64748B]
+                hover:text-[#17338B]
+                transition
               "
             >
 
               <ChevronLeft size={16} />
 
               <span className="text-sm">
-                Quay lại trang chủ
+                Trang chủ
               </span>
 
             </button>
