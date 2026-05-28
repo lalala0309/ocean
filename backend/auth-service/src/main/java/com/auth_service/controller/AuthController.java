@@ -12,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 @CrossOrigin("*")
 public class AuthController {
     // PostMapping("/register")
-
     // public ResponseEntity<?> register(@RequestBody RegisterRequestDTO request) {
     // // gọi service để xử lý đăng ký
     // // ví dụ gọi authService.register(request);
