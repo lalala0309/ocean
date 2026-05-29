@@ -10,6 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@react-oauth/google": "^0.13.5",
+    "axios": "^1.16.1",
     "framer-motion": "^12.39.0",
     "lucide-react": "^1.14.0",
     "ol": "^10.9.0",

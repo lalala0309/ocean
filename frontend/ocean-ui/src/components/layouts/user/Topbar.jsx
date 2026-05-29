@@ -20,6 +20,9 @@ import NotificationSidebar from "./NotificationSidebar";
 export default function Topbar() {
     const navigate = useNavigate();
     const location = useLocation();
+    const userName   = localStorage.getItem("userName")        || "Người dùng";
+    const userAvatar = localStorage.getItem("userAvatar")      || "";
+    const userRole   = localStorage.getItem("userRoleDisplay") || "Thành viên";
 
     const hideSearchBar =
         location.pathname === "/user/booking-map" ||
@@ -220,15 +223,16 @@ export default function Topbar() {
                             className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-xl hover:bg-white/10 cursor-pointer transition-all group"
                         >
                             <img
-                                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
+                                src={userAvatar}
                                 alt="User avatar"
+                                referrerPolicy="no-referrer" 
                                 className="w-8.5 h-8.5 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
                             />
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
-                                    Độc Cô Cầu Bại
+                                    {userName}
                                 </span>
-                                <span className="text-[10px] text-sky/60">Thành viên</span>
+                                <span className="text-[10px] text-sky/60">{userRole}</span>
                             </div>
                         </div>
                     </div>
