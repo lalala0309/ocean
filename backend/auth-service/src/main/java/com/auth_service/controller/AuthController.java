@@ -1,58 +1,71 @@
 package com.auth_service.controller;
 
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.CrossOrigin;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import java.util.Map;
 
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import com.auth_service.dto.AuthResponseDTO;
+import com.auth_service.dto.GoogleLoginRequestDTO;
+import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.service.AuthService;
-import com.auth_service.dto.LoginUserRequestDTO;
-import com.auth_service.dto.LoginUserResponseDTO;
+import com.auth_service.service.GoogleAuthService;
 
 import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@CrossOrigin("*")
+@CrossOrigin(origins = "*")
 public class AuthController {
 
-    /*
-     * Inject AuthService để xử lý logic đăng ký
-     */
     private final AuthService authService;
+    private final GoogleAuthService googleAuthService;
 
     /*
-     * API đăng ký tài khoản
-     * POST /api/auth/register
+     * API đăng ký người dùng mới
      */
     @PostMapping("/register")
     public ResponseEntity<?> register(
             @RequestBody RegisterRequestDTO request) {
 
-        /*
-         * Gọi service xử lý đăng ký
-         */
         String result = authService.register(request);
 
-        /*
-         * Trả kết quả về frontend
-         */
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * API đăng nhập tài khoản
+    /*
+     * API đăng nhập bằng email/password truyền thống
      */
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @RequestBody LoginUserRequestDTO request) {
 
-        LoginUserResponseDTO response = authService.login(request);
+        AuthResponseDTO response = authService.login(request);
 
         return ResponseEntity.ok(response);
+    }
+
+    /*
+     * API đăng nhập bằng Google
+     */
+    @PostMapping("/google")
+    public ResponseEntity<?> loginWithGoogle(
+            @RequestBody GoogleLoginRequestDTO request) {
+
+        try {
+
+            AuthResponseDTO response = googleAuthService.loginWithGoogle(request);
+
+            return ResponseEntity.ok(response);
+
+        } catch (RuntimeException e) {
+
+            return ResponseEntity.badRequest()
+                    .body(Map.of(
+                            "error",
+                            e.getMessage()));
+        }
     }
 }

@@ -30,10 +30,23 @@ export default function Topbar() {
         localStorage.removeItem("email");
         localStorage.removeItem("role");
 
+        // Xóa thêm các khóa lưu bởi Google login để tránh "dính" tài khoản Google
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("tokenType");
+        localStorage.removeItem("userName");
+        localStorage.removeItem("userEmail");
+        localStorage.removeItem("userAvatar");
+        localStorage.removeItem("userRoleId");
+        localStorage.removeItem("userRoleName");
+        localStorage.removeItem("userRoleDisplay");
+
         navigate("/login");
     };
 
     const location = useLocation();
+    const userName = localStorage.getItem("userName") || "Người dùng";
+    const userAvatar = localStorage.getItem("userAvatar") || "";
+    const userRole = localStorage.getItem("userRoleDisplay") || "Thành viên";
 
     const hideSearchBar =
         location.pathname === "/user/booking-map" ||
@@ -234,15 +247,16 @@ export default function Topbar() {
                             className="flex items-center gap-2.5 pl-1.5 pr-3 py-1 rounded-xl hover:bg-white/10 cursor-pointer transition-all group"
                         >
                             <img
-                                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80"
+                                src={userAvatar}
                                 alt="User avatar"
+                                referrerPolicy="no-referrer"
                                 className="w-8.5 h-8.5 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
                             />
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
                                     {fullName || "Người dùng"}
                                 </span>
-                                <span className="text-[10px] text-sky/60">Thành viên</span>
+                                <span className="text-[10px] text-sky/60">{userRole}</span>
                             </div>
                         </div>
 
