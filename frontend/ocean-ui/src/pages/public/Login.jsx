@@ -1,15 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { User, Mail, Lock, ChevronLeft } from "lucide-react";
+import { Mail, Lock, ChevronLeft } from "lucide-react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
 
-// DỮ LIỆU TÀI KHOẢN GIẢ LẬP
-const MOCK_ACCOUNTS = {
-  "admin@gmail.com": { password: "123456", target: "/admin" },
-  "provider@gmail.com": { password: "123456", target: "/provider" },
-  "user@gmail.com": { password: "123456", target: "/user" }
-};
+
 
 export default function Login() {
   const navigate = useNavigate();
@@ -20,16 +15,48 @@ export default function Login() {
   const [errorMsg, setErrorMsg] = useState("");
 
   // Hàm xử lý khi bấm nút Đăng nhập
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
 
-    const account = MOCK_ACCOUNTS[email.trim().toLowerCase()];
+    try {
+      const response = await fetch("http://localhost:8081/api/auth/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email,
+          password: password,
+        }),
+      });
 
-    if (account && account.password === password) {
-      navigate(account.target);
-    } else {
-      setErrorMsg("Email hoặc mật khẩu không đúng!");
+      if (!response.ok) {
+        setErrorMsg("Email hoặc mật khẩu không đúng!");
+        return;
+      }
+
+      const data = await response.json();
+
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("authId", data.authId);
+      localStorage.setItem("fullName", data.fullName);
+      localStorage.setItem("email", data.email);
+      localStorage.setItem("role", data.role);
+
+      if (data.role === "ADMIN") {
+        navigate("/admin/dashboard");
+      } else if (
+        data.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
+        data.role === "SERVICE_PROVIDER_ORGANIZATION"
+      ) {
+        navigate("/provider/dashboard");
+      } else {
+        navigate("/user");
+      }
+
+    } catch (error) {
+      setErrorMsg("Không thể kết nối server!");
     }
   };
 

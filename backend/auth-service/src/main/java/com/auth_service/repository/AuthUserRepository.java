@@ -17,4 +17,9 @@ public interface AuthUserRepository
          * - Không có: trả về Optional.empty()
          */
         Optional<AuthUser> findByEmail(String email);
+
+        /**
+         * Kiểm tra email đã tồn tại chưa
+         */
+        boolean existsByEmail(String email);
 }

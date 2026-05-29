@@ -1,9 +1,98 @@
 package com.auth_service.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import com.auth_service.dto.RegisterRequestDTO;
+import com.auth_service.entity.AuthUser;
+import com.auth_service.entity.Role;
+import com.auth_service.repository.AuthUserRepository;
+import com.auth_service.dto.LoginUserRequestDTO;
+import com.auth_service.dto.LoginUserResponseDTO;
+import com.auth_service.security.jwt.JwtService;
+
+@Service
 public class AuthService {
-    // tạo hàm public register
-    // kiểm tra email có hay không
-    // nếu ko tồn email => mã hoá password rồi lưu datbase (khúc này gọi repository
-    // để lưu (có nhiều nhiều repo có sẵn ví dụ là save, delete, findALL ))
-    // Tìm cash gửi thông báo là đăng ký thành công
+
+    @Autowired
+    private AuthUserRepository authUserRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JwtService jwtService;
+
+    /*
+     * Đăng ký tài khoản mới
+     */
+    public String register(RegisterRequestDTO request) {
+
+        // Kiểm tra email tồn tại chưa
+        if (authUserRepository.existsByEmail(request.getEmail())) {
+            return "Email already exists";
+        }
+
+        // Tạo user mới
+        AuthUser user = new AuthUser();
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setFullName(request.getFullName());
+        user.setGender(request.getGender());
+        user.setDateOfBirth(request.getDateOfBirth());
+
+        // Mã hóa password
+        user.setPasswordHash(
+                passwordEncoder.encode(request.getPassword()));
+
+        // Trạng thái mặc định
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
+        user.setPhoneVerified(false);
+
+        // Gán role CUSTOMER
+        Role role = new Role();
+        role.setRoleId(5L);
+        user.setRole(role);
+
+        // Lưu database
+        authUserRepository.save(user);
+        return "Register success";
+    }
+
+    /*
+     * Đăng nhập tài khoản
+     */
+    public LoginUserResponseDTO login(LoginUserRequestDTO request) {
+
+        AuthUser user = authUserRepository
+                .findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
+
+        boolean isMatch = passwordEncoder.matches(
+                request.getPassword(),
+                user.getPasswordHash());
+
+        if (!isMatch) {
+            throw new RuntimeException("Mật khẩu không đúng");
+        }
+
+        UserDetails userDetails = User
+                .withUsername(user.getEmail())
+                .password(user.getPasswordHash())
+                .authorities(user.getRole().getName())
+                .build();
+
+        String token = jwtService.generateToken(userDetails);
+
+        return new LoginUserResponseDTO(
+                user.getAuthId(),
+                user.getFullName(),
+                user.getEmail(),
+                user.getRole().getName(),
+                token);
+    }
 }

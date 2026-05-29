@@ -1,4 +1,4 @@
-import { NavLink } from "react-router-dom";
+import { NavLink, Link } from "react-router-dom";
 import logo from "../../../assets/images/logo.png";
 
 import {
@@ -10,6 +10,7 @@ import {
     MessageCircle,
     ChevronLeft,
     Waves,
+    LogOut,
 } from "lucide-react";
 
 const menus = [
@@ -25,19 +26,24 @@ export default function ProviderSidebar() {
     return (
         <aside
             className="
-                w-[230px]
-                min-h-screen
-                bg-navy
-                text-white
-                flex
-                flex-col
-                shrink-0
-            "
+            w-[230px]
+            h-screen
+            sticky
+            top-0
+            bg-navy
+            text-white
+            flex
+            flex-col
+            shrink-0
+            overflow-hidden"
         >
 
             {/* LOGO */}
             <div className="h-[72px] px-5 flex items-center justify-between border-b border-white/10">
-                <div className="flex items-center gap-3">
+                <Link
+                    to="/provider"
+                    className="flex items-center gap-3"
+                >
                     <div className="w-10 h-10 rounded-2xl flex items-center justify-center overflow-hidden shrink-0">
                         <img
                             src={logo}
@@ -55,13 +61,7 @@ export default function ProviderSidebar() {
                             Provider Center
                         </p>
                     </div>
-
-                </div>
-
-                <ChevronLeft
-                    size={16}
-                    className="text-[#C8D9E6]"
-                />
+                </Link>
             </div>
 
             {/* MENU */}
@@ -116,20 +116,64 @@ export default function ProviderSidebar() {
 
             </nav>
 
-            {/* ACCOUNT */}
-            <div className="p-3">
+            {/* LOGOUT */}
+            <div className="px-4 pb-4">
 
-                <div className="rounded-2xl bg-white/10 border border-white/10 p-4">
+                <button
+                    className="
+                        group
+                        w-full
 
-                    <p className="text-[11px] text-[#C8D9E6]">
-                        Tài khoản nhà cung cấp
-                    </p>
+                        rounded-[18px]
 
-                    <p className="mt-1 text-[13px] font-bold">
-                        Hoàng Trâm
-                    </p>
+                        bg-gradient-to-r
+                        from-[#44598A]
+                        to-[#50669B]
 
-                </div>
+                        hover:from-[#50669B]
+                        hover:to-[#5C73A7]
+
+                        border
+                        border-white/10
+
+                        px-5
+                        py-4
+
+                        shadow-[0_10px_25px_rgba(0,0,0,0.12)]
+
+                        transition-all
+                        duration-300
+
+                        hover:-translate-y-[1px]
+
+                        flex
+                        items-center
+                        justify-between
+                    "
+                >
+
+                    <div className="flex items-center gap-3">
+
+                        <div className="flex items-center justify-center">
+                            <LogOut
+                                size={18}
+                                className="
+                                    text-white
+                                    group-hover:-translate-x-[2px]
+                                    transition"
+                            />
+                        </div>
+
+                        <div className="text-left">
+                            <p className="text-white text-[14px] font-bold">
+                                Đăng xuất
+                            </p>
+
+                        </div>
+
+                    </div>
+
+                </button>
 
             </div>
 
