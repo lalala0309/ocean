@@ -13,12 +13,26 @@ import {
     Truck,
     AlertCircle,
     Star,
-    MessageCircleMore // Đổi sang icon bong bóng chat hình tròn có 3 chấm hiện đại hơn
+    MessageCircleMore,
+    LogOut // Đổi sang icon bong bóng chat hình tròn có 3 chấm hiện đại hơn
 } from "lucide-react";
 import NotificationSidebar from "./NotificationSidebar";
 
 export default function Topbar() {
     const navigate = useNavigate();
+
+    const fullName = localStorage.getItem("fullName");
+
+    const handleLogout = () => {
+        localStorage.removeItem("token");
+        localStorage.removeItem("authId");
+        localStorage.removeItem("fullName");
+        localStorage.removeItem("email");
+        localStorage.removeItem("role");
+
+        navigate("/login");
+    };
+
     const location = useLocation();
     const userName   = localStorage.getItem("userName")        || "Người dùng";
     const userAvatar = localStorage.getItem("userAvatar")      || "";
@@ -230,11 +244,24 @@ export default function Topbar() {
                             />
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
+<<<<<<< HEAD
                                     {userName}
+=======
+                                    {fullName || "Người dùng"}
+>>>>>>> 84c002dbc5b23b1bc90dd15e75ec220b3d9bdea7
                                 </span>
                                 <span className="text-[10px] text-sky/60">{userRole}</span>
                             </div>
                         </div>
+
+                        <button
+                            onClick={handleLogout}
+                            className="p-2.5 rounded-xl text-white hover:bg-white/10 hover:scale-105 transition-all"
+                            title="Đăng xuất"
+                        >
+                            <LogOut size={18} />
+                        </button>
+
                     </div>
                 </div>
             </div>
