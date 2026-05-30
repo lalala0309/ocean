@@ -16,37 +16,53 @@ export default function Login() {
   const [userLocation, setUserLocation] = useState(null);
 
   const getLocationAsync = () => {
-    setErrorMsg("");
+    setErrorMsg("Đang xác định vị trí hiện tại...");
 
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       if (!navigator.geolocation) {
-        reject(new Error("Trình duyệt không hỗ trợ lấy vị trí!"));
+        setErrorMsg("Trình duyệt không hỗ trợ lấy vị trí!");
+        resolve(null);
         return;
       }
 
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const location = {
-            latitude: position.coords.latitude,
-            longitude: position.coords.longitude,
-          };
+      const tryGetLocation = (attempt = 1) => {
+        navigator.geolocation.getCurrentPosition(
+          (position) => {
+            const location = {
+              latitude: position.coords.latitude,
+              longitude: position.coords.longitude,
+            };
 
-          console.log("Lấy vị trí thành công:", location);
-          setUserLocation(location);
-          setErrorMsg("");
-          resolve(location);
-        },
-        (error) => {
-          console.log("Lỗi lấy vị trí:", error.message);
-          setUserLocation(null);
-          reject(new Error("Không lấy được vị trí. Vui lòng thử lại!"));
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: 15000,
-          maximumAge: 0,
-        }
-      );
+            console.log("Lấy vị trí thành công:", location);
+
+            setUserLocation(location);
+            setErrorMsg("");
+
+            resolve(location);
+          },
+          (error) => {
+            console.log(`Lỗi lấy vị trí lần ${attempt}:`, error.message);
+
+            if (attempt < 2) {
+              setTimeout(() => {
+                tryGetLocation(attempt + 1);
+              }, 800);
+              return;
+            }
+
+            setUserLocation(null);
+            setErrorMsg("Không thể xác định vị trí hiện tại!");
+            resolve(null);
+          },
+          {
+            enableHighAccuracy: true,
+            timeout: 15000,
+            maximumAge: 60000,
+          }
+        );
+      };
+
+      tryGetLocation();
     });
   };
 
@@ -89,6 +105,11 @@ export default function Login() {
 
     try {
       const location = userLocation || (await getLocationAsync());
+
+      if (!location) {
+        return;
+      }
+
       console.log("Latitude gửi:", location.latitude);
       console.log("Longitude gửi:", location.longitude);
       console.log("Vị trí gửi lên backend:", location);
@@ -130,6 +151,10 @@ export default function Login() {
     try {
       const location = userLocation || (await getLocationAsync());
 
+      if (!location) {
+        return;
+      }
+
       const response = await axios.post("http://localhost:8081/api/auth/google", {
         idToken: credentialResponse.credential,
         latitude: location.latitude,
@@ -169,7 +194,9 @@ export default function Login() {
 
           <div className="absolute z-10 text-white max-w-[500px] w-full left-1/2 top-[31%] -translate-x-1/2 -translate-y-1/2">
             <div className="mb-8">
-              {logo ? <img src={logo} alt="Ocean Logo" className="h-[52px] object-contain" /> : null}
+              {logo ? (
+                <img src={logo} alt="Ocean Logo" className="h-[52px] object-contain" />
+              ) : null}
             </div>
 
             <h1 className="text-[40px] font-bold leading-tight">
