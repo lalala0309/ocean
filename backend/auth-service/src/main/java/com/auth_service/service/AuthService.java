@@ -5,13 +5,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
-
+import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
 import com.auth_service.repository.AuthUserRepository;
 import com.auth_service.dto.LoginUserRequestDTO;
-import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.security.jwt.JwtService;
 
 @Service
@@ -66,7 +65,7 @@ public class AuthService {
     /*
      * Đăng nhập tài khoản
      */
-    public LoginUserResponseDTO login(LoginUserRequestDTO request) {
+    public AuthResponseDTO login(LoginUserRequestDTO request) {
 
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
@@ -88,11 +87,15 @@ public class AuthService {
 
         String token = jwtService.generateToken(userDetails);
 
-        return new LoginUserResponseDTO(
-                user.getAuthId(),
-                user.getFullName(),
-                user.getEmail(),
-                user.getRole().getName(),
-                token);
+        return AuthResponseDTO.builder()
+                .authId(user.getAuthId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .role(user.getRole().getName())
+                .roleName(user.getRole().getName())
+                .roleDisplay(user.getRole().getDisplayName())
+                .token(token)
+                .avatarUrl(user.getAvatarUrl())
+                .build();
     }
 }

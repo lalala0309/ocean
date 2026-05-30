@@ -17,53 +17,52 @@ import {
 } from "lucide-react";
 
 export default function UserProfile() {
-    // 1. Khởi tạo dữ liệu mẫu (Dữ liệu vi phạm chuyển hoàn toàn thành dữ liệu hệ thống chỉ đọc)
     const [userData, setUserData] = useState({
-        full_name: "Độc Cô Cầu Bại",
-        email: "docco.caubai@ocean.com",
-        phone: "0987654321",
-        gender: "Nam",
-        date_of_birth: "1995-10-24",
-        role_id: "Thành viên Kim cương",
-        created_at: "24/01/2025",
-        avatar_url: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
-        cover_url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80",
+    // ← ĐỌC từ localStorage thay vì hardcode
+    full_name:  localStorage.getItem("userName")        || "Người dùng",
+    email:      localStorage.getItem("userEmail")       || "",
+    avatar_url: localStorage.getItem("userAvatar")      || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
+    role_id:    localStorage.getItem("userRoleDisplay") || "Khách hàng",
 
-        status: "HOẠT ĐỘNG",
-        email_verified: true,
-        phone_verified: true,
-        last_login_at: "27/05/2026 00:15",
+    // User tự cập nhật sau
+    phone:         "",
+    gender:        "",
+    date_of_birth: "",
 
-        // 4. Thống kê hoạt động (Nguồn từ các service khác)
-        stats: {
-            total_bookings: 48,       // Từ booking-service
-            total_spending: "18.450.000đ", // Từ payment-service
-            total_reviews: 12,         // Từ review-service
-            total_favorites: 9,        // Từ favorite-service
-            reputation_score: 95,     // Hệ thống tự tính toán (calculate)
-            cancellation_rate: "2%"    // Tỉ lệ hủy booking
+    // Giữ nguyên
+    created_at:     "24/01/2025",
+    cover_url:      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80",
+    status:         "HOẠT ĐỘNG",
+    email_verified: true,
+    phone_verified: false,
+    last_login_at:  "27/05/2026 00:15",
+    stats: {
+        total_bookings:    48,
+        total_spending:    "18.450.000đ",
+        total_reviews:     12,
+        total_favorites:   9,
+        reputation_score:  95,
+        cancellation_rate: "2%"
+    },
+    violations: [
+        {
+            id: 1,
+            severity: "Nhẹ",
+            reason: "Từ chối tiếp nhận dịch vụ Làm nail tại nhà",
+            action: "Cảnh cáo toàn hệ thống & Trừ 5 điểm uy tín",
+            unlock_at: "Không áp dụng",
+            is_active: false
         },
-
-        // 3. Vi phạm / cảnh báo tài khoản (Từ auth_violations)
-        violations: [
-            {
-                id: 1,
-                severity: "Nhẹ",
-                reason: "Từ chối tiếp nhận dịch vụ Làm nail tại nhà",
-                action: "Cảnh cáo toàn hệ thống & Trừ 5 điểm uy tín",
-                unlock_at: "Không áp dụng",
-                is_active: false
-            },
-            {
-                id: 2,
-                severity: "Vừa",
-                reason: "Sử dụng ngôn từ không phù hợp trong khu vực bình luận của Dịch vụ nấu ăn.",
-                action: "Khóa quyền bình luận và đánh giá dịch vụ trong 7 ngày",
-                unlock_at: "03/06/2026 12:00",
-                is_active: true
-            }
-        ]
-    });
+        {
+            id: 2,
+            severity: "Vừa",
+            reason: "Sử dụng ngôn từ không phù hợp trong khu vực bình luận của Dịch vụ nấu ăn.",
+            action: "Khóa quyền bình luận và đánh giá dịch vụ trong 7 ngày",
+            unlock_at: "03/06/2026 12:00",
+            is_active: true
+        }
+    ]
+});
 
     // Các trạng thái quản lý giao diện cá nhân
     const [activeTab, setActiveTab] = useState("account");
@@ -139,6 +138,7 @@ export default function UserProfile() {
                             <img
                                 src={userData.avatar_url}
                                 alt="Ảnh đại diện"
+                                referrerPolicy="no-referrer" 
                                 className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
                             />
                             <label className="absolute bottom-0 right-0 bg-teal text-white p-2 rounded-full cursor-pointer hover:bg-navy transition-colors shadow-md">
