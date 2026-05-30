@@ -37,7 +37,7 @@ export default function Login() {
       (error) => {
         console.log("Lỗi lấy vị trí:", error.message);
         setUserLocation(null);
-        setErrorMsg("Không lấy được vị trí. Vui lòng thử lại!");
+        setErrorMsg("Đang xác định vị trí hiện tại ...");
       },
       {
         enableHighAccuracy: true,
