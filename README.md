@@ -2,19 +2,17 @@
 
 ## Tổng quan
 
-Dự án này bao gồm hai phần chính:
+Dự án này gồm:
 
-1. **Backend**: `backend/auth-service`
-   - Ứng dụng Spring Boot (Java 21)
-   - Chịu trách nhiệm xác thực và đăng ký người dùng
-   - Sử dụng JWT cho bảo mật REST API
-   - Kết nối với MySQL
-
+1. **Backend**: nhiều microservice Spring Boot
+   - `backend/auth-service`
+   - `backend/service-service`
+   - `backend/provider-service`
+   - Mỗi service là ứng dụng Java 21 + Spring Boot, kết nối MySQL
 2. **Frontend**: `frontend/ocean-ui`
    - Ứng dụng React + Vite
    - Giao diện cho người dùng, nhà cung cấp và admin
-   - Sử dụng React Router để điều hướng
-   - Sử dụng Tailwind CSS, Recharts, OpenLayers (`ol`), Framer Motion
+   - Sử dụng React Router, Tailwind CSS, Recharts, OpenLayers (`ol`), Framer Motion
 
 ---
 
@@ -22,83 +20,90 @@ Dự án này bao gồm hai phần chính:
 
 - `backend/auth-service`
   - `pom.xml`: cấu hình Maven và dependency
-  - `src/main/java/com/auth_service`
-    - `controller`: chứa `AuthController` cho login/register
-    - `service`: chứa `AuthService` xử lý logic đăng ký và đăng nhập
-    - `config`: chứa cấu hình bảo mật Spring Security
-    - `security`: chứa JWT filter và user details
-    - `entity`, `dto`, `repository`: mô hình dữ liệu và truy vấn
   - `src/main/resources/application.yaml`: cấu hình server và MySQL
+  - `src/main/java/com/auth_service`: mã nguồn API xác thực
+
+- `backend/service-service`
+  - `pom.xml`: cấu hình Maven và dependency
+  - `src/main/resources/application.yaml`: cấu hình server và MySQL
+  - `src/main/java/com/service_service`: mã nguồn xử lý dịch vụ
+
+- `backend/provider-service`
+  - `pom.xml`: cấu hình Maven và dependency
+  - `src/main/resources/application.yaml`: cấu hình server và MySQL
+  - `src/main/java/com/provider_service`: mã nguồn dành cho nhà cung cấp
 
 - `frontend/ocean-ui`
   - `package.json`: cấu hình npm và dependency
   - `vite.config.js`: cấu hình Vite
   - `src/App.jsx`: entry React
   - `src/routes/AppRouter.jsx`: định nghĩa các route
-  - `src/pages`: chứa các trang cho public/user/provider/admin
+  - `src/pages`: chứa trang cho public/user/provider/admin
   - `src/layouts`: chứa layout cho các nhóm route khác nhau
 
 ---
 
-## Backend - auth-service
+## Backend
 
-### Công nghệ
+### Công nghệ chung
 
 - Java 21
-- Spring Boot
-- Spring Security
-- Spring Data JPA
+- Spring Boot 3.5.x
+- Spring Data JPA / JDBC
 - MySQL
-- JWT (JJWT)
 - Lombok
+- Maven
 
-### Cấu hình hiện tại
+### Các service hiện có
 
-Mặc định backend sử dụng cấu hình trong `backend/auth-service/src/main/resources/application.yaml`:
+#### `backend/auth-service`
+- Port: `8081`
+- Database mặc định: `jdbc:mysql://localhost:3306/auth_db`
+- Chức năng chính: xác thực, đăng ký người dùng, JWT, OAuth2 Google cấu hình qua `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET`
 
-```yaml
-server:
-  port: 8081
+#### `backend/service-service`
+- Port: `8082`
+- Database mặc định: `jdbc:mysql://localhost:3306/auth_db`
+- Chức năng chính: xử lý logic liên quan đến dịch vụ
 
-spring:
-  datasource:
-    url: jdbc:mysql://localhost:3306/auth_db
-    username: root
-    password: 123456
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
-```
+#### `backend/provider-service`
+- Port: `8083`
+- Database mặc định: `jdbc:mysql://localhost:3306/provider_db`
+- Chức năng chính: API cho nhà cung cấp
 
-> Chỉnh sửa giá trị này nếu bạn dùng user/password hoặc database khác.
+### Chạy từng service
 
-### API chính
-
-- `POST /api/auth/register`
-  - Đăng ký tài khoản mới
-- `POST /api/auth/login`
-  - Đăng nhập và trả về JWT
-
-### Bảo mật
-
-- `SecurityConfig` cấu hình JWT và tắt session để dùng REST API stateless
-- `AuthService` sử dụng `BCryptPasswordEncoder` để mã hóa mật khẩu
-- JWT được tạo bằng `JwtService`
-
-### Chạy backend
-
+`auth-service`
 ```bash
 cd backend/auth-service
 ./mvnw spring-boot:run
 ```
-
 Trên Windows:
-
 ```powershell
 cd backend/auth-service
-.
-\mvnw.cmd spring-boot:run
+mvn spring-boot:run
+```
+
+`service-service`
+```bash
+cd backend/service-service
+mvn spring-boot:run
+```
+Trên Windows:
+```powershell
+cd backend/service-service
+mvn spring-boot:run
+```
+
+`provider-service`
+```bash
+cd backend/provider-service
+mvn spring-boot:run
+```
+Trên Windows:
+```powershell
+cd backend/provider-service
+mvn spring-boot:run
 ```
 
 ---
@@ -110,12 +115,24 @@ cd backend/auth-service
 - React 19
 - Vite
 - React Router DOM
-- Tailwind CSS
+- Tailwind CSS 4
 - Framer Motion
 - Recharts
 - OpenLayers
+- Axios
+- Google OAuth
 
-### Các route chính
+### Lệnh chạy
+
+```bash
+cd frontend/ocean-ui
+npm install
+npm run dev
+```
+
+---
+
+## Các route chính
 
 - Public
   - `/`
@@ -148,29 +165,19 @@ cd backend/auth-service
   - `/provider/completed-orders`
   - `/provider/messages`
 
-### Chạy frontend
-
-```bash
-cd frontend/ocean-ui
-npm install
-npm run dev
-```
-
 ---
 
 ## Lưu ý
 
-- Đây là README tổng quan dựa trên trạng thái hiện tại của repo.
-- Nếu bạn triển khai trên máy khác, cần cập nhật `application.yaml` cho MySQL và kiểm tra port backend/frontend.
-- Frontend hiện tại tương tác với backend qua các API đăng nhập/đăng ký. Các tính năng khác có thể cần bổ sung endpoint tương ứng.
+- Cập nhật `application.yaml` nếu bạn dùng cấu hình MySQL khác.
+- Kiểm tra cổng backend khi chạy đồng thời nhiều service.
+- Hiện tại frontend đang tương tác qua API backend; các endpoint khác có thể chưa được triển khai đầy đủ.
 
 ---
 
 ## Mở rộng
 
-Các bước tiếp theo nếu muốn phát triển thêm:
-
-- Thêm API backend cho quản lý dịch vụ, đơn hàng, tin nhắn, khiếu nại
+- Thêm API cho quản lý dịch vụ, đơn hàng, tin nhắn, khiếu nại
 - Hoàn thiện frontend cho các trang yêu cầu dữ liệu từ backend
-- Thêm xác thực JWT trên frontend và lưu token an toàn
-- Triển khai môi trường dev riêng cho backend và frontend
+- Thêm xác thực JWT và bảo mật token trên frontend
+- Thiết lập môi trường dev riêng cho mỗi service

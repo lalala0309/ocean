@@ -1,0 +1,17 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: provider-service 
+  datasource:
+    url: jdbc:mysql://localhost:3306/provider_db
+    username: root
+    password: 123456
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+    show-sql: true
+
