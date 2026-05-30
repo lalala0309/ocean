@@ -106,8 +106,8 @@ public class AuthService {
                         // Tạo Point từ kinh độ và vĩ độ
                         Point point = geometryFactory.createPoint(
                                         new Coordinate(
-                                                        request.getLatitude(),
-                                                        request.getLongitude()));
+                                                        request.getLongitude(),
+                                                        request.getLatitude()));
 
                         // Gán SRID 4326 cho Point
                         point.setSRID(4326);
