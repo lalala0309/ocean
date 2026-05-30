@@ -37,7 +37,7 @@ export default function Login() {
       (error) => {
         console.log("Lỗi lấy vị trí:", error.message);
         setUserLocation(null);
-        setErrorMsg("Đang xác định vị trí hiện tại ...");
+        setErrorMsg("Không lấy được vị trí. Vui lòng thử lại!");
       },
       {
         enableHighAccuracy: true,
@@ -48,13 +48,18 @@ export default function Login() {
   };
 
   const redirectByRole = (role) => {
-    if (role === "ADMIN") navigate("/admin/dashboard");
-    else if (
+    if (role === "ADMIN") {
+      navigate("/admin/dashboard");
+    } else if (
       role === "SERVICE_PROVIDER_INDIVIDUAL" ||
       role === "SERVICE_PROVIDER_ORGANIZATION"
-    ) navigate("/provider/dashboard");
-    else if (role === "STAFF") navigate("/staff");
-    else navigate("/user");
+    ) {
+      navigate("/provider/dashboard");
+    } else if (role === "STAFF") {
+      navigate("/staff");
+    } else {
+      navigate("/user");
+    }
   };
 
   const saveLoginData = (data) => {
@@ -109,6 +114,7 @@ export default function Login() {
       }
 
       const data = await response.json();
+
       saveLoginData(data);
       redirectByRole(data.role);
     } catch (error) {
