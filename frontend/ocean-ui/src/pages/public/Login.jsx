@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mail, Lock, ChevronLeft, MapPin } from "lucide-react";
+import { Mail, Lock, ChevronLeft } from "lucide-react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
 import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
@@ -15,36 +15,39 @@ export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
   const [userLocation, setUserLocation] = useState(null);
 
-  const getCurrentLocation = () => {
+  const getLocationAsync = () => {
     setErrorMsg("");
 
-    if (!navigator.geolocation) {
-      setErrorMsg("Trình duyệt không hỗ trợ lấy vị trí!");
-      return;
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const location = {
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        };
-
-        console.log("Lấy vị trí thành công:", location);
-        setUserLocation(location);
-        setErrorMsg("");
-      },
-      (error) => {
-        console.log("Lỗi lấy vị trí:", error.message);
-        setUserLocation(null);
-        setErrorMsg("Không lấy được vị trí. Vui lòng thử lại!");
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 15000,
-        maximumAge: 0,
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error("Trình duyệt không hỗ trợ lấy vị trí!"));
+        return;
       }
-    );
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const location = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+          };
+
+          console.log("Lấy vị trí thành công:", location);
+          setUserLocation(location);
+          setErrorMsg("");
+          resolve(location);
+        },
+        (error) => {
+          console.log("Lỗi lấy vị trí:", error.message);
+          setUserLocation(null);
+          reject(new Error("Không lấy được vị trí. Vui lòng thử lại!"));
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0,
+        }
+      );
+    });
   };
 
   const redirectByRole = (role) => {
@@ -82,18 +85,13 @@ export default function Login() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
-
-    if (!userLocation) {
-      setErrorMsg("Bạn cần bấm lấy vị trí hiện tại trước khi đăng nhập!");
-      return;
-    }
-
     setIsLoading(true);
 
     try {
-      console.log("Latitude gửi:", userLocation.latitude);
-      console.log("Longitude gửi:", userLocation.longitude);
-      console.log("Vị trí gửi lên backend:", userLocation);
+      const location = userLocation || (await getLocationAsync());
+      console.log("Latitude gửi:", location.latitude);
+      console.log("Longitude gửi:", location.longitude);
+      console.log("Vị trí gửi lên backend:", location);
 
       const response = await fetch("http://localhost:8081/api/auth/login", {
         method: "POST",
@@ -103,8 +101,8 @@ export default function Login() {
         body: JSON.stringify({
           email: email,
           password: password,
-          latitude: userLocation.latitude,
-          longitude: userLocation.longitude,
+          latitude: location.latitude,
+          longitude: location.longitude,
         }),
       });
 
@@ -119,7 +117,7 @@ export default function Login() {
       redirectByRole(data.role);
     } catch (error) {
       console.error("Login Error:", error);
-      setErrorMsg("Không thể kết nối server!");
+      setErrorMsg(error.message || "Không thể kết nối server!");
     } finally {
       setIsLoading(false);
     }
@@ -127,26 +125,22 @@ export default function Login() {
 
   const handleGoogleSuccess = async (credentialResponse) => {
     setErrorMsg("");
-
-    if (!userLocation) {
-      setErrorMsg("Bạn cần bấm lấy vị trí hiện tại trước khi đăng nhập Google!");
-      return;
-    }
-
     setIsLoading(true);
 
     try {
+      const location = userLocation || (await getLocationAsync());
+
       const response = await axios.post("http://localhost:8081/api/auth/google", {
         idToken: credentialResponse.credential,
-        latitude: userLocation.latitude,
-        longitude: userLocation.longitude,
+        latitude: location.latitude,
+        longitude: location.longitude,
       });
 
       saveLoginData(response.data);
       redirectByRole(response.data.roleName || response.data.role);
     } catch (error) {
       console.error("Google Login Error:", error);
-      setErrorMsg("Xác thực tài khoản Google với hệ thống thất bại!");
+      setErrorMsg(error.message || "Xác thực tài khoản Google với hệ thống thất bại!");
     } finally {
       setIsLoading(false);
     }
@@ -163,17 +157,19 @@ export default function Login() {
           <div className="absolute w-[420px] h-[420px] bg-blue-500/20 rounded-full blur-3xl top-[-120px] left-[-120px]" />
           <div className="absolute w-[360px] h-[360px] bg-cyan-500/20 rounded-full blur-3xl bottom-[-120px] right-[-120px]" />
 
-          <img
-            src={wave}
-            alt="Ocean wave"
-            className="absolute bottom-[-180px] left-0 w-full h-[70%] object-cover object-bottom opacity-20 pointer-events-none select-none"
-          />
+          {wave ? (
+            <img
+              src={wave}
+              alt="Ocean wave"
+              className="absolute bottom-[-180px] left-0 w-full h-[70%] object-cover object-bottom opacity-20 pointer-events-none select-none"
+            />
+          ) : null}
 
           <div className="absolute inset-0 bg-[#2F416D]/20 pointer-events-none" />
 
           <div className="absolute z-10 text-white max-w-[500px] w-full left-1/2 top-[31%] -translate-x-1/2 -translate-y-1/2">
             <div className="mb-8">
-              <img src={logo} alt="Ocean Logo" className="h-[52px] object-contain" />
+              {logo ? <img src={logo} alt="Ocean Logo" className="h-[52px] object-contain" /> : null}
             </div>
 
             <h1 className="text-[40px] font-bold leading-tight">
@@ -247,19 +243,9 @@ export default function Login() {
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={getCurrentLocation}
-                className="
-                  w-full h-[38px] rounded-2xl border border-[#CBD9E6]
-                  flex items-center justify-center gap-2
-                  text-[#2F416D] text-sm font-medium
-                  hover:bg-[#F5EFEB] transition
-                "
-              >
-                <MapPin size={16} />
-                {userLocation ? "Đã xác định vị trí thành công" : "Lấy vị trí hiện tại"}
-              </button>
+              <div className="text-[#334155] text-sm text-center py-3 px-4 rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC]">
+                Vị trí sẽ tự động được lấy khi bạn bấm đăng nhập.
+              </div>
 
               {errorMsg && (
                 <span className="text-yellow-600 text-xs font-medium text-center block mt-1">

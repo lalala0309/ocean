@@ -23,141 +23,122 @@ import com.auth_service.security.jwt.JwtService;
 @Service
 public class AuthService {
 
-    @Autowired
-    private AuthUserRepository authUserRepository;
+        @Autowired
+        private AuthUserRepository authUserRepository;
 
-    @Autowired
-    private PasswordEncoder passwordEncoder;
+        @Autowired
+        private PasswordEncoder passwordEncoder;
 
-    @Autowired
-    private JwtService jwtService;
+        @Autowired
+        private JwtService jwtService;
 
-    /*
-     * Đăng ký tài khoản mới
-     */
-    public String register(RegisterRequestDTO request) {
+        /*
+         * Đăng ký tài khoản mới
+         */
+        public String register(RegisterRequestDTO request) {
 
-        // Kiểm tra email tồn tại chưa
-        if (authUserRepository.existsByEmail(request.getEmail())) {
-            return "Email already exists";
-        }
+                // Kiểm tra email tồn tại chưa
+                if (authUserRepository.existsByEmail(request.getEmail())) {
+                        return "Email already exists";
+                }
 
-        // Tạo user mới
-        AuthUser user = new AuthUser();
-        user.setEmail(request.getEmail());
-        user.setPhone(request.getPhone());
-        user.setFullName(request.getFullName());
-        user.setGender(request.getGender());
-        user.setDateOfBirth(request.getDateOfBirth());
+                // Tạo user mới
+                AuthUser user = new AuthUser();
+                user.setEmail(request.getEmail());
+                user.setPhone(request.getPhone());
+                user.setFullName(request.getFullName());
+                user.setGender(request.getGender());
+                user.setDateOfBirth(request.getDateOfBirth());
 
-        // Mã hóa password
-        user.setPasswordHash(
-                passwordEncoder.encode(request.getPassword()));
+                // Mã hóa password
+                user.setPasswordHash(
+                                passwordEncoder.encode(request.getPassword()));
 
-        // Trạng thái mặc định
-        user.setStatus("ACTIVE");
-        user.setEmailVerified(false);
-        user.setPhoneVerified(false);
+                // Trạng thái mặc định
+                user.setStatus("ACTIVE");
+                user.setEmailVerified(false);
+                user.setPhoneVerified(false);
 
-        // Gán role CUSTOMER
-        Role role = new Role();
-        role.setRoleId(5L);
-        user.setRole(role);
+                // Gán role CUSTOMER
+                Role role = new Role();
+                role.setRoleId(5L);
+                user.setRole(role);
 
-        // Lưu database
-        authUserRepository.save(user);
-        return "Register success";
-    }
-
-    /*
-     * Đăng nhập tài khoản
-     */
-    public AuthResponseDTO login(LoginUserRequestDTO request) {
-
-        AuthUser user = authUserRepository
-                .findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
-
-        boolean isMatch = passwordEncoder.matches(
-                request.getPassword(),
-                user.getPasswordHash());
-
-        if (!isMatch) {
-            throw new RuntimeException("Mật khẩu không đúng");
+                // Lưu database
+                authUserRepository.save(user);
+                return "Register success";
         }
 
         /*
-         * Lưu vị trí hiện tại của người dùng khi đăng nhập
-         *
-         * Frontend sẽ lấy GPS từ thiết bị và gửi lên:
-         * - latitude  (vĩ độ)
-         * - longitude (kinh độ)
-         *
-         * Database lưu vị trí bằng kiểu:
-         * POINT SRID 4326
-         *
-         * SRID 4326 (WGS84):
-         * - Chuẩn GPS quốc tế
-         * - Phù hợp với tọa độ lấy từ trình duyệt
-         * - Sau này có thể dùng để tính khoảng cách, tìm dịch vụ gần người dùng
-         *
-         * Lưu ý:
-         * POINT lưu theo thứ tự:
-         * POINT(longitude latitude)
-         *
-         * Ví dụ:
-         * latitude  = 10.0308
-         * longitude = 105.7689
-         *
-         * => POINT(105.7689 10.0308)
+         * Đăng nhập tài khoản
          */
-        System.out.println("Latitude backend nhận: " + request.getLatitude());
-System.out.println("Longitude backend nhận: " + request.getLongitude());
-        if (request.getLatitude() != null && request.getLongitude() != null) {
+        public AuthResponseDTO login(LoginUserRequestDTO request) {
 
-            // Tạo GeometryFactory theo chuẩn GPS SRID 4326
-            GeometryFactory geometryFactory =
-                    new GeometryFactory(
-                            new PrecisionModel(),
-                            4326);
+                AuthUser user = authUserRepository
+                                .findByEmail(request.getEmail())
+                                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
 
-            // Tạo Point từ kinh độ và vĩ độ
-      Point point =
-        geometryFactory.createPoint(
-                new Coordinate(
-                        request.getLatitude(),
-                        request.getLongitude()));
+                boolean isMatch = passwordEncoder.matches(
+                                request.getPassword(),
+                                user.getPasswordHash());
 
-            // Gán SRID 4326 cho Point
-            point.setSRID(4326);
+                if (!isMatch) {
+                        throw new RuntimeException("Mật khẩu không đúng");
+                }
 
-            // Lưu vị trí hiện tại của người dùng vào cột location
-            user.setLocation(point);
+                /*
+                 * Lưu vị trí hiện tại của người dùng khi đăng nhập
+                 *
+                 * Frontend sẽ lấy GPS từ thiết bị và gửi lên:
+                 * - latitude (vĩ độ)
+                 * - longitude (kinh độ)
+                 *
+                 * Database lưu vị trí bằng kiểu POINT SRID 4326
+                 * POINT lưu theo thứ tự: POINT(longitude latitude)
+                 *
+                 */
+                System.out.println("Latitude backend nhận: " + request.getLatitude());
+                System.out.println("Longitude backend nhận: " + request.getLongitude());
+                if (request.getLatitude() != null && request.getLongitude() != null) {
 
-            // Lưu thời điểm cập nhật vị trí gần nhất
-            user.setLocationUpdatedAt(LocalDateTime.now());
+                        // Tạo GeometryFactory theo chuẩn GPS SRID 4326
+                        GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+                        // Tạo Point từ kinh độ và vĩ độ
+                        Point point = geometryFactory.createPoint(
+                                        new Coordinate(
+                                                        request.getLatitude(),
+                                                        request.getLongitude()));
 
-            // Cập nhật user vào database
-            authUserRepository.save(user);
+                        // Gán SRID 4326 cho Point
+                        point.setSRID(4326);
+
+                        // Lưu vị trí hiện tại của người dùng vào cột location
+                        user.setLocation(point);
+
+                        // Lưu thời điểm cập nhật vị trí gần nhất
+                        user.setLocationUpdatedAt(LocalDateTime.now());
+
+                        // Cập nhật user vào database
+                        authUserRepository.save(user);
+                }
+
+                UserDetails userDetails = User
+                                .withUsername(user.getEmail())
+                                .password(user.getPasswordHash())
+                                .authorities(user.getRole().getName())
+                                .build();
+
+                String token = jwtService.generateToken(userDetails);
+
+                return AuthResponseDTO.builder()
+                                .authId(user.getAuthId())
+                                .fullName(user.getFullName())
+                                .email(user.getEmail())
+                                .role(user.getRole().getName())
+                                .roleName(user.getRole().getName())
+                                .roleDisplay(user.getRole().getDisplayName())
+                                .token(token)
+                                .avatarUrl(user.getAvatarUrl())
+                                .build();
         }
-
-        UserDetails userDetails = User
-                .withUsername(user.getEmail())
-                .password(user.getPasswordHash())
-                .authorities(user.getRole().getName())
-                .build();
-
-        String token = jwtService.generateToken(userDetails);
-
-        return AuthResponseDTO.builder()
-                .authId(user.getAuthId())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .role(user.getRole().getName())
-                .roleName(user.getRole().getName())
-                .roleDisplay(user.getRole().getDisplayName())
-                .token(token)
-                .avatarUrl(user.getAvatarUrl())
-                .build();
-    }
 }

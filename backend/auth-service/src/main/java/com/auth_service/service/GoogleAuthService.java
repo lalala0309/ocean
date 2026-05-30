@@ -57,13 +57,13 @@ public class GoogleAuthService {
                 throw new RuntimeException("Token Google không hợp lệ!");
             }
 
-            // Bước 2: Lấy thông tin từ Google
+            // Lấy thông tin từ Google
             GoogleIdToken.Payload payload = idToken.getPayload();
             String email = payload.getEmail();
             String nameFromGoogle = (String) payload.get("name");
             String avatarFromGoogle = (String) payload.get("picture");
 
-            // Bước 3: Kiểm tra user đã tồn tại chưa
+            // Kiểm tra user đã tồn tại chưa
             Optional<AuthUser> userOptional = authUserRepository.findByEmail(email);
             AuthUser authUser;
 
@@ -91,7 +91,7 @@ public class GoogleAuthService {
             }
 
             /*
-             * Bước 3.5: Kiểm tra tài khoản trước khi tạo JWT
+             * Kiểm tra tài khoản trước khi tạo JWT
              * User mới (authId == null) → bỏ qua, cho đăng ký bình thường
              * User cũ → check BANNED / INACTIVE / đang bị khóa tạm thời
              * Ném RuntimeException → AuthController bắt → trả 400 + message
@@ -99,21 +99,19 @@ public class GoogleAuthService {
             validateUserStatus(authUser);
 
             /*
-            * Lưu vị trí người dùng đăng nhập Google
-            */
+             * Lưu vị trí người dùng đăng nhập Google
+             */
             if (requestDTO.getLatitude() != null
                     && requestDTO.getLongitude() != null) {
 
-                GeometryFactory geometryFactory =
-                        new GeometryFactory(
-                                new PrecisionModel(),
-                                4326);
+                GeometryFactory geometryFactory = new GeometryFactory(
+                        new PrecisionModel(),
+                        4326);
 
-                Point point =
-                        geometryFactory.createPoint(
-                                new Coordinate(
-                                        requestDTO.getLatitude(),
-                                        requestDTO.getLongitude()));
+                Point point = geometryFactory.createPoint(
+                        new Coordinate(
+                                requestDTO.getLatitude(),
+                                requestDTO.getLongitude()));
 
                 point.setSRID(4326);
 
@@ -121,10 +119,10 @@ public class GoogleAuthService {
                 authUser.setLocationUpdatedAt(LocalDateTime.now());
             }
 
-            // Bước 4: Lưu DB
+            // Lưu DB
             authUserRepository.save(authUser);
 
-            // Bước 5: Tạo JWT
+            // Tạo JWT
             UserDetails userDetails = new User(
                     authUser.getEmail(),
                     "",
@@ -134,7 +132,7 @@ public class GoogleAuthService {
 
             String jwtToken = jwtService.generateToken(userDetails);
 
-            // Bước 6: Trả về DTO
+            // Trả về DTO
             return AuthResponseDTO.builder()
                     .authId(authUser.getAuthId())
                     .fullName(authUser.getFullName())
@@ -155,7 +153,7 @@ public class GoogleAuthService {
     }
 
     /*
-     * Lớp 1: chặn ngay lúc đăng nhập
+     * CHẶN NGAY LÚC ĐĂNG NHẬP:
      *
      * authId == null → user mới, chưa có trong DB
      * → bỏ qua toàn bộ, cho tạo tài khoản
