@@ -30,13 +30,23 @@ export default function Topbar() {
         localStorage.removeItem("email");
         localStorage.removeItem("role");
 
+        // Xóa thêm các khóa lưu bởi Google login để tránh "dính" tài khoản Google
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("tokenType");
+        localStorage.removeItem("userName");
+        localStorage.removeItem("userEmail");
+        localStorage.removeItem("userAvatar");
+        localStorage.removeItem("userRoleId");
+        localStorage.removeItem("userRoleName");
+        localStorage.removeItem("userRoleDisplay");
+
         navigate("/login");
     };
 
     const location = useLocation();
-    const userName   = localStorage.getItem("userName")        || "Người dùng";
-    const userAvatar = localStorage.getItem("userAvatar")      || "";
-    const userRole   = localStorage.getItem("userRoleDisplay") || "Thành viên";
+    const userName = localStorage.getItem("userName") || "Người dùng";
+    const userAvatar = localStorage.getItem("userAvatar") || "";
+    const userRole = localStorage.getItem("userRoleDisplay") || "Thành viên";
 
     const hideSearchBar =
         location.pathname === "/user/booking-map" ||
@@ -239,16 +249,12 @@ export default function Topbar() {
                             <img
                                 src={userAvatar}
                                 alt="User avatar"
-                                referrerPolicy="no-referrer" 
+                                referrerPolicy="no-referrer"
                                 className="w-8.5 h-8.5 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
                             />
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
-<<<<<<< HEAD
-                                    {userName}
-=======
                                     {fullName || "Người dùng"}
->>>>>>> 84c002dbc5b23b1bc90dd15e75ec220b3d9bdea7
                                 </span>
                                 <span className="text-[10px] text-sky/60">{userRole}</span>
                             </div>

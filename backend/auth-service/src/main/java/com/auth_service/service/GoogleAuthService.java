@@ -10,9 +10,13 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.PrecisionModel;
 
+import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.GoogleLoginRequestDTO;
-import com.auth_service.dto.GoogleLoginResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.AuthViolation;
 import com.auth_service.entity.Role;
@@ -39,15 +43,14 @@ public class GoogleAuthService {
     private final RoleRepository roleRepository;
     private final JwtService jwtService;
 
-    public GoogleLoginResponseDTO loginWithGoogle(GoogleLoginRequestDTO requestDTO) {
+    public AuthResponseDTO loginWithGoogle(GoogleLoginRequestDTO requestDTO) {
         try {
             // Bước 1: Xác thực idToken với Google
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
                     new NetHttpTransport(),
-                    new GsonFactory()
-            )
-            .setAudience(Collections.singletonList(clientId))
-            .build();
+                    new GsonFactory())
+                    .setAudience(Collections.singletonList(clientId))
+                    .build();
 
             GoogleIdToken idToken = verifier.verify(requestDTO.getIdToken());
             if (idToken == null) {
@@ -55,10 +58,10 @@ public class GoogleAuthService {
             }
 
             // Bước 2: Lấy thông tin từ Google
-            GoogleIdToken.Payload payload   = idToken.getPayload();
-            String email                    = payload.getEmail();
-            String nameFromGoogle           = (String) payload.get("name");
-            String avatarFromGoogle         = (String) payload.get("picture");
+            GoogleIdToken.Payload payload = idToken.getPayload();
+            String email = payload.getEmail();
+            String nameFromGoogle = (String) payload.get("name");
+            String avatarFromGoogle = (String) payload.get("picture");
 
             // Bước 3: Kiểm tra user đã tồn tại chưa
             Optional<AuthUser> userOptional = authUserRepository.findByEmail(email);
@@ -73,18 +76,18 @@ public class GoogleAuthService {
                 authUser.setRole(defaultRole);
                 authUser.setEmail(email);
                 authUser.setFullName(nameFromGoogle);
-                authUser.setAvataUrl(avatarFromGoogle);
+                authUser.setAvatarUrl(avatarFromGoogle);
                 authUser.setPasswordHash("");
                 authUser.setStatus("ACTIVE");
                 authUser.setEmailVerified(true);
                 authUser.setPhoneVerified(false);
-                authUser.setCreateAt(LocalDateTime.now());
-                authUser.setUpdateAt(LocalDateTime.now());
+                authUser.setCreatedAt(LocalDateTime.now());
+                authUser.setUpdatedAt(LocalDateTime.now());
             } else {
                 authUser = userOptional.get();
                 authUser.setFullName(nameFromGoogle);
-                authUser.setAvataUrl(avatarFromGoogle);
-                authUser.setUpdateAt(LocalDateTime.now());
+                authUser.setAvatarUrl(avatarFromGoogle);
+                authUser.setUpdatedAt(LocalDateTime.now());
             }
 
             /*
@@ -95,6 +98,29 @@ public class GoogleAuthService {
              */
             validateUserStatus(authUser);
 
+            /*
+            * Lưu vị trí người dùng đăng nhập Google
+            */
+            if (requestDTO.getLatitude() != null
+                    && requestDTO.getLongitude() != null) {
+
+                GeometryFactory geometryFactory =
+                        new GeometryFactory(
+                                new PrecisionModel(),
+                                4326);
+
+                Point point =
+                        geometryFactory.createPoint(
+                                new Coordinate(
+                                        requestDTO.getLatitude(),
+                                        requestDTO.getLongitude()));
+
+                point.setSRID(4326);
+
+                authUser.setLocation(point);
+                authUser.setLocationUpdatedAt(LocalDateTime.now());
+            }
+
             // Bước 4: Lưu DB
             authUserRepository.save(authUser);
 
@@ -104,19 +130,20 @@ public class GoogleAuthService {
                     "",
                     Collections.singletonList(
                             new SimpleGrantedAuthority(
-                                    "ROLE_" + authUser.getRole().getName())
-                    )
-            );
+                                    "ROLE_" + authUser.getRole().getName())));
 
             String jwtToken = jwtService.generateToken(userDetails);
 
             // Bước 6: Trả về DTO
-            return GoogleLoginResponseDTO.builder()
-                    .accessToken(jwtToken)
-                    .tokenType("Bearer")
-                    .roleId(authUser.getRole().getRoleID())
+            return AuthResponseDTO.builder()
+                    .authId(authUser.getAuthId())
+                    .fullName(authUser.getFullName())
+                    .email(authUser.getEmail())
+                    .role(authUser.getRole().getName())
                     .roleName(authUser.getRole().getName())
                     .roleDisplay(authUser.getRole().getDisplayName())
+                    .token(jwtToken)
+                    .avatarUrl(authUser.getAvatarUrl())
                     .build();
 
         } catch (RuntimeException e) {
@@ -131,15 +158,16 @@ public class GoogleAuthService {
      * Lớp 1: chặn ngay lúc đăng nhập
      *
      * authId == null → user mới, chưa có trong DB
-     *               → bỏ qua toàn bộ, cho tạo tài khoản
+     * → bỏ qua toàn bộ, cho tạo tài khoản
      *
-     * BANNED        → bị ban vĩnh viễn
-     * INACTIVE      → chưa kích hoạt
-     * locks         → đang bị khóa tạm thời, chưa hết hạn
+     * BANNED → bị ban vĩnh viễn
+     * INACTIVE → chưa kích hoạt
+     * locks → đang bị khóa tạm thời, chưa hết hạn
      */
     private void validateUserStatus(AuthUser authUser) {
 
-        if (authUser.getAuthId() == null) return;
+        if (authUser.getAuthId() == null)
+            return;
 
         if ("BANNED".equals(authUser.getStatus())) {
             throw new RuntimeException(
@@ -159,7 +187,7 @@ public class GoogleAuthService {
             AuthViolation v = locks.get(0);
             throw new RuntimeException(
                     "Tài khoản bị khóa đến " + v.getUnlockAt()
-                    + ". Lý do: " + v.getReason());
+                            + ". Lý do: " + v.getReason());
         }
     }
 }

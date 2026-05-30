@@ -18,12 +18,8 @@ import lombok.Setter;
 public class Role {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-<<<<<<< HEAD
-    @Column(name = "role_id") 
-    private Long roleID;
-=======
+    @Column(name = "role_id")
     private Long roleId;
->>>>>>> 84c002dbc5b23b1bc90dd15e75ec220b3d9bdea7
 
     private String name;
 

@@ -1,17 +1,23 @@
 package com.auth_service.service;
 
+import java.time.LocalDateTime;
+
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 
+import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
 import com.auth_service.repository.AuthUserRepository;
 import com.auth_service.dto.LoginUserRequestDTO;
-import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.security.jwt.JwtService;
 
 @Service
@@ -66,7 +72,7 @@ public class AuthService {
     /*
      * Đăng nhập tài khoản
      */
-    public LoginUserResponseDTO login(LoginUserRequestDTO request) {
+    public AuthResponseDTO login(LoginUserRequestDTO request) {
 
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
@@ -80,6 +86,61 @@ public class AuthService {
             throw new RuntimeException("Mật khẩu không đúng");
         }
 
+        /*
+         * Lưu vị trí hiện tại của người dùng khi đăng nhập
+         *
+         * Frontend sẽ lấy GPS từ thiết bị và gửi lên:
+         * - latitude  (vĩ độ)
+         * - longitude (kinh độ)
+         *
+         * Database lưu vị trí bằng kiểu:
+         * POINT SRID 4326
+         *
+         * SRID 4326 (WGS84):
+         * - Chuẩn GPS quốc tế
+         * - Phù hợp với tọa độ lấy từ trình duyệt
+         * - Sau này có thể dùng để tính khoảng cách, tìm dịch vụ gần người dùng
+         *
+         * Lưu ý:
+         * POINT lưu theo thứ tự:
+         * POINT(longitude latitude)
+         *
+         * Ví dụ:
+         * latitude  = 10.0308
+         * longitude = 105.7689
+         *
+         * => POINT(105.7689 10.0308)
+         */
+        System.out.println("Latitude backend nhận: " + request.getLatitude());
+System.out.println("Longitude backend nhận: " + request.getLongitude());
+        if (request.getLatitude() != null && request.getLongitude() != null) {
+
+            // Tạo GeometryFactory theo chuẩn GPS SRID 4326
+            GeometryFactory geometryFactory =
+                    new GeometryFactory(
+                            new PrecisionModel(),
+                            4326);
+
+            // Tạo Point từ kinh độ và vĩ độ
+      Point point =
+        geometryFactory.createPoint(
+                new Coordinate(
+                        request.getLatitude(),
+                        request.getLongitude()));
+
+            // Gán SRID 4326 cho Point
+            point.setSRID(4326);
+
+            // Lưu vị trí hiện tại của người dùng vào cột location
+            user.setLocation(point);
+
+            // Lưu thời điểm cập nhật vị trí gần nhất
+            user.setLocationUpdatedAt(LocalDateTime.now());
+
+            // Cập nhật user vào database
+            authUserRepository.save(user);
+        }
+
         UserDetails userDetails = User
                 .withUsername(user.getEmail())
                 .password(user.getPasswordHash())
@@ -88,11 +149,15 @@ public class AuthService {
 
         String token = jwtService.generateToken(userDetails);
 
-        return new LoginUserResponseDTO(
-                user.getAuthId(),
-                user.getFullName(),
-                user.getEmail(),
-                user.getRole().getName(),
-                token);
+        return AuthResponseDTO.builder()
+                .authId(user.getAuthId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .role(user.getRole().getName())
+                .roleName(user.getRole().getName())
+                .roleDisplay(user.getRole().getDisplayName())
+                .token(token)
+                .avatarUrl(user.getAvatarUrl())
+                .build();
     }
 }
