@@ -6,8 +6,11 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+<<<<<<< HEAD
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
+=======
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
@@ -34,6 +37,7 @@ public class UserService {
         }
         return listUserResponse;
     }
+<<<<<<< HEAD
 
     /*
      * Lấy profile của user đang đăng nhập
@@ -126,3 +130,6 @@ public class UserService {
                 .build();
     }
 }
+=======
+}
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1

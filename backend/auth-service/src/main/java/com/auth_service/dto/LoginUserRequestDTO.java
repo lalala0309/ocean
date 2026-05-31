@@ -19,4 +19,6 @@ public class LoginUserRequestDTO {
     // lúc đăng nhập cần gửi thêm vị trí chuẩn GPS (toạ độ là kinh độ và vĩ độ, viết
     // code lấy ở frontend gửi qua đây)
     // chỗ này nhớ thêm location để đăng nhập
+    private Double latitude;
+    private Double longitude;
 }

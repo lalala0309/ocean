@@ -1,10 +1,10 @@
-package com.service_service;
+package com.provider_service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 
 @SpringBootTest
-class ServiceServiceApplicationTests {
+class ProviderServiceApplicationTests {
 
 	@Test
 	void contextLoads() {

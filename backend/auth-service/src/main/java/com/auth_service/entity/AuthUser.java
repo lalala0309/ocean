@@ -3,6 +3,8 @@ package com.auth_service.entity;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+import org.locationtech.jts.geom.Point;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -55,6 +57,12 @@ public class AuthUser {
 
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
+
+    @Column(name = "location", columnDefinition = "POINT SRID 4326")
+    private Point location;
+
+    @Column(name = "location_updated_at")
+    private LocalDateTime locationUpdatedAt;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;

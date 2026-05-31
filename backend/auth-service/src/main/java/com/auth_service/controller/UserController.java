@@ -13,13 +13,20 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+<<<<<<< HEAD
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
+=======
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.service.UserService;
 
 import lombok.RequiredArgsConstructor;
+<<<<<<< HEAD
 ;
+=======
+import java.util.List;
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
 
 @RestController
 @RequestMapping("/api/users")
@@ -33,6 +40,7 @@ public class UserController {
     public List<UserResponseDTO> getAll() {
         return userService.getAllUsers();
     }
+<<<<<<< HEAD
      /*
      * GET /api/users/profile
      * Authorization: Bearer eyJ...
@@ -77,3 +85,6 @@ public ResponseEntity<?> updateProfile(
     }
 }
 }
+=======
+}
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1

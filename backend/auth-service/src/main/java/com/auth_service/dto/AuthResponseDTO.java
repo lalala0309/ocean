@@ -16,8 +16,6 @@ public class AuthResponseDTO {
     private String role;
     private String roleName;
     private String roleDisplay;
-    private String accessToken;
-    private String tokenType;
     private String token;
     private String avatarUrl;
 }
