@@ -44,9 +44,31 @@ export default function Topbar() {
     };
 
     const location = useLocation();
-    const userName = localStorage.getItem("userName") || "Người dùng";
-    const userAvatar = localStorage.getItem("userAvatar") || "";
-    const userRole = localStorage.getItem("userRoleDisplay") || "Thành viên";
+    const [userName,   setUserName]   = useState(
+        localStorage.getItem("fullName") || localStorage.getItem("userName") || "Người dùng"
+    );
+    const [userAvatar, setUserAvatar] = useState(
+        localStorage.getItem("userAvatar") || ""
+    );
+    const [userRole,   setUserRole]   = useState(
+        localStorage.getItem("roleDisplay") || localStorage.getItem("userRoleDisplay") || "Thành viên"
+    );
+
+    // ← THÊM: lắng nghe thay đổi localStorage từ UserProfile
+    useEffect(() => {
+        const handleStorageChange = () => {
+            setUserName(
+                localStorage.getItem("fullName") || localStorage.getItem("userName") || "Người dùng"
+            );
+            setUserAvatar(localStorage.getItem("userAvatar") || "");
+            setUserRole(
+                localStorage.getItem("roleDisplay") || localStorage.getItem("userRoleDisplay") || "Thành viên"
+            );
+        };
+
+        window.addEventListener("storage", handleStorageChange);
+        return () => window.removeEventListener("storage", handleStorageChange);
+    }, []);
 
     const hideSearchBar =
         location.pathname === "/user/booking-map" ||
@@ -254,7 +276,7 @@ export default function Topbar() {
                             />
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
-                                    {fullName || "Người dùng"}
+                                    {fullName || userName || "Người dùng"}
                                 </span>
                                 <span className="text-[10px] text-sky/60">{userRole}</span>
                             </div>

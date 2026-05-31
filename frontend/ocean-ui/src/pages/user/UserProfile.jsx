@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     Camera,
     Mail,
@@ -15,8 +16,24 @@ import {
     Eye,
     EyeOff
 } from "lucide-react";
-
+import axios from "axios";
 export default function UserProfile() {
+    const navigate = useNavigate();
+    const mapGender = (g) => ({
+        "MALE":   "Nam",
+        "FEMALE": "Nữ",
+        "OTHER":  "Khác",
+        "Nam":    "Nam",
+        "Nữ":     "Nữ",
+        "Khác":   "Khác",
+    }[g] || "");
+   /*
+     * Nhận biết tài khoản Google qua avatar URL
+     * googleusercontent.com → ảnh Google → tài khoản Google
+     */
+    const isGoogleAccount = localStorage.getItem("userAvatar")
+        ?.includes("googleusercontent.com") ?? false;
+
     const [userData, setUserData] = useState({
     // ← ĐỌC từ localStorage thay vì hardcode
     full_name:  localStorage.getItem("userName")        || "Người dùng",
@@ -69,28 +86,79 @@ export default function UserProfile() {
     const [isEditingBasic, setIsEditingBasic] = useState(false);
     const [showFullPhone, setShowFullPhone] = useState(false);
     const [basicForm, setBasicForm] = useState({ ...userData });
+    const [loading, setLoading]               = useState(false);
 
-    // Thay đổi Avatar & Ảnh bìa
-    const handleFileChange = (e, field) => {
-        const file = e.target.files[0];
-        if (file) {
-            const fakeUrl = URL.createObjectURL(file);
-            setUserData(prev => ({ ...prev, [field]: fakeUrl }));
+        /*
+     * Load profile từ API khi component mount
+     * Ghi đè localStorage bằng data thật từ DB
+     */
+useEffect(() => {
+    const fetchProfile = async () => {
+        try {
+            const token = localStorage.getItem("token");
+            if (!token) {
+                navigate("/login");
+                return;
+            }
+
+            const res = await axios.get(
+                "http://localhost:8081/api/users/profile",
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
+
+            const d = res.data;
+            const updated = {
+                full_name:     d.fullName    || localStorage.getItem("userName") || "",
+                email:         d.email       || localStorage.getItem("userEmail") || "",
+                avatar_url:    d.avatarUrl   || localStorage.getItem("userAvatar") || "",
+                phone:         d.phone       || "",
+                gender: mapGender(d.gender),
+                date_of_birth: d.dateOfBirth || "",
+                status:        d.status === "ACTIVE" ? "HOẠT ĐỘNG" : (d.status || "HOẠT ĐỘNG"),
+                created_at:    d.createdAt
+                ? new Date(d.createdAt).toLocaleDateString("vi-VN", {
+                    day: "2-digit", month: "2-digit", year: "numeric"
+                })
+                : "Chưa xác định",
+            };
+
+            setUserData(prev => ({ ...prev, ...updated }));
+            setBasicForm(prev => ({ ...prev, ...updated }));
+
+        } catch (err) {
+            if (err.response?.status === 401 || err.response?.status === 403) {
+                    localStorage.clear();
+                    navigate("/login");
+                    return;
+            }
+            console.error("Lỗi load profile:", err);
         }
     };
+    fetchProfile();
+}, []);
 
-    // Cập nhật thông tin cơ bản công khai
-    const handleSaveBasicInfo = () => {
-        setUserData(prev => ({
-            ...prev,
-            full_name: basicForm.full_name,
-            email: basicForm.email,
-            phone: basicForm.phone,
-            gender: basicForm.gender,
-            date_of_birth: basicForm.date_of_birth
-        }));
-        setIsEditingBasic(false);
-    };
+    // Thay đổi Avatar & Ảnh bìa
+const handleFileChange = async (e, field) => {
+    if (isGoogleAccount && field === "avatar_url") return;
+    const file = e.target.files[0];
+    if (!file) return;
+
+    // Hiển thị preview ngay
+    const previewUrl = URL.createObjectURL(file);
+    setUserData(prev => ({ ...prev, [field]: previewUrl }));
+
+    if (field === "avatar_url") {
+        // Convert sang Base64 để gửi lên backend
+        const reader = new FileReader();
+        reader.onloadend = () => {
+            setBasicForm(prev => ({
+                ...prev,
+                avatar_url: reader.result // base64 string
+            }));
+        };
+        reader.readAsDataURL(file);
+    }
+};
 
     // Hàm tính tuổi từ ngày sinh
     const calculateAge = (dateString) => {
@@ -111,6 +179,77 @@ export default function UserProfile() {
         return phoneStr.replace(/(\d{4})(\d{3})(\d{3})/, "$1***$3");
     };
 
+    const handleSaveBasicInfo = async () => {
+        setLoading(true);
+        try {
+            const token = localStorage.getItem("token");
+
+            /*
+             * Tài khoản LOCAL → gửi tất cả field có giá trị
+             * Tài khoản GOOGLE → chỉ gửi phone, gender, dateOfBirth
+             * Field null/rỗng → không gửi → backend giữ nguyên
+             */
+            const payload = {};
+
+            if (!isGoogleAccount) {
+                if (basicForm.full_name)  payload.fullName  = basicForm.full_name;
+                if (basicForm.email)      payload.email     = basicForm.email;
+                if (basicForm.avatar_url?.startsWith("data:image")) {
+                payload.avatarUrl = basicForm.avatar_url;
+            }
+            }
+
+            if (basicForm.phone)         payload.phone       = basicForm.phone;
+            if (basicForm.gender)        payload.gender      = basicForm.gender;
+            if (basicForm.date_of_birth) payload.dateOfBirth = basicForm.date_of_birth;
+
+            const response = await axios.put(
+                "http://localhost:8081/api/users/profile",
+                payload,
+                {
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        "Content-Type": "application/json"
+                    }
+                }
+            );
+
+            const d = response.data;
+            setUserData(prev => ({
+                ...prev,
+                full_name:     d.fullName    || prev.full_name,
+                email:         d.email       || prev.email,
+                phone:         d.phone       || prev.phone,
+                gender:        d.gender      || prev.gender,
+                date_of_birth: d.dateOfBirth || prev.date_of_birth,
+                avatar_url:    d.avatarUrl   || prev.avatar_url,
+            }));
+
+                        // Thêm vào handleSaveBasicInfo sau khi setUserData:
+            if (d.fullName) {
+                localStorage.setItem("fullName", d.fullName);
+                localStorage.setItem("userName", d.fullName);
+            }
+            if (d.avatarUrl) localStorage.setItem("userAvatar", d.avatarUrl);
+
+            window.dispatchEvent(new Event("storage")); // ← thông báo Topbar cập nhật
+            if (d.email)     localStorage.setItem("userEmail",  d.email);
+
+            setIsEditingBasic(false);
+            alert("Cập nhật thông tin thành công!");
+
+        } catch (error) {
+            if (error.response?.status === 401 || error.response?.status === 403) {
+                localStorage.clear();
+                navigate("/login");
+                return;
+            }
+            console.error("Lỗi cập nhật:", error);
+            alert(error.response?.data?.error || "Cập nhật thất bại!");
+        } finally {
+            setLoading(false);
+        }
+    };
     return (
         <div className="w-full min-h-screen bg-[#f8fafc] text-navy pb-12">
 
@@ -138,22 +277,46 @@ export default function UserProfile() {
                             <img
                                 src={userData.avatar_url}
                                 alt="Ảnh đại diện"
-                                referrerPolicy="no-referrer" 
+                                referrerPolicy="no-referrer"
                                 className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
                             />
-                            <label className="absolute bottom-0 right-0 bg-teal text-white p-2 rounded-full cursor-pointer hover:bg-navy transition-colors shadow-md">
-                                <Camera size={12} />
-                                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileChange(e, "avatar_url")} />
-                            </label>
+                            {/* ← Chỉ hiện khi đang edit VÀ không phải Google */}
+                            {isEditingBasic && !isGoogleAccount && (
+                                <label className="absolute bottom-0 right-0 bg-teal text-white p-2 rounded-full cursor-pointer hover:bg-navy transition-colors shadow-md">
+                                    <Camera size={12} />
+                                    <input type="file" accept="image/*" className="hidden" onChange={(e) => handleFileChange(e, "avatar_url")} />
+                                </label>
+                            )}
                         </div>
 
                         {/* HIỂN THỊ THÔNG TIN CƠ BẢN Ở DƯỚI */}
                         {!isEditingBasic ? (
                             <div>
-                                <div className="text-center">
+                                <div className="flex items-center justify-center gap-1.5">
                                     <h2 className="text-lg font-extrabold text-navy tracking-tight">{userData.full_name}</h2>
-
+                                    <button
+                                        onClick={() => {
+                                            if (isGoogleAccount) return;
+                                            setBasicForm({ ...userData });
+                                            setIsEditingBasic(true);
+                                        }}
+                                        title={isGoogleAccount
+                                            ? "Tài khoản Google không thể chỉnh sửa tên"
+                                            : "Chỉnh sửa thông tin"}
+                                        className={`p-1 rounded-md transition-colors ${
+                                            isGoogleAccount
+                                                ? "text-navy/20 cursor-not-allowed"
+                                                : "text-teal hover:bg-teal/10 cursor-pointer"
+                                        }`}
+                                    >
+                                        <Edit3 size={13} />
+                                    </button>
                                 </div>
+                                {isGoogleAccount && (
+                                    <p className="text-[9px] text-amber-500 font-semibold text-center mt-1">
+                                        ⚠️ Tài khoản Google
+                                    </p>
+                                )}
 
                                 <div className="mt-2 space-y-3 text-left text-[11px] border-t border-sky/10 pt-4">
                                     <div className="flex flex-col gap-1">
@@ -223,14 +386,20 @@ export default function UserProfile() {
                             <div className="space-y-3 text-[11px] animate-fadeIn">
                                 <div className="border-b border-sky/10 pb-1.5 mb-1">
                                     <h3 className="font-black text-xs text-teal">Chỉnh sửa thông tin</h3>
+                                    {isGoogleAccount && (
+                                        <p className="text-[9px] text-amber-500 font-semibold mt-1">
+                                            ⚠️ Tài khoản Google không thể thay đổi tên, email và ảnh đại diện.
+                                        </p>
+                                    )}
                                 </div>
                                 <div>
                                     <label className="text-[9px] font-bold text-teal uppercase block mb-0.5">Họ và tên</label>
                                     <input
                                         type="text"
                                         value={basicForm.full_name}
-                                        onChange={e => setBasicForm({ ...basicForm, full_name: e.target.value })}
-                                        className="w-full bg-slate-50 border border-sky/20 rounded-lg p-2 text-navy font-semibold focus:outline-none focus:border-teal"
+                                        onChange={e => !isGoogleAccount && setBasicForm({ ...basicForm, full_name: e.target.value })}
+                                        disabled={isGoogleAccount}
+                                        className={`w-full bg-slate-50 border border-sky/20 rounded-lg p-2 text-navy font-semibold focus:outline-none focus:border-teal ${isGoogleAccount ? "opacity-50 cursor-not-allowed" : ""}`}
                                     />
                                 </div>
                                 <div>
@@ -238,8 +407,9 @@ export default function UserProfile() {
                                     <input
                                         type="email"
                                         value={basicForm.email}
-                                        onChange={e => setBasicForm({ ...basicForm, email: e.target.value })}
-                                        className="w-full bg-slate-50 border border-sky/20 rounded-lg p-2 text-navy font-semibold focus:outline-none focus:border-teal"
+                                        onChange={e => !isGoogleAccount && setBasicForm({ ...basicForm, email: e.target.value })}
+                                        disabled={isGoogleAccount}
+                                        className={`w-full bg-slate-50 border border-sky/20 rounded-lg p-2 text-navy font-semibold focus:outline-none focus:border-teal ${isGoogleAccount ? "opacity-50 cursor-not-allowed" : ""}`}
                                     />
                                 </div>
                                 <div>
@@ -259,6 +429,7 @@ export default function UserProfile() {
                                             onChange={e => setBasicForm({ ...basicForm, gender: e.target.value })}
                                             className="w-full bg-slate-50 border border-sky/20 rounded-lg p-2 text-navy font-semibold focus:outline-none cursor-pointer"
                                         >
+                                            <option value="">-- Chọn --</option>
                                             <option value="Nam">Nam</option>
                                             <option value="Nữ">Nữ</option>
                                             <option value="Khác">Khác</option>
@@ -278,6 +449,7 @@ export default function UserProfile() {
                                 <div className="flex gap-2 pt-2 border-t border-sky/10">
                                     <button
                                         onClick={() => setIsEditingBasic(false)}
+                                        disabled={loading}
                                         className="flex-1 border border-teal/20 text-teal hover:bg-slate-50 font-bold py-2 rounded-lg transition-colors"
                                     >
                                         Hủy
@@ -286,7 +458,7 @@ export default function UserProfile() {
                                         onClick={handleSaveBasicInfo}
                                         className="flex-1 bg-navy hover:bg-teal text-white font-bold py-2 rounded-lg transition-colors flex items-center justify-center gap-1"
                                     >
-                                        <Check size={12} /> Lưu lại
+                                        {loading ? "Đang lưu..." : <><Check size={12} /> Lưu lại</>}
                                     </button>
                                 </div>
                             </div>

@@ -47,6 +47,10 @@ export default function Login() {
       localStorage.setItem("roleName", data.roleName);
       localStorage.setItem("roleDisplay", data.roleDisplay);
 
+      localStorage.setItem("userName",    data.fullName);
+      localStorage.setItem("userEmail",   data.email);
+      localStorage.setItem("userAvatar",  data.avatarUrl || "");
+
       if (data.role === "ADMIN") {
         navigate("/admin/dashboard");
       } else if (

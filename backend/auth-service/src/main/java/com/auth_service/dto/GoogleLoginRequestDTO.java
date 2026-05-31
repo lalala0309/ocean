@@ -6,5 +6,5 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 public class GoogleLoginRequestDTO {
-    private String idToken; 
+    private String idToken;
 }
