@@ -134,8 +134,34 @@ export default function Login() {
 
       const data = await response.json();
 
+<<<<<<< HEAD
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("authId", data.authId);
+      localStorage.setItem("fullName", data.fullName);
+      localStorage.setItem("email", data.email);
+      localStorage.setItem("role", data.role);
+      localStorage.setItem("roleName", data.roleName);
+      localStorage.setItem("roleDisplay", data.roleDisplay);
+
+      localStorage.setItem("userName",    data.fullName);
+      localStorage.setItem("userEmail",   data.email);
+      localStorage.setItem("userAvatar",  data.avatarUrl || "");
+
+      if (data.role === "ADMIN") {
+        navigate("/admin/dashboard");
+      } else if (
+        data.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
+        data.role === "SERVICE_PROVIDER_ORGANIZATION"
+      ) {
+        navigate("/provider/dashboard");
+      } else {
+        navigate("/user");
+      }
+
+=======
       saveLoginData(data);
       redirectByRole(data.role);
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
     } catch (error) {
       console.error("Login Error:", error);
       setErrorMsg(error.message || "Không thể kết nối server!");

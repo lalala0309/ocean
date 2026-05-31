@@ -122,6 +122,16 @@ public class GoogleAuthService {
             // Lưu DB
             authUserRepository.save(authUser);
 
+<<<<<<< HEAD
+            // Bước 5: Tạo JWT
+            // Bước 5: Tạo JWT (Bỏ tiền tố "ROLE_" để đồng bộ hoàn toàn với bản Local)
+UserDetails userDetails = new User(
+        authUser.getEmail(),
+        "",
+        Collections.singletonList(
+                new SimpleGrantedAuthority(authUser.getRole().getName()))
+);
+=======
             // Tạo JWT
             UserDetails userDetails = new User(
                     authUser.getEmail(),
@@ -130,6 +140,7 @@ public class GoogleAuthService {
                             new SimpleGrantedAuthority(
                                     "ROLE_" + authUser.getRole().getName())));
 
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
             String jwtToken = jwtService.generateToken(userDetails);
 
             // Trả về DTO

@@ -1,10 +1,13 @@
 package com.auth_service.repository;
 
-import com.auth_service.entity.AuthUser;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import com.auth_service.entity.AuthUser;
 
 @Repository
 public interface AuthUserRepository
@@ -22,4 +25,11 @@ public interface AuthUserRepository
          * Kiểm tra email đã tồn tại chưa
          */
         boolean existsByEmail(String email);
+        // Kiểm tra email trùng với user khác (trừ chính mình)
+        boolean existsByEmailAndAuthIdNot(String email, Long authId);
+
+        // Kiểm tra phone trùng với user khác (trừ chính mình)
+        boolean existsByPhoneAndAuthIdNot(String phone, Long authId);
+        @Query("SELECT u FROM AuthUser u JOIN FETCH u.role WHERE u.email = :email")
+        Optional<AuthUser> findByEmailWithRole(@Param("email") String email);
 }

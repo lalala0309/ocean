@@ -1,4 +1,5 @@
 package com.auth_service.service;
+import java.time.LocalDateTime;
 
 import java.time.LocalDateTime;
 
@@ -7,17 +8,20 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
+<<<<<<< HEAD
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+=======
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
 
 import com.auth_service.dto.AuthResponseDTO;
+import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
 import com.auth_service.repository.AuthUserRepository;
-import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.security.jwt.JwtService;
 
 @Service
@@ -69,6 +73,28 @@ public class AuthService {
                 return "Register success";
         }
 
+<<<<<<< HEAD
+        // Tạo user mới
+        AuthUser user = new AuthUser();
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setFullName(request.getFullName());
+        user.setGender(request.getGender());
+        user.setDateOfBirth(request.getDateOfBirth());
+        user.setCreatedAt(LocalDateTime.now());
+        // Mã hóa password
+        user.setPasswordHash(
+                passwordEncoder.encode(request.getPassword()));
+
+        // Trạng thái mặc định
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(true);
+        user.setPhoneVerified(true);
+
+        user.setAvatarUrl("https://ui-avatars.com/api/?name="
+        + request.getFullName().replace(" ", "+")
+        + "&background=2F416D&color=fff&size=200");
+=======
         /*
          * Đăng nhập tài khoản
          */
@@ -81,6 +107,7 @@ public class AuthService {
                 boolean isMatch = passwordEncoder.matches(
                                 request.getPassword(),
                                 user.getPasswordHash());
+>>>>>>> 30411b3169e6f43a5f1e34b59e431d7ce05f22a1
 
                 if (!isMatch) {
                         throw new RuntimeException("Mật khẩu không đúng");
