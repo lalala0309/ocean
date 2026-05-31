@@ -68,7 +68,7 @@ export default function Login() {
 
   const redirectByRole = (role) => {
     if (role === "ADMIN") {
-      navigate("/admin/dashboard");
+      navigate("/admin");
     } else if (
       role === "SERVICE_PROVIDER_INDIVIDUAL" ||
       role === "SERVICE_PROVIDER_ORGANIZATION"

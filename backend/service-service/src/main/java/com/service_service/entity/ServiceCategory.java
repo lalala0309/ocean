@@ -32,6 +32,7 @@ public class ServiceCategory {
     @Column(name = "category_id")
     private Long categoryId;
 
+    @Column(name = "name")
     private String name;
 
     @Column(name = "is_active")
