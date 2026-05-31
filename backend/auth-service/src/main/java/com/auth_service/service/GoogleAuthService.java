@@ -45,7 +45,7 @@ public class GoogleAuthService {
 
     public AuthResponseDTO loginWithGoogle(GoogleLoginRequestDTO requestDTO) {
         try {
-            // Bước 1: Xác thực idToken với Google
+            // Xác thực idToken với Google
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
                     new NetHttpTransport(),
                     new GsonFactory())

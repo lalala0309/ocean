@@ -26,11 +26,8 @@ public class AuthController {
      * API đăng ký người dùng mới
      */
     @PostMapping("/register")
-    public ResponseEntity<?> register(
-            @RequestBody RegisterRequestDTO request) {
-
+    public ResponseEntity<?> register(@RequestBody RegisterRequestDTO request) {
         String result = authService.register(request);
-
         return ResponseEntity.ok(result);
     }
 
@@ -38,11 +35,8 @@ public class AuthController {
      * API đăng nhập bằng email/password truyền thống
      */
     @PostMapping("/login")
-    public ResponseEntity<?> login(
-            @RequestBody LoginUserRequestDTO request) {
-
+    public ResponseEntity<?> login(@RequestBody LoginUserRequestDTO request) {
         AuthResponseDTO response = authService.login(request);
-
         return ResponseEntity.ok(response);
     }
 

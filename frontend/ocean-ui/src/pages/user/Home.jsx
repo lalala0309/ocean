@@ -64,13 +64,13 @@ const MOCK_SERVICES = [
         oldPrice: "220.000đ",
         rating: 5.0,
         reviewCount: 214,
-        image: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=500&auto=format&fit=crop&q=60",
+        image: "/avata-provider/spathucung.jpg",
         badge: "Thú cưng",
         isDiscount: true,
         discountPercent: "18%",
         provider: {
             name: "PetCare Center",
-            avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=60",
+            avatar: "/service/spathucung.jpg",
             verified: true
         }
     },

@@ -21,6 +21,8 @@ export default function RadarMap({
     const mapRef = useRef(null);
     const mapInstance = useRef(null);
     const animIdRef = useRef(null);
+    const userFeatureRef = useRef(null);
+    const radarFeatureRef = useRef(null);
 
     // Refs dùng trong closure renderer — không trigger re-render
     const radarAngleRef = useRef(0);
@@ -30,9 +32,28 @@ export default function RadarMap({
 
     const [olLoaded, setOlLoaded] = useState(false);
 
-    // Đồng bộ radiusKm vào ref (không re-init bản đồ)
+    // Đồng bộ radiusKm vào ref và auto-zoom khi bán kính thay đổi
     useEffect(() => {
         radiusRef.current = radiusKm;
+        
+        // Auto-zoom dựa trên bán kính
+        if (!mapInstance.current) return;
+        
+        const calculateZoomLevel = (radiusKm) => {
+            // Ánh xạ bán kính sang mức zoom hợp lý
+            if (radiusKm <= 0.5) return 16;
+            if (radiusKm <= 1) return 15;
+            if (radiusKm <= 2) return 14;
+            if (radiusKm <= 3) return 13;
+            if (radiusKm <= 5) return 12;
+            return 11;
+        };
+        
+        const targetZoom = calculateZoomLevel(radiusKm);
+        mapInstance.current.getView().animate({
+            zoom: targetZoom,
+            duration: 600,
+        });
     }, [radiusKm]);
 
     // Đồng bộ markers vào ref và cập nhật layer
@@ -123,6 +144,8 @@ export default function RadarMap({
         });
 
         mapInstance.current = map;
+        userFeatureRef.current = userFeature;
+        radarFeatureRef.current = radarFeature;
         onMapReady?.(map);
 
         // Click handler
@@ -154,6 +177,17 @@ export default function RadarMap({
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [olLoaded]);
+
+    // Cập nhật userLocation khi thay đổi
+    useEffect(() => {
+        if (!mapInstance.current || !window.ol || !userFeatureRef.current || !radarFeatureRef.current) return;
+
+        const ol = window.ol;
+        const center = ol.proj.fromLonLat(userLocation);
+        userFeatureRef.current.setGeometry(new ol.geom.Point(center));
+        radarFeatureRef.current.setGeometry(new ol.geom.Point(center));
+        mapInstance.current.getView().animate({ center, duration: 500 });
+    }, [userLocation]);
 
     // Cập nhật size khi resize
     useEffect(() => {

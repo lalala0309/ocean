@@ -59,7 +59,7 @@ export default function Register() {
     };
     try {
       const response = await fetch(
-        "http://localhost:8081/api/auth/register",
+        "http://localhost:8080/api/auth/register",
         {
           method: "POST",
           headers: {
@@ -209,7 +209,7 @@ export default function Register() {
                   <Phone
                     size={16}
                     strokeWidth={1.8}
-                    className="mr-2 text-[#98A2B3]"
+                    className="mr-2 text-[#98A2B3] shrink-0"
                   />
 
                   <input
@@ -218,7 +218,7 @@ export default function Register() {
                     value={formData.phone}
                     onChange={handleChange}
                     placeholder="SĐT"
-                    className="flex-1 outline-none text-[14px]"
+                    className="flex-1 outline-none text-[14px] min-w-0"
                   />
 
                 </div>
@@ -284,8 +284,8 @@ export default function Register() {
                   <input
                     type="radio"
                     name="gender"
-                    value="MALE"
-                    checked={formData.gender === "MALE"}
+                    value="Nam"
+                    checked={formData.gender === "Nam"}
                     onChange={handleChange}
                     className="accent-[#17338B] w-4 h-4"
                   />
@@ -296,8 +296,8 @@ export default function Register() {
                   <input
                     type="radio"
                     name="gender"
-                    value="FEMALE"
-                    checked={formData.gender === "FEMALE"}
+                    value="Nữ"
+                    checked={formData.gender === "Nữ"}
                     onChange={handleChange}
                     className="accent-[#17338B] w-4 h-4"
                   />

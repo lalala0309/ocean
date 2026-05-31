@@ -130,6 +130,12 @@ npm install
 npm run dev
 ```
 
+### Tính năng bản đồ và vị trí
+
+- `Login` sẽ yêu cầu quyền truy cập vị trí và lưu `userLocation` vào `localStorage`.
+- `BookingMap` dùng vị trí thực tế của người dùng để hiển thị user dot và radar circle trên OpenLayers.
+- Lọc bán kính trong `BookingMap` được tính toán dựa trên khoảng cách thật giữa vị trí người dùng và từng provider/service.
+
 ---
 
 ## Các route chính

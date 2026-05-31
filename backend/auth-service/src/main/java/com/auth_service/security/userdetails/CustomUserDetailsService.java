@@ -1,13 +1,14 @@
 package com.auth_service.security.userdetails;
 
-import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import com.auth_service.repository.AuthUserRepository;
 import com.auth_service.entity.AuthUser;
+import com.auth_service.repository.AuthUserRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -27,8 +28,8 @@ public class CustomUserDetailsService implements UserDetailsService {
         /**
          * Tìm user trong database theo email
          */
-        AuthUser user = repository.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+        AuthUser user = repository.findByEmailWithRole(email)
+        .orElseThrow(() -> new UsernameNotFoundException("User not found: " + email));
 
         /**
          * Nếu tìm thấy user:

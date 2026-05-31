@@ -44,7 +44,7 @@ public class AuthUser {
 
     private String gender;
 
-    @Column(name = "avatar_url")
+    @Column(name = "avatar_url", columnDefinition = "LONGTEXT")
     private String avatarUrl;
 
     private String status;

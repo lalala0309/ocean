@@ -36,6 +36,11 @@ export default function Login() {
             console.log("Lấy vị trí thành công:", location);
 
             setUserLocation(location);
+              try {
+                localStorage.setItem("userLocation", JSON.stringify(location));
+              } catch (e) {
+                console.warn("Không lưu được vị trí vào localStorage", e);
+              }
             setErrorMsg("");
 
             resolve(location);
@@ -110,6 +115,12 @@ export default function Login() {
         return;
       }
 
+      try {
+        localStorage.setItem("userLocation", JSON.stringify(location));
+      } catch (e) {
+        console.warn("Không lưu được vị trí vào localStorage", e);
+      }
+
       console.log("Latitude gửi:", location.latitude);
       console.log("Longitude gửi:", location.longitude);
       console.log("Vị trí gửi lên backend:", location);
@@ -134,8 +145,29 @@ export default function Login() {
 
       const data = await response.json();
 
-      saveLoginData(data);
-      redirectByRole(data.role);
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("authId", data.authId);
+      localStorage.setItem("fullName", data.fullName);
+      localStorage.setItem("email", data.email);
+      localStorage.setItem("role", data.role);
+      localStorage.setItem("roleName", data.roleName);
+      localStorage.setItem("roleDisplay", data.roleDisplay);
+
+      localStorage.setItem("userName",    data.fullName);
+      localStorage.setItem("userEmail",   data.email);
+      localStorage.setItem("userAvatar",  data.avatarUrl || "");
+
+      if (data.role === "ADMIN") {
+        navigate("/admin");
+      } else if (
+        data.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
+        data.role === "SERVICE_PROVIDER_ORGANIZATION"
+      ) {
+        navigate("/provider");
+      } else {
+        navigate("/user");
+      }
+
     } catch (error) {
       console.error("Login Error:", error);
       setErrorMsg(error.message || "Không thể kết nối server!");
@@ -150,9 +182,13 @@ export default function Login() {
 
     try {
       const location = userLocation || (await getLocationAsync());
-
       if (!location) {
         return;
+      }
+      try {
+        localStorage.setItem("userLocation", JSON.stringify(location));
+      } catch (e) {
+        console.warn("Không lưu được vị trí vào localStorage", e);
       }
 
       const response = await axios.post("http://localhost:8080/api/auth/google", {

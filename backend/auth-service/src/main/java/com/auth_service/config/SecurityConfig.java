@@ -75,7 +75,9 @@ public class SecurityConfig {
                                                 .requestMatchers(
                                                                 "/api/auth/login",
                                                                 "/api/auth/register",
-                                                                "/api/auth/google")
+                                                                "/api/auth/google",
+                                                                "/api/users/profile"
+                                                                )
                                                 .permitAll()
                                                 .anyRequest().authenticated())
 
