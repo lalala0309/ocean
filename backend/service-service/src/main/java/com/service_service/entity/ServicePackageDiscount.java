@@ -43,6 +43,7 @@ public class ServicePackageDiscount {
     private LocalDateTime endAt;
 
     @Column(name = "is_active")
+    @Builder.Default
     private Boolean isActive = true;
 
     @Column(name = "created_at")

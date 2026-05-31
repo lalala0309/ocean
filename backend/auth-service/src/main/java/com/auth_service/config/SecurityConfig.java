@@ -49,6 +49,8 @@ public class SecurityConfig {
         @Bean
         public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
                 http
+                                .cors(cors -> {
+                                })
                                 /*
                                  * Tắt CSRF vì dùng JWT (stateless API)
                                  */
@@ -75,8 +77,7 @@ public class SecurityConfig {
                                                                 "/api/auth/register",
                                                                 "/api/auth/google")
                                                 .permitAll()
-                                                .anyRequest().authenticated()
-                                                )
+                                                .anyRequest().authenticated())
 
                                 /*
                                  * Thêm JWT Filter vào trước filter mặc định của Spring

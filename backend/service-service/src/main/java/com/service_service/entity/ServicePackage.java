@@ -50,6 +50,7 @@ public class ServicePackage {
     private Long providerId;
 
     @Column(name = "is_active")
+    @Builder.Default
     private Boolean isActive = true;
 
     @Column(name = "created_at")
