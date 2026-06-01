@@ -81,7 +81,7 @@ export default function Topbar() {
             items: [
                 {
                     id: 1, type: "service",
-                    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
+                    avatar: "/avata-provider/maylanh.jpg",
                     badgeIcon: <Truck className="w-2.5 h-2.5 text-white" />,
                     badgeBg: "bg-blue-600",
                     title: "Dịch vụ tận nhà",
@@ -104,11 +104,11 @@ export default function Topbar() {
             items: [
                 {
                     id: 3, type: "review",
-                    avatar: "https://images.unsplash.com/photo-1517841905240-472988babdf9?w=100&auto=format&fit=crop&q=80",
+                    avatar: "/avata-provider/makeup.jpg",
                     badgeIcon: <Star className="w-2.5 h-2.5 text-white fill-white" />,
                     badgeBg: "bg-amber-500",
                     title: "Đánh giá dịch vụ",
-                    content: "Trải nghiệm của bạn thế nào về 'Tour lặn biển'? Hãy để lại phản hồi để chúng tôi cải thiện nhé.",
+                    content: "Trải nghiệm của bạn thế nào về 'Dịch vụ nail'? Hãy để lại phản hồi để chúng tôi cải thiện nhé.",
                     time: "1 ngày trước", isUnread: false
                 }
             ]
@@ -137,7 +137,7 @@ export default function Topbar() {
             isActive ? "bg-white/15 text-beige shadow-md scale-105" : "text-white hover:bg-white/10 hover:text-beige"
         }`;
 
-    // Mobile nav: icon only
+    // giao diện mobile chỉ có icon
     const mobileNavClass = ({ isActive }) =>
         `flex flex-col items-center justify-center p-2.5 rounded-xl transition-all duration-300 ${
             isActive ? "bg-white/15 text-beige" : "text-white/80 hover:bg-white/10 hover:text-white"
@@ -177,24 +177,24 @@ export default function Topbar() {
     return (
         <header className="w-full border-b border-sky/20 sticky top-0 z-50 shadow-lg select-none">
 
-            {/* ── TOP BAR ── */}
+            {/* topbar */}
             <div className="w-full bg-navy backdrop-blur relative z-30">
                 <div className="max-w-8xl mx-auto flex items-center justify-between px-4 sm:px-6 xl:px-20 py-2.5">
 
-                    {/* LOGO */}
+                    {/* logo */}
                     <NavLink to="/" className="text-2xl font-black text-sky italic tracking-tight flex items-center gap-2 cursor-pointer shrink-0">
                         <img src={Logo} alt="logo" className="w-11 h-11 object-contain" />
                         <span className="hidden sm:inline">Ocean</span>
                     </NavLink>
 
-                    {/* ── DESKTOP NAV ── */}
+                    {/* Nút điều hướng desktop */}
                     <nav className="hidden md:flex items-center gap-1.5">
                         <NavLink to="/user" end className={navClass}><House size={16} />Trang chủ</NavLink>
                         <NavLink to="/user/booking-map" className={navClass}><Map size={16} />Bản đồ</NavLink>
                         <NavLink to="/user/booking-history" className={navClass}><CalendarDays size={16} />Lịch sử đặt</NavLink>
                     </nav>
 
-                    {/* ── MOBILE NAV: icon-only ── */}
+                    {/* Thanh điều hướng ở giao diện mobile*/}
                     <nav className="flex md:hidden items-center gap-0.5">
                         <NavLink to="/user" end className={mobileNavClass} title="Trang chủ">
                             <House size={18} />
@@ -207,13 +207,13 @@ export default function Topbar() {
                         </NavLink>
                     </nav>
 
-                    {/* ── UTILITIES & USER ── */}
+                   
                     <div className="flex items-center gap-1 sm:gap-2 shrink-0">
 
-                        {/* Favourites — hidden on very small screens */}
+                        {/* út danh mục yêu thích */}
                         <button
                             onClick={() => navigate("/user/favorites")}
-                            className={`hidden xs:flex p-2 sm:p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites" ? "bg-white/10" : "hover:bg-white/10"}`}
+                            className={` xs:flex p-2 sm:p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites" ? "bg-white/10" : "hover:bg-white/10"}`}
                             title="Danh mục yêu thích"
                         >
                             <Heart size={18}
@@ -221,7 +221,7 @@ export default function Topbar() {
                             />
                         </button>
 
-                        {/* Chat */}
+                        {/* Thanh ngắn tin */}
                         <div className="relative">
                             <button
                                 onClick={() => navigate("/user/chat")}
@@ -239,7 +239,7 @@ export default function Topbar() {
                             </button>
                         </div>
 
-                        {/* Bell */}
+                        {/* thông báo */}
                         <div className="relative">
                             <button
                                 ref={bellButtonRef}
@@ -264,7 +264,7 @@ export default function Topbar() {
 
                         <div className="w-[1px] h-5 bg-sky/20 hidden sm:block mx-0.5"></div>
 
-                        {/* Avatar — desktop shows name, mobile shows avatar only */}
+                        {/* Avt, ở giao diện mobile chỉ còn at */}
                         <div
                             onClick={() => navigate("/user/profile")}
                             className="flex items-center gap-2 pl-1 pr-2 sm:pr-3 py-1 rounded-xl hover:bg-white/10 cursor-pointer transition-all group"
@@ -275,7 +275,7 @@ export default function Topbar() {
                                 referrerPolicy="no-referrer"
                                 className="w-8 h-8 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
                             />
-                            {/* Name + role — only on sm+ */}
+        
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
                                     {fullName || userName || "Người dùng"}
@@ -295,12 +295,12 @@ export default function Topbar() {
                 </div>
             </div>
 
-            {/* ── SEARCH + FILTERS ── */}
+            {/* Thanh search và fileter */}
             {!hideSearchBar && (
                 <div className="w-full bg-teal py-2.5 border-t border-white/10 relative z-10">
                     <div className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20">
 
-                        {/* ── DESKTOP: full inline filters ── */}
+                    
                         <div className="hidden md:flex items-center gap-2">
                             <div className="relative flex-[2] min-w-0">
                                 <input
@@ -335,7 +335,7 @@ export default function Topbar() {
                             </button>
                         </div>
 
-                        {/* ── MOBILE: search + filter button ── */}
+                        {/*Search ở mobile */}
                         <div className="flex md:hidden items-center gap-2">
 
                             {/* Search */}
@@ -369,7 +369,7 @@ export default function Topbar() {
                                     )}
                                 </button>
 
-                                {/* ── FILTER DROPDOWN PANEL ── */}
+                                
                                 {isFilterOpen && (
                                     <div
                                         ref={filterRef}

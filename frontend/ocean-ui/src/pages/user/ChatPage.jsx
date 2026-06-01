@@ -4,9 +4,9 @@ import { useNavigate } from "react-router-dom";
 
 // Dữ liệu mẫu danh sách người dùng bên cột trái
 const usersList = [
-    { id: 1, name: "Tiệm nail của Vy", avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80", lastMsg: "Mình hẹn nhau lúc 4h nhé", time: "10 phút trước", unread: 2, online: true, isMe: false },
-    { id: 2, name: "Sumi pet shop", avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80", lastMsg: "Xong luận văn xoá nhóm", time: "1 giờ trước", unread: 0, online: true, isMe: true },
-    { id: 3, name: "Gọi đầu dưỡng sinh HoangTram", avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&q=80", lastMsg: "Mình 50 tuổi có gội đầu được không", time: "Hôm qua", unread: 0, online: false, isMe: false },
+    { id: 1, name: "Tiệm nail của Vy", avatar: "/avata-provider/makeup.jpg", lastMsg: "Mình hẹn nhau lúc 4h nhé", time: "10 phút trước", unread: 2, online: true, isMe: false },
+    { id: 2, name: "Sumi pet shop", avatar: "/avata-provider/avt.jpg", lastMsg: "Xong luận văn xoá nhóm", time: "1 giờ trước", unread: 0, online: true, isMe: true },
+    { id: 3, name: "Gọi đầu dưỡng sinh HoangTram", avatar: "/avata-provider/hair.jpg", lastMsg: "Mình 50 tuổi có gội đầu được không", time: "Hôm qua", unread: 0, online: false, isMe: false },
 ];
 
 // Dữ liệu mẫu nhà cung cấp bên cột phải ứng với cuộc gọi hiện tại

@@ -12,13 +12,13 @@ const MOCK_SERVICES = [
         oldPrice: "200.000đ",
         rating: 4.9,
         reviewCount: 342,
-        image: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=500&auto=format&fit=crop&q=60",
+        image: "/service/dondep.jpg",
         badge: "Dọn dẹp",
         isDiscount: true,
         discountPercent: "25%",
         provider: {
             name: "CleanHome Việt Nam",
-            avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=60",
+            avatar: "/avata-provider/dondep.jpg",
             verified: true
         }
     },
@@ -36,7 +36,7 @@ const MOCK_SERVICES = [
         discountPercent: "30%",
         provider: {
             name: "Viện Tóc HairStar",
-            avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60",
+            avatar: "/avata-provider/hair.jpg",
             verified: true
         }
     },
@@ -47,7 +47,7 @@ const MOCK_SERVICES = [
         price: "250.000đ",
         rating: 4.7,
         reviewCount: 98,
-        image: "https://images.unsplash.com/photo-1556910103-1c02745aae4d?w=500&auto=format&fit=crop&q=60",
+        image: "/service/daubep.jpg",
         badge: "Nấu ăn",
         isDiscount: false,
         provider: {
@@ -81,12 +81,12 @@ const MOCK_SERVICES = [
         price: "300.000đ",
         rating: 4.8,
         reviewCount: 88,
-        image: "https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=500&auto=format&fit=crop&q=60",
+        image: "/service/makeup.jpg",
         badge: "Làm đẹp",
         isDiscount: false,
         provider: {
             name: "MUA Trâm Anh",
-            avatar: "https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?w=100&auto=format&fit=crop&q=60",
+            avatar: "/avata-provider/makeup.jpg",
             verified: false
         }
     },
@@ -98,13 +98,13 @@ const MOCK_SERVICES = [
         oldPrice: "160.000đ",
         rating: 4.6,
         reviewCount: 412,
-        image: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=500&auto=format&fit=crop&q=60",
+        image: "/service/maylanh.jpg",
         badge: "Dọn dẹp",
         isDiscount: true,
         discountPercent: "25%",
         provider: {
             name: "Điện Lạnh Bách Khoa",
-            avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=60",
+            avatar: "/avata-provider/maylanh.jpg",
             verified: true
         }
     },
@@ -131,12 +131,12 @@ const MOCK_SERVICES = [
         price: "80.000đ",
         rating: 4.7,
         reviewCount: 65,
-        image: "https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=500&auto=format&fit=crop&q=60",
+        image: "/service/PetLoverClub.jpg",
         badge: "Thú cưng",
         isDiscount: false,
         provider: {
             name: "Pet Lover Club",
-            avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&auto=format&fit=crop&q=60",
+            avatar: "/avata-provider/PetLoverClub.jpg",
             verified: false
         }
     }

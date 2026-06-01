@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
+import { register } from "../../api/AuthApi";
 
 import {
   User,
@@ -58,20 +59,7 @@ export default function Register() {
       gender: formData.gender,
     };
     try {
-      const response = await fetch(
-        "http://localhost:8080/api/auth/register",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(dataSend),
-        }
-      );
-      const result = await response.text();
-      /*
-      * Đăng ký thành công
-      */
+      const result = await register(dataSend);
       if (result === "Register success") {
         alert("Đăng ký thành công!");
         navigate("/login");
@@ -79,6 +67,7 @@ export default function Register() {
         setMessage(result);
       }
     } catch (error) {
+      console.error("Register Error:", error);
       setMessage("Không thể kết nối server");
     }
   };
