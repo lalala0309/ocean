@@ -4,7 +4,7 @@ import { Mail, Lock, ChevronLeft } from "lucide-react";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
 import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
-import axios from "axios";
+import { login, loginWithGoogle } from "../../api/AuthApi";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -73,7 +73,7 @@ export default function Login() {
 
   const redirectByRole = (role) => {
     if (role === "ADMIN") {
-      navigate("/admin/dashboard");
+      navigate("/admin");
     } else if (
       role === "SERVICE_PROVIDER_INDIVIDUAL" ||
       role === "SERVICE_PROVIDER_ORGANIZATION"
@@ -125,25 +125,12 @@ export default function Login() {
       console.log("Longitude gửi:", location.longitude);
       console.log("Vị trí gửi lên backend:", location);
 
-      const response = await fetch("http://localhost:8080/api/auth/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          email: email,
-          password: password,
-          latitude: location.latitude,
-          longitude: location.longitude,
-        }),
+      const data = await login({
+        email,
+        password,
+        latitude: location.latitude,
+        longitude: location.longitude,
       });
-
-      if (!response.ok) {
-        setErrorMsg("Email hoặc mật khẩu không đúng!");
-        return;
-      }
-
-      const data = await response.json();
 
       localStorage.setItem("token", data.token);
       localStorage.setItem("authId", data.authId);
@@ -153,9 +140,9 @@ export default function Login() {
       localStorage.setItem("roleName", data.roleName);
       localStorage.setItem("roleDisplay", data.roleDisplay);
 
-      localStorage.setItem("userName",    data.fullName);
-      localStorage.setItem("userEmail",   data.email);
-      localStorage.setItem("userAvatar",  data.avatarUrl || "");
+      localStorage.setItem("userName", data.fullName);
+      localStorage.setItem("userEmail", data.email);
+      localStorage.setItem("userAvatar", data.avatarUrl || "");
 
       if (data.role === "ADMIN") {
         navigate("/admin");
@@ -191,14 +178,14 @@ export default function Login() {
         console.warn("Không lưu được vị trí vào localStorage", e);
       }
 
-      const response = await axios.post("http://localhost:8080/api/auth/google", {
+      const data = await loginWithGoogle({
         idToken: credentialResponse.credential,
         latitude: location.latitude,
         longitude: location.longitude,
       });
 
-      saveLoginData(response.data);
-      redirectByRole(response.data.roleName || response.data.role);
+      saveLoginData(data);
+      redirectByRole(data.roleName || data.role);
     } catch (error) {
       console.error("Google Login Error:", error);
       setErrorMsg(error.message || "Xác thực tài khoản Google với hệ thống thất bại!");

@@ -13,7 +13,7 @@ import {
 const packages = [
     {
         id: "01",
-        image: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=200",
+        image: "/service/dondep.jpg",
         name: "Vệ sinh căn hộ cơ bản",
         service: "Chăm sóc nhà cửa",
         price: "350.000đ",
@@ -31,7 +31,7 @@ const packages = [
     },
     {
         id: "03",
-        image: "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=200",
+        image: "/service/maylanh.jpg",
         name: "Vệ sinh máy lạnh",
         service: "Chăm sóc nhà cửa",
         price: "180.000đ",
@@ -40,7 +40,7 @@ const packages = [
     },
     {
         id: "04",
-        image: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=200",
+        image: "/avata-provider/maylanh.jpg",
         name: "Sửa điện nước tại nhà",
         service: "Sửa chữa gia đình",
         price: "250.000đ",

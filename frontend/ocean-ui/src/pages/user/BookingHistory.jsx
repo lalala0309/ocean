@@ -20,7 +20,7 @@ const MOCK_HISTORY_BOOKINGS = [
     {
         id: "BK-8492",
         providerName: "CleanHome Việt Nam",
-        providerAvatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=60",
+        providerAvatar: "/avata-provider/dondep.png",
         serviceTitle: "Dọn dẹp căn hộ toàn diện 3 phòng ngủ",
         category: "cleaning",
         status: "pending", // Chờ xác nhận
@@ -34,7 +34,7 @@ const MOCK_HISTORY_BOOKINGS = [
     {
         id: "BK-9031",
         providerName: "Viện Tóc HairStar",
-        providerAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
+        providerAvatar: "/avata-provider/hair.jpg",
         serviceTitle: "Combo Cắt tạo kiểu Hàn Quốc & Uốn Sidepart tại nhà",
         category: "beauty",
         status: "arriving", // Đang đến
@@ -47,7 +47,7 @@ const MOCK_HISTORY_BOOKINGS = [
     {
         id: "BK-3829",
         providerName: "Sửa Điều Hòa Bách Khoa",
-        providerAvatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=60",
+        providerAvatar: "/avata-provider/maylanh.jpg",
         serviceTitle: "Vệ sinh 2 máy lạnh Daikin 9000 BTU & Nạp gas bổ sung",
         category: "repair",
         status: "inprogress", // Đang thực hiện
@@ -60,7 +60,7 @@ const MOCK_HISTORY_BOOKINGS = [
     {
         id: "BK-1102",
         providerName: "Spa Thú Cưng PetCare",
-        providerAvatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=60",
+        providerAvatar: "/avata-provider/spathucung.jpg",
         serviceTitle: "Combo Tắm sấy, cắt tỉa lông & Vệ sinh tai cho mèo",
         category: "pet",
         status: "completed", // Đã hoàn thành
@@ -75,7 +75,7 @@ const MOCK_HISTORY_BOOKINGS = [
     {
         id: "BK-5541",
         providerName: "MUA Trâm Anh",
-        providerAvatar: "https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?w=100&auto=format&fit=crop&q=60",
+        providerAvatar: "/avata-provider/makeup.jpg",
         serviceTitle: "Trang điểm cá nhân đi tiệc cưới nhẹ nhàng phong cách Thái",
         category: "beauty",
         status: "cancelled", // Đã hủy
@@ -256,7 +256,7 @@ export default function BookingHistory() {
                                         <img
                                             src={booking.providerAvatar}
                                             alt={booking.providerName}
-                                            className="w-8 h-8 rounded-full object-cover border border-sky shrink-0"
+                                            className="w-12 h-12 rounded-full object-cover border border-sky shrink-0"
                                         />
                                         <div className="min-w-0 flex-1">
                                             <div className="flex items-center gap-1">
@@ -343,7 +343,7 @@ export default function BookingHistory() {
                                     <img
                                         src={selectedBooking.providerAvatar}
                                         alt={selectedBooking.providerName}
-                                        className="w-7 h-7 rounded-full object-cover ring-1 ring-slate-100"
+                                        className="w-12 h-12 rounded-full object-cover ring-1 ring-slate-100"
                                     />
                                     <div className="min-w-0 flex-1">
                                         <h4 className="font-bold text-[11px] text-slate-800 truncate">{selectedBooking.providerName}</h4>

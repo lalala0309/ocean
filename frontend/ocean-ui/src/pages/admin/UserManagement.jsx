@@ -19,7 +19,7 @@ const UserManagement = () => {
 
   const [providers] = useState([
     {
-      id: "NCC01", brandName: "Thẩm Mỹ Viện HouseSpa", owner: "Lê Hồng Hoa", phone: "0909 111 222", email: "housespa.contact@gmail.com", type: "Tập thể", services: ["Làm Đẹp Tại Nhà", "Chăm Sóc Nhà Cửa"], avatar: "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=120&auto=format&fit=crop&q=80", joinDate: "20/11/2025", completedOrders: 142, totalRevenue: "86,400,000đ", address: "142 Nguyễn Thị Minh Khai, Quận 1, TP. HCM", status: "Đang hoạt động",
+      id: "NCC01", brandName: "Thẩm Mỹ Viện HouseSpa", owner: "Lê Hồng Hoa", phone: "0909 111 222", email: "housespa.contact@gmail.com", type: "Tập thể", services: ["Làm Đẹp Tại Nhà", "Chăm Sóc Nhà Cửa"], avatar: "/avata-provider/dondep.png", joinDate: "20/11/2025", completedOrders: 142, totalRevenue: "86,400,000đ", address: "142 Nguyễn Thị Minh Khai, Quận 1, TP. HCM", status: "Đang hoạt động",
       staffs: [
         { name: "Trần Thu Hà", spec: "Chuyên viên da liễu", phone: "0911 222 333", status: "Sẵn sàng", joinDate: "22/11/2025", avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&auto=format&fit=crop&q=60" },
         { name: "Lý Mỹ Linh", spec: "Trang điểm tiệc", phone: "0911 444 555", status: "Đang làm việc", joinDate: "05/12/2025", avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=80&auto=format&fit=crop&q=60" }

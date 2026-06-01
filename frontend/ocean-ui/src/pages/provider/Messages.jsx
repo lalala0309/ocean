@@ -9,12 +9,12 @@ import {
     MessageSquare,
 } from "lucide-react";
 
-// DỮ LIỆU GIẢ LẬP ĐÃ ĐƯỢC "KIM DUNG & HOẠT HÌNH HÓA" 
+// dữ liệu giả
 const mockChats = [
     {
         id: "internal-1",
-        name: "Tổng Đà Cái Bang (Kênh Nội Bộ)",
-        lastMessage: "Thông báo: Cập nhật bảng giá ship hàng bằng Thần Điêu dịp Tết 2026.",
+        name: "Đoạn chat nội bộ",
+        lastMessage: "Thông báo: Cập nhật bảng giá các gói dịp Tết 2026.",
         time: "10:45",
         type: "internal",
         status: "unread",
@@ -23,7 +23,7 @@ const mockChats = [
     {
         id: "staff-1",
         name: "Dương Quá (Nail Cụt Tay)",
-        lastMessage: "Em đang cưỡi điêu phi thẳng đến nhà khách hàng Thủy Thủ Mặt Trăng rồi ạ.",
+        lastMessage: "Em đan thẳng đến nhà khách hàng rồi ạ.",
         time: "11:20",
         type: "staff",
         status: "unread",
@@ -31,7 +31,7 @@ const mockChats = [
     {
         id: "staff-2",
         name: "Mickey Mouse (Vệ Sinh Chuột)",
-        lastMessage: "Khách vừa feedback dọn sạch bóng hang động, em đã chụp ảnh nghiệm thu.",
+        lastMessage: "Khách vừa feedback dọn sạch bóng, em đã chụp ảnh nghiệm thu.",
         time: "Hôm qua",
         type: "staff",
         status: "read",
@@ -47,7 +47,7 @@ const mockChats = [
     {
         id: "customer-2",
         name: "Độc Cô Cầu Bại",
-        lastMessage: "Đặt gói dọn dẹp bang hội định kỳ 3 tháng thì có tặng thêm vò rượu nào không?",
+        lastMessage: "Đặt gói dọn dẹp định kỳ 3 tháng thì có tặng thêm gì không?",
         time: "09:15",
         type: "customer",
         status: "read",
@@ -63,7 +63,7 @@ const mockChats = [
     {
         id: "customer-4",
         name: "Đào Hoa đảo chủ",
-        lastMessage: "Mẫu móng đính đá có chịu được nhiệt khi tớ thò tay vào túi thần kỳ không bạn?",
+        lastMessage: "Mình có dịch vụ phụ dọn dẹp vườn ko ạ?",
         time: "2 ngày trước",
         type: "customer",
         status: "read",
@@ -163,7 +163,7 @@ export default function Messages() {
                                     }`}
                             >
                                 <div className="w-10 h-10 rounded-xl bg-teal/20 text-teal flex items-center justify-center font-bold shrink-0">
-                                    <Sparkles className="w-5 h-5" />
+                                N
                                 </div>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex justify-between items-baseline">
@@ -272,7 +272,7 @@ export default function Messages() {
                                 </div>
                                 <div className="bg-teal text-white p-3 rounded-2xl rounded-tr-none shadow-md">
                                     <p className="text-sm leading-relaxed">
-                                        Bọn tao có thể giúp gì cho anh chị ?                                    </p>
+                                Chúng tôi có thể giúp gì cho anh chị ?                                    </p>
                                     <div className="flex items-center justify-end gap-1 mt-1 text-[10px] text-sky/70 font-medium">
                                         <span>Vừa xong</span>
                                         <CheckCheck className="w-3 h-3" />

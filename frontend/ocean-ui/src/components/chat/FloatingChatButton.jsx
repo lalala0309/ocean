@@ -4,9 +4,9 @@ import { MessageSquare, X, Send, Maximize2, User } from "lucide-react";
 
 // Dữ liệu mẫu giả lập danh sách hội thoại nhanh
 const mockConversations = [
-    { id: 1, name: "Cơm quê Dượng Bầu", avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&q=80", role: "Dịch vụ nấu ăn tại nhà", active: true },
-    { id: 2, name: "Nail TV", avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&q=80", role: "Làm nail tại nhà", active: false },
-    { id: 3, name: "Pet shop", avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=100&q=80", role: "Spa thú cưng tại nhà", active: false }
+    { id: 1, name: "Cơm quê Dượng Bầu", avatar: "/avata-provider/avt.jpg", role: "Dịch vụ nấu ăn tại nhà", active: true },
+    { id: 2, name: "Nail TV", avatar: "/avata-provider/makeup.jpg", role: "Làm nail tại nhà", active: false },
+    { id: 3, name: "Pet shop", avatar: "/avata-provider/spathucung.jpg", role: "Spa thú cưng tại nhà", active: false }
 ];
 
 const FloatingChatButton = () => {
@@ -185,7 +185,7 @@ const FloatingChatButton = () => {
                         {/* Nội dung tin nhắn mini */}
                         <div className="flex-1 p-3 bg-beige/20 overflow-y-auto space-y-2 text-xs">
                             <div className="bg-sky/30 p-2.5 rounded-xl rounded-bl-sm text-navy max-w-[85%]">
-                                Xin chào, tụi tao có thể giúp gì cho mày ?
+                                Xin chào, chúng tôi có thể giúp gì cho bạn ?
                             </div>
                         </div>
 

@@ -1,0 +1,93 @@
+package com.service_service.service;
+
+import com.service_service.dto.ServiceCategoryRequestDTO;
+import com.service_service.dto.ServiceCategoryResponseDTO;
+import com.service_service.entity.ServiceCategory;
+import com.service_service.repository.ServiceCategoryRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+@RequiredArgsConstructor
+public class ServiceCategoryService {
+
+        private final ServiceCategoryRepository serviceCategoryRepository;
+
+        /*
+         * Lấy danh sách loại dịch vụ
+         */
+        public List<ServiceCategoryResponseDTO> getAll() {
+                return serviceCategoryRepository.findAll()
+                                .stream()
+                                .map(category -> ServiceCategoryResponseDTO.builder()
+                                                .categoryId(category.getCategoryId())
+                                                .name(category.getName())
+                                                .isActive(category.getIsActive())
+                                                .parentId(category.getParent() != null
+                                                                ? category.getParent().getCategoryId()
+                                                                : null)
+                                                .parentName(category.getParent() != null
+                                                                ? category.getParent().getName()
+                                                                : null)
+                                                .build())
+                                .toList();
+        }
+
+        /*
+         * Thêm loại dịch vụ
+         */
+        public String create(ServiceCategoryRequestDTO request) {
+
+                ServiceCategory category = new ServiceCategory();
+
+                category.setName(request.getName());
+                category.setIsActive(true);
+                category.setCreatedAt(LocalDateTime.now());
+
+                if (request.getParentId() != null) {
+                        ServiceCategory parent = serviceCategoryRepository.findById(request.getParentId())
+                                        .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ cha"));
+                        category.setParent(parent);
+                }
+
+                serviceCategoryRepository.save(category);
+
+                return "Thêm loại dịch vụ thành công";
+        }
+
+        /*
+         * Cập nhật loại dịch vụ
+         */
+        public String update(Long id, ServiceCategoryRequestDTO request) {
+                ServiceCategory category = serviceCategoryRepository.findById(id)
+                                .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
+
+                category.setName(request.getName());
+
+                if (request.getParentId() != null) {
+                        ServiceCategory parent = serviceCategoryRepository.findById(request.getParentId())
+                                        .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ cha"));
+                        category.setParent(parent);
+                } else {
+                        category.setParent(null);
+                }
+
+                serviceCategoryRepository.save(category);
+
+                return "Cập nhật loại dịch vụ thành công";
+        }
+
+        /*
+         * Bật / Tắt trạng thái
+         */
+        public String changeStatus(Long id) {
+                ServiceCategory category = serviceCategoryRepository.findById(id)
+                                .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
+                category.setIsActive(!Boolean.TRUE.equals(category.getIsActive()));
+                serviceCategoryRepository.save(category);
+                return "Cập nhật trạng thái thành công";
+        }
+}
