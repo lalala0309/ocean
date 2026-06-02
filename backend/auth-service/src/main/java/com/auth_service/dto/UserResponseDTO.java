@@ -6,6 +6,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDateTime;
+
 @Getter
 @Setter
 @AllArgsConstructor
@@ -15,6 +17,9 @@ public class UserResponseDTO {
     private Long authId;
     private String fullName;
     private String email;
-    private String avataUrl;
+    private String phone;
+    private String avatarUrl;
+    private String role;
     private String status;
+    private LocalDateTime createdAt;
 }

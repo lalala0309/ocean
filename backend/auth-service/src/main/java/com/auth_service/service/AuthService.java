@@ -59,6 +59,10 @@ public class AuthService {
                 user.setEmailVerified(false);
                 user.setPhoneVerified(false);
 
+                // Thời gian tạo tài khoản
+                user.setCreatedAt(LocalDateTime.now());
+                user.setUpdatedAt(LocalDateTime.now());
+
                 // Gán role CUSTOMER
                 Role role = new Role();
                 role.setRoleId(5L);

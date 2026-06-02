@@ -1,6 +1,6 @@
 import apiClient from "./apiClient";
 
-const SERVICE_BASE = "/api/admin/service-categories";
+const SERVICE_BASE = "/api/service-categories";
 
 export const getServiceCategories = async () => {
   const response = await apiClient.get(SERVICE_BASE);

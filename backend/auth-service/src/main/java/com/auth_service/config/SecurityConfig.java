@@ -76,6 +76,7 @@ public class SecurityConfig {
                                                                 "/api/auth/login",
                                                                 "/api/auth/register",
                                                                 "/api/auth/google",
+                                                                "/api/users",
                                                                 "/api/users/profile"
                                                                 )
                                                 .permitAll()

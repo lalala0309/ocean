@@ -22,6 +22,7 @@ import {
     DollarSign
 } from "lucide-react";
 import NotificationSidebar from "./NotificationSidebar";
+import { logout } from "../../../components/Logout";
 
 export default function Topbar() {
     const navigate = useNavigate();
@@ -30,9 +31,7 @@ export default function Topbar() {
     const fullName = localStorage.getItem("fullName");
 
     const handleLogout = () => {
-        ["token","authId","fullName","email","role","accessToken","tokenType",
-         "userName","userEmail","userAvatar","userRoleId","userRoleName",
-         "userRoleDisplay"].forEach(k => localStorage.removeItem(k));
+        logout();
         navigate("/login");
     };
 
