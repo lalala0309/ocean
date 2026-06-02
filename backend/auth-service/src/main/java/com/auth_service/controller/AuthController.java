@@ -46,19 +46,12 @@ public class AuthController {
     @PostMapping("/google")
     public ResponseEntity<?> loginWithGoogle(
             @RequestBody GoogleLoginRequestDTO request) {
-
         try {
-
             AuthResponseDTO response = googleAuthService.loginWithGoogle(request);
-
             return ResponseEntity.ok(response);
 
         } catch (RuntimeException e) {
-
-            return ResponseEntity.badRequest()
-                    .body(Map.of(
-                            "error",
-                            e.getMessage()));
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 }
