@@ -31,6 +31,12 @@ import ServicePackages from "../pages/provider/ServicePackages";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import CompletedOrders from "../pages/provider/CompletedOrders";
 import Messages from "../pages/provider/Messages";
+import StaffLayout from "../layouts/StaffLayout";
+import StaffDashboard from "../pages/staff/StaffDashboard";
+import StaffOrders from "../pages/staff/StaffOrders";
+import StaffProfile from "../pages/staff/StaffProfile";
+import StaffReviews from "../pages/staff/StaffReviews";
+import StaffPackages from "../pages/staff/StaffPackages";
 
 const AppRouter = () => {
     return (
@@ -71,6 +77,14 @@ const AppRouter = () => {
                     <Route path="revenue" element={<RevenueStatistics />} />
                     <Route path="completed-orders" element={<CompletedOrders />} />
                     <Route path="messages" element={<Messages />} />
+                </Route>
+
+                <Route path="/staff" element={<StaffLayout />}>
+                    <Route index element={<StaffDashboard />} />
+                    <Route path="orders" element={<StaffOrders />} />
+                    <Route path="profile" element={<StaffProfile />} />
+                    <Route path="reviews" element={<StaffReviews />} />
+                    <Route path="packages" element={<StaffPackages />} />
                 </Route>
             </Routes>
         </BrowserRouter>

@@ -15,7 +15,6 @@ import java.util.List;
 public class ServiceCategoryController {
 
     private final ServiceCategoryService serviceCategoryService;
-
     /*
      * Xem danh sách loại dịch vụ
      */

@@ -3,7 +3,10 @@ package com.auth_service.controller;
 import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.GoogleLoginRequestDTO;
@@ -20,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthController {
 
     private final AuthService authService;
+
     private final GoogleAuthService googleAuthService;
 
     /*
