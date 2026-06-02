@@ -3,9 +3,9 @@ server:
 
 spring:
   application:
-    name: service-service 
+    name: SERVICE-SERVICE
   datasource:
-    url: jdbc:mysql://localhost:3306/auth_db
+    url: jdbc:mysql://localhost:3306/service_db
     username: root
     password: 123456
 
@@ -19,3 +19,8 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}

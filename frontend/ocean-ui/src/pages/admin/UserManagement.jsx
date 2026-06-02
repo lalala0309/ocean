@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Users, ArrowLeft, CheckCircle2, Lock, Ban } from "lucide-react";
 import CustomerDetail from "../../components/layouts/admin/CustomerDetail";
 import ProviderDetail from "../../components/layouts/admin/ProviderDetail";
@@ -13,20 +13,96 @@ const UserManagement = () => {
   const [viewingProviderDetail, setViewingProviderDetail] = useState(null);
   const [viewingStaffProvider, setViewingStaffProvider] = useState(null);
 
-  const [customers] = useState([
-    { id: "KH01", name: "Nguyễn Văn Toàn", phone: "0912 345 678", email: "toan.nguyen@gmail.com", status: "Đang hoạt động", avatar: "https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=120&auto=format&fit=crop&q=80", joinDate: "12/10/2025", completedOrders: 24, totalSpent: "14,850,000đ", address: "Đường 30/4, Ninh Kiều, Cần Thơ" }
-  ]);
+  const [users, setUsers] = useState([]);
 
-  const [providers] = useState([
-    {
-      id: "NCC01", brandName: "Thẩm Mỹ Viện HouseSpa", owner: "Lê Hồng Hoa", phone: "0909 111 222", email: "housespa.contact@gmail.com", type: "Tập thể", services: ["Làm Đẹp Tại Nhà", "Chăm Sóc Nhà Cửa"], avatar: "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=120&auto=format&fit=crop&q=80", joinDate: "20/11/2025", completedOrders: 142, totalRevenue: "86,400,000đ", address: "142 Nguyễn Thị Minh Khai, Quận 1, TP. HCM", status: "Đang hoạt động",
-      staffs: [
-        { name: "Trần Thu Hà", spec: "Chuyên viên da liễu", phone: "0911 222 333", status: "Sẵn sàng", joinDate: "22/11/2025", avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=80&auto=format&fit=crop&q=60" },
-        { name: "Lý Mỹ Linh", spec: "Trang điểm tiệc", phone: "0911 444 555", status: "Đang làm việc", joinDate: "05/12/2025", avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=80&auto=format&fit=crop&q=60" }
-      ]
-    },
-    { id: "NCC02", brandName: "Chuyên Viên Makeup Tô An", owner: "Tô Quốc An", phone: "0933 444 555", email: "toan.makeup@gmail.com", type: "Cá nhân", services: ["Trang Điểm Sự Kiện"], avatar: "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=120&auto=format&fit=crop&q=80", joinDate: "05/02/2026", completedOrders: 19, totalRevenue: "9,500,000đ", address: "Hẻm 51 Đường 3/2, Ninh Kiều, Cần Thơ", status: "Khóa vĩnh viễn", staffs: [] }
-  ]);
+  useEffect(() => {
+    fetch("http://localhost:8080/api/users")
+      .then((res) => res.json())
+      .then((data) => setUsers(data))
+      .catch((error) => console.error("Lỗi lấy danh sách người dùng:", error));
+  }, []);
+
+  const convertStatus = (status) => {
+    if (status === "ACTIVE") return "Đang hoạt động";
+    if (status === "LOCKED") return "Tạm khóa";
+    if (status === "BANNED") return "Khóa vĩnh viễn";
+    return "Đang hoạt động";
+  };
+
+  const getAvatar = (avatarUrl, name) => {
+    return (
+      avatarUrl ||
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "User")}&background=CBD9E6&color=2F416D`
+    );
+  };
+
+  const customers = users.filter((u) => u.role === "CUSTOMER").map((u) => ({
+      id: `KH${String(u.authId).padStart(2, "0")}`,
+      name: u.fullName || "Chưa cập nhật",
+      phone: u.phone || "Chưa cập nhật",
+      email: u.email || "Chưa cập nhật",
+      status: convertStatus(u.status),
+      avatar: getAvatar(u.avatarUrl, u.fullName),
+
+      joinDate: u.createdAt
+        ? new Date(u.createdAt).toLocaleDateString("vi-VN")
+        : "Chưa cập nhật",
+
+      completedOrders: 0,
+      totalSpent: "0đ",
+      address: "Chưa cập nhật"
+    }));
+
+  const realProviders = users.filter((u) =>
+      u.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
+      u.role === "SERVICE_PROVIDER_ORGANIZATION"
+    );
+
+  console.log("Providers từ DB:", realProviders);
+
+  const providers = users
+    .filter(
+      (u) =>
+        u.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
+        u.role === "SERVICE_PROVIDER_ORGANIZATION"
+    )
+    .map((u) => ({
+      id: `NCC${String(u.authId).padStart(2, "0")}`,
+
+      brandName: u.fullName || "Chưa cập nhật",
+
+      owner:
+        u.role === "SERVICE_PROVIDER_ORGANIZATION"
+          ? "Đại diện tổ chức"
+          : u.fullName,
+
+      phone: u.phone || "Chưa cập nhật",
+
+      email: u.email || "Chưa cập nhật",
+
+      type:
+        u.role === "SERVICE_PROVIDER_ORGANIZATION"
+          ? "Tập thể"
+          : "Cá nhân",
+
+      services: ["Chưa cập nhật"],
+
+      avatar: getAvatar(u.avatarUrl, u.fullName),
+
+      joinDate: u.createdAt
+        ? new Date(u.createdAt).toLocaleDateString("vi-VN")
+        : "Chưa cập nhật",
+
+      completedOrders: 0,
+
+      totalRevenue: "0đ",
+
+      address: "Chưa cập nhật",
+
+      status: convertStatus(u.status),
+
+      staffs: []
+    }));
 
   const filteredCustomers = customers.filter(c => customerStatusTab === "Tất cả" || c.status === customerStatusTab);
   const filteredProviders = providers.filter(p => p.type === providerTypeTab && (providerStatusTab === "Tất cả" || p.status === providerStatusTab));
@@ -173,7 +249,7 @@ const UserManagement = () => {
                             <span className="font-bold text-navy text-[12px]">{c.name}</span>
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 font-medium text-navy/70">{c.phone} • {c.email}</td>
+                        <td className="py-2.5 px-3 font-medium text-navy/70">{c.email}</td>
                         <td className="py-2.5 px-4 text-center">{renderStatusBadge(c.status)}</td>
                       </tr>
                     ))}

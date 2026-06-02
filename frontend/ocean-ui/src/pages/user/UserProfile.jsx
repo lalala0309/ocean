@@ -16,7 +16,7 @@ import {
     Eye,
     EyeOff
 } from "lucide-react";
-import axios from "axios";
+import { getProfile, updateProfile } from "../../api/UserApi";
 export default function UserProfile() {
     const navigate = useNavigate();
     const mapGender = (g) => ({
@@ -101,12 +101,7 @@ useEffect(() => {
                 return;
             }
 
-            const res = await axios.get(
-                "http://localhost:8080/api/users/profile",
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
-
-            const d = res.data;
+            const d = await getProfile(token);
             const updated = {
                 full_name:     d.fullName    || localStorage.getItem("userName") || "",
                 email:         d.email       || localStorage.getItem("userEmail") || "",
@@ -203,18 +198,7 @@ const handleFileChange = async (e, field) => {
             if (basicForm.gender)        payload.gender      = basicForm.gender;
             if (basicForm.date_of_birth) payload.dateOfBirth = basicForm.date_of_birth;
 
-            const response = await axios.put(
-                "http://localhost:8080/api/users/profile",
-                payload,
-                {
-                    headers: {
-                        Authorization: `Bearer ${token}`,
-                        "Content-Type": "application/json"
-                    }
-                }
-            );
-
-            const d = response.data;
+            const d = await updateProfile(token, payload);
             setUserData(prev => ({
                 ...prev,
                 full_name:     d.fullName    || prev.full_name,

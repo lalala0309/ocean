@@ -13,7 +13,7 @@ const MOCK_PROVIDERS = [
         lon: 105.7685,
         lat: 10.0298,
         address: "Đường 3/2, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=100&auto=format&fit=crop&q=60",
+        avatar: "/avata-provider/dondep.png",
         verified: true,
         priceMin: 150000
     },
@@ -26,7 +26,7 @@ const MOCK_PROVIDERS = [
         lon: 105.7702,
         lat: 10.0287,
         address: "Đường Mậu Thân, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80",
+        avatar: "/avata-provider/hair.jpg",
         verified: true,
         priceMin: 350000
     },
@@ -39,7 +39,7 @@ const MOCK_PROVIDERS = [
         lon: 105.7660,
         lat: 10.0315,
         address: "Đường Nguyễn Văn Cừ, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=60",
+        avatar: "/avata-provider/spathucung.jpg",
         verified: true,
         priceMin: 180000
     },
@@ -52,7 +52,7 @@ const MOCK_PROVIDERS = [
         lon: 105.7728,
         lat: 10.0262,
         address: "Đường Trần Hưng Đạo, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=60",
+        avatar: "/avata-provider/maylanh.jpg",
         verified: true,
         priceMin: 120000
     },
@@ -65,7 +65,7 @@ const MOCK_PROVIDERS = [
         lon: 105.7642,
         lat: 10.0245,
         address: "Đường Nguyễn Việt Hồng, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        avatar: "https://images.unsplash.com/photo-1508214751196-bcfd4ca60f91?w=100&auto=format&fit=crop&q=60",
+        avatar: "/avata-provider/makeup.jpg",
         verified: false,
         priceMin: 300000
     }
@@ -115,7 +115,7 @@ const MOCK_SERVICES = [
         lon: 105.7660,
         lat: 10.0315,
         address: "Đường Nguyễn Văn Cừ, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        image: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=300&auto=format&fit=crop&q=60"
+        image: "/service/PetLoverClub.jpg"
     },
     {
         id: "s4",
@@ -130,7 +130,7 @@ const MOCK_SERVICES = [
         lon: 105.7728,
         lat: 10.0262,
         address: "Đường Trần Hưng Đạo, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        image: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=300&auto=format&fit=crop&q=60"
+        image: "/service/maylanh.jpg"
     },
     {
         id: "s5",
@@ -145,7 +145,7 @@ const MOCK_SERVICES = [
         lon: 105.7642,
         lat: 10.0245,
         address: "Đường Nguyễn Việt Hồng, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        image: "https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=300&auto=format&fit=crop&q=60"
+        image: "/service/makeup.jpg"
     },
     {
         id: "s6",
@@ -159,7 +159,7 @@ const MOCK_SERVICES = [
         lon: 105.7685,
         lat: 10.0298,
         address: "Đường 3/2, Xuân Khánh, Ninh Kiều, Cần Thơ",
-        image: "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=300&auto=format&fit=crop&q=60"
+        image: "/service/dondep.jpg"
     }
 ];
 

@@ -1,5 +1,6 @@
-import { NavLink, Link } from "react-router-dom";
+import { NavLink, Link, useNavigate } from "react-router-dom";
 import logo from "../../../assets/images/logo.png";
+import { logout } from "../../Logout";
 
 import {
     LayoutDashboard,
@@ -23,6 +24,14 @@ const menus = [
 ];
 
 export default function ProviderSidebar() {
+
+    const navigate = useNavigate();
+
+    const handleLogout = () => {
+        logout();
+        navigate("/login");
+    };
+
     return (
         <aside
             className="
@@ -120,6 +129,7 @@ export default function ProviderSidebar() {
             <div className="px-4 pb-4">
 
                 <button
+                    onClick={handleLogout}
                     className="
                         group
                         w-full

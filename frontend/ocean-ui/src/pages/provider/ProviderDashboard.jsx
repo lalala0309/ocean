@@ -25,7 +25,7 @@ const providerServices = [
                 orders: "248",
                 status: "Đang hoạt động",
                 location: "Cần Thơ",
-                image: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?auto=format&fit=crop&w=800&q=80",
+                image: "/service/dondep.jpg",
             },
             {
                 name: "Tổng vệ sinh sau xây dựng",
@@ -34,7 +34,7 @@ const providerServices = [
                 orders: "96",
                 status: "Đang hoạt động",
                 location: "Cần Thơ",
-                image: "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?auto=format&fit=crop&w=800&q=80",
+                image: "/avata-provider/dondep.png",
             },
             {
                 name: "Vệ sinh máy lạnh",
@@ -43,7 +43,7 @@ const providerServices = [
                 orders: "120",
                 status: "Tạm dừng",
                 location: "Cần Thơ",
-                image: "https://images.unsplash.com/photo-1621905252507-b35492cc74b4?auto=format&fit=crop&w=800&q=80",
+                image: "/avata-provider/maylanh.jpg",
             },
         ],
     },

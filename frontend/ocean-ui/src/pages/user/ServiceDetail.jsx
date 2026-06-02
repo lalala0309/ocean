@@ -17,12 +17,12 @@ const MOCK_PET_SERVICE = {
     rating: 4.8, // Điều chỉnh nhẹ để có đánh giá nhiều sao khác nhau cho trực quan
     reviewCount: 214,
     soldCount: "1.2k",
-    image: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=800&auto=format&fit=crop&q=80",
+    image: "/service/service.jpg",
     subImages: [
-        "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=500&q=80",
-        "https://images.unsplash.com/photo-1544568100-847a948585b9?w=500&q=80",
-        "https://images.unsplash.com/photo-1535268647977-a403b69fc756?w=500&q=80",
-        "https://images.unsplash.com/photo-1596492784531-6e6eb5ea9993?w=500&q=80"
+        "/service/service1.jpg",
+        "/service/service2.jpg",
+        "/service/service3.jpg",
+        "/service/service4.jpg"
     ],
     badge: "",
     discountPercent: "18%",
@@ -34,7 +34,7 @@ const MOCK_PET_SERVICE = {
     ],
     provider: {
         name: "PetCare Center Việt Nam",
-        avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=60",
+        avatar: "/avata-provider/avt.jpg",
         verified: true,
         status: "Nhà cung ứng dịch vụ Xuất Sắc 2026",
         responseRate: "99%",
