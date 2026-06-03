@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class AuthController {
 
     private final AuthService authService;
+
     private final GoogleAuthService googleAuthService;
 
     /*
@@ -58,6 +59,7 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+<<<<<<< HEAD
    @PostMapping("/internal/provider-owner")
     public ResponseEntity<?> createProviderOwner(@RequestBody CreateProviderOwnerRequestDTO request) {
         try {
@@ -70,3 +72,6 @@ public class AuthController {
     }
 
 }
+=======
+}
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc

@@ -1,9 +1,21 @@
+<<<<<<< HEAD
 import { Link, useLocation, NavLink } from "react-router-dom";
 import { LayoutDashboard, Users, Layers, ShieldAlert, LogOut, Store } from "lucide-react";
+=======
+import { Link, useLocation, NavLink, useNavigate } from "react-router-dom";
+import { LayoutDashboard, Users, Layers, ShieldAlert, LogOut } from "lucide-react";
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
 import Logo from "../../../assets/images/logo.png";
+import { logout } from "../../Logout";
 
 const Sidebar = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
 
   const menuItems = [
     { path: "/admin", label: "Dashboard", icon: <LayoutDashboard size={17} /> },
@@ -66,7 +78,10 @@ const Sidebar = () => {
 
       {/* ĐĂNG XUẤT */}
       <div className="p-4 border-t border-[#CBD9E6]/10 relative z-10 bg-navy/40 backdrop-blur-xs">
-        <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium text-rose-300/80 hover:bg-rose-500/10 hover:text-rose-400 transition-all duration-200 group/btn text-left">
+        <button
+          onClick={handleLogout}
+          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium text-rose-300/80 hover:bg-rose-500/10 hover:text-rose-400 transition-all duration-200 group/btn text-left"
+        >
           <LogOut size={17} className="opacity-50 group-hover/btn:opacity-90 group-hover/btn:translate-x-0.5 transition-all" />
           <span>Đăng xuất</span>
         </button>

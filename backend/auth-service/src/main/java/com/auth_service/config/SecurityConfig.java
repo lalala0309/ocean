@@ -81,7 +81,11 @@ public class SecurityConfig {
                                                                 "/api/auth/login",
                                                                 "/api/auth/register",
                                                                 "/api/auth/google",
+<<<<<<< HEAD
                                                                 "/api/auth/provider-owner",
+=======
+                                                                "/api/users",
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
                                                                 "/api/users/profile"
                                                                 )
                                                 .permitAll()

@@ -36,6 +36,7 @@ spring:
 
       routes:
 
+<<<<<<< HEAD
       - id: auth-service
         uri: lb://AUTH-SERVICE
         predicates:
@@ -50,6 +51,12 @@ spring:
         uri: lb://SERVICE-SERVICE
         predicates:
           - Path=/api/service-categories/**,/api/admin/service-categories/**
+=======
+        - id: service-service
+          uri: lb://SERVICE-SERVICE
+          predicates:
+            - Path=/api/admin/**,/api/service-categories/**
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
 
 eureka:
   client:
