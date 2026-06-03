@@ -42,8 +42,8 @@ export default function StaffProfile() {
                         </div>
                         <div className="text-center sm:text-left">
 
-                            <h2 className="text-lg sm:text-xl font-bold text-navy mt-1 tracking-tight">Nguyễn Thị Ngọc Thảo</h2>
-                            <p className="text-xs sm:text-sm font-medium text-teal mt-0.5">Nhân viên tại <span className="font-semibold text-navy">Ocean HomeCare</span></p>
+                            <h2 className="text-lg sm:text-xl font-bold text-navy mt-1 tracking-tight">La La La</h2>
+                            <p className="text-xs sm:text-sm font-medium text-teal mt-0.5">Nhân viên tại <span className="font-semibold text-navy">CleanHome</span></p>
                         </div>
                     </div>
 
@@ -56,7 +56,7 @@ export default function StaffProfile() {
                                 <Mail size={12} />
                                 <p className="text-[10px] font-bold">Email</p>
                             </div>
-                            <p className="mt-1 text-xs sm:text-xs font-semibold text-navy break-all">thao.nguyen@ocean.com</p>
+                            <p className="mt-1 text-xs sm:text-xs font-semibold text-navy break-all">lalala@ocean.com</p>
                         </div>
 
                         {/* Phone */}

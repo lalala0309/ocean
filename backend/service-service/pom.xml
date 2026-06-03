@@ -6,13 +6,7 @@
 		<groupId>org.springframework.boot</groupId>
 		<artifactId>spring-boot-starter-parent</artifactId>
 		<version>3.5.0</version>
-<<<<<<< HEAD
 		<relativePath/> <!-- lookup parent from repository -->
-=======
-
-		<relativePath/> <!-- lookup parent from repository -->
-
->>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
 	</parent>
 	<groupId>com</groupId>
 	<artifactId>service-service</artifactId>

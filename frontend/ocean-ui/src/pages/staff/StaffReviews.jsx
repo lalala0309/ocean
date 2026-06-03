@@ -24,7 +24,7 @@ const initialReviews = [
             "https://images.unsplash.com/photo-1497366216548-37526070297c?w=400&auto=format&fit=crop&q=60",
             "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=400&auto=format&fit=crop&q=60"
         ],
-        reply: "Dạ cảm ơn chị Mai đã tin tưởng và ủng hộ dịch vụ của Ocean Services chi nhánh Cầu Giấy ạ!",
+        reply: "Dạ cảm ơn chị Mai đã tin tưởng và ủng hộ dịch vụ của bọn em ạ!",
         repliedBy: "CleanHome Ninh Kiều"
     },
     {
