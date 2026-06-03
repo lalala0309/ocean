@@ -9,9 +9,11 @@ import lombok.Getter;
 public class ServiceCategoryResponseDTO {
     private Long categoryId;
     private String name;
+    private String description;
 
     @JsonProperty("isActive")
     private Boolean isActive;
+    
     private Long parentId;
     private String parentName;
 }

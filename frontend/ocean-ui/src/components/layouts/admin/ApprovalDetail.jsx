@@ -6,9 +6,6 @@ import {
   User,
   Store,
   Calendar,
-  CheckCircle2,
-  XCircle,
-  Clock,
 } from "lucide-react";
 
 export default function ApprovalDetail({
@@ -36,7 +33,6 @@ export default function ApprovalDetail({
 
   return (
     <div className="space-y-5 animate-in fade-in duration-200">
-      {/* Nút quay lại & Trạng thái */}
       <div className="flex items-center justify-between bg-beige/10 border border-sky/20 p-3 rounded-xl">
         <button
           onClick={onBack}
@@ -48,7 +44,6 @@ export default function ApprovalDetail({
         {renderStatusBadge(request.status)}
       </div>
 
-      {/* THỜI GIAN HỒ SƠ */}
       <div className="border border-sky/30 rounded-xl bg-white p-4 space-y-3 shadow-2xs">
         <div className="border-b border-sky/20 pb-2 flex items-center gap-2 text-teal">
           <Calendar size={15} />
@@ -95,7 +90,6 @@ export default function ApprovalDetail({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-        {/* PHẦN 1: THÔNG TIN CHỦ SỞ HỮU */}
         <div className="border border-sky/30 rounded-xl bg-white p-4 space-y-4 shadow-2xs">
           <div className="border-b border-sky/20 pb-2 flex items-center gap-2 text-teal">
             <User size={15} />
@@ -142,7 +136,6 @@ export default function ApprovalDetail({
           </div>
         </div>
 
-        {/* PHẦN 2: THÔNG TIN ĐỐI TÁC / CỬA HÀNG */}
         <div className="border border-sky/30 rounded-xl bg-white p-4 space-y-4 shadow-2xs">
           <div className="border-b border-sky/20 pb-2 flex items-center gap-2 text-teal">
             <Store size={15} />
@@ -198,7 +191,6 @@ export default function ApprovalDetail({
         </div>
       )}
 
-      {/* THANH HÀNH ĐỘNG DUYỆT */}
       {isPending && (
         <div className="pt-4 border-t border-sky/20 flex justify-end gap-2.5">
           <button
@@ -212,7 +204,7 @@ export default function ApprovalDetail({
             onClick={() => onApprove(request.id)}
             className="inline-flex items-center gap-1.5 text-[11px] font-bold px-4 py-2 rounded-lg bg-[#4A677A] text-white hover:bg-[#3B5466] shadow-xs transition-all cursor-pointer"
           >
-            <Check size={13} strokeWidth={2.5} /> Phê duyệt hồ sơ
+            <Check size={13} strokeWidth={2.5} /> Phê duyệt & Kích hoạt
           </button>
         </div>
       )}

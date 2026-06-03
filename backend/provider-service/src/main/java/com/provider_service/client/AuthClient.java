@@ -19,5 +19,7 @@ public interface AuthClient {
     );
 
     @GetMapping("/api/users/{authId}")
-    AuthUserInfoDTO getUserInfoById(@PathVariable("authId") Long authId);
+    AuthUserInfoDTO getUserInfoById(
+            @PathVariable("authId") Long authId
+    );
 }

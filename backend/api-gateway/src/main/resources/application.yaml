@@ -35,7 +35,12 @@ spring:
             max-age: 3600
 
       routes:
+        - id: auth-service
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/api/auth/**,/api/users/**
 
+<<<<<<< HEAD
       - id: auth-service
         uri: lb://AUTH-SERVICE
         predicates:
@@ -50,6 +55,17 @@ spring:
         uri: lb://SERVICE-SERVICE
         predicates:
           - Path=/api/service-categories/**,/api/admin/service-categories/**
+=======
+        - id: provider-service
+          uri: lb://PROVIDER-SERVICE
+          predicates:
+            - Path=/api/providers/**
+
+        - id: service-service
+          uri: lb://SERVICE-SERVICE
+          predicates:
+            - Path=/api/admin/**,/api/service-categories/**,/api/admin/service-categories/**
+>>>>>>> 59ae0b3aac23908771e3ec000c49aa28603a1b45
 
 eureka:
   client:

@@ -35,6 +35,9 @@ public class ServiceCategory {
     @Column(name = "name")
     private String name;
 
+    @Column(name = "description", columnDefinition = "TEXT")
+    private String description;
+
     @Column(name = "is_active")
     @Builder.Default
     private Boolean isActive = true;

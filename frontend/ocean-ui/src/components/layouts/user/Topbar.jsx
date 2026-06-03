@@ -1,28 +1,29 @@
-import { useState, useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import Logo from "../../../assets/images/logo.png";
-import { useNavigate, NavLink, useLocation } from "react-router-dom";
+import { logout } from "../../Logout";
+
 import {
-    House,
-    Search,
-    Map,
-    CalendarDays,
-    Bell,
-    Heart,
-    ChevronDown,
-    Truck,
     AlertCircle,
-    Star,
-    MessageCircleMore,
-    LogOut,
-    SlidersHorizontal,
-    X,
+    Bell,
+    CalendarDays,
     Check,
+    ChevronDown,
+    DollarSign,
+    Heart,
+    House,
+    LogOut,
+    Map,
     MapPin,
+    MessageCircleMore,
+    Search,
+    SlidersHorizontal,
+    Star,
     Tag,
-    DollarSign
+    Truck,
+    X
 } from "lucide-react";
 import NotificationSidebar from "./NotificationSidebar";
-import { logout } from "../../../components/Logout";
 
 export default function Topbar() {
     const navigate = useNavigate();
@@ -206,7 +207,7 @@ export default function Topbar() {
                         </NavLink>
                     </nav>
 
-                   
+
                     <div className="flex items-center gap-1 sm:gap-2 shrink-0">
 
                         {/* út danh mục yêu thích */}
@@ -274,7 +275,7 @@ export default function Topbar() {
                                 referrerPolicy="no-referrer"
                                 className="w-8 h-8 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
                             />
-        
+
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
                                     {fullName || userName || "Người dùng"}
@@ -299,7 +300,7 @@ export default function Topbar() {
                 <div className="w-full bg-teal py-2.5 border-t border-white/10 relative z-10">
                     <div className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20">
 
-                    
+
                         <div className="hidden md:flex items-center gap-2">
                             <div className="relative flex-[2] min-w-0">
                                 <input
@@ -368,7 +369,7 @@ export default function Topbar() {
                                     )}
                                 </button>
 
-                                
+
                                 {isFilterOpen && (
                                     <div
                                         ref={filterRef}

@@ -1,18 +1,33 @@
-import React, { useState } from "react";
-
-const allServices = [
-  { id: 1, title: "Làm Đẹp Tại Nhà", description: "Trang điểm tiệc, làm móng và chăm sóc da mặt chuyên sâu ngay tại không gian riêng tư của bạn." },
-  { id: 2, title: "Chăm Sóc Thú Cưng", description: "Tắm rửa, cắt tỉa lông và vệ sinh toàn diện cho thú cưng một cách an toàn, yêu thương." },
-  { id: 3, title: "Chăm Sóc Nhà Cửa", description: "Dọn dẹp định kỳ, vệ sinh thiết bị điện lạnh và khử khuẩn không gian sống sạch sẽ." },
-  { id: 4, title: "Sửa Chữa Điện Nước", description: "Khắc phục nhanh chóng các sự cố điện chập, đường ống nước rò rỉ ngay tại nhà." },
-  { id: 5, title: "Trợ Lý Đi Chợ", description: "Lựa chọn thực phẩm tươi ngon, an toàn theo yêu cầu và giao tận bếp gia đình bạn." },
-  { id: 6, title: "Vận Chuyển Đồ Đạc", description: "Hỗ trợ đóng gói, bốc xếp và di chuyển đồ đạc gia đình, văn phòng nhanh gọn." }
-];
+import React, { useEffect, useState } from "react";
+import { getServiceCategories } from "../../api/ServiceApi";
 
 export default function ServiceCatalog() {
   const [currentPage, setCurrentPage] = useState(0);
+  const [services, setServices] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   const itemsPerPage = 3;
-  const totalPages = Math.ceil(allServices.length / itemsPerPage);
+  const totalPages = Math.ceil(services.length / itemsPerPage);
+
+  useEffect(() => {
+    const fetchCategories = async () => {
+      try {
+        const data = await getServiceCategories();
+
+        const activeParentCategories = data.filter(
+          (item) => item.parentId === null && item.isActive === true
+        );
+
+        setServices(activeParentCategories);
+      } catch (error) {
+        console.error("Lỗi tải danh mục dịch vụ:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchCategories();
+  }, []);
 
   return (
     <div className="w-full min-h-screen bg-beige text-navy overflow-x-hidden pb-24 font-sans relative">
@@ -58,6 +73,12 @@ export default function ServiceCatalog() {
               Danh mục dịch vụ
             </h2>
 
+            {loading && (
+              <p className="text-center text-teal/70 text-sm">
+                Đang tải danh mục dịch vụ...
+              </p>
+            )}
+
             <div className="flex items-center justify-center gap-2 mt-3.5 opacity-60">
               <div className="w-16 h-[1px] bg-teal/40"></div>
               <span className="text-[10px] text-teal">✦</span>
@@ -91,9 +112,9 @@ export default function ServiceCatalog() {
                   transform: `translateX(-${currentPage * 100}%)`
                 }}
               >
-                {allServices.map((service) => (
+                {services.map((service) => (
                   <div
-                    key={service.id}
+                    key={service.categoryId}
                     className="w-full sm:w-1/3 flex-shrink-0 px-3"
                   >
 
@@ -105,12 +126,12 @@ export default function ServiceCatalog() {
 
                       {/* TIÊU ĐỀ DỊCH VỤ */}
                       <h3 className="text-[18px] font-black tracking-tight text-navy/90 text-center mb-3.5 transition-colors duration-300 group-hover/card:text-teal relative z-10 select-none">
-                        {service.title}
+                        {service.name}
                       </h3>
 
                       {/* ĐOẠN GIỚI THIỆU  */}
                       <p className="text-teal/80 text-center leading-relaxed text-[13.5px] font-medium relative z-10 select-none px-2 opacity-90 group-hover/card:opacity-100 transition-opacity duration-300">
-                        {service.description}
+                        {service.description || "Thông tin mô tả dịch vụ đang được cập nhật."}
                       </p>
                     </div>
                   </div>
