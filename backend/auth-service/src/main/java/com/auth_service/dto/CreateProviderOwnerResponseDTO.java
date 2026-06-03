@@ -7,6 +7,5 @@ import lombok.Data;
 @AllArgsConstructor
 public class CreateProviderOwnerResponseDTO {
     private Long authId;
-    private String email;
-    private String roleName;
+    private String message;
 }

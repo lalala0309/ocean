@@ -7,12 +7,10 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.web.server.ResponseStatusException;
 
 import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
@@ -158,51 +156,49 @@ public class AuthService {
 
         public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
 
-        if (authUserRepository.existsByEmail(request.getEmail())) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Email đã tồn tại"
+                if (authUserRepository.existsByEmail(request.getEmail())) {
+                        throw new RuntimeException("Email đã tồn tại");
+                }
+
+                Role role;
+
+                if ("INDIVIDUAL".equalsIgnoreCase(request.getProviderType())) {
+                        role = roleRepository.findByName("SERVICE_PROVIDER_INDIVIDUAL")
+                                .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhà cung cấp cá nhân"));
+                } else if ("ORGANIZATION".equalsIgnoreCase(request.getProviderType())) {
+                        role = roleRepository.findByName("SERVICE_PROVIDER_ORGANIZATION")
+                                .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhà cung cấp tổ chức"));
+                } else {
+                        throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
+                }
+
+                AuthUser user = new AuthUser();
+
+                user.setFullName(request.getFullName());
+                user.setEmail(request.getEmail());
+                user.setPhone(request.getPhone());
+                user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+                user.setDateOfBirth(request.getDateOfBirth());
+                user.setGender(request.getGender());
+                user.setRole(role);
+                user.setStatus("ACTIVE");
+                user.setEmailVerified(false);
+                user.setPhoneVerified(false);
+                user.setCreatedAt(LocalDateTime.now());
+                user.setUpdatedAt(LocalDateTime.now());
+
+                AuthUser savedUser = authUserRepository.save(user);
+
+                return new CreateProviderOwnerResponseDTO(
+                        savedUser.getAuthId(),
+                        "Tạo tài khoản chủ sở hữu thành công"
                 );
         }
-        if (authUserRepository.existsByPhone(request.getPhone())) {
-        throw new RuntimeException("Số điện thoại đã tồn tại");
+        public boolean existsByEmail(String email) {
+        return authUserRepository.existsByEmail(email);
         }
 
-        String roleName = convertProviderTypeToRoleName(request.getProviderType());
-
-        Role role = roleRepository.findByName(roleName)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy role: " + roleName));
-
-        AuthUser user = new AuthUser();
-        user.setFullName(request.getFullName());
-        user.setEmail(request.getEmail());
-        user.setPhone(request.getPhone());
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        user.setDateOfBirth(request.getDateOfBirth());
-        user.setGender(request.getGender());
-        user.setRole(role);
-        user.setStatus("ACTIVE");
-        user.setEmailVerified(false);
-        user.setPhoneVerified(false);
-
-        AuthUser savedUser = authUserRepository.save(user);
-
-        return new CreateProviderOwnerResponseDTO(
-                savedUser.getAuthId(),
-                savedUser.getEmail(),
-                role.getName()
-        );
-        }
-
-        private String convertProviderTypeToRoleName(String providerType) {
-        if ("individual".equalsIgnoreCase(providerType)) {
-                return "SERVICE_PROVIDER_INDIVIDUAL";
-        }
-
-        if ("collective".equalsIgnoreCase(providerType)) {
-                return "SERVICE_PROVIDER_ORGANIZATION";
-        }
-
-        throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
+        public boolean existsByPhone(String phone) {
+        return authUserRepository.existsByPhone(phone);
         }
 }

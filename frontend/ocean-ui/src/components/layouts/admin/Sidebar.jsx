@@ -1,10 +1,6 @@
-<<<<<<< HEAD
-import { Link, useLocation, NavLink } from "react-router-dom";
 import { LayoutDashboard, Users, Layers, ShieldAlert, LogOut, Store } from "lucide-react";
-=======
 import { Link, useLocation, NavLink, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Users, Layers, ShieldAlert, LogOut } from "lucide-react";
->>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
+
 import Logo from "../../../assets/images/logo.png";
 import { logout } from "../../Logout";
 

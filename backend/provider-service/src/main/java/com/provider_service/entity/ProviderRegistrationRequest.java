@@ -1,5 +1,6 @@
 package com.provider_service.entity;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.*;
@@ -19,8 +20,25 @@ public class ProviderRegistrationRequest {
     @Column(name = "request_id")
     private Long requestId;
 
-    @Column(name = "owner_auth_id", nullable = false)
+    @Column(name = "owner_auth_id")
     private Long ownerAuthId;
+
+    @Column(name = "full_name", nullable = false)
+    private String fullName;
+
+    @Column(nullable = false)
+    private String email;
+
+    @Column(nullable = false)
+    private String phone;
+
+    @Column(nullable = false)
+    private String password;
+
+    @Column(name = "date_of_birth")
+    private LocalDate dateOfBirth;
+
+    private String gender;
 
     @Column(name = "provider_type", nullable = false)
     private String providerType;

@@ -9,12 +9,19 @@ import com.provider_service.entity.ProviderRegistrationRequest;
 public interface ProviderRegistrationRequestRepository
         extends JpaRepository<ProviderRegistrationRequest, Long> {
 
-    boolean existsByShopName(String shopName);
-
     List<ProviderRegistrationRequest> findByStatus(String status);
-    
+
     boolean existsByShopNameAndStatusIn(
-        String shopName,
+            String shopName,
+            List<String> statuses
+    );
+    boolean existsByEmailAndStatusIn(
+        String email,
         List<String> statuses
+    );
+
+    boolean existsByPhoneAndStatusIn(
+            String phone,
+            List<String> statuses
     );
 }

@@ -135,19 +135,4 @@ public class UserService {
                 .updatedAt(user.getUpdatedAt())
                 .build();
     }
-    
-    /* Láy thông tin user hi thị trong phần hồ sơ nh cung cấp dịch vụ */
-    public UserInfoResponseDTO getUserInfoById(Long authId) {
-        AuthUser user = authUserRepository.findById(authId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
-
-        return UserInfoResponseDTO.builder()
-                .authId(user.getAuthId())
-                .fullName(user.getFullName())
-                .email(user.getEmail())
-                .phone(user.getPhone())
-                .dateOfBirth(user.getDateOfBirth())
-                .gender(user.getGender())
-                .build();
-    }
 }

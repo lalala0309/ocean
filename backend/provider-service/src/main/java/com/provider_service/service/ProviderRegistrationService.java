@@ -8,7 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.provider_service.client.AuthClient;
-import com.provider_service.dto.AuthUserInfoDTO;
 import com.provider_service.dto.CreateProviderOwnerRequestDTO;
 import com.provider_service.dto.CreateProviderOwnerResponseDTO;
 import com.provider_service.dto.ProviderRegisterRequestDTO;
@@ -25,9 +24,11 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class ProviderRegistrationService {
+
     private final AuthClient authClient;
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderRegistrationRequestRepository requestRepository;
+    private final EmailService emailService;
 
     @Transactional
     public ProviderRegisterResponseDTO registerProvider(ProviderRegisterRequestDTO request) {
@@ -35,23 +36,97 @@ public class ProviderRegistrationService {
         if (!request.getPassword().equals(request.getConfirmPassword())) {
             throw new RuntimeException("Mật khẩu xác nhận không khớp");
         }
+        Boolean emailExistsInAuth = authClient.existsByEmail(request.getEmail());
+        if (Boolean.TRUE.equals(emailExistsInAuth)) {
+            throw new RuntimeException("Email đã tồn tại trong hệ thống");
+        }
 
-        boolean nameExistsInActiveRequest =
-        requestRepository.existsByShopNameAndStatusIn(
-                request.getProviderName(),
+        Boolean phoneExistsInAuth = authClient.existsByPhone(request.getPhone());
+        if (Boolean.TRUE.equals(phoneExistsInAuth)) {
+            throw new RuntimeException("Số điện thoại đã tồn tại trong hệ thống");
+        }
+
+        boolean emailExistsInRequest = requestRepository.existsByEmailAndStatusIn(
+                request.getEmail(),
                 List.of("PENDING", "APPROVED")
         );
 
+        if (emailExistsInRequest) {
+            throw new RuntimeException("Email này đang có hồ sơ đăng ký chờ duyệt hoặc đã được duyệt");
+        }
+
+        boolean phoneExistsInRequest = requestRepository.existsByPhoneAndStatusIn(
+                request.getPhone(),
+                List.of("PENDING", "APPROVED")
+        );
+
+        if (phoneExistsInRequest) {
+            throw new RuntimeException("Số điện thoại này đang có hồ sơ đăng ký chờ duyệt hoặc đã được duyệt");
+}
+
+        boolean nameExistsInActiveRequest =
+                requestRepository.existsByShopNameAndStatusIn(
+                        request.getProviderName(),
+                        List.of("PENDING", "APPROVED")
+                );
+
         boolean nameExistsInProfile =
-                providerProfileRepository.existsByShopName(request.getProviderName());
-        System.out.println("Tên cửa hiệu gửi lên: " + request.getProviderName());
-System.out.println("Trùng trong bảng hồ sơ đăng ký: " + nameExistsInActiveRequest);
-System.out.println("Trùng trong bảng provider profile: " + nameExistsInProfile);
+                providerProfileRepository.existsByShopNameAndStatusIn(
+                        request.getProviderName(),
+                        List.of("ACTIVE")
+                );
+
         if (nameExistsInActiveRequest || nameExistsInProfile) {
-            throw new RuntimeException("Tên thương hiệu / cửa hàng đã tồn tại");
+            throw new RuntimeException("Tên thương hiệu / cửa hàng đã tồn tại hoặc đang chờ duyệt");
         }
 
         String providerTypeForDb = convertProviderTypeForDb(request.getProviderType());
+
+        ProviderRegistrationRequest savedRequest = requestRepository.save(
+                ProviderRegistrationRequest.builder()
+                        .ownerAuthId(null)
+
+                        .fullName(request.getFullName())
+                        .email(request.getEmail())
+                        .phone(request.getPhone())
+                        .password(request.getPassword())
+                        .dateOfBirth(request.getDateOfBirth())
+                        .gender(request.getGender())
+
+                        .providerType(providerTypeForDb)
+                        .shopName(request.getProviderName())
+                        .shopPhone(request.getShopPhone())
+                        .serviceCategoryId(request.getServiceCategoryId())
+
+                        .status("PENDING")
+                        .createdAt(LocalDateTime.now())
+                        .build()
+        );
+
+        return new ProviderRegisterResponseDTO(
+                savedRequest.getRequestId(),
+                savedRequest.getStatus(),
+                "Gửi hồ sơ thành công. Vui lòng chờ admin xét duyệt."
+        );
+    }
+
+    public List<ProviderRegistrationRequest> getPendingRequests() {
+        return requestRepository.findByStatus("PENDING");
+    }
+
+    public List<ProviderRegistrationRequest> getAllRequests() {
+        return requestRepository.findAll();
+    }
+
+    @Transactional
+    public ProviderProfile approveRequest(Long requestId) {
+
+        ProviderRegistrationRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ đăng ký"));
+
+        if (!"PENDING".equals(request.getStatus())) {
+            throw new RuntimeException("Hồ sơ này không còn ở trạng thái chờ duyệt");
+        }
 
         CreateProviderOwnerRequestDTO ownerRequest = new CreateProviderOwnerRequestDTO();
         ownerRequest.setFullName(request.getFullName());
@@ -62,59 +137,28 @@ System.out.println("Trùng trong bảng provider profile: " + nameExistsInProfil
         ownerRequest.setGender(request.getGender());
         ownerRequest.setProviderType(request.getProviderType());
 
-    CreateProviderOwnerResponseDTO ownerResponse;
+        CreateProviderOwnerResponseDTO ownerResponse;
 
-    try {
-        ownerResponse = authClient.createProviderOwner(ownerRequest);
-    } catch (FeignException e) {
-        String errorBody = e.contentUTF8();
+        try {
+            ownerResponse = authClient.createProviderOwner(ownerRequest);
+        } catch (FeignException e) {
+            String errorBody = e.contentUTF8();
 
-        if (errorBody.contains("Email")) {
-            throw new RuntimeException("Email đã tồn tại");
-        }
-        if (errorBody.contains("Số điện thoại")) {
-            throw new RuntimeException("Số điện thoại đã tồn tại");
-        }
+            if (errorBody.contains("Email")) {
+                throw new RuntimeException("Email đã tồn tại");
+            }
 
-        throw new RuntimeException("Không thể tạo tài khoản chủ sở hữu");
-    }
-        ProviderRegistrationRequest savedRequest = requestRepository.save(
-                ProviderRegistrationRequest.builder()
-                        .ownerAuthId(ownerResponse.getAuthId())
-                        .providerType(providerTypeForDb)
-                        .shopName(request.getProviderName())
-                        .shopPhone(request.getShopPhone())
-                        .serviceCategoryId(request.getServiceCategoryId())
-                        .status("PENDING")
-                        .createdAt(LocalDateTime.now())
-                        .build()
-        );
+            if (errorBody.contains("Số điện thoại")) {
+                throw new RuntimeException("Số điện thoại đã tồn tại");
+            }
 
-        return new ProviderRegisterResponseDTO(
-                savedRequest.getRequestId(),
-                ownerResponse.getAuthId(),
-                savedRequest.getStatus(),
-                "Gửi hồ sơ thành công. Hồ sơ đang chờ admin xét duyệt."
-        );
-    }
-
-    public List<ProviderRegistrationRequest> getPendingRequests() {
-        return requestRepository.findByStatus("PENDING");
-    }
-
-    @Transactional
-    public ProviderProfile approveRequest(Long requestId) {
-        ProviderRegistrationRequest request = requestRepository.findById(requestId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ đăng ký"));
-
-        if (!"PENDING".equals(request.getStatus())) {
-            throw new RuntimeException("Hồ sơ này không còn ở trạng thái chờ duyệt");
+            throw new RuntimeException("Không thể tạo tài khoản chủ sở hữu");
         }
 
         LocalDateTime now = LocalDateTime.now();
 
         ProviderProfile profile = ProviderProfile.builder()
-                .userId(request.getOwnerAuthId())
+                .userId(ownerResponse.getAuthId())
                 .providerType(request.getProviderType())
                 .shopName(request.getShopName())
                 .phone(request.getShopPhone())
@@ -131,15 +175,22 @@ System.out.println("Trùng trong bảng provider profile: " + nameExistsInProfil
 
         ProviderProfile savedProfile = providerProfileRepository.save(profile);
 
+        request.setOwnerAuthId(ownerResponse.getAuthId());
         request.setStatus("APPROVED");
         request.setReviewedAt(now);
         requestRepository.save(request);
+
+        emailService.sendApprovedEmail(
+                request.getEmail(),
+                request.getFullName()
+        );
 
         return savedProfile;
     }
 
     @Transactional
     public ProviderRegistrationRequest rejectRequest(Long requestId, String reason) {
+
         ProviderRegistrationRequest request = requestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ đăng ký"));
 
@@ -151,7 +202,42 @@ System.out.println("Trùng trong bảng provider profile: " + nameExistsInProfil
         request.setRejectReason(reason);
         request.setReviewedAt(LocalDateTime.now());
 
-        return requestRepository.save(request);
+        ProviderRegistrationRequest savedRequest = requestRepository.save(request);
+
+        emailService.sendRejectedEmail(
+                request.getEmail(),
+                request.getFullName(),
+                reason
+        );
+
+        return savedRequest;
+    }
+
+    public ProviderRegistrationDetailDTO getRequestDetail(Long requestId) {
+
+        ProviderRegistrationRequest request = requestRepository.findById(requestId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ đăng ký"));
+
+        return ProviderRegistrationDetailDTO.builder()
+                .requestId(request.getRequestId())
+                .ownerAuthId(request.getOwnerAuthId())
+
+                .fullName(request.getFullName())
+                .email(request.getEmail())
+                .phone(request.getPhone())
+                .dateOfBirth(request.getDateOfBirth())
+                .gender(request.getGender())
+
+                .providerType(request.getProviderType())
+                .shopName(request.getShopName())
+                .shopPhone(request.getShopPhone())
+                .serviceCategoryId(request.getServiceCategoryId())
+
+                .status(request.getStatus())
+                .rejectReason(request.getRejectReason())
+                .createdAt(request.getCreatedAt())
+                .reviewedAt(request.getReviewedAt())
+                .build();
     }
 
     private String convertProviderTypeForDb(String providerType) {
@@ -164,37 +250,5 @@ System.out.println("Trùng trong bảng provider profile: " + nameExistsInProfil
         }
 
         throw new RuntimeException("Hình thức tổ chức vận hành không hợp lệ");
-    }
-
-    public ProviderRegistrationDetailDTO getRequestDetail(Long requestId) {
-    ProviderRegistrationRequest request = requestRepository.findById(requestId)
-            .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ đăng ký"));
-
-    AuthUserInfoDTO owner = authClient.getUserInfoById(request.getOwnerAuthId());
-
-    return ProviderRegistrationDetailDTO.builder()
-            .requestId(request.getRequestId())
-
-            .ownerAuthId(request.getOwnerAuthId())
-            .fullName(owner.getFullName())
-            .email(owner.getEmail())
-            .phone(owner.getPhone())
-            .dateOfBirth(owner.getDateOfBirth())
-            .gender(owner.getGender())
-
-            .providerType(request.getProviderType())
-            .shopName(request.getShopName())
-            .shopPhone(request.getShopPhone())
-            .serviceCategoryId(request.getServiceCategoryId())
-
-            .status(request.getStatus())
-            .rejectReason(request.getRejectReason())
-            .createdAt(request.getCreatedAt())
-            .reviewedAt(request.getReviewedAt())
-            .build();
-    }
-
-    public List<ProviderRegistrationRequest> getAllRequests() {
-    return requestRepository.findAll();
     }
 }
