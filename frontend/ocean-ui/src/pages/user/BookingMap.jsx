@@ -1,5 +1,5 @@
+import { ChevronDown, MapPin, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Search, Compass, MapPin, ChevronDown } from "lucide-react";
 import RadarMap from "../../components/map/RadarMap";
 import ServiceSheet from "../../components/ServiceSheet";
 
@@ -166,7 +166,7 @@ const MOCK_SERVICES = [
 // ─── Distance helpers ─────────────────────────────────────────────────────────
 function getDistanceKm([lon1, lat1], [lon2, lat2]) {
     const toRad = (value) => (value * Math.PI) / 180;
-    const R = 6371; // Earth radius in km
+    const R = 6371;
     const dLat = toRad(lat2 - lat1);
     const dLon = toRad(lon2 - lon1);
     const a =
@@ -209,10 +209,12 @@ function filterServices(list, { serviceType, radius, priceRange, userLocation })
         });
 }
 
-// ─── Select component dùng chung ──────────────────────────────────────────────
+// ─── Select component ─────────────────────────────────────────────────────────
+// Desktop: shows label above + full width. Mobile: compact, no label.
 const FilterSelect = ({ label, value, onChange, options }) => (
     <div className="flex flex-col gap-1 flex-1">
-        <label className="text-[11px] font-bold text-[#587C8D] uppercase">{label}</label>
+        {/* Label chỉ hiện trên desktop */}
+        <label className="hidden xl:block text-[12px] font-bold text-[#587C8D]">{label}</label>
         <div className="relative">
             <select
                 value={value}
@@ -231,7 +233,6 @@ const FilterSelect = ({ label, value, onChange, options }) => (
 // ─── Main Page ────────────────────────────────────────────────────────────────
 const DEFAULT_LOCATION = [105.85244, 21.02851];
 
-// Read saved user location from localStorage (set by Login) if available
 const getSavedUserLocation = () => {
     try {
         const raw = localStorage.getItem("userLocation");
@@ -249,12 +250,10 @@ const getSavedUserLocation = () => {
 export default function ServiceBookingMap() {
     const mapInstanceRef = useRef(null);
 
-    // Filters
     const [serviceType, setServiceType] = useState("all");
     const [radius, setRadius] = useState("3");
     const [priceRange, setPriceRange] = useState("all");
 
-    // Results
     const [hasSearched, setHasSearched] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
     const [filteredProviders, setFilteredProviders] = useState([]);
@@ -262,14 +261,12 @@ export default function ServiceBookingMap() {
     const [selectedItem, setSelectedItem] = useState(null);
     const headerRef = useRef(null);
 
-    // User location passed to RadarMap (lon, lat)
     const [userLocation, setUserLocation] = useState(() => getSavedUserLocation());
 
     useEffect(() => {
         setUserLocation(getSavedUserLocation());
     }, []);
 
-    // Active markers = list of current tab items with coordinates
     const activeMarkers = [...filteredProviders, ...filteredServices.filter(
         (s) => !filteredProviders.find((p) => p.id === s.providerId)
     )];
@@ -287,7 +284,6 @@ export default function ServiceBookingMap() {
     };
 
     const handleSelectCard = (item) => {
-        // Chỉ hiện popup với service
         if (item.providerId) {
             setSelectedItem(item);
         } else {
@@ -307,36 +303,43 @@ export default function ServiceBookingMap() {
         <div className="flex flex-col h-full bg-[#F5EFEB] font-sans overflow-hidden">
 
             {/* ── Header / Filters ── */}
-            <header ref={headerRef} className="bg-white border-b border-[#CBD9E6] shadow-sm px-4 py-2 z-10 shrink-0">
-                <div className="max-w-7xl mx-auto flex flex-col xl:flex-row items-stretch xl:items-end gap-4">
+            <header
+                ref={headerRef}
+                className="bg-white border-b border-[#CBD9E6] shadow-sm px-3 sm:px-4 py-2 z-10 shrink-0"
+            >
+                <div className="max-w-7xl mx-auto flex flex-col xl:flex-row items-stretch xl:items-end gap-2 xl:gap-4">
 
-                    {/* Title */}
-                    <div className="flex items-center gap-3 shrink-0">
-                        <div className="p-2.5 bg-[#2F416D]/10 text-[#2F416D] rounded-2xl">
-                            <Compass size={22} className="animate-[spin_8s_linear_infinite]" />
-                        </div>
+                    {/* ── Title row: luôn hiện trên tất cả breakpoints ── */}
+                    <div className="flex items-center gap-2.5 pt-2 shrink-0">
                         <div>
-                            <h1 className="text-base font-black text-[#2F416D] uppercase tracking-tight leading-none">
+                            <h1 className="text-sm font-black text-[#2F416D] uppercase tracking-tight leading-none">
                                 Tìm kiếm dịch vụ
                             </h1>
-                            <p className="text-[10px] text-[#587C8D] font-semibold mt-0.5">
+                            {/* Subtitle ẩn trên mobile để tiết kiệm chiều cao */}
+                            <p className="hidden sm:block text-[10px] text-[#587C8D] font-semibold mt-0.5">
                                 Bản đồ tìm kiếm dịch vụ gần bạn
                             </p>
                         </div>
                     </div>
 
-                    {/* Filters row */}
-                    <div className="flex flex-wrap sm:flex-nowrap items-end gap-2.5 flex-1">
+                    {/* ── Filters row ── */}
+                    {/*
+                        Mobile  : 1 hàng, 3 select + nút kính lúp, không có label
+                        Desktop : giữ nguyên layout cũ (xl:flex-row, label phía trên)
+                    */}
+                    <div className="flex items-center gap-2 flex-1 xl:items-end xl:flex-wrap sm:flex-nowrap">
+
+                        {/* 3 selects — trên mobile chúng share 1 hàng ngang, co đều */}
                         <FilterSelect
                             label="Loại dịch vụ"
                             value={serviceType}
                             onChange={setServiceType}
                             options={[
-                                { value: "all", label: "Tất cả danh mục" },
-                                { value: "cleaning", label: "Nấu ăn & Dọn dẹp" },
-                                { value: "beauty", label: "Làm đẹp & Làm tóc" },
-                                { value: "pet", label: "Chăm sóc thú cưng" },
-                                { value: "repair", label: "Sửa chữa gia dụng" },
+                                { value: "all", label: "Tất cả" },
+                                { value: "cleaning", label: "Dọn dẹp" },
+                                { value: "beauty", label: "Làm đẹp" },
+                                { value: "pet", label: "Thú cưng" },
+                                { value: "repair", label: "Sửa chữa" },
                             ]}
                         />
                         <FilterSelect
@@ -344,11 +347,11 @@ export default function ServiceBookingMap() {
                             value={radius}
                             onChange={setRadius}
                             options={[
-                                { value: "0.5", label: "Trong vòng 500 m" },
-                                { value: "1", label: "Trong vòng 1 km" },
-                                { value: "2", label: "Trong vòng 2 km" },
-                                { value: "3", label: "Trong vòng 3 km" },
-                                { value: "5", label: "Trong vòng 5 km" },
+                                { value: "0.5", label: "500 m" },
+                                { value: "1", label: "1 km" },
+                                { value: "2", label: "2 km" },
+                                { value: "3", label: "3 km" },
+                                { value: "5", label: "5 km" },
                             ]}
                         />
                         <FilterSelect
@@ -356,20 +359,57 @@ export default function ServiceBookingMap() {
                             value={priceRange}
                             onChange={setPriceRange}
                             options={[
-                                { value: "all", label: "Mọi mức giá" },
-                                { value: "low", label: "Giá rẻ (< 150k)" },
-                                { value: "mid", label: "Bình dân (150k–300k)" },
-                                { value: "high", label: "Cao cấp (> 300k)" },
+                                { value: "all", label: "Mọi giá" },
+                                { value: "low", label: "< 150k" },
+                                { value: "mid", label: "150–300k" },
+                                { value: "high", label: "> 300k" },
                             ]}
                         />
 
-                        {/* Search button */}
-                        <div className="flex flex-col gap-1 shrink-0">
-                            <label className="text-[11px] font-bold text-transparent select-none">_</label>
+                        {/* Search button:
+                            Mobile  → icon-only (kính lúp), hình vuông nhỏ gọn
+                            Desktop → label + icon giống cũ
+                        */}
+                        <div className="flex flex-col gap-1 shrink-0 xl:gap-1">
+                            {/* Spacer label cho desktop để button căn đáy cùng hàng selects */}
+                            <label className="hidden xl:block text-[11px] font-bold text-transparent select-none">_</label>
+
+                            {/* Mobile: icon-only */}
                             <button
                                 onClick={handleSearch}
                                 disabled={isSearching}
-                                className="h-[38px] px-5 bg-[#2F416D] hover:bg-[#587C8D] disabled:opacity-50 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all shadow-md hover:shadow-lg whitespace-nowrap"
+                                aria-label="Tìm kiếm"
+                                className="
+                                    xl:hidden
+                                    h-[36px] w-[36px]
+                                    bg-[#2F416D] hover:bg-[#587C8D]
+                                    disabled:opacity-50
+                                    text-white rounded-xl
+                                    flex items-center justify-center
+                                    transition-all shadow-md hover:shadow-lg
+                                    shrink-0
+                                "
+                            >
+                                <Search
+                                    size={15}
+                                    className={isSearching ? "animate-spin" : ""}
+                                />
+                            </button>
+
+                            {/* Desktop: text + icon */}
+                            <button
+                                onClick={handleSearch}
+                                disabled={isSearching}
+                                className="
+                                    hidden xl:flex
+                                    h-[38px] px-5
+                                    bg-[#2F416D] hover:bg-[#587C8D]
+                                    disabled:opacity-50
+                                    text-white font-bold text-xs rounded-xl
+                                    items-center gap-1.5
+                                    transition-all shadow-md hover:shadow-lg
+                                    whitespace-nowrap
+                                "
                             >
                                 <Search size={14} className={isSearching ? "animate-spin" : ""} />
                                 {isSearching ? "Đang tìm kiếm ..." : "Tìm kiếm"}
@@ -382,7 +422,6 @@ export default function ServiceBookingMap() {
             {/* ── Map + Sheet ── */}
             <div className="flex-1 relative min-h-0">
                 <div className="h-[80vh]">
-                    {/* Bản đồ */}
                     <RadarMap
                         userLocation={userLocation}
                         radiusKm={parseFloat(radius)}
@@ -390,12 +429,11 @@ export default function ServiceBookingMap() {
                         onMarkerClick={(item) => item && handleSelectCard(item)}
                         onMapReady={(map) => { mapInstanceRef.current = map; }}
                     />
-
                 </div>
 
                 {/* Popup chi tiết khi chọn item */}
                 {selectedItem && (
-                    <div className="absolute top-4 left-4 sm:w-80 bg-white/95 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-[#CBD9E6] z-10 animate-in fade-in slide-in-from-top-3 duration-200">
+                    <div className="absolute top-4 left-3 right-3 sm:left-4 sm:right-auto sm:w-80 bg-white/95 backdrop-blur-md p-4 rounded-2xl shadow-xl border border-[#CBD9E6] z-10 animate-in fade-in slide-in-from-top-3 duration-200">
                         <div className="flex justify-between items-start mb-1.5">
                             <h3 className="font-bold text-sm text-[#2F416D] line-clamp-1 flex-1 pr-2">
                                 {selectedItem.name || selectedItem.title}
@@ -408,22 +446,22 @@ export default function ServiceBookingMap() {
                         <p className="text-xs text-[#587C8D] flex items-center gap-1 mb-3">
                             <MapPin size={11} /> {selectedItem.address}
                         </p>
-                      <div className="flex items-center justify-between border-t border-gray-100 pt-2.5">
-                        <div>
-                            <span className="text-[10px] text-gray-400 block">Giá từ</span>
-                            <span className="text-sm font-extrabold text-red-500">
-                                {(selectedItem.priceMin ?? selectedItem.price).toLocaleString("vi-VN")}đ
-                            </span>
+                        <div className="flex items-center justify-between border-t border-gray-100 pt-2.5">
+                            <div>
+                                <span className="text-[10px] text-gray-400 block">Giá từ</span>
+                                <span className="text-sm font-extrabold text-red-500">
+                                    {(selectedItem.priceMin ?? selectedItem.price).toLocaleString("vi-VN")}đ
+                                </span>
+                            </div>
+                            {selectedItem.providerId && (
+                                <button className="bg-[#2F416D] hover:bg-[#587C8D] text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-sm">
+                                    Đặt lịch ngay
+                                </button>
+                            )}
                         </div>
-
-                        {selectedItem.providerId && (
-                            <button className="bg-[#2F416D] hover:bg-[#587C8D] text-white text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-sm">
-                                Đặt lịch ngay
-                            </button>
-                        )}
-                    </div>
                     </div>
                 )}
+
                 {/* Bottom sheet kết quả */}
                 <ServiceSheet
                     hasSearched={hasSearched}

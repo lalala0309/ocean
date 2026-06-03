@@ -1,9 +1,14 @@
-import { useEffect, useRef, useState } from "react";
 import {
-    Star, MapPin, Search, User, Briefcase,
-    Sparkles, CheckCircle2, ChevronDown, ChevronUp,
-    Maximize2, Minimize2, Compass
+    Briefcase,
+    CheckCircle2,
+    Compass,
+    MapPin,
+    Maximize2, Minimize2,
+    Search,
+    Star,
+    User
 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 // ─── ServiceCard ──────────────────────────────────────────────────────────────
 const ServiceCard = ({ item, onSelect }) => (
@@ -50,10 +55,7 @@ const ServiceCard = ({ item, onSelect }) => (
 const ServiceSection = ({ services, onSelect }) => (
     <section className="w-full bg-white rounded-2xl shadow-sm border border-sky/20 p-4 mb-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
         <div className="flex items-center gap-2 border-b border-sky/20 pb-3 mb-4">
-            <div className="p-1.5 bg-sky/20 rounded-xl text-navy">
-                <Sparkles size={18} className="stroke-[2.5]" />
-            </div>
-            <h3 className="text-base font-extrabold text-[#2F416D] uppercase tracking-tight">
+            <h3 className="text-base font-bold text-[#2F416D]">
                 Kết quả tìm kiếm
             </h3>
         </div>
@@ -217,7 +219,7 @@ export default function ServiceSheet({
                     {!isFullscreen && (
                         <div className="w-10 h-1 bg-slate-200 group-hover:bg-[#587C8D] rounded-full transition-colors" />
                     )}
-                    <span className="text-[10px] font-semibold text-[#587C8D] uppercase">
+                    <span className="text-[12px] font-semibold text-[#587C8D]">
                         {isSearching
                             ? "Đang quét..."
                             : isFullscreen

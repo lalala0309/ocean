@@ -6,10 +6,13 @@ export default function NotificationSidebar({ sidebarRef, isOpen, onClose, secti
             ref={sidebarRef}
             className={`
                 fixed
+                /* Luôn cách topbar 64px trên cả mobile và desktop để không che topbar */
                 top-[64px]
                 right-0
+                /* Chiều cao trừ đi 64px của topbar trên toàn bộ thiết bị */
                 h-[calc(100vh-64px)]
-                w-80 sm:w-[350px]
+                /* Mobile: Chiếm hết chiều rộng (w-full) | Desktop: Thu về 350px (sm:w-[350px]) */
+                w-full sm:w-[350px]
                 bg-beige
                 shadow-2xl
                 z-40
@@ -19,7 +22,8 @@ export default function NotificationSidebar({ sidebarRef, isOpen, onClose, secti
                 duration-300
                 ease-in-out
                 text-navy
-                border-l
+                /* Mobile: bỏ border trái vì đã tràn màn hình | Desktop: hiện border trái */
+                border-l-0 sm:border-l
                 border-sky/20
                 ${isOpen ? "translate-x-0" : "translate-x-full"}
             `}
@@ -55,13 +59,13 @@ export default function NotificationSidebar({ sidebarRef, isOpen, onClose, secti
                                 <div
                                     key={noti.id}
                                     className={`
-                                        px-3.5 
-                                        py-1.5 
-                                        flex 
-                                        gap-3 
-                                        transition-all 
-                                        cursor-pointer 
-                                        relative 
+                                        px-3.5
+                                        py-1.5
+                                        flex
+                                        gap-3
+                                        transition-all
+                                        cursor-pointer
+                                        relative
                                         items-start
                                         ${noti.isUnread
                                             ? 'bg-teal/10 hover:bg-teal/15' // CHƯA ĐỌC: Nền màu Teal nhạt của bạn
@@ -82,9 +86,8 @@ export default function NotificationSidebar({ sidebarRef, isOpen, onClose, secti
                                     </div>
 
                                     {/* Nội dung thông báo - Giảm spacing, font đồng bộ hệ màu */}
-                                    <div className="flex-1 min-w-0">
-                                        <p className={`text-xs mb-0.5 text-navy tracking-tight leading-snug ${noti.isUnread ? 'font-black' : 'font-semibold text-navy/80'
-                                            }`}>
+                                    <div className="flex-1 min-w-0 pr-4"> {/* pr-4 giúp text không bị đè lên chấm đỏ */}
+                                        <p className={`text-xs mb-0.5 text-navy tracking-tight leading-snug ${noti.isUnread ? 'font-black' : 'font-semibold text-navy/80'}`}>
                                             {noti.title}
                                         </p>
                                         <p className="text-[11px] leading-normal text-teal mb-0.5">
@@ -107,7 +110,7 @@ export default function NotificationSidebar({ sidebarRef, isOpen, onClose, secti
             </div>
 
             {/* Footer cố định dưới đáy Sidebar - Giảm p-3 xuống p-2 */}
-            <div className="p-2 border-t border-sky/20 bg-beige shrink-0">
+            <div className="p-2 border-t border-sky/20 bg-beige shrink-0 pb-safe"> {/* pb-safe tối ưu cho các máy có thanh điều hướng vuốt (như iPhone) */}
                 <button className="text-xs font-bold bg-white hover:bg-sky/20 text-navy py-2 w-full rounded-xl border border-sky/20 shadow-xs transition-all block text-center">
                     Xem toàn bộ lịch sử
                 </button>
