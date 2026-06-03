@@ -1,10 +1,10 @@
+import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
+import { ChevronLeft, Lock, Mail } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Mail, Lock, ChevronLeft } from "lucide-react";
+import { login, loginWithGoogle } from "../../api/AuthApi";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
-import { GoogleOAuthProvider, GoogleLogin } from "@react-oauth/google";
-import { login, loginWithGoogle } from "../../api/AuthApi";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -293,7 +293,7 @@ export default function Login() {
               </div>
 
               <div className="text-[#334155] text-sm text-center py-3 px-4 rounded-2xl border border-[#E5E7EB] bg-[#F8FAFC]">
-                Vị trí sẽ tự động được lấy khi bạn bấm đăng nhập.
+                Vị trí sẽ tự động được lấy khi đăng nhập
               </div>
 
               {errorMsg && (

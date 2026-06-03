@@ -26,9 +26,11 @@ public class ProviderRegistrationController {
     private final ProviderRegistrationService providerRegistrationService;
 
     @PostMapping("/register")
-    public ResponseEntity<?> registerProvider(@Valid @RequestBody ProviderRegisterRequestDTO request) {
+    public ResponseEntity<?> registerProvider(
+            @Valid @RequestBody ProviderRegisterRequestDTO request) {
         try {
-            return ResponseEntity.ok(providerRegistrationService.registerProvider(request));
+            return ResponseEntity.ok(
+                    providerRegistrationService.registerProvider(request));
         } catch (RuntimeException e) {
             return ResponseEntity
                     .status(HttpStatus.BAD_REQUEST)
@@ -38,31 +40,39 @@ public class ProviderRegistrationController {
 
     @GetMapping("/registration-requests/pending")
     public ResponseEntity<?> getPendingRequests() {
-        return ResponseEntity.ok(providerRegistrationService.getPendingRequests());
+        return ResponseEntity.ok(
+                providerRegistrationService.getPendingRequests());
     }
 
     @PutMapping("/registration-requests/{requestId}/approve")
-    public ResponseEntity<?> approveRequest(@PathVariable Long requestId) {
-        return ResponseEntity.ok(providerRegistrationService.approveRequest(requestId));
+    public ResponseEntity<?> approveRequest(
+            @PathVariable Long requestId) {
+        return ResponseEntity.ok(
+                providerRegistrationService.approveRequest(requestId));
     }
 
     @PutMapping("/registration-requests/{requestId}/reject")
     public ResponseEntity<?> rejectRequest(
             @PathVariable Long requestId,
-            @RequestBody RejectProviderRequestDTO request
-    ) {
+            @RequestBody RejectProviderRequestDTO request) {
+
         return ResponseEntity.ok(
-                providerRegistrationService.rejectRequest(requestId, request.getReason())
-        );
+                providerRegistrationService.rejectRequest(
+                        requestId,
+                        request.getReason()));
     }
 
     @GetMapping("/registration-requests/{requestId}")
-    public ResponseEntity<?> getRequestDetail(@PathVariable Long requestId) {
-        return ResponseEntity.ok(providerRegistrationService.getRequestDetail(requestId));
+    public ResponseEntity<?> getRequestDetail(
+            @PathVariable Long requestId) {
+
+        return ResponseEntity.ok(
+                providerRegistrationService.getRequestDetail(requestId));
     }
-    
+
     @GetMapping("/registration-requests")
     public ResponseEntity<?> getAllRequests() {
-        return ResponseEntity.ok(providerRegistrationService.getAllRequests());
+        return ResponseEntity.ok(
+                providerRegistrationService.getAllRequests());
     }
 }

@@ -48,8 +48,7 @@ public class ProviderRegistrationService {
 
         boolean emailExistsInRequest = requestRepository.existsByEmailAndStatusIn(
                 request.getEmail(),
-                List.of("PENDING", "APPROVED")
-        );
+                List.of("PENDING", "APPROVED"));
 
         if (emailExistsInRequest) {
             throw new RuntimeException("Email này đang có hồ sơ đăng ký chờ duyệt hoặc đã được duyệt");
@@ -57,24 +56,19 @@ public class ProviderRegistrationService {
 
         boolean phoneExistsInRequest = requestRepository.existsByPhoneAndStatusIn(
                 request.getPhone(),
-                List.of("PENDING", "APPROVED")
-        );
+                List.of("PENDING", "APPROVED"));
 
         if (phoneExistsInRequest) {
             throw new RuntimeException("Số điện thoại này đang có hồ sơ đăng ký chờ duyệt hoặc đã được duyệt");
-}
+        }
 
-        boolean nameExistsInActiveRequest =
-                requestRepository.existsByShopNameAndStatusIn(
-                        request.getProviderName(),
-                        List.of("PENDING", "APPROVED")
-                );
+        boolean nameExistsInActiveRequest = requestRepository.existsByShopNameAndStatusIn(
+                request.getProviderName(),
+                List.of("PENDING", "APPROVED"));
 
-        boolean nameExistsInProfile =
-                providerProfileRepository.existsByShopNameAndStatusIn(
-                        request.getProviderName(),
-                        List.of("ACTIVE")
-                );
+        boolean nameExistsInProfile = providerProfileRepository.existsByShopNameAndStatusIn(
+                request.getProviderName(),
+                List.of("ACTIVE"));
 
         if (nameExistsInActiveRequest || nameExistsInProfile) {
             throw new RuntimeException("Tên thương hiệu / cửa hàng đã tồn tại hoặc đang chờ duyệt");
@@ -100,14 +94,12 @@ public class ProviderRegistrationService {
 
                         .status("PENDING")
                         .createdAt(LocalDateTime.now())
-                        .build()
-        );
+                        .build());
 
         return new ProviderRegisterResponseDTO(
                 savedRequest.getRequestId(),
                 savedRequest.getStatus(),
-                "Gửi hồ sơ thành công. Vui lòng chờ admin xét duyệt."
-        );
+                "Gửi hồ sơ thành công. Vui lòng chờ admin xét duyệt.");
     }
 
     public List<ProviderRegistrationRequest> getPendingRequests() {
@@ -182,8 +174,7 @@ public class ProviderRegistrationService {
 
         emailService.sendApprovedEmail(
                 request.getEmail(),
-                request.getFullName()
-        );
+                request.getFullName());
 
         return savedProfile;
     }
@@ -207,8 +198,7 @@ public class ProviderRegistrationService {
         emailService.sendRejectedEmail(
                 request.getEmail(),
                 request.getFullName(),
-                reason
-        );
+                reason);
 
         return savedRequest;
     }

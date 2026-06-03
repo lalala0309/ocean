@@ -23,6 +23,7 @@ public class UserService {
     public List<UserResponseDTO> getAllUsers() {
         List<AuthUser> users = authUserRepository.findAll();
         List<UserResponseDTO> listUserResponse = new ArrayList<>();
+
         for (AuthUser user : users) {
             UserResponseDTO userResponseDTO = UserResponseDTO.builder()
                     .authId(user.getAuthId())
@@ -30,12 +31,14 @@ public class UserService {
                     .email(user.getEmail())
                     .phone(user.getPhone())
                     .avatarUrl(user.getAvatarUrl())
-                    .role(user.getRole().getName())
+                    .role(user.getRole() != null ? user.getRole().getName() : null)
                     .status(user.getStatus())
                     .createdAt(user.getCreatedAt())
                     .build();
+
             listUserResponse.add(userResponseDTO);
         }
+
         return listUserResponse;
     }
 

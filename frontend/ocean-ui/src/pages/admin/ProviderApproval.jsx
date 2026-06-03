@@ -1,13 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Clock, CheckCircle2, XCircle } from "lucide-react";
+import { ArrowLeft, Clock, CheckCircle2, XCircle } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import ApprovalDetail from "../../components/layouts/admin/ApprovalDetail";
-import {
-  getAllProviderRequests,
-  approveProviderRequest,
-  rejectProviderRequest,
-  getProviderRequestDetail,
-} from "../../api/ProviderApi";
+import * as ProviderApi from "../../api/ProviderApi";
 import { getServiceCategories } from "../../api/ServiceApi";
 
 const ProviderApproval = () => {
@@ -51,7 +46,6 @@ const ProviderApproval = () => {
       phone: detail.phone || "",
       dateOfBirth: detail.dateOfBirth || "",
       gender: detail.gender || "",
-
       providerName: detail.shopName || "",
       shopPhone: detail.shopPhone || "",
       providerType:
@@ -60,7 +54,6 @@ const ProviderApproval = () => {
       serviceCategoryName: foundCategory
         ? foundCategory.name
         : `Mã lĩnh vực: ${detail.serviceCategoryId}`,
-
       createdAt: detail.createdAt || "",
       reviewedAt: detail.reviewedAt || "",
       date: detail.createdAt || "",
@@ -69,20 +62,35 @@ const ProviderApproval = () => {
     };
   };
 
+  const getRequestDetailSafe = async (item) => {
+    if (ProviderApi.getProviderRequestDetail) {
+      return ProviderApi.getProviderRequestDetail(item.requestId);
+    }
+
+    return item;
+  };
+
   const loadData = async () => {
     try {
       setLoading(true);
 
-      const [categories, allRequests] = await Promise.all([
-        getServiceCategories(),
-        getAllProviderRequests(),
-      ]);
+      const categories = await getServiceCategories();
+
+      let rawRequests = [];
+
+      if (ProviderApi.getAllProviderRequests) {
+        rawRequests = await ProviderApi.getAllProviderRequests();
+      } else if (ProviderApi.getPendingProviderRequests) {
+        rawRequests = await ProviderApi.getPendingProviderRequests();
+      } else {
+        throw new Error("ProviderApi chưa có hàm lấy danh sách hồ sơ");
+      }
 
       setServiceCategories(categories);
 
       const mapped = await Promise.all(
-        allRequests.map(async (item) => {
-          const detail = await getProviderRequestDetail(item.requestId);
+        rawRequests.map(async (item) => {
+          const detail = await getRequestDetailSafe(item);
           return buildViewModel(detail, categories);
         })
       );
@@ -106,12 +114,18 @@ const ProviderApproval = () => {
 
   useEffect(() => {
     loadData();
-  }, [searchParams]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const openDetail = async (id) => {
     try {
-      const detail = await getProviderRequestDetail(id);
-      setViewingDetail(buildViewModel(detail, serviceCategories));
+      if (ProviderApi.getProviderRequestDetail) {
+        const detail = await ProviderApi.getProviderRequestDetail(id);
+        setViewingDetail(buildViewModel(detail, serviceCategories));
+      } else {
+        const found = requests.find((item) => Number(item.id) === Number(id));
+        setViewingDetail(found || null);
+      }
     } catch (error) {
       console.error("Load provider request detail error:", error);
       alert("Không thể tải chi tiết hồ sơ");
@@ -124,7 +138,7 @@ const ProviderApproval = () => {
 
   const handleApprove = async (id) => {
     try {
-      await approveProviderRequest(id);
+      await ProviderApi.approveProviderRequest(id);
       handleBackToList();
       await loadData();
       alert("Đã phê duyệt hồ sơ");
@@ -143,7 +157,7 @@ const ProviderApproval = () => {
     }
 
     try {
-      await rejectProviderRequest(id, reason);
+      await ProviderApi.rejectProviderRequest(id, reason);
       handleBackToList();
       await loadData();
       alert("Đã từ chối hồ sơ");
@@ -209,7 +223,7 @@ const ProviderApproval = () => {
                   onClick={() => setStatusTab(tab)}
                   className={`px-3 py-1 text-[11px] font-bold rounded-md border transition-all duration-200 cursor-pointer ${
                     isSelected
-                      ? "bg-[#4A677A] text-white border-[#4A677A]"
+                      ? "bg-[#4A677A] text-white border-[#4A677A] shadow-xs"
                       : "bg-white text-teal/70 hover:text-navy border-sky/20"
                   }`}
                 >
@@ -237,19 +251,13 @@ const ProviderApproval = () => {
                 <tbody className="divide-y divide-sky/10 text-xs">
                   {loading ? (
                     <tr>
-                      <td
-                        colSpan={7}
-                        className="py-8 text-center text-teal/50 font-medium"
-                      >
+                      <td colSpan={7} className="py-8 text-center text-teal/50 font-medium">
                         Đang tải danh sách hồ sơ...
                       </td>
                     </tr>
                   ) : filtered.length === 0 ? (
                     <tr>
-                      <td
-                        colSpan={7}
-                        className="py-8 text-center text-teal/50 font-medium"
-                      >
+                      <td colSpan={7} className="py-8 text-center text-teal/50 font-medium">
                         Không có hồ sơ nào trong trạng thái này.
                       </td>
                     </tr>

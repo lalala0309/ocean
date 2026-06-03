@@ -13,15 +13,13 @@ public interface ProviderRegistrationRequestRepository
 
     boolean existsByShopNameAndStatusIn(
             String shopName,
-            List<String> statuses
-    );
+            List<String> statuses);
+
     boolean existsByEmailAndStatusIn(
-        String email,
-        List<String> statuses
-    );
+            String email,
+            List<String> statuses);
 
     boolean existsByPhoneAndStatusIn(
             String phone,
-            List<String> statuses
-    );
+            List<String> statuses);
 }

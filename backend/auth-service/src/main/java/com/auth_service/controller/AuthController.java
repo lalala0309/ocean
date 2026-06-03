@@ -26,46 +26,35 @@ import lombok.RequiredArgsConstructor;
 public class AuthController {
 
     private final AuthService authService;
-
     private final GoogleAuthService googleAuthService;
 
-    /*
-     * API đăng ký người dùng mới
-     */
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody RegisterRequestDTO request) {
         String result = authService.register(request);
         return ResponseEntity.ok(result);
     }
 
-    /*
-     * API đăng nhập bằng email/password truyền thống
-     */
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginUserRequestDTO request) {
         AuthResponseDTO response = authService.login(request);
         return ResponseEntity.ok(response);
     }
 
-    /*
-     * API đăng nhập bằng Google
-     */
     @PostMapping("/google")
     public ResponseEntity<?> loginWithGoogle(
             @RequestBody GoogleLoginRequestDTO request) {
         try {
             AuthResponseDTO response = googleAuthService.loginWithGoogle(request);
             return ResponseEntity.ok(response);
-
         } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
         }
     }
 
     @PostMapping("/internal/provider-owner")
     public ResponseEntity<?> createProviderOwner(
-            @RequestBody CreateProviderOwnerRequestDTO request
-    ) {
+            @RequestBody CreateProviderOwnerRequestDTO request) {
         try {
             return ResponseEntity.ok(authService.createProviderOwner(request));
         } catch (RuntimeException e) {
@@ -74,6 +63,7 @@ public class AuthController {
                     .body(e.getMessage());
         }
     }
+
     @GetMapping("/internal/check-email")
     public ResponseEntity<Boolean> checkEmail(@RequestParam String email) {
         return ResponseEntity.ok(authService.existsByEmail(email));
@@ -85,5 +75,3 @@ public class AuthController {
     }
 
 }
-
-

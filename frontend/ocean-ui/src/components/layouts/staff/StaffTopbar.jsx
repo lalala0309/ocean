@@ -26,7 +26,7 @@ export default function StaffTopbar() {
                         <UserRound size={20} className="text-[#2F4156]" />
                     </div>
                     <div className="text-left">
-                        <div className="text-[14px] font-bold text-[#2F4156]">Ngọc Thảo</div>
+                        <div className="text-[14px] font-bold text-[#2F4156]">La La La</div>
                         <div className="text-[11px] text-[#567C8D]">Nhân viên</div>
                     </div>
                     <ChevronDown size={15} className="text-[#567C8D]" />

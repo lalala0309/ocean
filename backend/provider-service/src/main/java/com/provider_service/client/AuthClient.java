@@ -14,8 +14,7 @@ public interface AuthClient {
 
     @PostMapping("/api/auth/internal/provider-owner")
     CreateProviderOwnerResponseDTO createProviderOwner(
-            @RequestBody CreateProviderOwnerRequestDTO request
-    );
+            @RequestBody CreateProviderOwnerRequestDTO request);
 
     @GetMapping("/api/auth/internal/check-email")
     Boolean existsByEmail(@RequestParam("email") String email);

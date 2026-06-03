@@ -29,176 +29,176 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class AuthService {
 
-        @Autowired
-        private AuthUserRepository authUserRepository;
+    @Autowired
+    private AuthUserRepository authUserRepository;
 
-        @Autowired
-        private PasswordEncoder passwordEncoder;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
-        @Autowired
-        private JwtService jwtService;
+    @Autowired
+    private JwtService jwtService;
 
-        private final RoleRepository roleRepository;
+    private final RoleRepository roleRepository;
 
-        /*
-         * Đăng ký tài khoản mới
-         */
-        public String register(RegisterRequestDTO request) {
+    /*
+     * Đăng ký tài khoản mới
+     */
+    public String register(RegisterRequestDTO request) {
 
-                // Kiểm tra email tồn tại chưa
-                if (authUserRepository.existsByEmail(request.getEmail())) {
-                        return "Email already exists";
-                }
+        // Kiểm tra email tồn tại chưa
+        if (authUserRepository.existsByEmail(request.getEmail())) {
+            return "Email already exists";
+        }
 
-                // Tạo user mới
-                AuthUser user = new AuthUser();
-                user.setEmail(request.getEmail());
-                user.setPhone(request.getPhone());
-                user.setFullName(request.getFullName());
-                user.setGender(request.getGender());
-                user.setDateOfBirth(request.getDateOfBirth());
+        // Tạo user mới
+        AuthUser user = new AuthUser();
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setFullName(request.getFullName());
+        user.setGender(request.getGender());
+        user.setDateOfBirth(request.getDateOfBirth());
 
-                // Mã hóa password
-                user.setPasswordHash(
-                                passwordEncoder.encode(request.getPassword()));
+        // Mã hóa password
+        user.setPasswordHash(
+                passwordEncoder.encode(request.getPassword()));
 
-                // Trạng thái mặc định
-                user.setStatus("ACTIVE");
-                user.setEmailVerified(false);
-                user.setPhoneVerified(false);
+        // Trạng thái mặc định
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
+        user.setPhoneVerified(false);
 
-                // Thời gian tạo tài khoản
-                user.setCreatedAt(LocalDateTime.now());
-                user.setUpdatedAt(LocalDateTime.now());
+        // Thời gian tạo tài khoản
+        user.setCreatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now());
 
-                // Gán role CUSTOMER
-                Role role = new Role();
-                role.setRoleId(5L);
-                user.setRole(role);
+        // Gán role CUSTOMER
+        Role role = new Role();
+        role.setRoleId(5L);
+        user.setRole(role);
 
-                // Lưu database
-                authUserRepository.save(user);
-                return "Register success";
+        // Lưu database
+        authUserRepository.save(user);
+        return "Register success";
+    }
+
+    /*
+     * Đăng nhập tài khoản
+     */
+    public AuthResponseDTO login(LoginUserRequestDTO request) {
+
+        AuthUser user = authUserRepository
+                .findByEmail(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
+
+        boolean isMatch = passwordEncoder.matches(
+                request.getPassword(),
+                user.getPasswordHash());
+
+        if (!isMatch) {
+            throw new RuntimeException("Mật khẩu không đúng");
         }
 
         /*
-         * Đăng nhập tài khoản
+         * Lưu vị trí hiện tại của người dùng khi đăng nhập
+         *
+         * Frontend sẽ lấy GPS từ thiết bị và gửi lên:
+         * - latitude (vĩ độ)
+         * - longitude (kinh độ)
+         *
+         * Database lưu vị trí bằng kiểu POINT SRID 4326
+         * POINT lưu theo thứ tự: POINT(longitude latitude)
+         *
          */
-        public AuthResponseDTO login(LoginUserRequestDTO request) {
+        System.out.println("Latitude backend nhận: " + request.getLatitude());
+        System.out.println("Longitude backend nhận: " + request.getLongitude());
+        if (request.getLatitude() != null && request.getLongitude() != null) {
 
-                AuthUser user = authUserRepository
-                                .findByEmail(request.getEmail())
-                                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
+            // Tạo GeometryFactory theo chuẩn GPS SRID 4326
+            GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+            // Tạo Point từ kinh độ và vĩ độ
+            Point point = geometryFactory.createPoint(
+                    new Coordinate(
+                            request.getLongitude(),
+                            request.getLatitude()));
 
-                boolean isMatch = passwordEncoder.matches(
-                                request.getPassword(),
-                                user.getPasswordHash());
+            // Gán SRID 4326 cho Point
+            point.setSRID(4326);
 
-                if (!isMatch) {
-                        throw new RuntimeException("Mật khẩu không đúng");
-                }
+            // Lưu vị trí hiện tại của người dùng vào cột location
+            user.setLocation(point);
 
-                /*
-                 * Lưu vị trí hiện tại của người dùng khi đăng nhập
-                 *
-                 * Frontend sẽ lấy GPS từ thiết bị và gửi lên:
-                 * - latitude (vĩ độ)
-                 * - longitude (kinh độ)
-                 *
-                 * Database lưu vị trí bằng kiểu POINT SRID 4326
-                 * POINT lưu theo thứ tự: POINT(longitude latitude)
-                 *
-                 */
-                System.out.println("Latitude backend nhận: " + request.getLatitude());
-                System.out.println("Longitude backend nhận: " + request.getLongitude());
-                if (request.getLatitude() != null && request.getLongitude() != null) {
+            // Lưu thời điểm cập nhật vị trí gần nhất
+            user.setLocationUpdatedAt(LocalDateTime.now());
 
-                        // Tạo GeometryFactory theo chuẩn GPS SRID 4326
-                        GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
-                        // Tạo Point từ kinh độ và vĩ độ
-                        Point point = geometryFactory.createPoint(
-                                        new Coordinate(
-                                                        request.getLongitude(),
-                                                        request.getLatitude()));
-
-                        // Gán SRID 4326 cho Point
-                        point.setSRID(4326);
-
-                        // Lưu vị trí hiện tại của người dùng vào cột location
-                        user.setLocation(point);
-
-                        // Lưu thời điểm cập nhật vị trí gần nhất
-                        user.setLocationUpdatedAt(LocalDateTime.now());
-
-                        // Cập nhật user vào database
-                        authUserRepository.save(user);
-                }
-
-                UserDetails userDetails = User
-                                .withUsername(user.getEmail())
-                                .password(user.getPasswordHash())
-                                .authorities(user.getRole().getName())
-                                .build();
-
-                String token = jwtService.generateToken(userDetails);
-
-                return AuthResponseDTO.builder()
-                                .authId(user.getAuthId())
-                                .fullName(user.getFullName())
-                                .email(user.getEmail())
-                                .role(user.getRole().getName())
-                                .roleName(user.getRole().getName())
-                                .roleDisplay(user.getRole().getDisplayName())
-                                .token(token)
-                                .avatarUrl(user.getAvatarUrl())
-                                .build();
+            // Cập nhật user vào database
+            authUserRepository.save(user);
         }
 
-        public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
+        UserDetails userDetails = User
+                .withUsername(user.getEmail())
+                .password(user.getPasswordHash())
+                .authorities(user.getRole().getName())
+                .build();
 
-                if (authUserRepository.existsByEmail(request.getEmail())) {
-                        throw new RuntimeException("Email đã tồn tại");
-                }
+        String token = jwtService.generateToken(userDetails);
 
-                Role role;
+        return AuthResponseDTO.builder()
+                .authId(user.getAuthId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .role(user.getRole().getName())
+                .roleName(user.getRole().getName())
+                .roleDisplay(user.getRole().getDisplayName())
+                .token(token)
+                .avatarUrl(user.getAvatarUrl())
+                .build();
+    }
 
-                if ("INDIVIDUAL".equalsIgnoreCase(request.getProviderType())) {
-                        role = roleRepository.findByName("SERVICE_PROVIDER_INDIVIDUAL")
-                                .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhà cung cấp cá nhân"));
-                } else if ("ORGANIZATION".equalsIgnoreCase(request.getProviderType())) {
-                        role = roleRepository.findByName("SERVICE_PROVIDER_ORGANIZATION")
-                                .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhà cung cấp tổ chức"));
-                } else {
-                        throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
-                }
+    public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
 
-                AuthUser user = new AuthUser();
-
-                user.setFullName(request.getFullName());
-                user.setEmail(request.getEmail());
-                user.setPhone(request.getPhone());
-                user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-                user.setDateOfBirth(request.getDateOfBirth());
-                user.setGender(request.getGender());
-                user.setRole(role);
-                user.setStatus("ACTIVE");
-                user.setEmailVerified(false);
-                user.setPhoneVerified(false);
-                user.setCreatedAt(LocalDateTime.now());
-                user.setUpdatedAt(LocalDateTime.now());
-
-                AuthUser savedUser = authUserRepository.save(user);
-
-                return new CreateProviderOwnerResponseDTO(
-                        savedUser.getAuthId(),
-                        "Tạo tài khoản chủ sở hữu thành công"
-                );
+        if (authUserRepository.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("Email đã tồn tại");
         }
-        public boolean existsByEmail(String email) {
+
+        Role role;
+
+        if ("INDIVIDUAL".equalsIgnoreCase(request.getProviderType())) {
+            role = roleRepository.findByName("SERVICE_PROVIDER_INDIVIDUAL")
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhà cung cấp cá nhân"));
+        } else if ("ORGANIZATION".equalsIgnoreCase(request.getProviderType())) {
+            role = roleRepository.findByName("SERVICE_PROVIDER_ORGANIZATION")
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhà cung cấp tổ chức"));
+        } else {
+            throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
+        }
+
+        AuthUser user = new AuthUser();
+
+        user.setFullName(request.getFullName());
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setDateOfBirth(request.getDateOfBirth());
+        user.setGender(request.getGender());
+        user.setRole(role);
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
+        user.setPhoneVerified(false);
+        user.setCreatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now());
+
+        AuthUser savedUser = authUserRepository.save(user);
+
+        return new CreateProviderOwnerResponseDTO(
+                savedUser.getAuthId(),
+                "Tạo tài khoản chủ sở hữu thành công");
+    }
+
+    public boolean existsByEmail(String email) {
         return authUserRepository.existsByEmail(email);
-        }
+    }
 
-        public boolean existsByPhone(String phone) {
+    public boolean existsByPhone(String phone) {
         return authUserRepository.existsByPhone(phone);
-        }
+    }
 }

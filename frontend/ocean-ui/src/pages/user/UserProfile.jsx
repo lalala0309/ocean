@@ -1,21 +1,16 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
 import {
     Camera,
+    Check,
+    Clock,
+    Edit3,
+    Eye,
+    EyeOff,
     Mail,
     Phone,
-    ShieldCheck,
-    Clock,
-    AlertTriangle,
-    Edit3,
-    Check,
-    Heart,
-    Star,
-    Wallet,
-    ShoppingBag,
-    Eye,
-    EyeOff
+    ShieldCheck
 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { getProfile, updateProfile } from "../../api/UserApi";
 export default function UserProfile() {
     const navigate = useNavigate();

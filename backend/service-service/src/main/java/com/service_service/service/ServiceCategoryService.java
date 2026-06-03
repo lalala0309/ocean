@@ -25,6 +25,7 @@ public class ServiceCategoryService {
                                 .map(category -> ServiceCategoryResponseDTO.builder()
                                                 .categoryId(category.getCategoryId())
                                                 .name(category.getName())
+                                                .description(category.getDescription())
                                                 .isActive(category.getIsActive())
                                                 .parentId(category.getParent() != null
                                                                 ? category.getParent().getCategoryId()
@@ -44,6 +45,7 @@ public class ServiceCategoryService {
                 ServiceCategory category = new ServiceCategory();
 
                 category.setName(request.getName());
+                category.setDescription(request.getDescription());
                 category.setIsActive(true);
                 category.setCreatedAt(LocalDateTime.now());
 
@@ -66,6 +68,7 @@ public class ServiceCategoryService {
                                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
 
                 category.setName(request.getName());
+                category.setDescription(request.getDescription());
 
                 if (request.getParentId() != null) {
                         ServiceCategory parent = serviceCategoryRepository.findById(request.getParentId())
