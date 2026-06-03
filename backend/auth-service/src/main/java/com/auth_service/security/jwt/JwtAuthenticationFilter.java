@@ -34,6 +34,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain)
             throws ServletException, IOException {
+
         /*
          * Lấy header Authorization từ request
          * Format: Bearer <token>
@@ -91,5 +92,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
          * Cho request đi tiếp đến controller
          */
         filterChain.doFilter(request, response);
+    }
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getServletPath();
+
+        return path.startsWith("/api/auth/internal/")
+                || path.equals("/api/auth/login")
+                || path.equals("/api/auth/register")
+                || path.equals("/api/auth/google");
     }
 }

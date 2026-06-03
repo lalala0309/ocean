@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import Logo from "../../../assets/images/logo.png";
 import { useNavigate, NavLink, useLocation } from "react-router-dom";
+import { logout } from "../../Logout";
+
 import {
     House,
     Search,
@@ -30,9 +32,7 @@ export default function Topbar() {
     const fullName = localStorage.getItem("fullName");
 
     const handleLogout = () => {
-        ["token","authId","fullName","email","role","accessToken","tokenType",
-         "userName","userEmail","userAvatar","userRoleId","userRoleName",
-         "userRoleDisplay"].forEach(k => localStorage.removeItem(k));
+        logout();
         navigate("/login");
     };
 

@@ -15,6 +15,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import com.auth_service.security.jwt.JwtAuthenticationFilter;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpMethod;
 
 @Configuration
 @EnableWebSecurity
@@ -72,10 +73,14 @@ public class SecurityConfig {
                                                  * - login
                                                  * - register
                                                  */
+                                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/auth/internal/**").permitAll()
                                                 .requestMatchers(
                                                                 "/api/auth/login",
                                                                 "/api/auth/register",
                                                                 "/api/auth/google",
+                                                                "/api/auth/provider-owner",
+                                                                "/api/users",
                                                                 "/api/users/profile"
                                                                 )
                                                 .permitAll()

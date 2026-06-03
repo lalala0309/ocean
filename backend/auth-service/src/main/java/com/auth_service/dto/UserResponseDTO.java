@@ -1,20 +1,23 @@
 package com.auth_service.dto;
 
+import java.time.LocalDateTime;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Getter;
+import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
-@Getter
-@Setter
+@Data
+@Builder
 @AllArgsConstructor
 @NoArgsConstructor
-@Builder
 public class UserResponseDTO {
     private Long authId;
     private String fullName;
     private String email;
-    private String avataUrl;
+    private String phone;
+    private String avatarUrl;
     private String status;
+    private String role;
+    private LocalDateTime createdAt;
 }

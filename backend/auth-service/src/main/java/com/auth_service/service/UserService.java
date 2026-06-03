@@ -22,16 +22,22 @@ public class UserService {
     public List<UserResponseDTO> getAllUsers() {
         List<AuthUser> users = authUserRepository.findAll();
         List<UserResponseDTO> listUserResponse = new ArrayList<>();
+
         for (AuthUser user : users) {
             UserResponseDTO userResponseDTO = UserResponseDTO.builder()
                     .authId(user.getAuthId())
                     .fullName(user.getFullName())
                     .email(user.getEmail())
-                    .avataUrl(user.getAvatarUrl())
+                    .phone(user.getPhone())
+                    .avatarUrl(user.getAvatarUrl())
                     .status(user.getStatus())
+                    .createdAt(user.getCreatedAt())
+                    .role(user.getRole() != null ? user.getRole().getName() : null)
                     .build();
+
             listUserResponse.add(userResponseDTO);
         }
+
         return listUserResponse;
     }
 
