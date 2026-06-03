@@ -1,5 +1,10 @@
+<<<<<<< HEAD
+import { Link, useLocation, NavLink } from "react-router-dom";
+import { LayoutDashboard, Users, Layers, ShieldAlert, LogOut, Store } from "lucide-react";
+=======
 import { Link, useLocation, NavLink, useNavigate } from "react-router-dom";
 import { LayoutDashboard, Users, Layers, ShieldAlert, LogOut } from "lucide-react";
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
 import Logo from "../../../assets/images/logo.png";
 import { logout } from "../../Logout";
 
@@ -16,6 +21,7 @@ const Sidebar = () => {
     { path: "/admin", label: "Dashboard", icon: <LayoutDashboard size={17} /> },
     { path: "/admin/users", label: "Quản lý người dùng", icon: <Users size={17} /> },
     { path: "/admin/services", label: "Quản lý loại dịch vụ", icon: <Layers size={17} /> },
+    { path: "/admin/approvals", label: "Duyệt đối tác", icon: <Store size={17} /> },
     { path: "/admin/complaints", label: "Quản lý khiếu nại", icon: <ShieldAlert size={17} /> }
   ];
 

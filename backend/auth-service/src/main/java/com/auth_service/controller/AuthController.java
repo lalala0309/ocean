@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.auth_service.dto.AuthResponseDTO;
+import com.auth_service.dto.CreateProviderOwnerRequestDTO;
 import com.auth_service.dto.GoogleLoginRequestDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.RegisterRequestDTO;
@@ -58,4 +59,19 @@ public class AuthController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+<<<<<<< HEAD
+   @PostMapping("/internal/provider-owner")
+    public ResponseEntity<?> createProviderOwner(@RequestBody CreateProviderOwnerRequestDTO request) {
+        try {
+            return ResponseEntity.ok(authService.createProviderOwner(request));
+        } catch (RuntimeException e) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(Map.of("message", e.getMessage()));
+        }
+    }
+
 }
+=======
+}
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc

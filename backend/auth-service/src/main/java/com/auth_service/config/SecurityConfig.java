@@ -2,6 +2,7 @@ package com.auth_service.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -72,11 +73,19 @@ public class SecurityConfig {
                                                  * - login
                                                  * - register
                                                  */
+                                                .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                                                .requestMatchers(HttpMethod.POST, "/api/auth/internal/**").permitAll()
+                                                .requestMatchers("/api/auth/**").permitAll()
+                                                .requestMatchers("/api/users/**").permitAll()
                                                 .requestMatchers(
                                                                 "/api/auth/login",
                                                                 "/api/auth/register",
                                                                 "/api/auth/google",
+<<<<<<< HEAD
+                                                                "/api/auth/provider-owner",
+=======
                                                                 "/api/users",
+>>>>>>> 80696d8687b6edf424ad9baec9480d182812a0cc
                                                                 "/api/users/profile"
                                                                 )
                                                 .permitAll()
