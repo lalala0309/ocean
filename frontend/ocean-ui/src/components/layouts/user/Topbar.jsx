@@ -24,6 +24,7 @@ import {
     DollarSign
 } from "lucide-react";
 import NotificationSidebar from "./NotificationSidebar";
+import { logout } from "../../../components/Logout";
 
 export default function Topbar() {
     const navigate = useNavigate();

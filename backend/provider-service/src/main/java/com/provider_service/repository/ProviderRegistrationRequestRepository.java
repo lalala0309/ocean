@@ -12,4 +12,9 @@ public interface ProviderRegistrationRequestRepository
     boolean existsByShopName(String shopName);
 
     List<ProviderRegistrationRequest> findByStatus(String status);
+
+    boolean existsByShopNameAndStatusIn(
+            String shopName,
+            List<String> statuses
+    );
 }

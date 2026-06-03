@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
+import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
@@ -30,9 +31,9 @@ public class UserService {
                     .email(user.getEmail())
                     .phone(user.getPhone())
                     .avatarUrl(user.getAvatarUrl())
+                    .role(user.getRole() != null ? user.getRole().getName() : null)
                     .status(user.getStatus())
                     .createdAt(user.getCreatedAt())
-                    .role(user.getRole() != null ? user.getRole().getName() : null)
                     .build();
 
             listUserResponse.add(userResponseDTO);
@@ -135,6 +136,21 @@ public class UserService {
                 .status(user.getStatus())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
+                .build();
+    }
+    
+    /* Láy thông tin user hi thị trong phần hồ sơ nh cung cấp dịch vụ */
+    public UserInfoResponseDTO getUserInfoById(Long authId) {
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
+
+        return UserInfoResponseDTO.builder()
+                .authId(user.getAuthId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .dateOfBirth(user.getDateOfBirth())
+                .gender(user.getGender())
                 .build();
     }
 }

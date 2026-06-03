@@ -1,87 +1,112 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import ApprovalDetail from "../../components/layouts/admin/ApprovalDetail";
-import {
-  getPendingProviderRequests,
-  approveProviderRequest,
-  rejectProviderRequest,
-} from "../../api/ProviderApi";
+import * as ProviderApi from "../../api/ProviderApi";
 import { getServiceCategories } from "../../api/ServiceApi";
 
 const ProviderApproval = () => {
+  const [searchParams] = useSearchParams();
+  const [viewingDetail, setViewingDetail] = useState(null);
   const [statusTab, setStatusTab] = useState("Chờ xét duyệt");
-  const [viewId, setViewId] = useState(null);
   const [requests, setRequests] = useState([]);
   const [serviceCategories, setServiceCategories] = useState([]);
   const [loading, setLoading] = useState(false);
 
-  const TABS = ["Chờ xét duyệt"];
+  const TABS = ["Chờ xét duyệt", "Đã phê duyệt", "Đã từ chối"];
 
-  const getServiceCategoryName = (id) => {
-    const found = serviceCategories.find(
-      (item) => Number(item.categoryId) === Number(id)
-    );
-
-    return found ? found.name : `Mã lĩnh vực: ${id}`;
+  const mapStatus = (status) => {
+    if (status === "APPROVED") return "Đã phê duyệt";
+    if (status === "REJECTED") return "Đã từ chối";
+    return "Chờ xét duyệt";
   };
 
-  const mapRequest = (item) => ({
-    id: item.requestId,
-    fullName: `Owner ID: ${item.ownerAuthId}`,
-    email: "",
-    phone: "",
-    dateOfBirth: "",
-    gender: "",
-    providerName: item.shopName,
-    shopPhone: item.shopPhone || "",
-    providerType:
-      item.providerType === "INDIVIDUAL" ? "individual" : "collective",
-    serviceCategoryId: item.serviceCategoryId,
-    serviceCategoryName: getServiceCategoryName(item.serviceCategoryId),
-    date: item.createdAt || "",
-    status: "Chờ xét duyệt",
-  });
+  const formatDateOnly = (value) => {
+    if (!value) return "—";
+    return new Date(value).toLocaleDateString("vi-VN");
+  };
+
+  const formatTimeOnly = (value) => {
+    if (!value) return "";
+    return new Date(value).toLocaleTimeString("vi-VN", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const buildViewModel = (detail, categories) => {
+    const foundCategory = categories.find(
+      (cat) => Number(cat.categoryId) === Number(detail.serviceCategoryId)
+    );
+
+    return {
+      id: detail.requestId,
+      fullName: detail.fullName || `Owner ID: ${detail.ownerAuthId}`,
+      email: detail.email || "",
+      phone: detail.phone || "",
+      dateOfBirth: detail.dateOfBirth || "",
+      gender: detail.gender || "",
+      providerName: detail.shopName || "",
+      shopPhone: detail.shopPhone || "",
+      providerType:
+        detail.providerType === "INDIVIDUAL" ? "individual" : "collective",
+      serviceCategoryId: detail.serviceCategoryId,
+      serviceCategoryName: foundCategory
+        ? foundCategory.name
+        : `Mã lĩnh vực: ${detail.serviceCategoryId}`,
+      createdAt: detail.createdAt || "",
+      reviewedAt: detail.reviewedAt || "",
+      date: detail.createdAt || "",
+      status: mapStatus(detail.status),
+      rejectReason: detail.rejectReason || "",
+    };
+  };
+
+  const getRequestDetailSafe = async (item) => {
+    if (ProviderApi.getProviderRequestDetail) {
+      return ProviderApi.getProviderRequestDetail(item.requestId);
+    }
+
+    return item;
+  };
 
   const loadData = async () => {
     try {
       setLoading(true);
 
-      const [categories, pendingRequests] = await Promise.all([
-        getServiceCategories(),
-        getPendingProviderRequests(),
-      ]);
+      const categories = await getServiceCategories();
+
+      let rawRequests = [];
+
+      if (ProviderApi.getAllProviderRequests) {
+        rawRequests = await ProviderApi.getAllProviderRequests();
+      } else if (ProviderApi.getPendingProviderRequests) {
+        rawRequests = await ProviderApi.getPendingProviderRequests();
+      } else {
+        throw new Error("ProviderApi chưa có hàm lấy danh sách hồ sơ");
+      }
 
       setServiceCategories(categories);
 
-      const mapped = pendingRequests.map((item) => {
-        const foundCategory = categories.find(
-          (cat) => Number(cat.categoryId) === Number(item.serviceCategoryId)
-        );
-
-        return {
-          id: item.requestId,
-          fullName: `Owner ID: ${item.ownerAuthId}`,
-          email: "",
-          phone: "",
-          dateOfBirth: "",
-          gender: "",
-          providerName: item.shopName,
-          shopPhone: item.shopPhone || "",
-          providerType:
-            item.providerType === "INDIVIDUAL" ? "individual" : "collective",
-          serviceCategoryId: item.serviceCategoryId,
-          serviceCategoryName: foundCategory
-            ? foundCategory.name
-            : `Mã lĩnh vực: ${item.serviceCategoryId}`,
-          date: item.createdAt || "",
-          status: "Chờ xét duyệt",
-        };
-      });
+      const mapped = await Promise.all(
+        rawRequests.map(async (item) => {
+          const detail = await getRequestDetailSafe(item);
+          return buildViewModel(detail, categories);
+        })
+      );
 
       setRequests(mapped);
+
+      const requestIdFromUrl = searchParams.get("requestId");
+      if (requestIdFromUrl) {
+        const found = mapped.find(
+          (item) => Number(item.id) === Number(requestIdFromUrl)
+        );
+        if (found) setViewingDetail(found);
+      }
     } catch (error) {
       console.error("Load provider requests error:", error);
-      alert("Không thể tải danh sách hồ sơ chờ duyệt");
+      alert("Không thể tải danh sách hồ sơ");
     } finally {
       setLoading(false);
     }
@@ -89,16 +114,33 @@ const ProviderApproval = () => {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const filtered = requests.filter((r) => r.status === statusTab);
-  const viewing = viewId ? requests.find((r) => r.id === viewId) : null;
+  const openDetail = async (id) => {
+    try {
+      if (ProviderApi.getProviderRequestDetail) {
+        const detail = await ProviderApi.getProviderRequestDetail(id);
+        setViewingDetail(buildViewModel(detail, serviceCategories));
+      } else {
+        const found = requests.find((item) => Number(item.id) === Number(id));
+        setViewingDetail(found || null);
+      }
+    } catch (error) {
+      console.error("Load provider request detail error:", error);
+      alert("Không thể tải chi tiết hồ sơ");
+    }
+  };
+
+  const handleBackToList = () => {
+    setViewingDetail(null);
+  };
 
   const handleApprove = async (id) => {
     try {
-      await approveProviderRequest(id);
+      await ProviderApi.approveProviderRequest(id);
+      handleBackToList();
       await loadData();
-      setViewId(null);
       alert("Đã phê duyệt hồ sơ");
     } catch (error) {
       console.error("Approve provider request error:", error);
@@ -107,10 +149,17 @@ const ProviderApproval = () => {
   };
 
   const handleReject = async (id) => {
+    const reason = prompt("Nhập lý do từ chối hồ sơ:");
+
+    if (!reason || reason.trim() === "") {
+      alert("Vui lòng nhập lý do từ chối");
+      return;
+    }
+
     try {
-      await rejectProviderRequest(id);
+      await ProviderApi.rejectProviderRequest(id, reason);
+      handleBackToList();
       await loadData();
-      setViewId(null);
       alert("Đã từ chối hồ sơ");
     } catch (error) {
       console.error("Reject provider request error:", error);
@@ -122,20 +171,20 @@ const ProviderApproval = () => {
     switch (status) {
       case "Chờ xét duyệt":
         return (
-          <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">
-            <Clock size={11} /> Chờ xét duyệt
+          <span className="inline-flex items-center justify-center gap-1 bg-amber-50 text-amber-700 border border-amber-200 px-2 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap">
+            <Clock size={11} /> Chờ duyệt
           </span>
         );
       case "Đã phê duyệt":
         return (
-          <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">
+          <span className="inline-flex items-center justify-center gap-1 bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap">
             <CheckCircle2 size={11} /> Đã duyệt
           </span>
         );
       case "Đã từ chối":
         return (
-          <span className="inline-flex items-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide">
-            <XCircle size={11} /> Đã từ chối
+          <span className="inline-flex items-center justify-center gap-1 bg-rose-50 text-rose-700 border border-rose-200 px-2 py-0.5 rounded text-[10px] font-bold uppercase whitespace-nowrap">
+            <XCircle size={11} /> Từ chối
           </span>
         );
       default:
@@ -143,29 +192,21 @@ const ProviderApproval = () => {
     }
   };
 
+  const filtered = requests.filter((r) => r.status === statusTab);
+  const viewing = viewingDetail;
+
   return (
     <div className="w-full bg-white text-navy antialiased font-sans p-4 relative">
       <div className="flex items-center justify-between border-b border-sky/30 pb-3 mb-4">
-        <div className="flex items-center gap-2.5">
-          {viewing && (
-            <button
-              onClick={() => setViewId(null)}
-              className="p-1 hover:bg-sky/20 text-teal rounded-lg border border-sky/40 cursor-pointer transition-colors"
-            >
-              <ArrowLeft size={14} strokeWidth={2.5} />
-            </button>
-          )}
-
-          <div>
-            <h1 className="text-sm font-bold text-navy tracking-tight">
-              {viewing ? "Thẩm định hồ sơ đối tác" : "Quản lý duyệt đối tác"}
-            </h1>
-            <p className="text-[10px] text-teal/80 mt-0.5">
-              {viewing
-                ? "Kiểm tra thông tin đăng ký vận hành thương hiệu"
-                : "Danh sách hồ sơ nhà cung cấp đang chờ admin duyệt"}
-            </p>
-          </div>
+        <div>
+          <h1 className="text-sm font-bold text-navy tracking-tight">
+            {viewing ? "Thẩm định hồ sơ đối tác" : "Quản lý duyệt đối tác"}
+          </h1>
+          <p className="text-[10px] text-teal/80 mt-0.5">
+            {viewing
+              ? "Kiểm tra thông tin đăng ký vận hành thương hiệu"
+              : "Danh sách hồ sơ nhà cung cấp"}
+          </p>
         </div>
       </div>
 
@@ -194,67 +235,93 @@ const ProviderApproval = () => {
 
           <div className="w-full border border-sky/40 rounded-xl bg-white overflow-hidden shadow-2xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse table-layout-fixed">
+              <table className="w-full min-w-[1050px] text-left border-collapse table-fixed">
                 <thead>
                   <tr className="border-b border-sky/30 bg-beige/30 text-teal font-semibold text-[11px] tracking-wider select-none">
-                    <th className="py-2.5 px-4 w-[10%]">Mã hồ sơ</th>
-                    <th className="py-2.5 px-3 w-[25%]">Chủ sở hữu</th>
-                    <th className="py-2.5 px-3 w-[30%]">
-                      Tên thương hiệu đăng ký
-                    </th>
-                    <th className="py-2.5 px-3 w-[20%]">
-                      Lĩnh vực
-                    </th>
-                    <th className="py-2.5 px-4 w-[15%] text-right">
-                      Trạng thái
-                    </th>
+                    <th className="w-[8%] py-3 px-4 text-center">Mã hồ sơ</th>
+                    <th className="w-[17%] py-3 px-3">Chủ sở hữu</th>
+                    <th className="w-[20%] py-3 px-3">Tên thương hiệu</th>
+                    <th className="w-[15%] py-3 px-3 text-center">Lĩnh vực</th>
+                    <th className="w-[15%] py-3 px-3 text-center">Thời gian gửi</th>
+                    <th className="w-[15%] py-3 px-3 text-center">Thời gian xử lý</th>
+                    <th className="w-[10%] py-3 px-4 text-center">Trạng thái</th>
                   </tr>
                 </thead>
 
                 <tbody className="divide-y divide-sky/10 text-xs">
                   {loading ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-teal/50 font-medium">
+                      <td colSpan={7} className="py-8 text-center text-teal/50 font-medium">
                         Đang tải danh sách hồ sơ...
                       </td>
                     </tr>
                   ) : filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-teal/50 font-medium">
-                        Không có hồ sơ đăng ký nào đang chờ duyệt.
+                      <td colSpan={7} className="py-8 text-center text-teal/50 font-medium">
+                        Không có hồ sơ nào trong trạng thái này.
                       </td>
                     </tr>
                   ) : (
                     filtered.map((item) => (
                       <tr
                         key={item.id}
-                        onClick={() => setViewId(item.id)}
-                        className="hover:bg-sky/5 text-navy/80 transition-colors cursor-pointer"
+                        onClick={() => openDetail(item.id)}
+                        className="hover:bg-sky/5 text-navy/80 transition-all cursor-pointer group"
                       >
-                        <td className="py-2.5 px-4 font-mono text-teal/70 font-semibold">
+                        <td className="py-3 px-4 text-center font-mono text-teal/70 font-semibold">
                           HS{item.id}
                         </td>
 
-                        <td className="py-2.5 px-3">
-                          <span className="font-bold text-navy text-[12px] truncate">
+                        <td className="py-3 px-3">
+                          <div className="font-bold text-navy text-[12px] truncate">
                             {item.fullName}
-                          </span>
+                          </div>
                         </td>
 
-                        <td className="py-2.5 px-3 font-medium text-navy/80">
-                          {item.providerName}
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-navy group-hover:text-teal transition-colors truncate">
+                            {item.providerName}
+                          </div>
                         </td>
 
-                        <td className="py-2.5 px-3">
-                          <span className="bg-sky/20 text-navy font-semibold px-2 py-0.5 rounded text-[10px]">
+                        <td className="py-3 px-3 text-center">
+                          <span className="inline-flex max-w-full bg-sky/20 text-navy font-semibold px-2 py-0.5 rounded text-[10px] truncate">
                             {item.serviceCategoryName}
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-4 text-right">
-                          <span className="inline-flex items-center gap-1 font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded tracking-wide uppercase">
-                            Chờ thẩm định
-                          </span>
+                        <td className="py-3 px-3 text-center text-[11px] text-navy/70">
+                          {item.createdAt ? (
+                            <div className="leading-4">
+                              <div className="font-semibold text-navy/80">
+                                {formatDateOnly(item.createdAt)}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {formatTimeOnly(item.createdAt)}
+                              </div>
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+
+                        <td className="py-3 px-3 text-center text-[11px] text-navy/70">
+                          {item.reviewedAt ? (
+                            <div className="leading-4">
+                              <div className="font-semibold text-navy/80">
+                                {formatDateOnly(item.reviewedAt)}
+                              </div>
+                              <div className="text-[10px] text-slate-500">
+                                {formatTimeOnly(item.reviewedAt)}
+                              </div>
+                            </div>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+
+                        <td className="py-3 px-4 text-center">
+                          {renderStatusBadge(item.status)}
                         </td>
                       </tr>
                     ))
@@ -269,7 +336,7 @@ const ProviderApproval = () => {
       {viewing && (
         <ApprovalDetail
           request={viewing}
-          onBack={() => setViewId(null)}
+          onBack={handleBackToList}
           onApprove={handleApprove}
           onReject={handleReject}
           renderStatusBadge={renderStatusBadge}

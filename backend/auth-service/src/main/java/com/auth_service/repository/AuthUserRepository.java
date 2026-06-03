@@ -32,4 +32,6 @@ public interface AuthUserRepository
         boolean existsByPhoneAndAuthIdNot(String phone, Long authId);
         @Query("SELECT u FROM AuthUser u JOIN FETCH u.role WHERE u.email = :email")
         Optional<AuthUser> findByEmailWithRole(@Param("email") String email);
+
+        boolean existsByPhone(String phone);
 }

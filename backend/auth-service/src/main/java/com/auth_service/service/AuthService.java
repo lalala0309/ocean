@@ -7,10 +7,14 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
+
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+
+import org.springframework.web.server.ResponseStatusException;
 
 import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
@@ -66,6 +70,10 @@ public class AuthService {
                 user.setStatus("ACTIVE");
                 user.setEmailVerified(false);
                 user.setPhoneVerified(false);
+
+                // Thời gian tạo tài khoản
+                user.setCreatedAt(LocalDateTime.now());
+                user.setUpdatedAt(LocalDateTime.now());
 
                 // Gán role CUSTOMER
                 Role role = new Role();
@@ -153,7 +161,13 @@ public class AuthService {
         public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
 
         if (authUserRepository.existsByEmail(request.getEmail())) {
-                throw new RuntimeException("Email đã tồn tại");
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Email đã tồn tại");
+        }
+
+        if (authUserRepository.existsByPhone(request.getPhone())) {
+                throw new RuntimeException("Số điện thoại đã tồn tại");
         }
 
         String roleName = convertProviderTypeToRoleName(request.getProviderType());

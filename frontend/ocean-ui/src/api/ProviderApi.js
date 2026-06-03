@@ -14,6 +14,20 @@ export const getPendingProviderRequests = async () => {
   return response.data;
 };
 
+export const getAllProviderRequests = async () => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/registration-requests`
+  );
+  return response.data;
+};
+
+export const getProviderRequestDetail = async (requestId) => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/registration-requests/${requestId}`
+  );
+  return response.data;
+};
+
 export const approveProviderRequest = async (requestId) => {
   const response = await apiClient.put(
     `${PROVIDER_BASE}/registration-requests/${requestId}/approve`
@@ -21,9 +35,10 @@ export const approveProviderRequest = async (requestId) => {
   return response.data;
 };
 
-export const rejectProviderRequest = async (requestId) => {
+export const rejectProviderRequest = async (requestId, reason) => {
   const response = await apiClient.put(
-    `${PROVIDER_BASE}/registration-requests/${requestId}/reject`
+    `${PROVIDER_BASE}/registration-requests/${requestId}/reject`,
+    { reason }
   );
   return response.data;
 };
