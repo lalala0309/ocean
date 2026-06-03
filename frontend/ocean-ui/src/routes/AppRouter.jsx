@@ -23,6 +23,7 @@ import ServiceDetail from "../pages/user/ServiceDetail";
 import DashboardManagement from "../pages/admin/DashboardManagement";
 import UserManagement from "../pages/admin/UserManagement";
 import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
+import ProviderApproval from "../pages/admin/ProviderApproval";
 import ComplaintManagement from "../pages/admin/ComplaintManagement";
 
 import ProviderDashboard from "../pages/provider/ProviderDashboard";
@@ -61,6 +62,7 @@ const AppRouter = () => {
                     <Route index element={<DashboardManagement />} />
                     <Route path="users" element={<UserManagement />} />
                     <Route path="services" element={<ServiceCategoryManagement />} />
+                    <Route path="approvals" element={<ProviderApproval />} />
                     <Route path="complaints" element={<ComplaintManagement />} />
                 </Route>
 

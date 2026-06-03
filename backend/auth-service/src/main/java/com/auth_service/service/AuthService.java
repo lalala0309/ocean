@@ -7,20 +7,28 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.auth_service.dto.AuthResponseDTO;
+import com.auth_service.dto.CreateProviderOwnerRequestDTO;
+import com.auth_service.dto.CreateProviderOwnerResponseDTO;
+import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
 import com.auth_service.repository.AuthUserRepository;
-import com.auth_service.dto.LoginUserRequestDTO;
+import com.auth_service.repository.RoleRepository;
 import com.auth_service.security.jwt.JwtService;
 
+import lombok.RequiredArgsConstructor;
+
 @Service
+@RequiredArgsConstructor
 public class AuthService {
 
         @Autowired
@@ -31,6 +39,8 @@ public class AuthService {
 
         @Autowired
         private JwtService jwtService;
+
+        private final RoleRepository roleRepository;
 
         /*
          * Đăng ký tài khoản mới
@@ -140,5 +150,55 @@ public class AuthService {
                                 .token(token)
                                 .avatarUrl(user.getAvatarUrl())
                                 .build();
+        }
+
+        public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
+
+        if (authUserRepository.existsByEmail(request.getEmail())) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Email đã tồn tại"
+                );
+        }
+        if (authUserRepository.existsByPhone(request.getPhone())) {
+        throw new RuntimeException("Số điện thoại đã tồn tại");
+        }
+
+        String roleName = convertProviderTypeToRoleName(request.getProviderType());
+
+        Role role = roleRepository.findByName(roleName)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy role: " + roleName));
+
+        AuthUser user = new AuthUser();
+        user.setFullName(request.getFullName());
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setDateOfBirth(request.getDateOfBirth());
+        user.setGender(request.getGender());
+        user.setRole(role);
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
+        user.setPhoneVerified(false);
+
+        AuthUser savedUser = authUserRepository.save(user);
+
+        return new CreateProviderOwnerResponseDTO(
+                savedUser.getAuthId(),
+                savedUser.getEmail(),
+                role.getName()
+        );
+        }
+
+        private String convertProviderTypeToRoleName(String providerType) {
+        if ("individual".equalsIgnoreCase(providerType)) {
+                return "SERVICE_PROVIDER_INDIVIDUAL";
+        }
+
+        if ("collective".equalsIgnoreCase(providerType)) {
+                return "SERVICE_PROVIDER_ORGANIZATION";
+        }
+
+        throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
         }
 }
