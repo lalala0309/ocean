@@ -47,9 +47,9 @@ spring:
           - Path=/api/providers/**
 
       - id: service-service
-          uri: lb://SERVICE-SERVICE
-          predicates:
-            - Path=/api/admin/**,/api/service-categories/**
+        uri: lb://SERVICE-SERVICE
+        predicates:
+          - Path=/api/admin/**,/api/service-categories/**
 
 eureka:
   client:

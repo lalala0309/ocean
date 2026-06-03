@@ -42,7 +42,12 @@ const ServiceCategoryManagement = () => {
   const [categories, setCategories] = useState([]);
   const [showModal, setShowModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState(null);
-  const [formData, setFormData] = useState({ name: "" });
+
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+  });
+
   const [viewingCategoryId, setViewingCategoryId] = useState(null);
 
   const fetchCategories = async () => {
@@ -72,20 +77,26 @@ const ServiceCategoryManagement = () => {
 
   const openCreateModal = () => {
     setEditingCategory(null);
-    setFormData({ name: "" });
+    setFormData({name: "", description: "",});
     setShowModal(true);
   };
 
   const openEditModal = (category) => {
     setEditingCategory(category);
-    setFormData({ name: category.name });
+    setFormData({
+      name: category.name,
+      description: category.description || "",
+    });
     setShowModal(true);
   };
 
   const closeModal = () => {
     setShowModal(false);
     setEditingCategory(null);
-    setFormData({ name: "" });
+    setFormData({
+      name: "",
+      description: "",
+    });
   };
 
   const handleSubmit = async (e) => {
@@ -98,6 +109,7 @@ const ServiceCategoryManagement = () => {
 
     const payload = {
       name: formData.name.trim(),
+      description: formData.description.trim(),
       parentId: null,
     };
 
@@ -392,6 +404,36 @@ const ServiceCategoryManagement = () => {
                   placeholder="Nhập tên loại dịch vụ"
                   className="mt-1.5 w-full border border-sky/40 rounded-lg px-3 py-2 text-[12px] outline-none focus:border-teal"
                 />
+                <div>
+                  <label className="text-[11px] font-bold text-navy">
+                    Mô tả
+                  </label>
+
+                  <textarea
+                    value={formData.description}
+                    onChange={(e) =>
+                      setFormData({
+                        ...formData,
+                        description: e.target.value,
+                      })
+                    }
+                    placeholder="Nhập mô tả loại dịch vụ"
+                    rows={4}
+                    className="
+                      mt-1.5
+                      w-full
+                      border
+                      border-sky/40
+                      rounded-lg
+                      px-3
+                      py-2
+                      text-[12px]
+                      outline-none
+                      resize-none
+                      focus:border-teal
+                    "
+                  />
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">
