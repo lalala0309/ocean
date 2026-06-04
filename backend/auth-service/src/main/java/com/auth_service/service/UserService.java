@@ -12,6 +12,7 @@ import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
+import com.auth_service.dto.UpdateUserInfoRequestDTO;
 
 import lombok.RequiredArgsConstructor;
 
@@ -119,6 +120,82 @@ public class UserService {
         user.setUpdatedAt(LocalDateTime.now());
         AuthUser saved = authUserRepository.save(user);
         return toProfileDTO(saved);
+    }
+
+    public UserInfoResponseDTO getUserInfoById(Long authId) {
+
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"));
+
+        return UserInfoResponseDTO.builder()
+                .authId(user.getAuthId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .dateOfBirth(user.getDateOfBirth())
+                .gender(user.getGender())
+                .build();
+    }
+
+    public UserInfoResponseDTO updateUserInfoById(
+            Long authId,
+            UpdateUserInfoRequestDTO request
+    ) {
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"));
+
+        if (request.getFullName() != null && !request.getFullName().isBlank()) {
+            user.setFullName(request.getFullName());
+        }
+
+        if (request.getEmail() != null && !request.getEmail().isBlank()) {
+            if (!request.getEmail().equals(user.getEmail())) {
+                if (authUserRepository.existsByEmailAndAuthIdNot(
+                        request.getEmail(),
+                        user.getAuthId())) {
+                    throw new RuntimeException(
+                            "Email đã được sử dụng bởi tài khoản khác.");
+                }
+            }
+
+            user.setEmail(request.getEmail());
+        }
+
+        if (request.getPhone() != null && !request.getPhone().isBlank()) {
+            if (!request.getPhone().equals(user.getPhone())) {
+                if (authUserRepository.existsByPhoneAndAuthIdNot(
+                        request.getPhone(),
+                        user.getAuthId())) {
+                    throw new RuntimeException(
+                            "Số điện thoại đã được sử dụng bởi tài khoản khác.");
+                }
+            }
+
+            user.setPhone(request.getPhone());
+        }
+
+        if (request.getDateOfBirth() != null) {
+            user.setDateOfBirth(request.getDateOfBirth());
+        }
+
+        if (request.getGender() != null && !request.getGender().isBlank()) {
+            user.setGender(request.getGender());
+        }
+
+        user.setUpdatedAt(LocalDateTime.now());
+
+        AuthUser saved = authUserRepository.save(user);
+
+        return UserInfoResponseDTO.builder()
+                .authId(saved.getAuthId())
+                .fullName(saved.getFullName())
+                .email(saved.getEmail())
+                .phone(saved.getPhone())
+                .dateOfBirth(saved.getDateOfBirth())
+                .gender(saved.getGender())
+                .build();
     }
 
     /*

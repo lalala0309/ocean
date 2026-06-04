@@ -42,3 +42,32 @@ export const rejectProviderRequest = async (requestId, reason) => {
   );
   return response.data;
 };
+
+export const getProviderProfile = async (userId) => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/profile/${userId}`
+  );
+
+  return response.data;
+};
+
+export const updateProviderProfile = async (
+  userId,
+  payload
+) => {
+  const response = await apiClient.put(
+    `${PROVIDER_BASE}/profile/${userId}`,
+    payload
+  );
+
+  return response.data;
+};
+
+export const updateOwnerInfo = async (authId, payload) => {
+  const response = await apiClient.put(
+    `/api/users/internal/${authId}`,
+    payload
+  );
+
+  return response.data;
+};
