@@ -44,8 +44,11 @@ public class AuthUser {
 
     private String gender;
 
-    @Column(name = "avatar_url", columnDefinition = "LONGTEXT")
+    @Column(name = "avatar_url", length = 255)
     private String avatarUrl;
+
+    @Column(name = "cover_url", length = 255)
+    private String coverUrl;
 
     private String status;
 

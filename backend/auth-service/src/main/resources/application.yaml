@@ -4,6 +4,7 @@ server:
 spring:
   application:
     name: AUTH-SERVICE
+
   datasource:
     url: jdbc:mysql://localhost:3306/auth_db
     username: root
@@ -12,8 +13,12 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-
     show-sql: true
+
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 2MB
 
   security:
       oauth2:
@@ -22,6 +27,11 @@ spring:
             google:
               client-id: ${GOOGLE_CLIENT_ID}
               client-secret: ${GOOGLE_CLIENT_SECRET}
+
+app:
+  upload:
+    customer-avatar-dir: uploads/customers/avatars
+    customer-cover-dir: uploads/customers/covers
 
 eureka:
   client:

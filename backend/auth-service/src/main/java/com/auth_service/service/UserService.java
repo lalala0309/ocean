@@ -1,14 +1,20 @@
 package com.auth_service.service;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
-import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
@@ -19,6 +25,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class UserService {
     private final AuthUserRepository authUserRepository;
+
+    @Value("${app.upload.customer-avatar-dir}")
+    private String customerAvatarDir;
+
+    @Value("${app.upload.customer-cover-dir}")
+    private String customerCoverDir;
 
     public List<UserResponseDTO> getAllUsers() {
         List<AuthUser> users = authUserRepository.findAll();
@@ -78,11 +90,9 @@ public class UserService {
 
         if (isGoogleAccount
                 && (request.getFullName() != null
-                        || request.getEmail() != null
-                        || request.getAvatarUrl() != null)) {
+                        || request.getEmail() != null)) {
             throw new RuntimeException(
-                    "Tài khoản Google không thể thay đổi"
-                            + " tên, email và ảnh đại diện.");
+                    "Tài khoản Google không thể thay đổi tên và email.");
         }
 
         if (request.getEmail() != null
@@ -113,12 +123,124 @@ public class UserService {
             user.setDateOfBirth(request.getDateOfBirth());
         if (request.getGender() != null)
             user.setGender(request.getGender());
-        if (request.getAvatarUrl() != null)
-            user.setAvatarUrl(request.getAvatarUrl());
 
         user.setUpdatedAt(LocalDateTime.now());
         AuthUser saved = authUserRepository.save(user);
         return toProfileDTO(saved);
+    }
+
+    public ProfileResponseDTO uploadAvatar(String email, MultipartFile file) {
+        try {
+            AuthUser user = authUserRepository.findByEmail(email)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Không tìm thấy user: " + email));
+
+            if (file == null || file.isEmpty()) {
+                throw new RuntimeException("Vui lòng chọn ảnh đại diện.");
+            }
+
+            String contentType = file.getContentType();
+
+            if (contentType == null || !contentType.startsWith("image/")) {
+                throw new RuntimeException("File upload phải là hình ảnh.");
+            }
+
+            String originalFilename = file.getOriginalFilename();
+            String extension = ".jpg";
+
+            if (originalFilename != null && originalFilename.contains(".")) {
+                extension = originalFilename.substring(
+                        originalFilename.lastIndexOf("."));
+            }
+
+            String fileName = "customer_"
+                + user.getAuthId()
+                + "_avatar_"
+                + System.currentTimeMillis()
+                + extension;
+
+            Path uploadPath = Paths.get(customerAvatarDir);
+
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+
+            Path filePath = uploadPath.resolve(fileName);
+
+            Files.copy(
+                    file.getInputStream(),
+                    filePath,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            String avatarUrl = "/uploads/customers/avatars/" + fileName;
+
+            user.setAvatarUrl(avatarUrl);
+            user.setUpdatedAt(LocalDateTime.now());
+
+            AuthUser saved = authUserRepository.save(user);
+
+            return toProfileDTO(saved);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh đại diện.");
+        }
+    }
+
+    public ProfileResponseDTO uploadCover(String email, MultipartFile file) {
+        try {
+            AuthUser user = authUserRepository.findByEmail(email)
+                    .orElseThrow(() -> new RuntimeException(
+                            "Không tìm thấy user: " + email));
+
+            if (file == null || file.isEmpty()) {
+                throw new RuntimeException("Vui lòng chọn ảnh bìa.");
+            }
+
+            String contentType = file.getContentType();
+
+            if (contentType == null || !contentType.startsWith("image/")) {
+                throw new RuntimeException("File upload phải là hình ảnh.");
+            }
+
+            String originalFilename = file.getOriginalFilename();
+            String extension = ".jpg";
+
+            if (originalFilename != null && originalFilename.contains(".")) {
+                extension = originalFilename.substring(
+                        originalFilename.lastIndexOf("."));
+            }
+
+            String fileName = "customer_"
+                    + user.getAuthId()
+                    + "_cover_"
+                    + System.currentTimeMillis()
+                    + extension;
+
+            Path uploadPath = Paths.get(customerCoverDir);
+
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+
+            Path filePath = uploadPath.resolve(fileName);
+
+            Files.copy(
+                    file.getInputStream(),
+                    filePath,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            String coverUrl = "/uploads/customers/covers/" + fileName;
+
+            user.setCoverUrl(coverUrl);
+            user.setUpdatedAt(LocalDateTime.now());
+
+            AuthUser saved = authUserRepository.save(user);
+
+            return toProfileDTO(saved);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh bìa.");
+        }
     }
 
     /*
@@ -133,6 +255,7 @@ public class UserService {
                 .gender(user.getGender())
                 .dateOfBirth(user.getDateOfBirth())
                 .avatarUrl(user.getAvatarUrl())
+                .coverUrl(user.getCoverUrl())
                 .status(user.getStatus())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())

@@ -45,6 +45,22 @@ export default function Topbar() {
     const [userRole, setUserRole] = useState(
         localStorage.getItem("roleDisplay") || localStorage.getItem("userRoleDisplay") || "Thành viên"
     );
+    const DEFAULT_AVATAR =
+    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
+
+    const getAvatarUrl = (url) => {
+        if (!url) return DEFAULT_AVATAR;
+
+        if (url.startsWith("http")) {
+            return url;
+        }
+
+        if (url.startsWith("blob:")) {
+            return url;
+        }
+
+        return `http://localhost:8081${url}`;
+    };
 
     useEffect(() => {
         const handleStorageChange = () => {
@@ -269,12 +285,12 @@ export default function Topbar() {
                             onClick={() => navigate("/user/profile")}
                             className="flex items-center gap-2 pl-1 pr-2 sm:pr-3 py-1 rounded-xl hover:bg-white/10 cursor-pointer transition-all group"
                         >
-                            <img
-                                src={userAvatar}
-                                alt="User avatar"
-                                referrerPolicy="no-referrer"
-                                className="w-8 h-8 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
-                            />
+                        <img
+                            src={getAvatarUrl(userAvatar)}
+                            alt="User avatar"
+                            referrerPolicy="no-referrer"
+                            className="w-8 h-8 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
+                        />
 
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">

@@ -7,10 +7,13 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
@@ -66,6 +69,49 @@ public class UserController {
             return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+    @PostMapping("/profile/avatar")
+    public ResponseEntity<?> uploadAvatar(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestParam("avatar") MultipartFile file) {
+        try {
+            if (userDetails == null) {
+                return ResponseEntity.status(401)
+                        .body(Map.of("error", "Chưa đăng nhập"));
+            }
+
+            ProfileResponseDTO response = userService.uploadAvatar(
+                    userDetails.getUsername(),
+                    file);
+
+            return ResponseEntity.ok(response);
+
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/profile/cover")
+    public ResponseEntity<?> uploadCover(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestParam("cover") MultipartFile file) {
+        try {
+            if (userDetails == null) {
+                return ResponseEntity.status(401)
+                        .body(Map.of("error", "Chưa đăng nhập"));
+            }
+
+            ProfileResponseDTO response = userService.uploadCover(
+                    userDetails.getUsername(),
+                    file);
+
+            return ResponseEntity.ok(response);
+
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
         }
     }
 

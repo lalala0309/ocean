@@ -15,3 +15,39 @@ export const updateProfile = async (token, payload) => {
   });
   return response.data;
 };
+
+export const uploadAvatar = async (token, file) => {
+  const formData = new FormData();
+  formData.append("avatar", file);
+
+  const response = await apiClient.post(
+    `${USER_BASE}/profile/avatar`,
+    formData,
+    {
+      headers: {
+        ...authHeaders(token),
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};
+
+export const uploadCover = async (token, file) => {
+  const formData = new FormData();
+  formData.append("cover", file);
+
+  const response = await apiClient.post(
+    `${USER_BASE}/profile/cover`,
+    formData,
+    {
+      headers: {
+        ...authHeaders(token),
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};

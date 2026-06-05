@@ -79,7 +79,9 @@ public class SecurityConfig {
                                 "/api/auth/register",
                                 "/api/auth/google",
                                 "/api/auth/provider-owner",
-                                "/api/users/profile")
+                                "/api/users/profile",
+                                "/uploads/**"
+                            )
                         .permitAll()
                         .anyRequest().authenticated())
 

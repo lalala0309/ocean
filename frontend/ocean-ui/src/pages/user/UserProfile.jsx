@@ -11,7 +11,12 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { getProfile, updateProfile } from "../../api/UserApi";
+import {
+    getProfile,
+    updateProfile,
+    uploadAvatar,
+    uploadCover
+} from "../../api/UserApi";
 export default function UserProfile() {
     const navigate = useNavigate();
     const mapGender = (g) => ({
@@ -28,12 +33,26 @@ export default function UserProfile() {
      */
     const isGoogleAccount = localStorage.getItem("userAvatar")
         ?.includes("googleusercontent.com") ?? false;
+    const DEFAULT_AVATAR =
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
+
+    const DEFAULT_COVER =
+        "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80";
+
+    const getImageUrl = (url, fallback) => {
+        if (!url) return fallback;
+        if (url.startsWith("blob:")) return url;
+        if (url.startsWith("http")) return url;
+
+        return `http://localhost:8081${url}`;
+    };
 
     const [userData, setUserData] = useState({
     // ĐỌC từ localStorage thay vì hardcode
     full_name:  localStorage.getItem("userName")        || "Người dùng",
     email:      localStorage.getItem("userEmail")       || "",
-    avatar_url: localStorage.getItem("userAvatar")      || "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80",
+    avatar_url: localStorage.getItem("userAvatar") || DEFAULT_AVATAR,
+    cover_url: DEFAULT_COVER,
     role_id:    localStorage.getItem("userRoleDisplay") || "Khách hàng",
 
     // User tự cập nhật sau
@@ -43,7 +62,6 @@ export default function UserProfile() {
 
     // Giữ nguyên
     created_at:     "24/01/2025",
-    cover_url:      "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80",
     status:         "HOẠT ĐỘNG",
     email_verified: true,
     phone_verified: false,
@@ -82,6 +100,8 @@ export default function UserProfile() {
     const [showFullPhone, setShowFullPhone] = useState(false);
     const [basicForm, setBasicForm] = useState({ ...userData });
     const [loading, setLoading]               = useState(false);
+    const [avatarFile, setAvatarFile] = useState(null);
+    const [coverFile, setCoverFile] = useState(null);
 
         /*
      * Load profile từ API khi component mount
@@ -97,10 +117,18 @@ useEffect(() => {
             }
 
             const d = await getProfile(token);
+
             const updated = {
                 full_name:     d.fullName    || localStorage.getItem("userName") || "",
                 email:         d.email       || localStorage.getItem("userEmail") || "",
-                avatar_url:    d.avatarUrl   || localStorage.getItem("userAvatar") || "",
+                avatar_url:
+                    d.avatarUrl ||
+                    localStorage.getItem("userAvatar") ||
+                    DEFAULT_AVATAR,
+
+                cover_url:
+                    d.coverUrl ||
+                    DEFAULT_COVER,
                 phone:         d.phone       || "",
                 gender: mapGender(d.gender),
                 date_of_birth: d.dateOfBirth || "",
@@ -128,27 +156,27 @@ useEffect(() => {
 }, []);
 
     // Thay đổi Avatar & Ảnh bìa
-const handleFileChange = async (e, field) => {
-    if (isGoogleAccount && field === "avatar_url") return;
-    const file = e.target.files[0];
-    if (!file) return;
+    const handleFileChange = (e, field) => {
+        if (isGoogleAccount && field === "avatar_url") return;
 
-    // Hiển thị preview ngay
-    const previewUrl = URL.createObjectURL(file);
-    setUserData(prev => ({ ...prev, [field]: previewUrl }));
+        const file = e.target.files[0];
+        if (!file) return;
 
-    if (field === "avatar_url") {
-        // Convert sang Base64 để gửi lên backend
-        const reader = new FileReader();
-        reader.onloadend = () => {
-            setBasicForm(prev => ({
-                ...prev,
-                avatar_url: reader.result // base64 string
-            }));
-        };
-        reader.readAsDataURL(file);
-    }
-};
+        const previewUrl = URL.createObjectURL(file);
+
+        setUserData(prev => ({
+            ...prev,
+            [field]: previewUrl
+        }));
+
+        if (field === "avatar_url") {
+            setAvatarFile(file);
+        }
+
+        if (field === "cover_url") {
+            setCoverFile(file);
+        }
+    };
 
     // Hàm tính tuổi từ ngày sinh
     const calculateAge = (dateString) => {
@@ -184,9 +212,6 @@ const handleFileChange = async (e, field) => {
             if (!isGoogleAccount) {
                 if (basicForm.full_name)  payload.fullName  = basicForm.full_name;
                 if (basicForm.email)      payload.email     = basicForm.email;
-                if (basicForm.avatar_url?.startsWith("data:image")) {
-                payload.avatarUrl = basicForm.avatar_url;
-            }
             }
 
             if (basicForm.phone)         payload.phone       = basicForm.phone;
@@ -194,6 +219,16 @@ const handleFileChange = async (e, field) => {
             if (basicForm.date_of_birth) payload.dateOfBirth = basicForm.date_of_birth;
 
             const d = await updateProfile(token, payload);
+            let avatarResult = null;
+            let coverResult = null;
+
+            if (avatarFile) {
+                avatarResult = await uploadAvatar(token, avatarFile);
+            }
+
+            if (coverFile) {
+                coverResult = await uploadCover(token, coverFile);
+            }
             setUserData(prev => ({
                 ...prev,
                 full_name:     d.fullName    || prev.full_name,
@@ -201,8 +236,16 @@ const handleFileChange = async (e, field) => {
                 phone:         d.phone       || prev.phone,
                 gender:        d.gender      || prev.gender,
                 date_of_birth: d.dateOfBirth || prev.date_of_birth,
-                avatar_url:    d.avatarUrl   || prev.avatar_url,
+                avatar_url:    avatarResult?.avatarUrl || d.avatarUrl || prev.avatar_url,
+                cover_url:     coverResult?.coverUrl   || d.coverUrl  || prev.cover_url,
             }));
+
+            if (avatarResult?.avatarUrl) {
+                localStorage.setItem("userAvatar", avatarResult.avatarUrl);
+            }
+
+            setAvatarFile(null);
+            setCoverFile(null);
 
                         // Thêm vào handleSaveBasicInfo sau khi setUserData:
             if (d.fullName) {
@@ -215,7 +258,6 @@ const handleFileChange = async (e, field) => {
             if (d.email)     localStorage.setItem("userEmail",  d.email);
 
             setIsEditingBasic(false);
-            alert("Cập nhật thông tin thành công!");
 
         } catch (error) {
             if (error.response?.status === 401 || error.response?.status === 403) {
@@ -234,7 +276,11 @@ const handleFileChange = async (e, field) => {
 
             {/* TẦNG ẢNH BÌA */}
             <div className="w-full h-52 md:h-64 relative bg-navy/20 select-none group">
-                <img src={userData.cover_url} alt="Ảnh bìa" className="w-full h-full object-cover" />
+                <img
+                    src={getImageUrl(userData.cover_url, DEFAULT_COVER)}
+                    alt="Ảnh bìa"
+                    className="w-full h-full object-cover"
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-navy/40 to-transparent"></div>
 
                 <label className="absolute bottom-3 right-4 bg-navy/70 hover:bg-navy text-[11px] font-bold text-white px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 cursor-pointer transition-all shadow-sm backdrop-blur-xs">
@@ -253,12 +299,12 @@ const handleFileChange = async (e, field) => {
 
                         {/* Hình ảnh Avatar lớn nằm trên, gọn gàng */}
                         <div className="relative w-28 h-28 mx-auto -mt-14 mb-3 select-none">
-                            <img
-                                src={userData.avatar_url}
-                                alt="Ảnh đại diện"
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
-                            />
+                        <img
+                            src={getImageUrl(userData.avatar_url, DEFAULT_AVATAR)}
+                            alt="Ảnh đại diện"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
+                        />
                             {/* ← Chỉ hiện khi đang edit VÀ không phải Google */}
                             {isEditingBasic && !isGoogleAccount && (
                                 <label className="absolute bottom-0 right-0 bg-teal text-white p-2 rounded-full cursor-pointer hover:bg-navy transition-colors shadow-md">

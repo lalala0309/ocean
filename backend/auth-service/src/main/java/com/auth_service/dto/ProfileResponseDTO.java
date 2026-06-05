@@ -20,6 +20,7 @@ public class ProfileResponseDTO {
     private String        gender;
     private LocalDate     dateOfBirth;
     private String        avatarUrl;
+    private String        coverUrl;
     private String        status;
     private LocalDateTime updatedAt;
     private LocalDateTime createdAt;
