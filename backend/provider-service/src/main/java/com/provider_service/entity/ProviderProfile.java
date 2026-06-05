@@ -3,8 +3,17 @@ package com.provider_service.entity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-import jakarta.persistence.*;
-import lombok.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
 @Table(name = "provider_profiles")
@@ -32,10 +41,10 @@ public class ProviderProfile {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "avatar_url")
+    @Column(name = "avatar_url", columnDefinition = "LONGTEXT")
     private String avatarUrl;
 
-    @Column(name = "cover_url")
+    @Column(name = "cover_url", columnDefinition = "LONGTEXT")
     private String coverUrl;
 
     private String phone;
