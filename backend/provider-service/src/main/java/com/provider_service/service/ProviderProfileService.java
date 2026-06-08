@@ -14,6 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.provider_service.client.AuthClient;
+import com.provider_service.client.ServiceCategoryClient;
+import com.provider_service.dto.ServiceCategoryResponseDTO;
 import com.provider_service.dto.AuthUserInfoDTO;
 import com.provider_service.dto.ProviderProfileResponseDTO;
 import com.provider_service.dto.UpdateProviderProfileRequestDTO;
@@ -28,6 +30,7 @@ public class ProviderProfileService {
 
     private final ProviderProfileRepository providerProfileRepository;
     private final AuthClient authClient;
+    private final ServiceCategoryClient serviceCategoryClient;
 
     @Value("${app.upload.provider-avatar-dir}")
     private String providerAvatarDir;
@@ -207,6 +210,21 @@ public class ProviderProfileService {
             ProviderProfile profile,
             AuthUserInfoDTO owner) {
 
+        String serviceCategoryName = "Chưa có danh mục";
+
+        if (profile.getServiceCategoryId() != null) {
+            try {
+                ServiceCategoryResponseDTO category =
+                        serviceCategoryClient.getCategoryById(profile.getServiceCategoryId());
+
+                if (category != null && category.getName() != null) {
+                    serviceCategoryName = category.getName();
+                }
+            } catch (Exception e) {
+                serviceCategoryName = "Không xác định";
+            }
+        }
+
         return ProviderProfileResponseDTO.builder()
                 .profileId(profile.getProfileId())
                 .userId(profile.getUserId())
@@ -217,6 +235,9 @@ public class ProviderProfileService {
                 .avatarUrl(profile.getAvatarUrl())
                 .coverUrl(profile.getCoverUrl())
                 .shopPhone(profile.getPhone())
+
+                .serviceCategoryId(profile.getServiceCategoryId())
+                .serviceCategoryName(serviceCategoryName)
 
                 .status(profile.getStatus())
                 .isOpen(profile.getIsOpen())

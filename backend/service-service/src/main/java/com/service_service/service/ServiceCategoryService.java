@@ -46,6 +46,32 @@ public class ServiceCategoryService {
         }
 
         /*
+        * Lấy chi tiết loại dịch vụ theo ID
+        */
+        public ServiceCategoryResponseDTO getById(Long id) {
+                ServiceCategory category = serviceCategoryRepository.findById(id)
+                                .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
+
+                return ServiceCategoryResponseDTO.builder()
+                                .categoryId(category.getCategoryId())
+                                .name(category.getName())
+                                .description(category.getDescription())
+                                .isActive(category.getIsActive())
+                                .parentId(category.getParent() != null
+                                                ? category.getParent().getCategoryId()
+                                                : null)
+                                .parentName(category.getParent() != null
+                                                ? category.getParent().getName()
+                                                : null)
+                                .partnerCount(
+                                                providerClient.countProvidersByServiceCategory(
+                                                                category.getCategoryId()
+                                                )
+                                )
+                                .build();
+        }
+
+        /*
          * Thêm loại dịch vụ
          */
         public String create(ServiceCategoryRequestDTO request) {

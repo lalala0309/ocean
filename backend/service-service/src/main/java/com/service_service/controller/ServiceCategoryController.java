@@ -24,6 +24,15 @@ public class ServiceCategoryController {
     }
 
     /*
+     * Lấy danh mục dịch vụ thật cho hồ sơ nhà cung cấp
+     */
+
+    @GetMapping("/{id}")
+    public ResponseEntity<ServiceCategoryResponseDTO> getById(@PathVariable Long id) {
+        return ResponseEntity.ok(serviceCategoryService.getById(id));
+    }
+
+    /*
      * Thêm loại dịch vụ
      */
     @PostMapping
