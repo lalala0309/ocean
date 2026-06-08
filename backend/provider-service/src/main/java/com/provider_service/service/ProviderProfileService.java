@@ -1,9 +1,17 @@
 package com.provider_service.service;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
+import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.provider_service.client.AuthClient;
 import com.provider_service.dto.AuthUserInfoDTO;
@@ -20,6 +28,12 @@ public class ProviderProfileService {
 
     private final ProviderProfileRepository providerProfileRepository;
     private final AuthClient authClient;
+
+    @Value("${app.upload.provider-avatar-dir}")
+    private String providerAvatarDir;
+
+    @Value("${app.upload.provider-cover-dir}")
+    private String providerCoverDir;
 
     public ProviderProfileResponseDTO getProfileByUserId(Long userId) {
         ProviderProfile profile = providerProfileRepository.findByUserId(userId)
@@ -50,14 +64,6 @@ public class ProviderProfileService {
             profile.setPhone(request.getShopPhone());
         }
 
-        if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()) {
-            profile.setAvatarUrl(request.getAvatarUrl());
-        }
-
-        if (request.getCoverUrl() != null && !request.getCoverUrl().isBlank()) {
-            profile.setCoverUrl(request.getCoverUrl());
-        }
-
         profile.setUpdatedAt(LocalDateTime.now());
 
         ProviderProfile savedProfile = providerProfileRepository.save(profile);
@@ -65,6 +71,136 @@ public class ProviderProfileService {
         AuthUserInfoDTO owner = authClient.getUserInfoById(userId);
 
         return toResponseDTO(savedProfile, owner);
+    }
+
+    @Transactional
+    public ProviderProfileResponseDTO uploadAvatar(Long userId, MultipartFile file) {
+        try {
+            ProviderProfile profile = providerProfileRepository.findByUserId(userId)
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
+
+            validateImageFile(file, "Vui lòng chọn ảnh đại diện.");
+
+            String extension = getFileExtension(file.getOriginalFilename());
+
+            String fileName = "provider_"
+                    + profile.getProfileId()
+                    + "_avatar_"
+                    + System.currentTimeMillis()
+                    + extension;
+
+            Path uploadPath = Paths.get(providerAvatarDir);
+
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+
+            Path filePath = uploadPath.resolve(fileName);
+
+            Files.copy(
+                    file.getInputStream(),
+                    filePath,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            String avatarUrl = "/uploads/providers/avatars/" + fileName;
+
+            profile.setAvatarUrl(avatarUrl);
+            profile.setUpdatedAt(LocalDateTime.now());
+
+            ProviderProfile savedProfile = providerProfileRepository.save(profile);
+
+            AuthUserInfoDTO owner = authClient.getUserInfoById(userId);
+
+            return toResponseDTO(savedProfile, owner);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh đại diện.");
+        }
+    }
+
+    @Transactional
+    public ProviderProfileResponseDTO uploadCover(Long userId, MultipartFile file) {
+        try {
+            ProviderProfile profile = providerProfileRepository.findByUserId(userId)
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
+
+            validateImageFile(file, "Vui lòng chọn ảnh bìa.");
+
+            String extension = getFileExtension(file.getOriginalFilename());
+
+            String fileName = "provider_"
+                    + profile.getProfileId()
+                    + "_cover_"
+                    + System.currentTimeMillis()
+                    + extension;
+
+            Path uploadPath = Paths.get(providerCoverDir);
+
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+
+            Path filePath = uploadPath.resolve(fileName);
+
+            Files.copy(
+                    file.getInputStream(),
+                    filePath,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            String coverUrl = "/uploads/providers/covers/" + fileName;
+
+            profile.setCoverUrl(coverUrl);
+            profile.setUpdatedAt(LocalDateTime.now());
+
+            ProviderProfile savedProfile = providerProfileRepository.save(profile);
+
+            AuthUserInfoDTO owner = authClient.getUserInfoById(userId);
+
+            return toResponseDTO(savedProfile, owner);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh bìa.");
+        }
+    }
+
+    public List<ProviderProfileResponseDTO> getProvidersByServiceCategory(Long categoryId) {
+        return providerProfileRepository
+                .findByServiceCategoryIdAndStatus(categoryId, "ACTIVE")
+                .stream()
+                .map(profile -> {
+                    AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
+                    return toResponseDTO(profile, owner);
+                })
+                .toList();
+    }
+
+    public Long countProvidersByServiceCategory(Long categoryId) {
+        return providerProfileRepository.countByServiceCategoryIdAndStatus(
+                categoryId,
+                "ACTIVE"
+        );
+    }
+
+    private void validateImageFile(MultipartFile file, String emptyMessage) {
+        if (file == null || file.isEmpty()) {
+            throw new RuntimeException(emptyMessage);
+        }
+
+        String contentType = file.getContentType();
+
+        if (contentType == null || !contentType.startsWith("image/")) {
+            throw new RuntimeException("File upload phải là hình ảnh.");
+        }
+    }
+
+    private String getFileExtension(String originalFilename) {
+        String extension = ".jpg";
+
+        if (originalFilename != null && originalFilename.contains(".")) {
+            extension = originalFilename.substring(originalFilename.lastIndexOf("."));
+        }
+
+        return extension;
     }
 
     private ProviderProfileResponseDTO toResponseDTO(

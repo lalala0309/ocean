@@ -32,6 +32,12 @@ public class ProviderProfile {
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
+    @Column(name = "registration_request_id")
+    private Long registrationRequestId;
+
+    @Column(name = "service_category_id")
+    private Long serviceCategoryId;
+
     @Column(name = "provider_type", nullable = false)
     private String providerType;
 
@@ -41,10 +47,10 @@ public class ProviderProfile {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "avatar_url", columnDefinition = "LONGTEXT")
+    @Column(name = "avatar_url")
     private String avatarUrl;
 
-    @Column(name = "cover_url", columnDefinition = "LONGTEXT")
+    @Column(name = "cover_url")
     private String coverUrl;
 
     private String phone;

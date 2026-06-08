@@ -40,15 +40,15 @@ spring:
           predicates:
             - Path=/api/auth/**,/api/users/**
 
-        - id: auth-service
-          uri: lb://AUTH-SERVICE
-          predicates:
-            - Path=/api/auth/**,/api/users/**
-
         - id: provider-service
           uri: lb://PROVIDER-SERVICE
           predicates:
             - Path=/api/providers/**
+
+        - id: provider-uploads
+          uri: lb://PROVIDER-SERVICE
+          predicates:
+            - Path=/uploads/providers/**
 
         - id: service-service
           uri: lb://SERVICE-SERVICE

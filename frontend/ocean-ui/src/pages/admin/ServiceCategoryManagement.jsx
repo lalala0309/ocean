@@ -7,36 +7,11 @@ import {
   toggleServiceCategoryStatus,
 } from "../../api/ServiceApi";
 
-const mockProviders = {
-  1: [
-    {
-      name: "Thẩm Mỹ Viện HouseSpa",
-      owner: "Nguyễn Thị Mai",
-      avatar: "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=80",
-      isGroup: true,
-    },
-    {
-      name: "Spa Ánh Dương",
-      owner: "Trần Bình An",
-      avatar: "https://images.unsplash.com/photo-1540555700478-4be289fbecef?w=80",
-      isGroup: true,
-    },
-    {
-      name: "Hồng Ngọc Makeup",
-      owner: "Lê Hồng Ngọc",
-      avatar: "https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=80",
-      isGroup: false,
-    },
-  ],
-  2: [
-    {
-      name: "PetCare Center",
-      owner: "Nguyễn Văn B",
-      avatar: "https://images.unsplash.com/photo-1517849845537-4d257902454a?w=80",
-      isGroup: true,
-    },
-  ],
-};
+import {
+  getProvidersByServiceCategory,
+} from "../../api/ProviderApi";
+
+
 
 const ServiceCategoryManagement = () => {
   const [categories, setCategories] = useState([]);
@@ -49,6 +24,8 @@ const ServiceCategoryManagement = () => {
   });
 
   const [viewingCategoryId, setViewingCategoryId] = useState(null);
+
+  const [providers, setProviders] = useState([]);
 
   const fetchCategories = async () => {
     try {
@@ -71,9 +48,7 @@ const ServiceCategoryManagement = () => {
     (cat) => cat.categoryId === viewingCategoryId
   );
 
-  const activeProviders = activeCategory
-    ? mockProviders[activeCategory.categoryId] || []
-    : [];
+  const activeProviders = providers;
 
   const openCreateModal = () => {
     setEditingCategory(null);
@@ -140,6 +115,18 @@ const ServiceCategoryManagement = () => {
 
   const handleDelete = () => {
     alert("Chức năng xóa sẽ được bổ sung sau");
+  };
+
+  const handleViewProviders = async (categoryId) => {
+    try {
+      const data = await getProvidersByServiceCategory(categoryId);
+
+      setProviders(data);
+      setViewingCategoryId(categoryId);
+    } catch (error) {
+      console.error("Lỗi tải đối tác:", error);
+      alert("Không thể tải danh sách đối tác");
+    }
   };
 
   return (
@@ -213,23 +200,27 @@ const ServiceCategoryManagement = () => {
                       <td className="py-2.5 px-3">
                         <div className="flex items-center gap-2">
                           <img
-                            src={provider.avatar}
-                            alt={provider.name}
+                            src={
+                              provider.avatarUrl
+                                ? `http://localhost:8080${provider.avatarUrl}`
+                                : "/default-avatar.png"
+                            }
+                            alt={provider.shopName}
                             className="w-7 h-7 rounded-md object-cover"
                           />
                           <span className="font-bold text-navy text-[12px]">
-                            {provider.name}
+                            {provider.shopName}
                           </span>
                         </div>
                       </td>
 
                       <td className="py-2.5 px-3 text-teal/90 font-medium">
-                        {provider.owner}
+                        {provider.ownerFullName}
                       </td>
 
                       <td className="py-2.5 px-4 text-right">
                         <span className="text-[10px] font-bold px-2.5 py-1 rounded bg-sky/20 text-teal border border-sky/40">
-                          {provider.isGroup ? "Tập thể" : "Cá nhân"}
+                          {provider.providerType === "ORGANIZATION" ? "Tập thể" : "Cá nhân"}
                         </span>
                       </td>
                     </tr>
@@ -262,8 +253,7 @@ const ServiceCategoryManagement = () => {
                   </tr>
                 ) : (
                   parentCategories.map((cat) => {
-                    const providerCount =
-                      mockProviders[cat.categoryId]?.length || 0;
+                    const providerCount = cat.partnerCount || 0;
                     const isActive = Boolean(cat.isActive);
 
                     return (
@@ -280,30 +270,46 @@ const ServiceCategoryManagement = () => {
                         </td>
 
                         <td className="py-2.5 px-3 text-center">
-                          <button
-                            onClick={() => setViewingCategoryId(cat.categoryId)}
-                            className="
-                              text-[10px]
-                              font-bold
-                              px-2.5
-                              py-1
-                              rounded
-                              border
-                              transition-all
-                              bg-white
-                              text-teal
-                              border-sky/60
-                              hover:bg-teal
-                              hover:text-white
-                              hover:border-teal
-                              cursor-pointer
-                              shadow-2xs
-                            "
-                          >
-                            {providerCount > 0
-                              ? `Xem ${providerCount} Đối tác`
-                              : "0 Đối tác"}
-                          </button>
+                          {providerCount > 0 ? (
+                            <button
+                              onClick={() => handleViewProviders(cat.categoryId)}
+                              className="
+                                text-[10px]
+                                font-bold
+                                px-2.5
+                                py-1
+                                rounded
+                                border
+                                transition-all
+                                bg-white
+                                text-teal
+                                border-sky/60
+                                hover:bg-teal
+                                hover:text-white
+                                hover:border-teal
+                                cursor-pointer
+                                shadow-2xs
+                              "
+                            >
+                              Xem {providerCount} đối tác
+                            </button>
+                          ) : (
+                            <span
+                              className="
+                                text-[10px]
+                                font-bold
+                                px-2.5
+                                py-1
+                                rounded
+                                border
+                                bg-slate-50
+                                text-slate-400
+                                border-slate-200
+                              "
+                            >
+                              0 đối tác
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-2.5 px-3 text-center">

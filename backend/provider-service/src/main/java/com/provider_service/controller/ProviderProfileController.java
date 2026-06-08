@@ -1,7 +1,11 @@
 package com.provider_service.controller;
 
+import java.util.Map;
+import java.util.List;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.provider_service.dto.ProviderProfileResponseDTO;
 import com.provider_service.dto.UpdateProviderProfileRequestDTO;
@@ -18,20 +22,56 @@ public class ProviderProfileController {
 
     @GetMapping("/{userId}")
     public ResponseEntity<ProviderProfileResponseDTO> getProfileByUserId(
-            @PathVariable Long userId
-    ) {
+            @PathVariable Long userId) {
         return ResponseEntity.ok(
-                providerProfileService.getProfileByUserId(userId)
-        );
+                providerProfileService.getProfileByUserId(userId));
     }
 
     @PutMapping("/{userId}")
     public ResponseEntity<ProviderProfileResponseDTO> updateProfile(
             @PathVariable Long userId,
-            @RequestBody UpdateProviderProfileRequestDTO request
-    ) {
+            @RequestBody UpdateProviderProfileRequestDTO request) {
         return ResponseEntity.ok(
-                providerProfileService.updateProfile(userId, request)
-        );
+                providerProfileService.updateProfile(userId, request));
+    }
+
+    @PostMapping("/{userId}/avatar")
+    public ResponseEntity<?> uploadAvatar(
+            @PathVariable Long userId,
+            @RequestParam("avatar") MultipartFile file) {
+        try {
+            return ResponseEntity.ok(
+                    providerProfileService.uploadAvatar(userId, file));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{userId}/cover")
+    public ResponseEntity<?> uploadCover(
+            @PathVariable Long userId,
+            @RequestParam("cover") MultipartFile file) {
+        try {
+            return ResponseEntity.ok(
+                    providerProfileService.uploadCover(userId, file));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/by-service-category/{categoryId}")
+    public ResponseEntity<List<ProviderProfileResponseDTO>> getProvidersByServiceCategory(
+            @PathVariable Long categoryId) {
+        return ResponseEntity.ok(
+                providerProfileService.getProvidersByServiceCategory(categoryId));
+    }
+
+    @GetMapping("/count-by-service-category/{categoryId}")
+    public ResponseEntity<Long> countProvidersByServiceCategory(
+            @PathVariable Long categoryId) {
+        return ResponseEntity.ok(
+                providerProfileService.countProvidersByServiceCategory(categoryId));
     }
 }

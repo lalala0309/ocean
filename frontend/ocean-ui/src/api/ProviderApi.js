@@ -71,3 +71,45 @@ export const updateOwnerInfo = async (authId, payload) => {
 
   return response.data;
 };
+
+export const uploadProviderAvatar = async (userId, avatarFile) => {
+  const formData = new FormData();
+  formData.append("avatar", avatarFile);
+
+  const response = await apiClient.post(
+    `${PROVIDER_BASE}/profile/${userId}/avatar`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};
+
+export const uploadProviderCover = async (userId, coverFile) => {
+  const formData = new FormData();
+  formData.append("cover", coverFile);
+
+  const response = await apiClient.post(
+    `${PROVIDER_BASE}/profile/${userId}/cover`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};
+
+export const getProvidersByServiceCategory = async (categoryId) => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/profile/by-service-category/${categoryId}`
+  );
+
+  return response.data;
+};
