@@ -10,10 +10,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
 import com.auth_service.dto.GoogleLoginRequestDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
+import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.service.AuthService;
 import com.auth_service.service.GoogleAuthService;
@@ -36,7 +36,8 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginUserRequestDTO request) {
-        AuthResponseDTO response = authService.login(request);
+        System.out.println("LOGIN API CALLED");
+        LoginUserResponseDTO response = authService.login(request);
         return ResponseEntity.ok(response);
     }
 
@@ -44,7 +45,7 @@ public class AuthController {
     public ResponseEntity<?> loginWithGoogle(
             @RequestBody GoogleLoginRequestDTO request) {
         try {
-            AuthResponseDTO response = googleAuthService.loginWithGoogle(request);
+            LoginUserResponseDTO response = googleAuthService.loginWithGoogle(request);
             return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()

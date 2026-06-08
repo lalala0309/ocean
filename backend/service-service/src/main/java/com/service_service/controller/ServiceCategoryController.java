@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/service-categories")
@@ -59,6 +60,15 @@ public class ServiceCategoryController {
     public ResponseEntity<?> changeStatus(
             @PathVariable Long id) {
         String result = serviceCategoryService.changeStatus(id);
+        return ResponseEntity.ok(result);
+    }
+
+    /*
+    * Xóa loại dịch vụ
+    */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        String result = serviceCategoryService.delete(id);
         return ResponseEntity.ok(result);
     }
 }

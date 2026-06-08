@@ -127,4 +127,24 @@ public class ServiceCategoryService {
                 serviceCategoryRepository.save(category);
                 return "Cập nhật trạng thái thành công";
         }
+
+        /*
+        * Xóa loại dịch vụ
+        */
+        public String delete(Long id) {
+
+        ServiceCategory category = serviceCategoryRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
+
+        Long partnerCount = providerClient.countProvidersByServiceCategory(id);
+
+        if (partnerCount != null && partnerCount > 0) {
+                throw new RuntimeException(
+                        "Không thể xóa vì đang có nhà cung cấp kinh doanh loại dịch vụ này");
+        }
+
+        serviceCategoryRepository.delete(category);
+
+        return "Xóa loại dịch vụ thành công";
+        }
 }

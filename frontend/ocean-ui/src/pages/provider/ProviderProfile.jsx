@@ -1,26 +1,26 @@
 import { useEffect, useState } from "react";
 
 import {
-  Store,
-  User,
-  Image,
-  Pencil,
-  Info,
-  Phone,
-  Mail,
-  PawPrint,
-  ShieldCheck,
-  CircleCheck,
-  FileText,
-  BadgeCheck,
+    BadgeCheck,
+    CircleCheck,
+    FileText,
+    Image,
+    Info,
+    Mail,
+    PawPrint,
+    Pencil,
+    Phone,
+    ShieldCheck,
+    Store,
+    User,
 } from "lucide-react";
 
 import {
-  getProviderProfile,
-  updateProviderProfile,
-  updateOwnerInfo,
-  uploadProviderAvatar,
-  uploadProviderCover,
+    getProviderProfile,
+    updateOwnerInfo,
+    updateProviderProfile,
+    uploadProviderAvatar,
+    uploadProviderCover,
 } from "../../api/ProviderApi";
 
 const DEFAULT_AVATAR =
@@ -94,7 +94,7 @@ export default function ProviderProfile() {
     fetchProfile();
   }, []);
 
-  
+
 
   const handleAvatarPreview = (e) => {
     const file = e.target.files?.[0];
@@ -214,14 +214,14 @@ export default function ProviderProfile() {
     formData.coverUrl || profile.coverUrl,
     DEFAULT_COVER
   );
-  
+
   const shopPhone = profile.shopPhone || "Chưa cập nhật";
   const description = profile.description || "Chưa có mô tả cửa hàng.";
   const serviceCategory = profile.serviceCategoryName || "Chưa cập nhật";
 
   return (
-    <div className="min-h-screen bg-[#F6F8FB] px-6 py-5">
-      <div className="max-w-6xl mx-auto space-y-4">
+    <div className="min-h-screen bg-[#F6F8FB] px-5 py-5">
+      <div className="max-w-7xl mx-auto space-y-2">
         <section className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
           <div className="h-36 relative">
             <img
@@ -247,7 +247,7 @@ export default function ProviderProfile() {
             )}
           </div>
 
-          <div className="px-6 py-4 flex items-center justify-between gap-5">
+          <div className="px-6 py-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-5">
               <div className="relative -mt-12">
                 <img
@@ -317,7 +317,7 @@ export default function ProviderProfile() {
           </div>
         </section>
 
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
           <Card
             title="Thông tin cửa hàng"
             icon={<Store size={21} />}

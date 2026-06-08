@@ -21,3 +21,8 @@ export const toggleServiceCategoryStatus = async (id) => {
   const response = await apiClient.patch(`${SERVICE_BASE}/${id}/status`);
   return response.data;
 };
+
+export const deleteServiceCategory = async (id) => {
+  const response = await apiClient.delete(`${SERVICE_BASE}/${id}`);
+  return response.data;
+};

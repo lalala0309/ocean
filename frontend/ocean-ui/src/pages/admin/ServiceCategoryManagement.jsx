@@ -5,6 +5,7 @@ import {
   createServiceCategory,
   updateServiceCategory,
   toggleServiceCategoryStatus,
+  deleteServiceCategory,
 } from "../../api/ServiceApi";
 
 import {
@@ -113,8 +114,31 @@ const ServiceCategoryManagement = () => {
     }
   };
 
-  const handleDelete = () => {
-    alert("Chức năng xóa sẽ được bổ sung sau");
+  const handleDelete = async (category) => {
+
+    if (category.partnerCount > 0) {
+      alert(
+        "Không thể xóa loại dịch vụ vì đang có nhà cung cấp sử dụng."
+      );
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Bạn có chắc muốn xóa "${category.name}"?`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await deleteServiceCategory(category.categoryId);
+
+      alert("Xóa loại dịch vụ thành công");
+
+      await fetchCategories();
+    } catch (error) {
+      console.error(error);
+      alert("Không thể xóa loại dịch vụ");
+    }
   };
 
   const handleViewProviders = async (categoryId) => {
@@ -239,7 +263,6 @@ const ServiceCategoryManagement = () => {
                   <th className="py-2.5 px-3 text-center w-44">
                     Đối tác liên kết
                   </th>
-                  <th className="py-2.5 px-3 text-center w-32">Trạng thái</th>
                   <th className="py-2.5 px-4 text-right w-32">Hành động</th>
                 </tr>
               </thead>
@@ -247,14 +270,13 @@ const ServiceCategoryManagement = () => {
               <tbody className="divide-y divide-sky/10 text-xs">
                 {parentCategories.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="py-8 text-center text-teal/70">
+                    <td colSpan="4" className="py-8 text-center text-teal/70">
                       Chưa có loại dịch vụ nào
                     </td>
                   </tr>
                 ) : (
                   parentCategories.map((cat) => {
                     const providerCount = cat.partnerCount || 0;
-                    const isActive = Boolean(cat.isActive);
 
                     return (
                       <tr
@@ -312,39 +334,6 @@ const ServiceCategoryManagement = () => {
                           )}
                         </td>
 
-                        <td className="py-2.5 px-3 text-center">
-                          <div className="flex items-center justify-center gap-2">
-                            <button
-                              onClick={() =>
-                                handleToggleStatus(cat.categoryId)
-                              }
-                              className={`relative inline-flex h-5 w-10 items-center rounded-full transition-all duration-300 cursor-pointer ${
-                                isActive
-                                  ? "bg-emerald-500"
-                                  : "bg-slate-300"
-                              }`}
-                            >
-                              <span
-                                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-all duration-300 ${
-                                  isActive
-                                    ? "translate-x-5"
-                                    : "translate-x-1"
-                                }`}
-                              />
-                            </button>
-
-                            <span
-                              className={`text-[10px] font-semibold ${
-                                isActive
-                                  ? "text-emerald-600"
-                                  : "text-slate-500"
-                              }`}
-                            >
-                              {isActive ? "Mở" : "Tắt"}
-                            </span>
-                          </div>
-                        </td>
-
                         <td className="py-2.5 px-4 text-right">
                           <div className="inline-flex items-center gap-3">
                             <button
@@ -356,7 +345,7 @@ const ServiceCategoryManagement = () => {
                             </button>
 
                             <button
-                              onClick={handleDelete}
+                              onClick={() => handleDelete(cat)}
                               className="text-navy/30 hover:text-rose-600 p-1 hover:bg-rose-50 rounded transition-colors cursor-pointer"
                               title="Xóa"
                             >

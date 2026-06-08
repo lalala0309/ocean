@@ -1,6 +1,10 @@
 server:
   port: 8083
 
+jwt:
+  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
+  expiration-ms: 86400000  # 24 hours
+
 spring:
   application:
     name: PROVIDER-SERVICE

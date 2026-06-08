@@ -28,10 +28,12 @@ CREATE TABLE `service_categories` (
   `name` varchar(255) NOT NULL,
   `is_active` tinyint(1) DEFAULT '1',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  `description` text,
+  `provider_id` bigint DEFAULT NULL,
   PRIMARY KEY (`category_id`),
   KEY `fk_category_parent` (`parent_id`),
   CONSTRAINT `fk_category_parent` FOREIGN KEY (`parent_id`) REFERENCES `service_categories` (`category_id`) ON DELETE SET NULL
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -40,6 +42,7 @@ CREATE TABLE `service_categories` (
 
 LOCK TABLES `service_categories` WRITE;
 /*!40000 ALTER TABLE `service_categories` DISABLE KEYS */;
+INSERT INTO `service_categories` VALUES (1,NULL,'Làm đẹp',1,'2026-05-31 19:33:00','Làm đẹp',NULL),(2,NULL,'Chăm sóc thú cưng',1,'2026-05-31 19:33:15','Bao gồm các dịch vụ chăm sóc tại nhà cho thú cưng',NULL),(3,NULL,'Dọn dẹp nhà cửa',1,'2026-05-31 19:34:20','Dọn dẹp vệ sinh nhà cửa',NULL),(4,NULL,'Bảo trì thiết bị gia dụng',1,'2026-05-31 19:34:34',NULL,NULL),(5,NULL,'Nấu ăn',1,'2026-05-31 19:42:04',NULL,NULL),(6,NULL,'Sửa chữa xe máy',1,'2026-05-31 20:28:16',NULL,NULL);
 /*!40000 ALTER TABLE `service_categories` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -53,7 +56,7 @@ DROP TABLE IF EXISTS `service_package_images`;
 CREATE TABLE `service_package_images` (
   `package_image_id` bigint NOT NULL AUTO_INCREMENT,
   `package_id` bigint NOT NULL,
-  `image_url` varchar(500) NOT NULL,
+  `image_url` varchar(255) DEFAULT NULL,
   `caption` varchar(255) DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`package_image_id`),
@@ -84,9 +87,9 @@ CREATE TABLE `service_packages` (
   `provider_id` bigint NOT NULL,
   `name` varchar(255) NOT NULL,
   `description` text,
-  `base_price` decimal(12,2) NOT NULL,
+  `base_price` decimal(38,2) DEFAULT NULL,
   `duration_minutes` int NOT NULL,
-  `unit` varchar(50) DEFAULT NULL,
+  `unit` varchar(255) DEFAULT NULL,
   `is_active` tinyint(1) DEFAULT '1',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -115,8 +118,8 @@ DROP TABLE IF EXISTS `service_packages_discounts`;
 CREATE TABLE `service_packages_discounts` (
   `package_discount_id` bigint NOT NULL AUTO_INCREMENT,
   `package_id` bigint NOT NULL,
-  `discount_type` varchar(50) NOT NULL,
-  `value` decimal(12,2) NOT NULL,
+  `discount_type` varchar(255) DEFAULT NULL,
+  `value` decimal(38,2) DEFAULT NULL,
   `start_at` timestamp NULL DEFAULT NULL,
   `end_at` timestamp NULL DEFAULT NULL,
   `is_active` tinyint(1) DEFAULT '1',
@@ -175,4 +178,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-05-29 21:10:56
+-- Dump completed on 2026-06-07 23:15:21

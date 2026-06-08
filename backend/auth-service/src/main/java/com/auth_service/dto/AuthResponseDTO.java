@@ -1,21 +1,42 @@
 package com.auth_service.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
+import java.time.Instant;
 
-@Data
+import lombok.Builder;
+import lombok.Getter;
+
+/**
+ * Standard OAuth 2.0 / JWT Token Response
+ *
+ * Follows RFC 6749 token response format.
+ * Includes metadata for token management.
+ */
+@Getter
 @Builder
-@AllArgsConstructor
-@NoArgsConstructor
 public class AuthResponseDTO {
-    private Long authId;
-    private String fullName;
-    private String email;
-    private String role;
-    private String roleName;
-    private String roleDisplay;
-    private String token;
-    private String avatarUrl;
+
+    /**
+     * Type of token: "Bearer"
+     */
+    private String tokenType;
+
+    /**
+     * The JWT token itself (access token)
+     */
+    private String accessToken;
+
+    /**
+     * When the token was issued (Unix timestamp)
+     */
+    private Instant issuedAt;
+
+    /**
+     * When the token expires (Unix timestamp)
+     */
+    private Instant expiresAt;
+
+    /**
+     * Authenticated user information
+     */
+    private UserInfoDTO user;
 }

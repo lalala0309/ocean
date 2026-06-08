@@ -7,15 +7,13 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
 import com.auth_service.dto.CreateProviderOwnerResponseDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
+import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
@@ -24,9 +22,11 @@ import com.auth_service.repository.RoleRepository;
 import com.auth_service.security.jwt.JwtService;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class AuthService {
 
     @Autowired
@@ -84,7 +84,7 @@ public class AuthService {
     /*
      * Đăng nhập tài khoản
      */
-    public AuthResponseDTO login(LoginUserRequestDTO request) {
+    public LoginUserResponseDTO login(LoginUserRequestDTO request) {
 
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
@@ -100,49 +100,26 @@ public class AuthService {
 
         /*
          * Lưu vị trí hiện tại của người dùng khi đăng nhập
-         *
-         * Frontend sẽ lấy GPS từ thiết bị và gửi lên:
-         * - latitude (vĩ độ)
-         * - longitude (kinh độ)
-         *
-         * Database lưu vị trí bằng kiểu POINT SRID 4326
-         * POINT lưu theo thứ tự: POINT(longitude latitude)
-         *
          */
-        System.out.println("Latitude backend nhận: " + request.getLatitude());
-        System.out.println("Longitude backend nhận: " + request.getLongitude());
         if (request.getLatitude() != null && request.getLongitude() != null) {
-
-            // Tạo GeometryFactory theo chuẩn GPS SRID 4326
             GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
-            // Tạo Point từ kinh độ và vĩ độ
             Point point = geometryFactory.createPoint(
                     new Coordinate(
                             request.getLongitude(),
                             request.getLatitude()));
-
-            // Gán SRID 4326 cho Point
             point.setSRID(4326);
-
-            // Lưu vị trí hiện tại của người dùng vào cột location
             user.setLocation(point);
-
-            // Lưu thời điểm cập nhật vị trí gần nhất
             user.setLocationUpdatedAt(LocalDateTime.now());
-
-            // Cập nhật user vào database
             authUserRepository.save(user);
         }
 
-        UserDetails userDetails = User
-                .withUsername(user.getEmail())
-                .password(user.getPasswordHash())
-                .authorities(user.getRole().getName())
-                .build();
+        // Generate JWT token with role name (no ROLE_ prefix in JWT)
+        String token = jwtService.generateToken(
+                user.getEmail(),
+                user.getAuthId(),
+                user.getRole().getName());
 
-        String token = jwtService.generateToken(userDetails);
-
-        return AuthResponseDTO.builder()
+        return LoginUserResponseDTO.builder()
                 .authId(user.getAuthId())
                 .fullName(user.getFullName())
                 .email(user.getEmail())

@@ -127,6 +127,13 @@
 			<version>4.0.0</version>
 		</dependency>
 
+		<!-- Common Security Module -->
+		<dependency>
+			<groupId>com</groupId>
+			<artifactId>common-security</artifactId>
+			<version>0.0.1-SNAPSHOT</version>
+		</dependency>
+
 		<!-- Test -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

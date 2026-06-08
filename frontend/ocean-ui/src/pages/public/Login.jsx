@@ -78,7 +78,7 @@ export default function Login() {
       role === "SERVICE_PROVIDER_INDIVIDUAL" ||
       role === "SERVICE_PROVIDER_ORGANIZATION"
     ) {
-      navigate("/provider/dashboard");
+      navigate("/provider");
     } else if (role === "STAFF") {
       navigate("/staff");
     } else {
