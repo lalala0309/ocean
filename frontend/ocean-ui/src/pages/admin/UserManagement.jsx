@@ -3,6 +3,7 @@ import { Users, ArrowLeft, CheckCircle2, Lock, Ban } from "lucide-react";
 import CustomerDetail from "../../components/layouts/admin/CustomerDetail";
 import ProviderDetail from "../../components/layouts/admin/ProviderDetail";
 import StaffList from "../../components/layouts/admin/StaffList";
+import { getProviderProfile } from "../../api/ProviderApi";
 
 const UserManagement = () => {
   const [mainTab, setMainTab] = useState("providers");
@@ -16,10 +17,47 @@ const UserManagement = () => {
   const [users, setUsers] = useState([]);
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/users")
-      .then((res) => res.json())
-      .then((data) => setUsers(data))
-      .catch((error) => console.error("Lỗi lấy danh sách người dùng:", error));
+    const loadUsers = async () => {
+      try {
+        const response = await fetch("http://localhost:8080/api/users");
+        const data = await response.json();
+
+        const usersWithProviderInfo = await Promise.all(
+          data.map(async (user) => {
+            if (
+              user.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
+              user.role === "SERVICE_PROVIDER_ORGANIZATION"
+            ) {
+              try {
+                const profile = await getProviderProfile(user.authId);
+
+                return {
+                  ...user,
+                  avatarUrl: profile.avatarUrl,
+                  shopName: profile.shopName,
+                };
+              } catch (error) {
+                console.error(
+                  "Lỗi lấy profile provider:",
+                  user.authId,
+                  error
+                );
+
+                return user;
+              }
+            }
+
+            return user;
+          })
+        );
+
+        setUsers(usersWithProviderInfo);
+      } catch (error) {
+        console.error("Lỗi lấy danh sách người dùng:", error);
+      }
+    };
+
+    loadUsers();
   }, []);
 
   const convertStatus = (status) => {
@@ -30,10 +68,17 @@ const UserManagement = () => {
   };
 
   const getAvatar = (avatarUrl, name) => {
-    return (
-      avatarUrl ||
-      `https://ui-avatars.com/api/?name=${encodeURIComponent(name || "User")}&background=CBD9E6&color=2F416D`
-    );
+    if (avatarUrl) {
+      if (avatarUrl.startsWith("http")) {
+        return avatarUrl;
+      }
+
+      return `http://localhost:8080${avatarUrl}`;
+    }
+
+    return `https://ui-avatars.com/api/?name=${encodeURIComponent(
+      name || "User"
+    )}&background=CBD9E6&color=2F416D`;
   };
 
   const customers = users.filter((u) => u.role === "CUSTOMER").map((u) => ({
@@ -69,7 +114,7 @@ const UserManagement = () => {
     .map((u) => ({
       id: `NCC${String(u.authId).padStart(2, "0")}`,
 
-      brandName: u.fullName || "Chưa cập nhật",
+      brandName: u.shopName || u.fullName || "Chưa cập nhật",
 
       owner:
         u.role === "SERVICE_PROVIDER_ORGANIZATION"

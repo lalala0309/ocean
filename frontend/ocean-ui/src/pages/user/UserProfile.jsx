@@ -2,7 +2,6 @@ import {
     Camera,
     Check,
     Clock,
-    Edit3,
     Eye,
     EyeOff,
     Mail,
@@ -240,8 +239,11 @@ useEffect(() => {
                 cover_url:     coverResult?.coverUrl   || d.coverUrl  || prev.cover_url,
             }));
 
-            if (avatarResult?.avatarUrl) {
-                localStorage.setItem("userAvatar", avatarResult.avatarUrl);
+            const finalAvatarUrl =
+                avatarResult?.avatarUrl || d.avatarUrl || userData.avatar_url;
+
+            if (finalAvatarUrl) {
+                localStorage.setItem("userAvatar", finalAvatarUrl);
             }
 
             setAvatarFile(null);
@@ -252,7 +254,7 @@ useEffect(() => {
                 localStorage.setItem("fullName", d.fullName);
                 localStorage.setItem("userName", d.fullName);
             }
-            if (d.avatarUrl) localStorage.setItem("userAvatar", d.avatarUrl);
+           
 
             window.dispatchEvent(new Event("storage")); // ← thông báo Topbar cập nhật
             if (d.email)     localStorage.setItem("userEmail",  d.email);
@@ -319,23 +321,6 @@ useEffect(() => {
                             <div>
                                 <div className="flex items-center justify-center gap-1.5">
                                     <h2 className="text-lg font-extrabold text-navy tracking-tight">{userData.full_name}</h2>
-                                    <button
-                                        onClick={() => {
-                                            if (isGoogleAccount) return;
-                                            setBasicForm({ ...userData });
-                                            setIsEditingBasic(true);
-                                        }}
-                                        title={isGoogleAccount
-                                            ? "Tài khoản Google không thể chỉnh sửa tên"
-                                            : "Chỉnh sửa thông tin"}
-                                        className={`p-1 rounded-md transition-colors ${
-                                            isGoogleAccount
-                                                ? "text-navy/20 cursor-not-allowed"
-                                                : "text-teal hover:bg-teal/10 cursor-pointer"
-                                        }`}
-                                    >
-                                        <Edit3 size={13} />
-                                    </button>
                                 </div>
                                 {isGoogleAccount && (
                                     <p className="text-[9px] text-amber-500 font-semibold text-center mt-1">
