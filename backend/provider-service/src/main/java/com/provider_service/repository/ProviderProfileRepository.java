@@ -18,4 +18,14 @@ public interface ProviderProfileRepository
     );
 
     Optional<ProviderProfile> findByUserId(Long userId);
+
+    List<ProviderProfile> findByServiceCategoryIdAndStatus(
+            Long serviceCategoryId,
+            String status
+    );
+
+    long countByServiceCategoryIdAndStatus(
+        Long serviceCategoryId,
+        String status
+    );
 }

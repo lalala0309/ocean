@@ -50,6 +50,11 @@ spring:
           predicates:
             - Path=/api/providers/**
 
+        - id: provider-upload
+          uri: lb://PROVIDER-SERVICE
+          predicates:
+            - Path=/uploads/**
+
         - id: service-service
           uri: lb://SERVICE-SERVICE
           predicates:

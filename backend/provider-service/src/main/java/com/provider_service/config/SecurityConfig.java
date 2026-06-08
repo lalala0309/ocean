@@ -79,6 +79,12 @@ public class SecurityConfig {
                         // Staff endpoints
                         .requestMatchers("/api/staff/**").permitAll()
 
+                        .requestMatchers(
+                                "/uploads/**",
+                                "/health",
+                                "/actuator/health")
+                        .permitAll()
+
                         // All other requests require authentication
                         .anyRequest().authenticated())
 

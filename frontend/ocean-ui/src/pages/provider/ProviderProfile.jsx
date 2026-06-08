@@ -19,6 +19,8 @@ import {
     getProviderProfile,
     updateOwnerInfo,
     updateProviderProfile,
+    uploadProviderAvatar,
+    uploadProviderCover,
 } from "../../api/ProviderApi";
 
 const DEFAULT_AVATAR =
@@ -32,6 +34,8 @@ export default function ProviderProfile() {
   const [loading, setLoading] = useState(true);
 
   const [editing, setEditing] = useState(false);
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [coverFile, setCoverFile] = useState(null);
 
   const [formData, setFormData] = useState({
     shopName: "",
@@ -90,38 +94,29 @@ export default function ProviderProfile() {
     fetchProfile();
   }, []);
 
-  const convertImageToBase64 = (file) => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
 
-      reader.onloadend = () => resolve(reader.result);
-      reader.onerror = reject;
 
-      reader.readAsDataURL(file);
-    });
-  };
-
-  const handleAvatarPreview = async (e) => {
+  const handleAvatarPreview = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const base64 = await convertImageToBase64(file);
+    setAvatarFile(file);
 
     setFormData({
       ...formData,
-      avatarUrl: base64,
+      avatarUrl: URL.createObjectURL(file),
     });
   };
 
-  const handleCoverPreview = async (e) => {
+  const handleCoverPreview = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const base64 = await convertImageToBase64(file);
+    setCoverFile(file);
 
     setFormData({
       ...formData,
-      coverUrl: base64,
+      coverUrl: URL.createObjectURL(file),
     });
   };
 
@@ -133,8 +128,6 @@ export default function ProviderProfile() {
         shopName: formData.shopName,
         description: formData.description,
         shopPhone: formData.shopPhone,
-        avatarUrl: formData.avatarUrl,
-        coverUrl: formData.coverUrl,
       });
 
       await updateOwnerInfo(userId, {
@@ -144,6 +137,14 @@ export default function ProviderProfile() {
         dateOfBirth: formData.dateOfBirth,
         gender: formData.gender,
       });
+
+      if (avatarFile) {
+        await uploadProviderAvatar(userId, avatarFile);
+      }
+
+      if (coverFile) {
+        await uploadProviderCover(userId, coverFile);
+      }
 
       const refreshed = await getProviderProfile(userId);
 
@@ -163,6 +164,9 @@ export default function ProviderProfile() {
         dateOfBirth: refreshed.ownerDateOfBirth || "",
         gender: refreshed.ownerGender || "",
       });
+
+      setAvatarFile(null);
+      setCoverFile(null);
 
       setEditing(false);
       alert("Cập nhật hồ sơ thành công");
@@ -192,8 +196,25 @@ export default function ProviderProfile() {
     );
   }
 
-  const avatarUrl = formData.avatarUrl || profile.avatarUrl || DEFAULT_AVATAR;
-  const coverUrl = formData.coverUrl || profile.coverUrl || DEFAULT_COVER;
+  const getImageUrl = (url, fallback) => {
+    if (!url) return fallback;
+
+    if (url.startsWith("blob:")) return url;
+    if (url.startsWith("http")) return url;
+
+    return `http://localhost:8083${url}`;
+  };
+
+  const avatarUrl = getImageUrl(
+    formData.avatarUrl || profile.avatarUrl,
+    DEFAULT_AVATAR
+  );
+
+  const coverUrl = getImageUrl(
+    formData.coverUrl || profile.coverUrl,
+    DEFAULT_COVER
+  );
+
   const shopPhone = profile.shopPhone || "Chưa cập nhật";
   const description = profile.description || "Chưa có mô tả cửa hàng.";
   const serviceCategory = "Chăm sóc thú cưng";

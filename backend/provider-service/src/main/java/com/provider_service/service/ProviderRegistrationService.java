@@ -151,6 +151,8 @@ public class ProviderRegistrationService {
 
         ProviderProfile profile = ProviderProfile.builder()
                 .userId(ownerResponse.getAuthId())
+                .registrationRequestId(request.getRequestId())
+                .serviceCategoryId(request.getServiceCategoryId())
                 .providerType(request.getProviderType())
                 .shopName(request.getShopName())
                 .phone(request.getShopPhone())

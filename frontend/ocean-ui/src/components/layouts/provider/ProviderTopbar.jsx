@@ -18,6 +18,12 @@ export default function ProviderTopbar() {
     );
     const [avatarUrl, setAvatarUrl] = useState(null);
 
+    const getImageUrl = (url) => {
+        if (!url) return null;
+        if (url.startsWith("http")) return url;
+        return `http://localhost:8083${url}`;
+    };
+
     useEffect(() => {
         const loadProfile = async () => {
             try {
@@ -28,7 +34,7 @@ export default function ProviderTopbar() {
                 const data = await getProviderProfile(authId);
 
                 setUserName(data.ownerFullName || data.shopName || "Nhà cung cấp");
-                setAvatarUrl(data.avatarUrl || null);
+                setAvatarUrl(getImageUrl(data.avatarUrl));
             } catch (error) {
                 console.error("Lỗi tải thông tin topbar:", error);
             }

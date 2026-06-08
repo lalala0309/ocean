@@ -4,6 +4,8 @@ import com.service_service.dto.ServiceCategoryRequestDTO;
 import com.service_service.dto.ServiceCategoryResponseDTO;
 import com.service_service.entity.ServiceCategory;
 import com.service_service.repository.ServiceCategoryRepository;
+import com.service_service.client.ProviderClient;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -15,7 +17,7 @@ import java.util.List;
 public class ServiceCategoryService {
 
         private final ServiceCategoryRepository serviceCategoryRepository;
-
+        private final ProviderClient providerClient;
         /*
          * Lấy danh sách loại dịch vụ
          */
@@ -33,6 +35,12 @@ public class ServiceCategoryService {
                                                 .parentName(category.getParent() != null
                                                                 ? category.getParent().getName()
                                                                 : null)
+                                                .partnerCount(
+                                                        providerClient.countProvidersByServiceCategory(
+                                                                category.getCategoryId()
+                                                        )
+                                                )
+                                                
                                                 .build())
                                 .toList();
         }
