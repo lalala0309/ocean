@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { ArrowLeft, Clock, CheckCircle2, XCircle } from "lucide-react";
+import { CheckCircle2, Clock, XCircle } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import ApprovalDetail from "../../components/layouts/admin/ApprovalDetail";
 import * as ProviderApi from "../../api/ProviderApi";
 import { getServiceCategories } from "../../api/ServiceApi";
+import ApprovalDetail from "../../components/layouts/admin/ApprovalDetail";
 
 const ProviderApproval = () => {
   const [searchParams] = useSearchParams();

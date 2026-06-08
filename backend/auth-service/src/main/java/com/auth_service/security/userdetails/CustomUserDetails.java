@@ -1,6 +1,5 @@
 package com.auth_service.security.userdetails;
 
-import lombok.Getter;
 import java.util.Collection;
 import java.util.List;
 
@@ -9,6 +8,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 
 import com.auth_service.entity.AuthUser;
+
+import lombok.Getter;
 
 @Getter
 public class CustomUserDetails implements UserDetails {

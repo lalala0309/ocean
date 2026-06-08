@@ -10,7 +10,7 @@ const AdminLayout = () => {
       <div className="flex flex-col flex-1 h-full overflow-hidden">
         <TopbarAdmin />
 
-        <main className="flex-1 overflow-y-auto bg-beige p-6 md:p-8">
+        <main className="flex-1 overflow-y-auto bg-beige md:p-4">
           <Outlet />
         </main>
       </div>

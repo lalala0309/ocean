@@ -1,6 +1,10 @@
 server:
   port: 8081
 
+jwt:
+  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
+  expiration-ms: 86400000  # 24 hours
+
 spring:
   application:
     name: AUTH-SERVICE
@@ -27,6 +31,9 @@ spring:
             google:
               client-id: ${GOOGLE_CLIENT_ID}
               client-secret: ${GOOGLE_CLIENT_SECRET}
+logging:
+  level:
+    org.springframework.security: DEBUG
 
 app:
   upload:

@@ -5,18 +5,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.stereotype.Service;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.PrecisionModel;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
 
-import com.auth_service.dto.AuthResponseDTO;
 import com.auth_service.dto.GoogleLoginRequestDTO;
+import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.AuthViolation;
 import com.auth_service.entity.Role;
@@ -43,7 +40,7 @@ public class GoogleAuthService {
     private final RoleRepository roleRepository;
     private final JwtService jwtService;
 
-    public AuthResponseDTO loginWithGoogle(GoogleLoginRequestDTO requestDTO) {
+    public LoginUserResponseDTO loginWithGoogle(GoogleLoginRequestDTO requestDTO) {
         try {
             // Xác thực idToken với Google
             GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
@@ -122,25 +119,20 @@ public class GoogleAuthService {
             // Lưu DB
             authUserRepository.save(authUser);
 
-            // Tạo JWT
-            UserDetails userDetails = new User(
+            String token = jwtService.generateToken(
                     authUser.getEmail(),
-                    "",
-                    Collections.singletonList(
-                            new SimpleGrantedAuthority(
-                                    "ROLE_" + authUser.getRole().getName())));
-
-            String jwtToken = jwtService.generateToken(userDetails);
+                    authUser.getAuthId(),
+                    authUser.getRole().getName());
 
             // Trả về DTO
-            return AuthResponseDTO.builder()
+            return LoginUserResponseDTO.builder()
                     .authId(authUser.getAuthId())
                     .fullName(authUser.getFullName())
                     .email(authUser.getEmail())
                     .role(authUser.getRole().getName())
                     .roleName(authUser.getRole().getName())
                     .roleDisplay(authUser.getRole().getDisplayName())
-                    .token(jwtToken)
+                    .token(token)
                     .avatarUrl(authUser.getAvatarUrl())
                     .build();
 

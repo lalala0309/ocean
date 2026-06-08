@@ -80,9 +80,9 @@ public class SecurityConfig {
                                 "/api/auth/google",
                                 "/api/auth/provider-owner",
                                 "/api/users/profile",
-                                "/uploads/**"
-                            )
+                                "/uploads/**")
                         .permitAll()
+                        .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
 
                 /*

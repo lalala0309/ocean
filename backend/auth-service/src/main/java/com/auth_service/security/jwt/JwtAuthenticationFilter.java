@@ -1,21 +1,20 @@
 package com.auth_service.security.jwt;
 
-import org.springframework.stereotype.Component;
-import lombok.RequiredArgsConstructor;
-
 import java.io.IOException;
+
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+import com.auth_service.security.userdetails.CustomUserDetailsService;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.web.filter.OncePerRequestFilter;
-
-import com.auth_service.security.userdetails.CustomUserDetailsService;
+import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
@@ -55,36 +54,25 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
          */
         String token = authHeader.substring(7);
 
-        /*
-         * Giải mã token để lấy email (username)
-         * JwtService sẽ parse JWT và extract username
-         */
-        String email = jwtService.extractUsername(token);
+        // Try to extract username from token. If token is invalid/expired
+        // or parsing fails, do not interrupt the request flow here —
+        // just continue without setting authentication so public endpoints
+        // (like /api/auth/login) remain accessible.
+        String email = null;
+        try {
+            email = jwtService.extractEmail(token);
+        } catch (Exception ex) {
+            // invalid token: skip setting authentication and continue
+            filterChain.doFilter(request, response);
+            return;
+        }
 
-        /*
-         * Chỉ xử lý nếu:
-         * - có email từ token
-         * - chưa có authentication trong SecurityContext
-         */
-        if (email != null &&
-                SecurityContextHolder.getContext().getAuthentication() == null) {
-
+        if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             UserDetails userDetails = customUserDetailsService.loadUserByUsername(email);
 
-            /*
-             * Tạo authentication object cho Spring Security
-             * gồm:
-             * - userDetails
-             * - credentials (null vì đã login bằng JWT)
-             * - authorities (ROLE_USER, ROLE_ADMIN,...)
-             */
             UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(userDetails, null,
                     userDetails.getAuthorities());
 
-            /*
-             * Gán authentication vào SecurityContext
-             * coi như user đã đăng nhập thành công
-             */
             SecurityContextHolder.getContext().setAuthentication(authToken);
         }
 
@@ -93,9 +81,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
          */
         filterChain.doFilter(request, response);
     }
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = request.getServletPath();
+        System.out.println("PATH = " + path);
 
         return path.startsWith("/api/auth/internal/")
                 || path.startsWith("/api/users/internal/")
