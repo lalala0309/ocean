@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -17,6 +18,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
+import com.auth_service.dto.UpdateUserInfoRequestDTO;
+import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.service.UserService;
 
@@ -71,6 +74,7 @@ public class UserController {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+
     @PostMapping("/profile/avatar")
     public ResponseEntity<?> uploadAvatar(
             @AuthenticationPrincipal UserDetails userDetails,
@@ -109,6 +113,25 @@ public class UserController {
 
             return ResponseEntity.ok(response);
 
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @GetMapping("/internal/{authId}")
+    public ResponseEntity<UserInfoResponseDTO> getUserInfoById(
+            @PathVariable Long authId) {
+        return ResponseEntity.ok(userService.getUserInfoById(authId));
+    }
+
+    @PutMapping("/internal/{authId}")
+    public ResponseEntity<?> updateUserInfoById(
+            @PathVariable Long authId,
+            @RequestBody UpdateUserInfoRequestDTO request) {
+        try {
+            return ResponseEntity.ok(
+                    userService.updateUserInfoById(authId, request));
         } catch (RuntimeException e) {
             return ResponseEntity.badRequest()
                     .body(Map.of("error", e.getMessage()));

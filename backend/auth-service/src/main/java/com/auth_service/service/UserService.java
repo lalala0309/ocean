@@ -15,6 +15,8 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
+import com.auth_service.dto.UpdateUserInfoRequestDTO;
+import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
@@ -154,10 +156,10 @@ public class UserService {
             }
 
             String fileName = "customer_"
-                + user.getAuthId()
-                + "_avatar_"
-                + System.currentTimeMillis()
-                + extension;
+                    + user.getAuthId()
+                    + "_avatar_"
+                    + System.currentTimeMillis()
+                    + extension;
 
             Path uploadPath = Paths.get(customerAvatarDir);
 
@@ -241,6 +243,81 @@ public class UserService {
         } catch (IOException e) {
             throw new RuntimeException("Lỗi khi lưu ảnh bìa.");
         }
+    }
+
+    public UserInfoResponseDTO getUserInfoById(Long authId) {
+
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"));
+
+        return UserInfoResponseDTO.builder()
+                .authId(user.getAuthId())
+                .fullName(user.getFullName())
+                .email(user.getEmail())
+                .phone(user.getPhone())
+                .dateOfBirth(user.getDateOfBirth())
+                .gender(user.getGender())
+                .build();
+    }
+
+    public UserInfoResponseDTO updateUserInfoById(
+            Long authId,
+            UpdateUserInfoRequestDTO request) {
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"));
+
+        if (request.getFullName() != null && !request.getFullName().isBlank()) {
+            user.setFullName(request.getFullName());
+        }
+
+        if (request.getEmail() != null && !request.getEmail().isBlank()) {
+            if (!request.getEmail().equals(user.getEmail())) {
+                if (authUserRepository.existsByEmailAndAuthIdNot(
+                        request.getEmail(),
+                        user.getAuthId())) {
+                    throw new RuntimeException(
+                            "Email đã được sử dụng bởi tài khoản khác.");
+                }
+            }
+
+            user.setEmail(request.getEmail());
+        }
+
+        if (request.getPhone() != null && !request.getPhone().isBlank()) {
+            if (!request.getPhone().equals(user.getPhone())) {
+                if (authUserRepository.existsByPhoneAndAuthIdNot(
+                        request.getPhone(),
+                        user.getAuthId())) {
+                    throw new RuntimeException(
+                            "Số điện thoại đã được sử dụng bởi tài khoản khác.");
+                }
+            }
+
+            user.setPhone(request.getPhone());
+        }
+
+        if (request.getDateOfBirth() != null) {
+            user.setDateOfBirth(request.getDateOfBirth());
+        }
+
+        if (request.getGender() != null && !request.getGender().isBlank()) {
+            user.setGender(request.getGender());
+        }
+
+        user.setUpdatedAt(LocalDateTime.now());
+
+        AuthUser saved = authUserRepository.save(user);
+
+        return UserInfoResponseDTO.builder()
+                .authId(saved.getAuthId())
+                .fullName(saved.getFullName())
+                .email(saved.getEmail())
+                .phone(saved.getPhone())
+                .dateOfBirth(saved.getDateOfBirth())
+                .gender(saved.getGender())
+                .build();
     }
 
     /*

@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+
 import {
     Bell,
     UserRound,
@@ -5,82 +8,97 @@ import {
     MessageCircle,
 } from "lucide-react";
 
+import { getProviderProfile } from "../../../api/ProviderApi";
+
 export default function ProviderTopbar() {
+    const navigate = useNavigate();
+
+    const [userName, setUserName] = useState(
+        localStorage.getItem("fullName") || "Nhà cung cấp"
+    );
+    const [avatarUrl, setAvatarUrl] = useState(null);
+
+    useEffect(() => {
+        const loadProfile = async () => {
+            try {
+                const authId = localStorage.getItem("authId");
+
+                if (!authId) return;
+
+                const data = await getProviderProfile(authId);
+
+                setUserName(data.ownerFullName || data.shopName || "Nhà cung cấp");
+                setAvatarUrl(data.avatarUrl || null);
+            } catch (error) {
+                console.error("Lỗi tải thông tin topbar:", error);
+            }
+        };
+
+        loadProfile();
+    }, []);
+
     return (
         <header className="h-16 px-8 bg-[#F5EFEB]/90 border-b border-[#C8D9E6] sticky top-0 z-30 backdrop-blur flex items-center justify-between">
-
-            {/* LEFT */}
             <div>
                 <p className="text-[12px] font-semibold text-[#567C8D]">
                     Provider Center
                 </p>
             </div>
 
-
-            {/* RIGHT */}
             <div className="flex items-center gap-1">
-
-                {/* MESSAGE */}
-                <button className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition">
-
-                    <MessageCircle
-                        size={20}
-                        className="text-[#2F4156]"
-                    />
+                <button
+                    type="button"
+                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
+                >
+                    <MessageCircle size={20} className="text-[#2F4156]" />
 
                     <span className="absolute top-[6px] right-[6px] min-w-[16px] h-[16px] px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
                         2
                     </span>
-
                 </button>
 
-
-                {/* NOTIFICATION */}
-                <button className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition">
-
-                    <Bell
-                        size={20}
-                        className="text-[#2F4156]"
-                    />
+                <button
+                    type="button"
+                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
+                >
+                    <Bell size={20} className="text-[#2F4156]" />
 
                     <span className="absolute top-[8px] right-[8px] w-[8px] h-[8px] rounded-full bg-red-500" />
-
                 </button>
 
-
-                {/* USER */}
-                <button className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-white/60 transition">
-
-                    <div className="w-10 h-10 rounded-full bg-[#C8D9E6] flex items-center justify-center">
-
-                        <UserRound
-                            size={20}
-                            className="text-[#2F4156]"
-                        />
-
+                <button
+                    type="button"
+                    onClick={() => navigate("/provider/profile")}
+                    className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-white hover:shadow-sm transition-all cursor-pointer"
+                >
+                    <div className="w-10 h-10 rounded-full bg-[#C8D9E6] flex items-center justify-center shrink-0 overflow-hidden">
+                        {avatarUrl ? (
+                            <img
+                                src={avatarUrl}
+                                alt="Avatar"
+                                className="w-full h-full object-cover"
+                            />
+                        ) : (
+                            <UserRound size={20} className="text-[#2F4156]" />
+                        )}
                     </div>
 
-                    <div className="text-left">
-
+                    <div className="text-left hidden sm:block">
                         <div className="text-[14px] font-bold text-[#2F4156]">
-                            Hoàng Trâm
+                            {userName}
                         </div>
 
                         <div className="text-[11px] text-[#567C8D]">
                             Nhà cung cấp
                         </div>
-
                     </div>
 
                     <ChevronDown
                         size={15}
-                        className="text-[#567C8D]"
+                        className="text-[#567C8D] hidden sm:block"
                     />
-
                 </button>
-
             </div>
-
         </header>
     );
 }
