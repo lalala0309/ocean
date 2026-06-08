@@ -217,7 +217,7 @@ export default function ProviderProfile() {
   
   const shopPhone = profile.shopPhone || "Chưa cập nhật";
   const description = profile.description || "Chưa có mô tả cửa hàng.";
-  const serviceCategory = "Chăm sóc thú cưng";
+  const serviceCategory = profile.serviceCategoryName || "Chưa cập nhật";
 
   return (
     <div className="min-h-screen bg-[#F6F8FB] px-6 py-5">
