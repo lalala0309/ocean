@@ -1,6 +1,7 @@
 package com.provider_service.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
@@ -15,4 +16,6 @@ public interface ProviderProfileRepository
             String shopName,
             List<String> statuses
     );
+
+    Optional<ProviderProfile> findByUserId(Long userId);
 }

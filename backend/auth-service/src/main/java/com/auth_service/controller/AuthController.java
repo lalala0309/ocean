@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.auth_service.dto.AuthResponseDTO;
+import com.auth_service.dto.CreateEmployeeRequestDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
 import com.auth_service.dto.GoogleLoginRequestDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
@@ -61,6 +62,26 @@ public class AuthController {
             return ResponseEntity
                     .badRequest()
                     .body(e.getMessage());
+        }
+    }
+
+    @PostMapping("/internal/employee")
+    public ResponseEntity<?> createEmployee(
+            @RequestBody CreateEmployeeRequestDTO request) {
+
+        try {
+
+            return ResponseEntity.ok(
+                    authService.createEmployee(request));
+
+        } catch (RuntimeException e) {
+
+            return ResponseEntity
+                    .badRequest()
+                    .body(Map.of(
+                            "message",
+                            e.getMessage()
+                    ));
         }
     }
 

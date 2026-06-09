@@ -13,6 +13,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import com.auth_service.dto.AuthResponseDTO;
+import com.auth_service.dto.CreateEmployeeRequestDTO;
+import com.auth_service.dto.CreateEmployeeResponseDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
 import com.auth_service.dto.CreateProviderOwnerResponseDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
@@ -201,4 +203,44 @@ public class AuthService {
     public boolean existsByPhone(String phone) {
         return authUserRepository.existsByPhone(phone);
     }
+
+    //Tạo tài khoản nhân viên
+
+    public CreateEmployeeResponseDTO createEmployee(CreateEmployeeRequestDTO request) {
+
+        if (authUserRepository.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("Email đã tồn tại");
+        }
+
+        if (request.getPhone() != null && authUserRepository.existsByPhone(request.getPhone())) {
+            throw new RuntimeException("Số điện thoại đã tồn tại");
+        }
+
+        Role employeeRole = roleRepository.findById(4L)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy role nhân viên"));
+
+        AuthUser user = new AuthUser();
+
+        user.setFullName(request.getFullName());
+        user.setEmail(request.getEmail());
+        user.setPhone(request.getPhone());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setDateOfBirth(request.getDateOfBirth());
+        user.setGender(request.getGender());
+        user.setAvatarUrl(request.getAvatarUrl());
+        user.setRole(employeeRole);
+        user.setStatus("ACTIVE");
+        user.setEmailVerified(false);
+        user.setPhoneVerified(false);
+        user.setCreatedAt(LocalDateTime.now());
+        user.setUpdatedAt(LocalDateTime.now());
+
+        AuthUser savedUser = authUserRepository.save(user);
+
+        return new CreateEmployeeResponseDTO(
+                savedUser.getAuthId(),
+                "Tạo tài khoản nhân viên thành công");
+    }
+
+    
 }

@@ -78,7 +78,7 @@ export default function Login() {
       role === "SERVICE_PROVIDER_INDIVIDUAL" ||
       role === "SERVICE_PROVIDER_ORGANIZATION"
     ) {
-      navigate("/provider/dashboard");
+      navigate("/provider");
     } else if (role === "STAFF") {
       navigate("/staff");
     } else {
@@ -151,13 +151,21 @@ export default function Login() {
         data.role === "SERVICE_PROVIDER_ORGANIZATION"
       ) {
         navigate("/provider");
+      } else if (data.role === "STAFF") {
+        navigate("/staff");
       } else {
         navigate("/user");
       }
 
     } catch (error) {
       console.error("Login Error:", error);
-      setErrorMsg(error.message || "Không thể kết nối server!");
+      setErrorMsg(
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.response?.data ||
+        error.message ||
+        "Không thể kết nối server!"
+      );
     } finally {
       setIsLoading(false);
     }

@@ -32,6 +32,8 @@ import ServicePackages from "../pages/provider/ServicePackages";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import CompletedOrders from "../pages/provider/CompletedOrders";
 import Messages from "../pages/provider/Messages";
+import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
+import ProviderProfile from "../pages/provider/ProviderProfile";
 import StaffLayout from "../layouts/StaffLayout";
 import StaffDashboard from "../pages/staff/StaffDashboard";
 import StaffOrders from "../pages/staff/StaffOrders";
@@ -79,6 +81,8 @@ const AppRouter = () => {
                     <Route path="revenue" element={<RevenueStatistics />} />
                     <Route path="completed-orders" element={<CompletedOrders />} />
                     <Route path="messages" element={<Messages />} />
+                    <Route path="/provider/staffs" element={<ProviderStaffManagement />} />
+                    <Route path="profile" element={<ProviderProfile />} />
                 </Route>
 
                 <Route path="/staff" element={<StaffLayout />}>
