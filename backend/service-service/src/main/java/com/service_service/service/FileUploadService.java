@@ -1,0 +1,73 @@
+package com.service_service.service;
+
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+@Service
+public class FileUploadService {
+
+    private final String UPLOAD_DIR = "uploads/services/";
+
+    /**
+     * Upload ảnh bìa: authId_categoryId_serviceId.ext
+     */
+    public String saveThumbnail(MultipartFile file, String authId,
+            Long categoryId, Long serviceId) {
+        try {
+            String ext = getExtension(file.getOriginalFilename());
+            String fileName = authId + "_" + categoryId + "_" + serviceId + ext;
+            return saveToDir(file, fileName);
+        } catch (Exception e) {
+            throw new RuntimeException("Upload ảnh bìa thất bại");
+        }
+    }
+
+    /**
+     * Upload ảnh chi tiết: authId_categoryId_serviceId_sortOrder.ext
+     */
+    public String saveDetailImage(MultipartFile file, String authId,
+            Long categoryId, Long serviceId, int sortOrder) {
+        try {
+            String ext = getExtension(file.getOriginalFilename());
+            String fileName = authId + "_" + categoryId + "_"
+                    + serviceId + "_" + sortOrder + ext;
+            return saveToDir(file, fileName);
+        } catch (Exception e) {
+            throw new RuntimeException("Upload ảnh chi tiết thất bại");
+        }
+    }
+
+    private String saveToDir(MultipartFile file, String fileName) throws Exception {
+        File dir = new File(UPLOAD_DIR);
+        if (!dir.exists())
+            dir.mkdirs();
+        Path path = Paths.get(UPLOAD_DIR, fileName);
+        Files.copy(file.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
+        return "/uploads/services/" + fileName;
+    }
+
+    public void delete(String imageUrl) {
+        try {
+            if (imageUrl == null || imageUrl.isBlank())
+                return;
+            String relativePath = imageUrl.startsWith("/")
+                    ? imageUrl.substring(1)
+                    : imageUrl;
+            Files.deleteIfExists(Paths.get(relativePath));
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+    }
+
+    private String getExtension(String filename) {
+        if (filename == null || !filename.contains("."))
+            return ".jpg";
+        return filename.substring(filename.lastIndexOf('.'));
+    }
+}

@@ -1,4 +1,3 @@
-// service-service/src/main/java/com/service_service/security/jwt/JwtService.java
 package com.service_service.security.jwt;
 
 import org.springframework.beans.factory.annotation.Value;

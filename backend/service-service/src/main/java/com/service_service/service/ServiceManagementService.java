@@ -1,0 +1,220 @@
+package com.service_service.service;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+import org.springframework.web.multipart.MultipartFile;
+
+import com.service_service.dto.ServiceImageDTO;
+import com.service_service.dto.ServiceRequestDTO;
+import com.service_service.dto.ServiceResponseDTO;
+import com.service_service.entity.ServiceCategory;
+import com.service_service.repository.ServiceCategoryRepository;
+import com.service_service.repository.ServiceImageRepository;
+import com.service_service.repository.ServiceRepository;
+
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class ServiceManagementService {
+
+    private final ServiceRepository serviceRepository;
+    private final ServiceCategoryRepository serviceCategoryRepository;
+    private final ServiceImageRepository serviceImageRepository;
+    private final FileUploadService fileUploadService;
+
+    // ── Lấy tất cả dịch vụ theo categoryId ───────────────────────────────────
+    public List<ServiceResponseDTO> getServicesByCategory(Long categoryId) {
+        return serviceRepository.findByCategory_CategoryId(categoryId)
+                .stream()
+                .map(this::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    // ── Lấy tất cả dịch vụ theo danh sách categoryIds (của một provider) ─────
+    public List<ServiceResponseDTO> getServicesByCategoryIds(List<Long> categoryIds) {
+        return serviceRepository.findByCategory_CategoryIdIn(categoryIds)
+                .stream()
+                .map(this::toDTO)
+                .collect(Collectors.toList());
+    }
+
+    // ── Lấy chi tiết một dịch vụ ─────────────────────────────────────────────
+    public ServiceResponseDTO getById(Long serviceId) {
+        com.service_service.entity.Service service = serviceRepository.findById(serviceId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy dịch vụ"));
+        return toDTO(service);
+    }
+
+    // ── Tạo dịch vụ mới ───────────────────────────────────────────────────────
+    public ServiceResponseDTO create(ServiceRequestDTO req) {
+        ServiceCategory category = serviceCategoryRepository.findById(req.getCategoryId())
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
+
+        com.service_service.entity.Service service = com.service_service.entity.Service.builder()
+                .category(category)
+                .name(req.getName())
+                .shortDescription(req.getShortDescription())
+                .description(req.getDescription())
+                .steps(req.getSteps())
+                .notes(req.getNotes())
+                .policy(req.getPolicy())
+                .condition(req.getCondition())
+                .isActive(req.getIsActive() != null ? req.getIsActive() : true)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
+
+        return toDTO(serviceRepository.save(service));
+    }
+
+    // ── Cập nhật dịch vụ ──────────────────────────────────────────────────────
+    public ServiceResponseDTO update(Long serviceId, ServiceRequestDTO req) {
+        com.service_service.entity.Service service = serviceRepository.findById(serviceId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy dịch vụ"));
+
+        if (req.getCategoryId() != null) {
+            ServiceCategory category = serviceCategoryRepository.findById(req.getCategoryId())
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
+            service.setCategory(category);
+        }
+
+        if (req.getName() != null)
+            service.setName(req.getName());
+        if (req.getShortDescription() != null)
+            service.setShortDescription(req.getShortDescription());
+        if (req.getDescription() != null)
+            service.setDescription(req.getDescription());
+        if (req.getSteps() != null)
+            service.setSteps(req.getSteps());
+        if (req.getNotes() != null)
+            service.setNotes(req.getNotes());
+        if (req.getPolicy() != null)
+            service.setPolicy(req.getPolicy());
+        if (req.getCondition() != null)
+            service.setCondition(req.getCondition());
+        if (req.getIsActive() != null)
+            service.setIsActive(req.getIsActive());
+        service.setUpdatedAt(LocalDateTime.now());
+
+        return toDTO(serviceRepository.save(service));
+    }
+
+    // ── Xóa dịch vụ ──────────────────────────────────────────────────────────
+    public void delete(Long serviceId) {
+        if (!serviceRepository.existsById(serviceId)) {
+            throw new RuntimeException("Không tìm thấy dịch vụ");
+        }
+        serviceRepository.deleteById(serviceId);
+    }
+
+    // ── Mapper ────────────────────────────────────────────────────────────────
+    private ServiceResponseDTO toDTO(com.service_service.entity.Service s) {
+
+        List<ServiceImageDTO> images = serviceImageRepository
+                .findByService_ServiceIdOrderBySortOrderAsc(s.getServiceId())
+                .stream()
+                .map(img -> ServiceImageDTO.builder()
+                        .imageId(img.getImageId())
+                        .imageUrl(img.getImageUrl())
+                        .build())
+                .toList();
+
+        return ServiceResponseDTO.builder()
+                .serviceId(s.getServiceId())
+                .categoryId(
+                        s.getCategory() != null
+                                ? s.getCategory().getCategoryId()
+                                : null)
+                .categoryName(
+                        s.getCategory() != null
+                                ? s.getCategory().getName()
+                                : null)
+                .name(s.getName())
+
+                .imageUrl(s.getImageUrl())
+
+                .images(images)
+
+                .shortDescription(s.getShortDescription())
+                .description(s.getDescription())
+                .steps(s.getSteps())
+                .notes(s.getNotes())
+                .policy(s.getPolicy())
+                .condition(s.getCondition())
+                .isActive(s.getIsActive())
+                .createdAt(s.getCreatedAt())
+                .updatedAt(s.getUpdatedAt())
+                .build();
+    }
+
+    @Transactional
+    public ServiceResponseDTO uploadThumbnail(Long serviceId, MultipartFile file, String authId) {
+        com.service_service.entity.Service service = serviceRepository.findById(serviceId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy dịch vụ"));
+
+        // Xóa file cũ nếu có
+        if (service.getImageUrl() != null) {
+            fileUploadService.delete(service.getImageUrl());
+        }
+
+        Long categoryId = service.getCategory().getCategoryId();
+        String imageUrl = fileUploadService.saveThumbnail(file, authId, categoryId, serviceId);
+        service.setImageUrl(imageUrl);
+        service.setUpdatedAt(LocalDateTime.now());
+        serviceRepository.save(service);
+        return toDTO(service);
+    }
+
+    @Transactional
+    public List<ServiceImageDTO> uploadImages(Long serviceId,
+            List<MultipartFile> files,
+            String authId) {
+        com.service_service.entity.Service service = serviceRepository.findById(serviceId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy dịch vụ"));
+
+        Long categoryId = service.getCategory().getCategoryId();
+
+        // Lấy sortOrder hiện tại cao nhất
+        List<com.service_service.entity.ServiceImage> existing = serviceImageRepository
+                .findByService_ServiceIdOrderBySortOrderAsc(serviceId);
+        int nextSort = existing.isEmpty() ? 1
+                : existing.get(existing.size() - 1).getSortOrder() + 1;
+
+        List<ServiceImageDTO> result = new ArrayList<>();
+        for (MultipartFile file : files) {
+            String url = fileUploadService.saveDetailImage(file, authId, categoryId, serviceId, nextSort);
+            com.service_service.entity.ServiceImage image = com.service_service.entity.ServiceImage.builder()
+                    .service(service)
+                    .imageUrl(url)
+                    .sortOrder(nextSort++)
+                    .createdAt(LocalDateTime.now())
+                    .build();
+            serviceImageRepository.save(image);
+            result.add(ServiceImageDTO.builder()
+                    .imageId(image.getImageId())
+                    .imageUrl(url)
+                    .build());
+        }
+        return result;
+    }
+
+    /**
+     * Xóa một ảnh chi tiết theo imageId — xóa DB + file vật lý
+     */
+    @Transactional
+    public void deleteImage(Long serviceId, Long imageId) {
+        com.service_service.entity.ServiceImage image = serviceImageRepository.findById(imageId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy ảnh"));
+        if (!image.getService().getServiceId().equals(serviceId)) {
+            throw new RuntimeException("Ảnh không thuộc dịch vụ này");
+        }
+        fileUploadService.delete(image.getImageUrl());
+        serviceImageRepository.deleteById(imageId);
+    }
+}

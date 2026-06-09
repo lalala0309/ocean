@@ -39,9 +39,13 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll() // ← thêm
                         .requestMatchers("/health", "/actuator/health").permitAll()
                         .requestMatchers("/api/service-categories/**").permitAll()
+                        .requestMatchers("/uploads/**").permitAll()
+                        .requestMatchers("/api/services/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/customer/**").hasRole("CUSTOMER")
                         .requestMatchers("/api/provider/**")
+                        .hasAnyRole("SERVICE_PROVIDER_INDIVIDUAL", "SERVICE_PROVIDER_ORGANIZATION")
+                        .requestMatchers("/api/service-packages/**")
                         .hasAnyRole("SERVICE_PROVIDER_INDIVIDUAL", "SERVICE_PROVIDER_ORGANIZATION")
                         .requestMatchers("/api/staff/**").hasRole("STAFF")
                         .anyRequest().authenticated())

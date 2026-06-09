@@ -1,13 +1,13 @@
-import React, { useState } from "react";
 import {
-    Users,
-    User,
+    CheckCheck,
+    MessageSquare,
     Pin,
     Send,
-    CheckCheck,
     Sparkles,
-    MessageSquare,
+    User,
+    Users,
 } from "lucide-react";
+import { useState } from "react";
 
 // dữ liệu giả
 const mockChats = [
@@ -90,7 +90,7 @@ export default function Messages() {
     });
 
     return (
-        <div className="h-[calc(100vh-120px)] flex bg-white rounded-2xl shadow-sm border border-sky/30 overflow-hidden">
+        <div className="h-full flex bg-white shadow-sm border border-sky/30 overflow-hidden">
 
             {/* ================= BÊN TRÁI: DANH SÁCH CHAT ================= */}
             <div className="w-85 md:w-96 flex flex-col border-r border-sky/40 bg-white shrink-0">

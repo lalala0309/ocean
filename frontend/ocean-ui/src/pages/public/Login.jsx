@@ -2,13 +2,13 @@ import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { ChevronLeft, Lock, Mail } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { login, loginWithGoogle } from "../../api/AuthApi";
+import { login as loginApi, loginWithGoogle } from "../../api/AuthApi";
 import logo from "../../assets/images/logo.png";
 import wave from "../../assets/images/ocean-wave.png";
-
+import { useAuth } from "../../context/AuthContext";
 export default function Login() {
   const navigate = useNavigate();
-
+    const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -86,22 +86,6 @@ export default function Login() {
     }
   };
 
-  const saveLoginData = (data) => {
-    localStorage.setItem("token", data.token);
-    localStorage.setItem("authId", data.authId);
-    localStorage.setItem("fullName", data.fullName);
-    localStorage.setItem("email", data.email);
-    localStorage.setItem("role", data.role);
-    localStorage.setItem("roleName", data.roleName);
-    localStorage.setItem("roleDisplay", data.roleDisplay);
-    localStorage.setItem("userName", data.fullName);
-    localStorage.setItem("userEmail", data.email);
-
-    if (data.avatarUrl) {
-      localStorage.setItem("avatarUrl", data.avatarUrl);
-      localStorage.setItem("userAvatar", data.avatarUrl);
-    }
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -125,24 +109,14 @@ export default function Login() {
       console.log("Longitude gửi:", location.longitude);
       console.log("Vị trí gửi lên backend:", location);
 
-      const data = await login({
+      const data = await loginApi({
         email,
         password,
         latitude: location.latitude,
         longitude: location.longitude,
       });
 
-      localStorage.setItem("token", data.token);
-      localStorage.setItem("authId", data.authId);
-      localStorage.setItem("fullName", data.fullName);
-      localStorage.setItem("email", data.email);
-      localStorage.setItem("role", data.role);
-      localStorage.setItem("roleName", data.roleName);
-      localStorage.setItem("roleDisplay", data.roleDisplay);
-
-      localStorage.setItem("userName", data.fullName);
-      localStorage.setItem("userEmail", data.email);
-      localStorage.setItem("userAvatar", data.avatarUrl || "");
+     login(data);
 
       if (data.role === "ADMIN") {
         navigate("/admin");
@@ -184,7 +158,7 @@ export default function Login() {
         longitude: location.longitude,
       });
 
-      saveLoginData(data);
+    login(data);
       redirectByRole(data.roleName || data.role);
     } catch (error) {
       console.error("Google Login Error:", error);

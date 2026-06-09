@@ -1,11 +1,14 @@
 package com.service_service.repository;
 
-import com.service_service.entity.ServicePackage;
+import java.util.List;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.math.BigDecimal;
-import java.util.List;
+import com.service_service.entity.ServicePackage;
 
 public interface ServicePackageRepository
         extends JpaRepository<ServicePackage, Long> {
+    List<ServicePackage> findByService_ServiceIdOrderByCreatedAtAsc(Long serviceId);
+
+    void deleteByService_ServiceId(Long serviceId);
 }

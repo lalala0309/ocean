@@ -33,18 +33,28 @@ CREATE TABLE `service_categories` (
   PRIMARY KEY (`category_id`),
   KEY `fk_category_parent` (`parent_id`),
   CONSTRAINT `fk_category_parent` FOREIGN KEY (`parent_id`) REFERENCES `service_categories` (`category_id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `service_categories`
+-- Table structure for table `service_images`
 --
 
-LOCK TABLES `service_categories` WRITE;
-/*!40000 ALTER TABLE `service_categories` DISABLE KEYS */;
-INSERT INTO `service_categories` VALUES (1,NULL,'Làm đẹp',1,'2026-05-31 19:33:00','Làm đẹp',NULL),(2,NULL,'Chăm sóc thú cưng',1,'2026-05-31 19:33:15','Bao gồm các dịch vụ chăm sóc tại nhà cho thú cưng',NULL),(3,NULL,'Dọn dẹp nhà cửa',1,'2026-05-31 19:34:20','Dọn dẹp vệ sinh nhà cửa',NULL),(4,NULL,'Bảo trì thiết bị gia dụng',1,'2026-05-31 19:34:34',NULL,NULL),(5,NULL,'Nấu ăn',1,'2026-05-31 19:42:04',NULL,NULL),(6,NULL,'Sửa chữa xe máy',1,'2026-05-31 20:28:16',NULL,NULL);
-/*!40000 ALTER TABLE `service_categories` ENABLE KEYS */;
-UNLOCK TABLES;
+DROP TABLE IF EXISTS `service_images`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `service_images` (
+  `image_id` bigint NOT NULL AUTO_INCREMENT,
+  `service_id` bigint NOT NULL,
+  `image_url` varchar(500) NOT NULL,
+  `caption` varchar(255) DEFAULT NULL,
+  `sort_order` int DEFAULT '0',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`image_id`),
+  KEY `fk_service_image` (`service_id`),
+  CONSTRAINT `fk_service_image` FOREIGN KEY (`service_id`) REFERENCES `services` (`service_id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
 -- Table structure for table `service_package_images`
@@ -64,15 +74,6 @@ CREATE TABLE `service_package_images` (
   CONSTRAINT `fk_image_package` FOREIGN KEY (`package_id`) REFERENCES `service_packages` (`package_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `service_package_images`
---
-
-LOCK TABLES `service_package_images` WRITE;
-/*!40000 ALTER TABLE `service_package_images` DISABLE KEYS */;
-/*!40000 ALTER TABLE `service_package_images` ENABLE KEYS */;
-UNLOCK TABLES;
 
 --
 -- Table structure for table `service_packages`
@@ -100,15 +101,6 @@ CREATE TABLE `service_packages` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `service_packages`
---
-
-LOCK TABLES `service_packages` WRITE;
-/*!40000 ALTER TABLE `service_packages` DISABLE KEYS */;
-/*!40000 ALTER TABLE `service_packages` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `service_packages_discounts`
 --
 
@@ -131,15 +123,6 @@ CREATE TABLE `service_packages_discounts` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
--- Dumping data for table `service_packages_discounts`
---
-
-LOCK TABLES `service_packages_discounts` WRITE;
-/*!40000 ALTER TABLE `service_packages_discounts` DISABLE KEYS */;
-/*!40000 ALTER TABLE `service_packages_discounts` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
 -- Table structure for table `services`
 --
 
@@ -154,20 +137,17 @@ CREATE TABLE `services` (
   `is_active` tinyint(1) DEFAULT '1',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `short_description` longtext,
+  `steps` longtext,
+  `notes` longtext,
+  `policy` longtext,
+  `condition` longtext,
+  `image_url` varchar(500) DEFAULT NULL,
   PRIMARY KEY (`service_id`),
   KEY `fk_service_category` (`category_id`),
   CONSTRAINT `fk_service_category` FOREIGN KEY (`category_id`) REFERENCES `service_categories` (`category_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
--- Dumping data for table `services`
---
-
-LOCK TABLES `services` WRITE;
-/*!40000 ALTER TABLE `services` DISABLE KEYS */;
-/*!40000 ALTER TABLE `services` ENABLE KEYS */;
-UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -178,4 +158,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-06-07 23:15:21
+-- Dump completed on 2026-06-09 13:23:32

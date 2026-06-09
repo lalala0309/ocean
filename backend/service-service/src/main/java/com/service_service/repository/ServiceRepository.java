@@ -1,10 +1,13 @@
 package com.service_service.repository;
 
-import com.service_service.entity.Service;
-import org.springframework.data.jpa.repository.JpaRepository;
-
 import java.util.List;
 
-public interface ServiceRepository
-        extends JpaRepository<Service, Long> {
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.service_service.entity.Service;
+
+public interface ServiceRepository extends JpaRepository<Service, Long> {
+    List<Service> findByCategory_CategoryId(Long categoryId);
+
+    List<Service> findByCategory_CategoryIdIn(List<Long> categoryIds);
 }

@@ -3,16 +3,16 @@ import { useNavigate } from "react-router-dom";
 
 import {
     Bell,
-    UserRound,
     ChevronDown,
     MessageCircle,
+    UserRound,
 } from "lucide-react";
-
 import { getProviderProfile } from "../../../api/ProviderApi";
+import { useAuth } from "../../../context/AuthContext";
 
 export default function ProviderTopbar() {
     const navigate = useNavigate();
-
+const { user } = useAuth();
     const [userName, setUserName] = useState(
         localStorage.getItem("fullName") || "Nhà cung cấp"
     );
@@ -24,24 +24,27 @@ export default function ProviderTopbar() {
         return `http://localhost:8083${url}`;
     };
 
-    useEffect(() => {
-        const loadProfile = async () => {
-            try {
-                const authId = localStorage.getItem("authId");
+  useEffect(() => {
+    if (!user?.authId) return;
 
-                if (!authId) return;
+    const loadProfile = async () => {
+        try {
+            const data = await getProviderProfile(user.authId);
 
-                const data = await getProviderProfile(authId);
+            setUserName(
+                data.ownerFullName ||
+                data.shopName ||
+                "Nhà cung cấp"
+            );
 
-                setUserName(data.ownerFullName || data.shopName || "Nhà cung cấp");
-                setAvatarUrl(getImageUrl(data.avatarUrl));
-            } catch (error) {
-                console.error("Lỗi tải thông tin topbar:", error);
-            }
-        };
+            setAvatarUrl(getImageUrl(data.avatarUrl));
+        } catch (error) {
+            console.error("Lỗi tải thông tin topbar:", error);
+        }
+    };
 
-        loadProfile();
-    }, []);
+    loadProfile();
+}, [user]);
 
     return (
         <header className="h-16 px-8 bg-[#F5EFEB]/90 border-b border-[#C8D9E6] sticky top-0 z-30 backdrop-blur flex items-center justify-between">

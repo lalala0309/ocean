@@ -23,6 +23,8 @@ import {
     uploadProviderCover,
 } from "../../api/ProviderApi";
 
+import { useAuth } from "../../context/AuthContext";
+
 const DEFAULT_AVATAR =
   "https://placehold.co/200x200/CBD9E6/2F416D?text=OCEAN";
 
@@ -36,7 +38,7 @@ export default function ProviderProfile() {
   const [editing, setEditing] = useState(false);
   const [avatarFile, setAvatarFile] = useState(null);
   const [coverFile, setCoverFile] = useState(null);
-
+const { user } = useAuth();
   const [formData, setFormData] = useState({
     shopName: "",
     description: "",
@@ -58,41 +60,36 @@ export default function ProviderProfile() {
     return type || "Chưa cập nhật";
   };
 
-  useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const userId = localStorage.getItem("authId");
+useEffect(() => {
+  if (!user?.authId) return;
 
-        if (!userId) {
-          console.error("Không tìm thấy authId trong localStorage");
-          return;
-        }
+  const fetchProfile = async () => {
+    try {
+      const data = await getProviderProfile(user.authId);
 
-        const data = await getProviderProfile(userId);
-        setProfile(data);
-        setFormData({
-          shopName: data.shopName || "",
-          description: data.description || "",
-          shopPhone: data.shopPhone || "",
+      setProfile(data);
 
-          avatarUrl: data.avatarUrl || "",
-          coverUrl: data.coverUrl || "",
+      setFormData({
+        shopName: data.shopName || "",
+        description: data.description || "",
+        shopPhone: data.shopPhone || "",
+        avatarUrl: data.avatarUrl || "",
+        coverUrl: data.coverUrl || "",
+        fullName: data.ownerFullName || "",
+        email: data.ownerEmail || "",
+        ownerPhone: data.ownerPhone || "",
+        dateOfBirth: data.ownerDateOfBirth || "",
+        gender: data.ownerGender || "",
+      });
+    } catch (error) {
+      console.error(error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-          fullName: data.ownerFullName || "",
-          email: data.ownerEmail || "",
-          ownerPhone: data.ownerPhone || "",
-          dateOfBirth: data.ownerDateOfBirth || "",
-          gender: data.ownerGender || "",
-        });
-      } catch (error) {
-        console.error("Lỗi khi tải hồ sơ nhà cung cấp:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchProfile();
-  }, []);
+  fetchProfile();
+}, [user]);
 
 
 
@@ -122,7 +119,7 @@ export default function ProviderProfile() {
 
   const handleSave = async () => {
     try {
-      const userId = localStorage.getItem("authId");
+    const userId = user?.authId;
 
       await updateProviderProfile(userId, {
         shopName: formData.shopName,
