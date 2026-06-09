@@ -78,6 +78,7 @@ public class ServiceCategoryController {
     }
 
     /*
+     * <<<<<<< HEAD
      * ================================================
      * ====== PROVIDER quản lý loại dịch vụ ===========
      * ================================================
@@ -120,5 +121,12 @@ public class ServiceCategoryController {
     public ResponseEntity<Void> deleteCategory(@PathVariable Long categoryId) {
         serviceCategoryService.deleteCategory(categoryId);
         return ResponseEntity.noContent().build();
+    }
+
+    /* Xoá loai dich vụ */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<?> delete(@PathVariable Long id) {
+        String result = serviceCategoryService.delete(id);
+        return ResponseEntity.ok(result);
     }
 }

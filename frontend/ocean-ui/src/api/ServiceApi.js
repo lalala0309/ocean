@@ -23,6 +23,7 @@ export const toggleServiceCategoryStatus = async (id) => {
   return response.data;
 };
 
+
 // ── PROVIDER ──────────────────────────────────────────────────────────────────
 
 export const getCategoriesByProvider = async (providerId) => {
@@ -57,6 +58,11 @@ export const deleteProviderServiceCategory = async (
   await apiClient.delete(
     `${SERVICE_BASE}/provider/${categoryId}`
   );
+};
+
+export const deleteServiceCategory = async (id) => {
+  const response = await apiClient.delete(`${SERVICE_BASE}/${id}`);
+  return response.data;
 };
 
 // ── SERVICES ──────────────────────────────────────────────────────────────────
