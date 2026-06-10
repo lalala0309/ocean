@@ -47,19 +47,14 @@ export const getProviderProfile = async (userId) => {
   const response = await apiClient.get(
     `${PROVIDER_BASE}/profile/${userId}`
   );
-
   return response.data;
 };
 
-export const updateProviderProfile = async (
-  userId,
-  payload
-) => {
+export const updateProviderProfile = async (userId, payload) => {
   const response = await apiClient.put(
     `${PROVIDER_BASE}/profile/${userId}`,
     payload
   );
-
   return response.data;
 };
 
@@ -68,9 +63,12 @@ export const updateOwnerInfo = async (authId, payload) => {
     `/api/users/internal/${authId}`,
     payload
   );
-
   return response.data;
 };
+
+/* =========================
+   AVATAR / COVER (HEAD)
+========================= */
 
 export const uploadProviderAvatar = async (userId, avatarFile) => {
   const formData = new FormData();
@@ -110,6 +108,123 @@ export const getProvidersByServiceCategory = async (categoryId) => {
   const response = await apiClient.get(
     `${PROVIDER_BASE}/profile/by-service-category/${categoryId}`
   );
+  return response.data;
+};
 
+/* =========================
+   EMPLOYEES MODULE (vy)
+========================= */
+
+export const getProviderEmployees = async (providerUserId) => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/${providerUserId}/employees`
+  );
+  return response.data;
+};
+
+export const createProviderEmployee = async (providerUserId, payload) => {
+  const response = await apiClient.post(
+    `${PROVIDER_BASE}/${providerUserId}/employees`,
+    payload
+  );
+  return response.data;
+};
+
+export const updateProviderEmployee = async (employeeId, payload) => {
+  const response = await apiClient.put(
+    `${PROVIDER_BASE}/employees/${employeeId}`,
+    payload
+  );
+  return response.data;
+};
+
+export const toggleProviderEmployeeStatus = async (employeeId) => {
+  const response = await apiClient.put(
+    `${PROVIDER_BASE}/employees/${employeeId}/toggle-status`
+  );
+  return response.data;
+};
+
+export const deleteProviderEmployee = async (employeeId) => {
+  const response = await apiClient.delete(
+    `${PROVIDER_BASE}/employees/${employeeId}`
+  );
+  return response.data;
+};
+
+/* =========================
+   USER INTERNAL (vy)
+========================= */
+
+export const uploadEmployeeAvatar = async (authId, file) => {
+  const formData = new FormData();
+  formData.append("avatar", file);
+
+  const response = await apiClient.post(
+    `/api/users/internal/${authId}/avatar`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};
+
+export const getStaffProfileByAuthId = async (authId) => {
+  const response = await apiClient.get(
+    `/api/users/internal/${authId}`
+  );
+  return response.data;
+};
+
+export const updateStaffProfileByAuthId = async (authId, payload) => {
+  const response = await apiClient.put(
+    `/api/users/internal/${authId}`,
+    payload
+  );
+  return response.data;
+};
+
+export const uploadStaffAvatarByAuthId = async (authId, file) => {
+  const formData = new FormData();
+  formData.append("avatar", file);
+
+  const response = await apiClient.post(
+    `/api/users/internal/${authId}/avatar`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};
+
+export const uploadStaffCoverByAuthId = async (authId, file) => {
+  const formData = new FormData();
+  formData.append("cover", file);
+
+  const response = await apiClient.post(
+    `/api/users/internal/${authId}/cover`,
+    formData,
+    {
+      headers: {
+        "Content-Type": "multipart/form-data",
+      },
+    }
+  );
+
+  return response.data;
+};
+
+export const getMyEmployeeProfile = async (userId) => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/employees/me/${userId}`
+  );
   return response.data;
 };

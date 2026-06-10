@@ -69,8 +69,6 @@ public class SecurityConfig {
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
 
                         // Service provider endpoints (can manage their own profiles/requests)
-                        .requestMatchers("/api/provider/**")
-                        .permitAll()
                         .requestMatchers("/api/providers/**").permitAll()
 
                         // Customer endpoints (can view provider profiles)

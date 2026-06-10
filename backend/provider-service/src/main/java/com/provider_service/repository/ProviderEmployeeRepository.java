@@ -1,10 +1,31 @@
 package com.provider_service.repository;
 
-import org.springframework.data.jpa.repository.JpaRepository;
-import com.provider_service.entity.ProviderEmployee;
-import org.springframework.stereotype.Repository;
+import java.util.List;
+import java.util.Optional;
 
-@Repository
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import com.provider_service.entity.ProviderEmployee;
+
 public interface ProviderEmployeeRepository
         extends JpaRepository<ProviderEmployee, Long> {
+
+    List<ProviderEmployee> findByProvider_ProfileId(Long profileId);
+
+    boolean existsByProvider_ProfileIdAndUserId(
+            Long profileId,
+            Long userId
+    );
+
+    @Query("""
+        SELECT e
+        FROM ProviderEmployee e
+        JOIN FETCH e.provider
+        WHERE e.userId = :userId
+          AND e.isActive = true
+          AND e.workStatus <> 'DELETED'
+    """)
+    Optional<ProviderEmployee> findMyActiveEmployeeWithProvider(@Param("userId") Long userId);
 }

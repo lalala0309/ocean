@@ -1,11 +1,10 @@
-import { ClipboardList, LayoutDashboard, LogOut, Package, Star, User } from "lucide-react";
+import { ClipboardList, LayoutDashboard, LogOut, Package, Star } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import logo from "../../../assets/images/logo.png";
 
 const menus = [
     { title: "Trang chủ", path: "/staff", icon: LayoutDashboard },
     { title: "Đơn phân công", path: "/staff/orders", icon: ClipboardList },
-    { title: "Thông tin cá nhân", path: "/staff/profile", icon: User },
     { title: "Đánh giá", path: "/staff/reviews", icon: Star },
     { title: "Gói dịch vụ", path: "/staff/packages", icon: Package },
 ];
@@ -18,9 +17,7 @@ export default function StaffSidebar() {
                     <div className="w-10 h-10 rounded-2xl flex items-center justify-center overflow-hidden shrink-0">
                         <img src={logo} alt="Ocean Logo" className="w-10 h-10 object-contain -translate-y-[4px]" />
                     </div>
-                    <div>
-                        <h1 className="font-extrabold text-[18px] leading-none">Ocean</h1>
-                    </div>
+                    <h1 className="font-extrabold text-[18px] leading-none">Ocean</h1>
                 </Link>
             </div>
 
@@ -33,7 +30,11 @@ export default function StaffSidebar() {
                             to={item.path}
                             end={item.path === "/staff"}
                             className={({ isActive }) =>
-                                `flex items-center gap-3 rounded-xl px-4 py-[13px] text-[14px] font-semibold transition-all ${isActive ? "bg-[#F5EFEB] text-[#44598A] shadow-sm" : "text-[#C8D9E6] hover:bg-white/10 hover:text-white"}`
+                                `flex items-center gap-3 rounded-xl px-4 py-[13px] text-[14px] font-semibold transition-all ${
+                                    isActive
+                                        ? "bg-[#F5EFEB] text-[#44598A] shadow-sm"
+                                        : "text-[#C8D9E6] hover:bg-white/10 hover:text-white"
+                                }`
                             }
                         >
                             <Icon size={18} />
@@ -46,12 +47,8 @@ export default function StaffSidebar() {
             <div className="px-4 pb-4">
                 <button className="group w-full rounded-[18px] bg-gradient-to-r from-[#44598A] to-[#50669B] hover:from-[#50669B] hover:to-[#5C73A7] border border-white/10 px-5 py-4 shadow-[0_10px_25px_rgba(0,0,0,0.12)] transition-all duration-300 hover:-translate-y-[1px] flex items-center justify-between">
                     <div className="flex items-center gap-3">
-                        <div className="flex items-center justify-center">
-                            <LogOut size={18} className="text-white group-hover:-translate-x-[2px] transition" />
-                        </div>
-                        <div className="text-left">
-                            <p className="text-white text-[14px] font-bold">Đăng xuất</p>
-                        </div>
+                        <LogOut size={18} className="text-white group-hover:-translate-x-[2px] transition" />
+                        <p className="text-white text-[14px] font-bold">Đăng xuất</p>
                     </div>
                 </button>
             </div>

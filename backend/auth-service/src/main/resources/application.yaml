@@ -39,6 +39,7 @@ app:
   upload:
     customer-avatar-dir: uploads/customers/avatars
     customer-cover-dir: uploads/customers/covers
+    employee-avatar-dir: uploads/employees/avatars
 
 eureka:
   client:

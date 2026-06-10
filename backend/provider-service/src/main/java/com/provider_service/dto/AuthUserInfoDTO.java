@@ -15,4 +15,6 @@ public class AuthUserInfoDTO {
     private String phone;
     private LocalDate dateOfBirth;
     private String gender;
+    private String avatarUrl;
+    private String coverUrl;
 }

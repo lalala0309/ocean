@@ -78,7 +78,9 @@ export default function Login() {
       role === "SERVICE_PROVIDER_INDIVIDUAL" ||
       role === "SERVICE_PROVIDER_ORGANIZATION"
     ) {
-      navigate("/provider");
+console.log("Before navigate provider");
+navigate("/provider");
+console.log("After navigate provider");
     } else if (role === "STAFF") {
       navigate("/staff");
     } else {
@@ -118,20 +120,28 @@ export default function Login() {
 
      login(data);
 
-      if (data.role === "ADMIN") {
+      if (data.roleName === "ADMIN") {
         navigate("/admin");
       } else if (
-        data.role === "SERVICE_PROVIDER_INDIVIDUAL" ||
-        data.role === "SERVICE_PROVIDER_ORGANIZATION"
+        data.roleName === "SERVICE_PROVIDER_INDIVIDUAL" ||
+        data.roleName === "SERVICE_PROVIDER_ORGANIZATION"
       ) {
         navigate("/provider");
+      } else if (data.roleName === "STAFF") {
+        navigate("/staff");
       } else {
         navigate("/user");
       }
 
     } catch (error) {
       console.error("Login Error:", error);
-      setErrorMsg(error.message || "Không thể kết nối server!");
+      setErrorMsg(
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.response?.data ||
+        error.message ||
+        "Không thể kết nối server!"
+      );
     } finally {
       setIsLoading(false);
     }
@@ -159,7 +169,7 @@ export default function Login() {
       });
 
     login(data);
-      redirectByRole(data.roleName || data.role);
+      redirectByRole(data.roleName || data.roleName);
     } catch (error) {
       console.error("Google Login Error:", error);
       setErrorMsg(error.message || "Xác thực tài khoản Google với hệ thống thất bại!");

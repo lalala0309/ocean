@@ -47,10 +47,10 @@ public class ProviderProfile {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(name = "avatar_url")
+    @Column(name = "avatar_url", columnDefinition = "LONGTEXT")
     private String avatarUrl;
 
-    @Column(name = "cover_url")
+    @Column(name = "cover_url", columnDefinition = "LONGTEXT")
     private String coverUrl;
 
     private String phone;

@@ -4,12 +4,16 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.provider_service.dto.AuthUserInfoDTO;
+import com.provider_service.dto.CreateEmployeeRequestDTO;
+import com.provider_service.dto.CreateEmployeeResponseDTO;
 import com.provider_service.dto.CreateProviderOwnerRequestDTO;
 import com.provider_service.dto.CreateProviderOwnerResponseDTO;
+import com.provider_service.dto.UpdateUserInfoRequestDTO;
 
 @FeignClient(name = "AUTH-SERVICE")
 public interface AuthClient {
@@ -25,4 +29,18 @@ public interface AuthClient {
 
     @GetMapping("/api/users/internal/{authId}")
     AuthUserInfoDTO getUserInfoById(@PathVariable("authId") Long authId);
+
+    @PostMapping("/api/auth/internal/employee")
+    CreateEmployeeResponseDTO createEmployee(
+            @RequestBody CreateEmployeeRequestDTO request);
+
+    @PutMapping("/api/users/internal/{authId}")
+    AuthUserInfoDTO updateUserInfoById(
+            @PathVariable("authId") Long authId,
+            @RequestBody UpdateUserInfoRequestDTO request);
+
+    @PutMapping("/api/users/internal/{authId}/status")
+    AuthUserInfoDTO updateUserStatus(
+            @PathVariable("authId") Long authId,
+            @RequestParam("status") String status);
 }

@@ -29,7 +29,10 @@ export const AuthProvider = ({ children }) => {
     setToken(data.token);
 
     localStorage.setItem("user", JSON.stringify(userData));
-    localStorage.setItem("token", data.token);
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("role", data.role);
+      localStorage.setItem("authId", data.authId);
+  localStorage.setItem("fullName", data.fullName);
   };
 
   const logout = () => {

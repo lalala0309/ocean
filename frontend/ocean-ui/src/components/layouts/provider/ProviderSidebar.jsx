@@ -11,6 +11,7 @@ import {
     MessageCircle,
     ChevronLeft,
     Waves,
+    Users,
     LogOut,
 } from "lucide-react";
 
@@ -21,6 +22,7 @@ const menus = [
     { title: "Doanh thu", path: "/provider/revenue", icon: ChartColumn },
     { title: "Lịch sử đơn", path: "/provider/completed-orders", icon: History },
     { title: "Nhắn tin", path: "/provider/messages", icon: MessageCircle },
+    { title: "Nhân viên", path: "/provider/staffs", icon: Users },
 ];
 
 export default function ProviderSidebar() {

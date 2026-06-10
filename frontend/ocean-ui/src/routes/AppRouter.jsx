@@ -1,44 +1,45 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
 
-import PublicLayout from "../layouts/PublicLayout";
-import UserLayout from "../layouts/UserLayout"
-import UserHome from "../pages/user/Home";
-import BookingMap from "../pages/user/BookingMap";
-import BookingHistory from "../pages/user/BookingHistory";
-import ProviderLayout from "../layouts/ProviderLayout";
 import AdminLayout from "../layouts/AdminLayout";
+import ProviderLayout from "../layouts/ProviderLayout";
+import PublicLayout from "../layouts/PublicLayout";
+import UserLayout from "../layouts/UserLayout";
+import BookingHistory from "../pages/user/BookingHistory";
+import BookingMap from "../pages/user/BookingMap";
+import UserHome from "../pages/user/Home";
 
 
 import Index from "../pages/public/Index";
+import Login from "../pages/public/Login";
+import Register from "../pages/public/Register";
 import Search from "../pages/public/Search";
 import ServiceCatalog from "../pages/public/ServiceCatalog";
 import ServiceRegistration from "../pages/public/ServiceRegistration";
-import Login from "../pages/public/Login";
-import Register from "../pages/public/Register";
-import Favorites from "../pages/user/Favorites";
-import UserProfile from "../pages/user/UserProfile";
 import Chat from "../pages/user/ChatPage";
+import Favorites from "../pages/user/Favorites";
 import ServiceDetail from "../pages/user/ServiceDetail";
+import UserProfile from "../pages/user/UserProfile";
 
-import DashboardManagement from "../pages/admin/DashboardManagement";
-import UserManagement from "../pages/admin/UserManagement";
-import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
-import ProviderApproval from "../pages/admin/ProviderApproval";
 import ComplaintManagement from "../pages/admin/ComplaintManagement";
+import DashboardManagement from "../pages/admin/DashboardManagement";
+import ProviderApproval from "../pages/admin/ProviderApproval";
+import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
+import UserManagement from "../pages/admin/UserManagement";
 
-import ProviderDashboard from "../pages/provider/ProviderDashboard";
-import OrderConfirmation from "../pages/provider/OrderConfirmation";
-import ServicePackages from "../pages/provider/ServicePackages";
-import RevenueStatistics from "../pages/provider/RevenueStatistics";
+import StaffLayout from "../layouts/StaffLayout";
 import CompletedOrders from "../pages/provider/CompletedOrders";
 import Messages from "../pages/provider/Messages";
+import OrderConfirmation from "../pages/provider/OrderConfirmation";
+import ProviderDashboard from "../pages/provider/ProviderDashboard";
 import ProviderProfile from "../pages/provider/ProviderProfile";
-import StaffLayout from "../layouts/StaffLayout";
+import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
+import RevenueStatistics from "../pages/provider/RevenueStatistics";
+import ServicePackages from "../pages/provider/ServicePackages";
 import StaffDashboard from "../pages/staff/StaffDashboard";
 import StaffOrders from "../pages/staff/StaffOrders";
+import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
-import StaffPackages from "../pages/staff/StaffPackages";
 
 const AppRouter = () => {
     return (
@@ -80,6 +81,7 @@ const AppRouter = () => {
                     <Route path="revenue" element={<RevenueStatistics />} />
                     <Route path="completed-orders" element={<CompletedOrders />} />
                     <Route path="messages" element={<Messages />} />
+                    <Route path="/provider/staffs" element={<ProviderStaffManagement />} />
                     <Route path="profile" element={<ProviderProfile />} />
                 </Route>
 

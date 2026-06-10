@@ -14,18 +14,15 @@ public interface ProviderProfileRepository
 
     boolean existsByShopNameAndStatusIn(
             String shopName,
-            List<String> statuses
-    );
+            List<String> statuses);
 
     Optional<ProviderProfile> findByUserId(Long userId);
 
     List<ProviderProfile> findByServiceCategoryIdAndStatus(
             Long serviceCategoryId,
-            String status
-    );
+            String status);
 
     long countByServiceCategoryIdAndStatus(
-        Long serviceCategoryId,
-        String status
-    );
+            Long serviceCategoryId,
+            String status);
 }

@@ -10,6 +10,7 @@ import {
 import { getProviderProfile } from "../../../api/ProviderApi";
 import { useAuth } from "../../../context/AuthContext";
 
+
 export default function ProviderTopbar() {
     const navigate = useNavigate();
 const { user } = useAuth();
