@@ -33,7 +33,7 @@ const formatPrice = (price) => {
         .replace("₫", "đ");
 };
 
-// ─── ServiceCard ──────────────────────────────────────────────────────────────
+// ServiceCard
 const ServiceCard = ({ item }) => {
     const navigate = useNavigate();
 
@@ -48,71 +48,67 @@ const ServiceCard = ({ item }) => {
                     src={resolveUrl(item.thumbnail) || "/placeholder-service.jpg"}
                     alt={item.serviceName}
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    onError={(e) => { e.target.src = "/placeholder-service.jpg"; }}
                 />
+
                 {item.adminCategoryName && (
-                    <span className="absolute bottom-1.5 left-1.5 bg-navy/85 backdrop-blur-sm text-beige text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-md">
+                    <span className="absolute bottom-1.5 left-1.5 bg-navy/85 text-beige text-[9px] px-1.5 py-0.5 rounded-md">
                         {item.adminCategoryName}
                     </span>
                 )}
             </div>
 
-            <div className="p-2 sm:p-3 flex flex-col justify-between flex-1 min-h-[150px] sm:min-h-[175px]">
-                <div>
-                    {/* Provider info */}
-                    <div className="flex items-center gap-1 mb-1.5 pb-1.5 border-b border-sky/10">
-                        <img
-                            src={resolveUrl(item.providerAvatar) || "/avatar-icon.svg"}
-                            alt={item.providerName}
-                            className="w-6 h-6 sm:w-9 sm:h-9 rounded-full object-cover border border-sky/30"
-                            onError={(e) => { e.target.src = "/placeholder-avatar.jpg"; }}
-                        />
-                        <span className="text-[10px] sm:text-[12px] font-bold text-teal truncate flex-1 leading-tight">
-                            {item.providerName}
+            <div className="p-2 sm:p-3 flex flex-col justify-between flex-1 min-h-[150px]">
+
+                {/* Provider info - CLICK AVATAR */}
+                <div className="flex items-center gap-1 mb-1.5 pb-1.5 border-b border-sky/10">
+
+                    <img
+                        src={resolveUrl(item.providerAvatar) || "/avatar-icon.svg"}
+                        alt={item.providerName}
+                        className="w-6 h-6 sm:w-9 sm:h-9 rounded-full object-cover border border-sky/30 cursor-pointer"
+
+                        onClick={(e) => {
+                            e.stopPropagation(); //chặn click card
+                            navigate(`/user/provider-store/${item.providerId}`);
+                        }}
+                    />
+
+                    <span className="text-[10px] sm:text-[12px] font-bold text-teal truncate flex-1">
+                        {item.providerName}
+                    </span>
+                </div>
+
+                {/* Service name */}
+                <h4 className="text-navy font-bold text-[11px] sm:text-xs line-clamp-2">
+                    {item.serviceName}
+                </h4>
+
+                {/* location */}
+                {(item.ward || item.province) && (
+                    <div className="flex items-center gap-0.5 text-teal/80 text-[10px] mt-1">
+                        <MapPin size={10} />
+                        <span className="truncate">
+                            {[item.ward, item.province].filter(Boolean).join(", ")}
                         </span>
-
                     </div>
+                )}
 
-                    {/* Tên dịch vụ */}
-                    <h4 className="text-navy font-bold text-[11px] sm:text-xs line-clamp-2 group-hover:text-teal transition-colors min-h-[32px] sm:min-h-[36px] leading-tight">
-                        {item.serviceName}
-                    </h4>
-
-                    {/* Địa điểm */}
-                    {(item.ward || item.province) && (
-                        <div className="flex items-center gap-0.5 text-teal/80 text-[10px] sm:text-[11px] mt-1">
-                            <MapPin size={10} className="shrink-0 text-teal" />
-                            <span className="truncate">
-                                {[item.ward, item.province].filter(Boolean).join(", ")}
-                            </span>
-                        </div>
-                    )}
-                </div>
-
-                {/* Rating & price */}
+                {/* rating */}
                 <div className="mt-2 pt-1 border-t border-sky/15">
-                    <div className="flex items-center gap-1 text-[10px] sm:text-[11px] text-navy/70">
-                        <div className="flex items-center text-amber-500">
-
-                            <span className="font-bold ml-0.5">
-                                {item.ratingAvg ? item.ratingAvg.toFixed(1) : ""}
-                            </span>
-                        </div>
+                    <div className="flex items-center gap-1 text-[10px] text-navy/70">
+                        <span className="font-bold text-amber-500">
+                            {item.ratingAvg ? item.ratingAvg.toFixed(1) : ""}
+                        </span>
                         {item.ratingCount > 0 && (
-                            <span className="truncate">• {item.ratingCount} đánh giá</span>
-                        )}
-                        {item.distanceKm && (
-                            <span className="truncate ml-auto text-teal/70">
-                                {item.distanceKm.toFixed(1)} km
-                            </span>
+                            <span>• {item.ratingCount} đánh giá</span>
                         )}
                     </div>
                 </div>
+
             </div>
         </div>
     );
 };
-
 // ─── ProviderSliderCard ───────────────────────────────────────────────────────
 const ProviderSliderCard = ({ provider, onClick }) => (
     <div
@@ -381,7 +377,7 @@ export default function SearchPage() {
                                     <ProviderSliderCard
                                         key={provider.profileId}
                                         provider={provider}
-                                        onClick={() => navigate(`/user/provider/${provider.profileId}`)}
+                                        onClick={() => navigate(`/user/provider-store/${provider.profileId}`)}
                                     />
                                 ))}
                             </div>
@@ -398,7 +394,7 @@ export default function SearchPage() {
                                         <ProviderGridCard
                                             key={`grid-${provider.profileId}`}
                                             provider={provider}
-                                            onClick={() => navigate(`/user/provider/${provider.profileId}`)}
+                                            onClick={() => navigate(`/user/provider-store/${provider.profileId}`)}
                                         />
                                     ))}
                                 </div>

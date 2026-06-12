@@ -1,25 +1,22 @@
+import {
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    Grid2X2,
+    Heart,
+    MessageCircle,
+    Phone,
+    Plus,
+    ShieldCheck,
+    Sparkles,
+    Star
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-    Star,
-    MessageCircle,
-    Plus,
-    ChevronRight,
-    ChevronLeft,
-    ChevronDown,
-    ShieldCheck,
-    Heart,
-    Sparkles,
-    Grid2X2,
-    FileText,
-    ListChecks,
-    X,
-} from "lucide-react";
 
 import {
     getStoreCategories,
-    getStoreServicesByCategory,
-    getStorePackagesByService,
+    getStoreServicesByCategory
 } from "../../api/StoreApi";
 
 import { getPublicProviderProfile } from "../../api/ProviderApi";
@@ -188,6 +185,10 @@ export default function ProviderStore() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [profileId]);
+
+    useEffect(() => {
         const loadStore = async () => {
             try {
                 const data = await getPublicProviderProfile(profileId);
@@ -266,18 +267,19 @@ export default function ProviderStore() {
         );
     }
 
+
     return (
         <div className="min-h-screen bg-beige/50 pb-8 select-none">
             <main className="mx-auto w-full max-w-[1780px] px-4 sm:px-6 xl:px-8 pt-3">
-                <div className="rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
+                <div className="rounded-md border border-sky/20 bg-white p-4 shadow-sm">
                     {/* Shop header */}
-                    <section className="overflow-hidden rounded-2xl border border-sky/25 bg-white shadow-sm">
+                    <section className="overflow-hidden rounded-md border border-sky/25 bg-white shadow-sm">
                         <div className="relative h-[150px] overflow-hidden">
                             <img
                                 src={getImageUrl(store?.coverUrl) || "/service/dondep.jpg"}
                                 alt={store?.shopName || "Cửa hàng"}
                                 className="h-full w-full object-cover object-center"
-                            />          
+                            />
                             <div className="absolute inset-0 bg-gradient-to-r from-white/70 via-white/25 to-navy/10" />
                         </div>
 
@@ -306,20 +308,36 @@ export default function ProviderStore() {
                                             {store?.description || "Cửa hàng chưa cập nhật mô tả"}
                                         </p>
 
-                                        <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
-                                            <span>
-                                                ⭐ {store?.ratingAvg ?? 0} ({store?.ratingCount ?? 0} đánh giá)
-                                            </span>
+                            <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
 
-                                            <span>
-                                                📞 {store?.shopPhone || "Chưa cập nhật"}
-                                            </span>
+                                {/* Rating */}
+                                <span className="flex items-center gap-1">
+                                    <Star size={14} className="text-amber-500 fill-amber-400" />
+                                    {store?.ratingAvg ?? 0}
+                                    <span className="text-slate-500">
+                                        ({store?.ratingCount ?? 0} đánh giá)
+                                    </span>
+                                </span>
 
-                                            <span className="font-semibold">
-                                                {store?.isOpen ? "🟢 Đang mở cửa" : "🔴 Tạm đóng"}
-                                            </span>
-                                        </div>
+                                {/* Phone */}
+                                <span className="flex items-center gap-1">
+                                    <Phone size={14} className="text-teal" />
+                                    {store?.shopPhone || "Chưa cập nhật"}
+                                </span>
 
+                                {/* Status */}
+                              <span className="flex items-center gap-1 font-semibold">
+                                    <span
+                                        className={`h-2.5 w-2.5 rounded-full ${
+                                            store?.isOpen ? "bg-emerald-500" : "bg-red-500"
+                                        }`}
+                                    />
+                                    <span className={store?.isOpen ? "text-emerald-600" : "text-red-500"}>
+                                        {store?.isOpen ? "Đang mở cửa" : "Tạm đóng"}
+                                    </span>
+                                </span>
+
+                            </div>
                                     </div>
                                 </div>
 
@@ -477,7 +495,7 @@ export default function ProviderStore() {
 
                     {/* Service categories */}
                     <>
-                        <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
+                        <section className="mt-5 rounded-md border border-sky/20 bg-white p-4 shadow-sm">
                             <div className="mb-3 flex items-center justify-between">
                                 <h2 className="text-[18px] font-extrabold text-navy">
                                     Danh mục dịch vụ
@@ -550,20 +568,12 @@ export default function ProviderStore() {
                                                         <p className="text-[14px] font-extrabold text-navy">
                                                             Tất cả
                                                         </p>
-                                                        <p className="mt-0.5 text-[12px] text-teal">
-                                                            dịch vụ
-                                                        </p>
+
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div className="flex min-w-0 items-center gap-3">
-                                                    <img
-                                                        src={item.image}
-                                                        alt={item.name}
-                                                        className="h-11 w-11 rounded-xl object-cover"
-                                                    />
-
-                                                    <div className="min-w-0">
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                    <div className="min-w-0 px-4">
                                                         <p className="truncate text-[14px] font-extrabold text-navy">
                                                             {item.name}
                                                         </p>
@@ -578,7 +588,7 @@ export default function ProviderStore() {
                                 })}
                             </div>
                         </section>
-                        
+
 
                     {/* Packages */}
                     <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
@@ -598,12 +608,12 @@ export default function ProviderStore() {
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-5 gap-5">
+                        <div className="grid grid-cols-5 gap-2">
                             {services.map((item) => (
                                 <div
                                     key={item.serviceId}
                                     onClick={() => handleViewService(item)}
-                                    className="group cursor-pointer overflow-hidden rounded-xl border border-sky/25 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
+                                    className="group cursor-pointer overflow-hidden rounded-md border border-sky/25 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
                                 >
                                     <div className="relative h-[118px] overflow-hidden bg-sky/20">
                                         <img
@@ -690,14 +700,14 @@ export default function ProviderStore() {
                         </div>
                     </section>
                         </>
-                   
+
 
                     <p className="mt-2 text-[10px] text-navy/30">
                         Profile ID: {profileId}
                     </p>
                 </div>
 
-                
+
 
             </main>
         </div>

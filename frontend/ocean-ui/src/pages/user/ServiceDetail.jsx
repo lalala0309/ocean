@@ -1,12 +1,26 @@
-import { useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
 import {
-    ArrowLeft, Star, MapPin, ShieldCheck, Calendar, Clock,
-    FileText, Check, MessageSquare, ShoppingCart,
-    CreditCard, Heart, Share2, Award, Sparkles, User, ChevronLeft, ChevronRight,
-    Store, MessageCircle, X, CornerDownRight
+    ArrowLeft,
+    Award,
+    Calendar,
+    Check,
+    ChevronLeft, ChevronRight,
+    Clock,
+    CornerDownRight,
+    CreditCard,
+    FileText,
+    Heart,
+    MapPin,
+    MessageCircle,
+    MessageSquare,
+    ShieldCheck,
+    ShoppingCart,
+    Star,
+    Store,
+    User,
+    X
 } from "lucide-react";
-
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
 const MOCK_PET_SERVICE = {
     id: 4,
@@ -66,6 +80,10 @@ export default function ServiceDetail() {
     const [bookingTime, setBookingTime] = useState("");
     const [note, setNote] = useState("");
     const [isLiked, setIsLiked] = useState(false);
+
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, []);
 
     // STATE ĐỂ PHÓNG TO HÌNH ẢNH ĐÁNH GIÁ (LIGHTBOX)
     const [previewImage, setPreviewImage] = useState(null);

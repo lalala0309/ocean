@@ -7,6 +7,7 @@ import UserLayout from "../layouts/UserLayout";
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
+import ProviderStore from "../pages/user/ProviderStore";
 
 
 import Index from "../pages/public/Index";
@@ -17,7 +18,6 @@ import ServiceCatalog from "../pages/public/ServiceCatalog";
 import ServiceRegistration from "../pages/public/ServiceRegistration";
 import Chat from "../pages/user/ChatPage";
 import Favorites from "../pages/user/Favorites";
-import ProviderStore from "../pages/user/ProviderStore";
 import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
 import UserProfile from "../pages/user/UserProfile";
@@ -68,6 +68,7 @@ const AppRouter = () => {
                     <Route path="service/:id" element={<ServiceDetail />} />
                     <Route path="search-result" element={<SearchResult />} />
                     <Route path="provider-store/:profileId" element={<ProviderStore />} />
+                    <Route path="provider-store/:profileId/service/:serviceId" element={<ServiceDetail />} />
                 </Route>
 
                 <Route path="/admin" element={<AdminLayout />}>
