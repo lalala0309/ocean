@@ -17,6 +17,7 @@ import ServiceCatalog from "../pages/public/ServiceCatalog";
 import ServiceRegistration from "../pages/public/ServiceRegistration";
 import Chat from "../pages/user/ChatPage";
 import Favorites from "../pages/user/Favorites";
+import ProviderStore from "../pages/user/ProviderStore";
 import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
 import UserProfile from "../pages/user/UserProfile";
@@ -65,7 +66,8 @@ const AppRouter = () => {
                     <Route path="profile" element={<UserProfile />} />
                     <Route path="chat" element={<Chat />} />
                     <Route path="service/:id" element={<ServiceDetail />} />
-                     <Route path="search-result" element={<SearchResult />} />
+                    <Route path="search-result" element={<SearchResult />} />
+                    <Route path="provider-store/:profileId" element={<ProviderStore />} />
                 </Route>
 
                 <Route path="/admin" element={<AdminLayout />}>
