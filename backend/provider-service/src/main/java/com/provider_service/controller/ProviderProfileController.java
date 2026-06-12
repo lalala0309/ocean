@@ -20,6 +20,13 @@ public class ProviderProfileController {
 
     private final ProviderProfileService providerProfileService;
 
+    @GetMapping("/public/{profileId}")
+    public ResponseEntity<ProviderProfileResponseDTO> getPublicProfileByProfileId(
+            @PathVariable Long profileId) {
+        return ResponseEntity.ok(
+                providerProfileService.getPublicProfileByProfileId(profileId));
+    }
+
     @GetMapping("/{userId}")
     public ResponseEntity<ProviderProfileResponseDTO> getProfileByUserId(
             @PathVariable Long userId) {
