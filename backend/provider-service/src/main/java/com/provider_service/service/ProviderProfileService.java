@@ -47,6 +47,15 @@ public class ProviderProfileService {
         return toResponseDTO(profile, owner);
     }
 
+    public ProviderProfileResponseDTO getPublicProfileByProfileId(Long profileId) {
+        ProviderProfile profile = providerProfileRepository.findById(profileId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy cửa hàng"));
+
+        AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
+
+        return toResponseDTO(profile, owner);
+    }
+
     @Transactional
     public ProviderProfileResponseDTO updateProfile(
             Long userId,

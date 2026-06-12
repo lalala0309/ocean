@@ -50,6 +50,13 @@ export const getProviderProfile = async (userId) => {
   return response.data;
 };
 
+export const getPublicProviderProfile = async (profileId) => {
+  const response = await apiClient.get(
+    `${PROVIDER_BASE}/profile/public/${profileId}`
+  );
+  return response.data;
+};
+
 export const updateProviderProfile = async (userId, payload) => {
   const response = await apiClient.put(
     `${PROVIDER_BASE}/profile/${userId}`,

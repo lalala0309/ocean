@@ -40,6 +40,11 @@ spring:
           predicates:
             - Path=/api/auth/**,/api/users/**
 
+        - id: customer-upload
+          uri: lb://AUTH-SERVICE
+          predicates:
+            - Path=/uploads/customers/**
+
         - id: provider-service
           uri: lb://PROVIDER-SERVICE
           predicates:
@@ -48,7 +53,7 @@ spring:
         - id: provider-upload
           uri: lb://PROVIDER-SERVICE
           predicates:
-            - Path=/uploads/**
+            - Path=/uploads/providers/**
 
         - id: service-service
           uri: lb://SERVICE-SERVICE
@@ -65,10 +70,10 @@ spring:
           predicates:
             - Path=/api/service-packages/**
 
-        - id: service-service
+        - id: service-upload
           uri: lb://SERVICE-SERVICE
           predicates:
-            - Path=/uploads/**
+            - Path=/uploads/services/**
 
 
 eureka:

@@ -7,6 +7,7 @@ import UserLayout from "../layouts/UserLayout";
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
+import ProviderStore from "../pages/user/ProviderStore";
 
 
 import Index from "../pages/public/Index";
@@ -64,6 +65,8 @@ const AppRouter = () => {
                     <Route path="profile" element={<UserProfile />} />
                     <Route path="chat" element={<Chat />} />
                     <Route path="service/:id" element={<ServiceDetail />} />
+                    <Route path="provider-store/:profileId" element={<ProviderStore />} />
+                    <Route path="provider-store/:profileId/service/:serviceId" element={<ServiceDetail />} />
                 </Route>
 
                 <Route path="/admin" element={<AdminLayout />}>
