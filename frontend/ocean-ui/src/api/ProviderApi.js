@@ -228,3 +228,12 @@ export const getMyEmployeeProfile = async (userId) => {
   );
   return response.data;
 };
+
+
+export const changeStaffPasswordByAuthId = async (authId, payload) => {
+  const response = await apiClient.put(
+    `/api/users/internal/${authId}/password`,
+    payload
+  );
+  return response.data;
+};

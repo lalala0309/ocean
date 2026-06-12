@@ -15,3 +15,4 @@ public class JwtService extends SharedJwtService {
         super(secret, expirationMillis);
     }
 }
+

@@ -81,4 +81,5 @@ public class ProviderProfileController {
         return ResponseEntity.ok(
                 providerProfileService.countProvidersByServiceCategory(categoryId));
     }
+
 }

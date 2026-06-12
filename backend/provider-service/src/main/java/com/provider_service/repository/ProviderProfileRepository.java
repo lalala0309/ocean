@@ -25,4 +25,9 @@ public interface ProviderProfileRepository
     long countByServiceCategoryIdAndStatus(
             Long serviceCategoryId,
             String status);
+
+
+    List<ProviderProfile> findByStatus(String status);
+
+    List<ProviderProfile> findByStatusAndServiceCategoryId(String status, Long serviceCategoryId);
 }

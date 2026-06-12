@@ -117,13 +117,6 @@ public class ProviderEmployeeService {
                 .build();
     }
 
-    public ProviderEmployeeResponseDTO getMyEmployeeProfile(Long userId) {
-        ProviderEmployee employee = providerEmployeeRepository
-                .findMyActiveEmployeeWithProvider(userId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhân viên"));
-
-        return toResponseDTO(employee);
-    }
 
     @Transactional
     public ProviderEmployeeResponseDTO updateEmployee(
@@ -157,7 +150,19 @@ public class ProviderEmployeeService {
     }
 
 
-    //Khóa nv
+
+    public ProviderEmployeeResponseDTO getMyEmployeeProfile(Long userId) {
+        ProviderEmployee employee = providerEmployeeRepository
+                .findMyActiveEmployeeWithProvider(userId)
+                .orElseThrow(() -> new RuntimeException("Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
+
+        return toResponseDTO(employee);
+    }
+
+
+
+
+    // Khóa / mở khóa tài khoản nhân viên
     @Transactional
     public ProviderEmployeeResponseDTO toggleEmployeeStatus(Long employeeId) {
         ProviderEmployee employee = providerEmployeeRepository.findById(employeeId)
@@ -166,17 +171,19 @@ public class ProviderEmployeeService {
         boolean currentActive = Boolean.TRUE.equals(employee.getIsActive());
         boolean newActive = !currentActive;
 
-        String newAuthStatus = newActive ? "ACTIVE" : "INACTIVE";
-
-        authClient.updateUserStatus(employee.getUserId(), newAuthStatus);
-
         employee.setIsActive(newActive);
 
         if (newActive) {
             employee.setWorkStatus("AVAILABLE");
             employee.setLeftAt(null);
+
+            // Mở lại tài khoản đăng nhập
+            authClient.updateUserStatus(employee.getUserId(), "ACTIVE");
         } else {
             employee.setWorkStatus("LOCKED");
+
+            // Khóa tài khoản đăng nhập
+            authClient.updateUserStatus(employee.getUserId(), "INACTIVE");
         }
 
         ProviderEmployee savedEmployee = providerEmployeeRepository.save(employee);
@@ -184,18 +191,24 @@ public class ProviderEmployeeService {
         return toResponseDTO(savedEmployee);
     }
 
-    //Xóa nhân viên (Xóa mềm)
+
+
+
+
+
+    // Xóa mềm nhân viên khỏi cửa hàng
     @Transactional
     public void deleteEmployee(Long employeeId) {
         ProviderEmployee employee = providerEmployeeRepository.findById(employeeId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy nhân viên"));
-
-        authClient.updateUserStatus(employee.getUserId(), "INACTIVE");
 
         employee.setIsActive(false);
         employee.setWorkStatus("DELETED");
         employee.setLeftAt(java.time.LocalDateTime.now());
 
         providerEmployeeRepository.save(employee);
+
+        // Xóa nhân viên thì khóa luôn tài khoản đăng nhập
+        authClient.updateUserStatus(employee.getUserId(), "INACTIVE");
     }
 }
