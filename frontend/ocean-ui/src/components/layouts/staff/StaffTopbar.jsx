@@ -80,7 +80,7 @@ export default function StaffTopbar() {
                             {user.fullName}
                         </div>
                         <div className="text-[11px] text-[#567C8D]">
-                            {user.roleDisplay}
+                         Nhân viên
                         </div>
                     </div>
 

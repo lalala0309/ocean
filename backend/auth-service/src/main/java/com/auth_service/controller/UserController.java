@@ -138,4 +138,17 @@ public class UserController {
         }
     }
 
+    @PostMapping("/internal/{authId}/avatar")
+    public ResponseEntity<?> uploadInternalUserAvatar(
+            @PathVariable Long authId,
+            @RequestParam("avatar") MultipartFile file) {
+        try {
+            return ResponseEntity.ok(
+                    userService.uploadInternalUserAvatar(authId, file));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
 }

@@ -81,4 +81,12 @@ public class ProviderProfileController {
         return ResponseEntity.ok(
                 providerProfileService.countProvidersByServiceCategory(categoryId));
     }
+
+    @PostMapping("/search/by-ids")
+    public ResponseEntity<List<ProviderProfileResponseDTO>> getProvidersByIds(
+            @RequestBody List<Long> ids) {
+
+        return ResponseEntity.ok(
+                providerProfileService.getProvidersByIds(ids));
+    }
 }

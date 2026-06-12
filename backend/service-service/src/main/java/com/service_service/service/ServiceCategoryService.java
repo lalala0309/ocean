@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 
 import com.service_service.client.ProviderClient;
 import com.service_service.dto.CreateCategoryRequest;
+import com.service_service.dto.ServiceCategoryProviderDTO; // ← thêm
 import com.service_service.dto.ServiceCategoryProviderResponseDTO;
 import com.service_service.dto.ServiceCategoryRequestDTO;
 import com.service_service.dto.ServiceCategoryResponseDTO;
@@ -24,9 +25,6 @@ public class ServiceCategoryService {
     private final ServiceCategoryRepository serviceCategoryRepository;
     private final ProviderClient providerClient;
 
-    /*
-     * Lấy danh sách loại dịch vụ
-     */
     public List<ServiceCategoryResponseDTO> getAll() {
         return serviceCategoryRepository.findAll()
                 .stream()
@@ -48,9 +46,6 @@ public class ServiceCategoryService {
                 .toList();
     }
 
-    /*
-     * Lấy chi tiết loại dịch vụ theo ID
-     */
     public ServiceCategoryResponseDTO getById(Long id) {
         ServiceCategory category = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
@@ -72,9 +67,6 @@ public class ServiceCategoryService {
                 .build();
     }
 
-    /*
-     * Thêm loại dịch vụ (dành cho admin)
-     */
     public String create(ServiceCategoryRequestDTO request) {
         ServiceCategory category = new ServiceCategory();
         category.setName(request.getName());
@@ -92,9 +84,6 @@ public class ServiceCategoryService {
         return "Thêm loại dịch vụ thành công";
     }
 
-    /*
-     * Cập nhật loại dịch vụ (dành cho admin)
-     */
     public String update(Long id, ServiceCategoryRequestDTO request) {
         ServiceCategory category = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
@@ -114,9 +103,6 @@ public class ServiceCategoryService {
         return "Cập nhật loại dịch vụ thành công";
     }
 
-    /*
-     * Bật / Tắt trạng thái
-     */
     public String changeStatus(Long id) {
         ServiceCategory category = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
@@ -125,9 +111,6 @@ public class ServiceCategoryService {
         return "Cập nhật trạng thái thành công";
     }
 
-    /*
-     * Lấy danh sách loại dịch vụ của provider (dành cho provider)
-     */
     public List<ServiceCategoryProviderResponseDTO> getCategoriesByProvider(Long providerId) {
         return serviceCategoryRepository
                 .findByProviderAndIsActiveTrue(providerId)
@@ -136,11 +119,6 @@ public class ServiceCategoryService {
                 .collect(Collectors.toList());
     }
 
-    /*
-     * Tạo loại dịch vụ mới (dành cho provider)
-     * - parentId = service_category_id (hình thức kinh doanh làm cha)
-     * - provider = profile_id của nhà cung cấp
-     */
     public ServiceCategoryProviderResponseDTO createCategory(CreateCategoryRequest req) {
         ServiceCategory category = new ServiceCategory();
         category.setName(req.getName());
@@ -148,23 +126,17 @@ public class ServiceCategoryService {
         category.setIsActive(true);
         category.setCreatedAt(LocalDateTime.now());
 
-        // Gắn parent = hình thức kinh doanh (service_category_id)
         if (req.getParentId() != null) {
             ServiceCategory parent = serviceCategoryRepository.findById(req.getParentId())
                     .orElseThrow(() -> new RuntimeException("Không tìm thấy hình thức kinh doanh"));
             category.setParent(parent);
         }
 
-        // Gắn provider_id = profile_id của nhà cung cấp
         category.setProvider(req.getProviderId());
 
         return toProviderDTO(serviceCategoryRepository.save(category));
     }
 
-    /*
-     * Cập nhật loại dịch vụ (dành cho provider)
-     * - Chỉ cho sửa name và description
-     */
     public ServiceCategoryProviderResponseDTO updateCategory(Long id, UpdateCategoryRequest req) {
         ServiceCategory cat = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
@@ -175,34 +147,11 @@ public class ServiceCategoryService {
         return toProviderDTO(serviceCategoryRepository.save(cat));
     }
 
-    /*
-     * Xóa loại dịch vụ (dành cho provider)
-     */
     public void deleteCategory(Long id) {
         serviceCategoryRepository.deleteById(id);
     }
 
-    // ── Mapper nội bộ ──────────────────────────────────────────────────────────
-
-    private ServiceCategoryProviderResponseDTO toProviderDTO(ServiceCategory c) {
-        return ServiceCategoryProviderResponseDTO.builder()
-                .categoryId(c.getCategoryId())
-                // parent trong entity là object ServiceCategory → lấy getId
-                .parentId(c.getParent() != null ? c.getParent().getCategoryId() : null)
-                // provider trong entity là Long trực tiếp
-                .providerId(c.getProvider())
-                .name(c.getName())
-                .description(c.getDescription())
-                .isActive(c.getIsActive())
-                .createdAt(c.getCreatedAt())
-                .build();
-    }
-
-    /*
-     * Xóa loại dịch vụ
-     */
     public String delete(Long id) {
-
         ServiceCategory category = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));
 
@@ -214,7 +163,43 @@ public class ServiceCategoryService {
         }
 
         serviceCategoryRepository.delete(category);
-
         return "Xóa loại dịch vụ thành công";
+    }
+
+    // ================================================
+    // ====== INTERNAL — dùng cho Feign search_service =
+    // ================================================
+
+    /**
+     * Lấy danh sách category theo nhiều providerId.
+     * Dùng cho Feign call từ search_service.
+     */
+    public List<ServiceCategoryProviderDTO> getCategoriesByProviderIds(List<Long> providerIds) {
+        return serviceCategoryRepository
+                .findByProviderIn(providerIds) // ← query theo field provider (Long)
+                .stream()
+                .map(c -> ServiceCategoryProviderDTO.builder()
+                        .categoryId(c.getCategoryId())
+                        .providerId(c.getProvider())
+                        .parentId(c.getParent() != null
+                                ? c.getParent().getCategoryId()
+                                : null)
+                        .name(c.getName())
+                        .build())
+                .toList();
+    }
+
+    // ── Mapper nội bộ ──────────────────────────────────────────────────────────
+
+    private ServiceCategoryProviderResponseDTO toProviderDTO(ServiceCategory c) {
+        return ServiceCategoryProviderResponseDTO.builder()
+                .categoryId(c.getCategoryId())
+                .parentId(c.getParent() != null ? c.getParent().getCategoryId() : null)
+                .providerId(c.getProvider())
+                .name(c.getName())
+                .description(c.getDescription())
+                .isActive(c.getIsActive())
+                .createdAt(c.getCreatedAt())
+                .build();
     }
 }

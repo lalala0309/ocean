@@ -28,12 +28,24 @@ import NotificationSidebar from "./NotificationSidebar";
 export default function Topbar() {
     const navigate = useNavigate();
     const location = useLocation();
-
+    const [searchQuery, setSearchQuery] = useState("");
     const fullName = localStorage.getItem("fullName");
 
     const handleLogout = () => {
         logout();
         navigate("/login");
+    };
+
+    const handleSearch = (e) => {
+        if (e.key === "Enter" && searchQuery.trim()) {
+            navigate(`/user/search-result?q=${encodeURIComponent(searchQuery.trim())}`);
+        }
+    };
+
+    const handleSearchClick = () => {
+        if (searchQuery.trim()) {
+            navigate(`/user/search-result?q=${encodeURIComponent(searchQuery.trim())}`);
+        }
     };
 
     const [userName,   setUserName]   = useState(
@@ -322,9 +334,15 @@ export default function Topbar() {
                                 <input
                                     type="text"
                                     placeholder="Tìm kiếm dịch vụ ..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onKeyDown={handleSearch}
                                     className="w-full bg-navy/25 border border-white/20 rounded-xl py-2 pl-4 pr-10 text-white placeholder-white/60 text-sm focus:outline-none focus:bg-navy/35 transition-all"
                                 />
-                                <Search className="absolute right-3.5 top-2.5 text-white/60 w-4 h-4 pointer-events-none" />
+                                <Search
+                                    onClick={handleSearchClick}
+                                    className="absolute right-3.5 top-2.5 text-white/60 w-4 h-4 pointer-events-none"
+                                />
                             </div>
 
                             {[
@@ -359,9 +377,15 @@ export default function Topbar() {
                                 <input
                                     type="text"
                                     placeholder="Tìm kiếm dịch vụ ..."
+                                    value={searchQuery}
+                                    onChange={(e) => setSearchQuery(e.target.value)}
+                                    onKeyDown={handleSearch}
                                     className="w-full bg-navy/25 border border-white/20 rounded-xl py-2 pl-4 pr-10 text-white placeholder-white/60 text-sm focus:outline-none focus:bg-navy/35 transition-all"
                                 />
-                                <Search className="absolute right-3.5 top-2.5 text-white/60 w-4 h-4 pointer-events-none" />
+                                <Search
+                                    onClick={handleSearchClick}
+                                    className="absolute right-3.5 top-2.5 text-white/60 w-4 h-4 pointer-events-none"
+                                />
                             </div>
 
                             {/* Filter button */}

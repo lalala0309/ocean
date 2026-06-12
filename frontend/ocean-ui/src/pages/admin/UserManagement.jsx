@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { Users, ArrowLeft, CheckCircle2, Lock, Ban } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, Lock, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { getProviderProfile } from "../../api/ProviderApi";
 import CustomerDetail from "../../components/layouts/admin/CustomerDetail";
 import ProviderDetail from "../../components/layouts/admin/ProviderDetail";
 import StaffList from "../../components/layouts/admin/StaffList";
-import { getProviderProfile } from "../../api/ProviderApi";
 
 const UserManagement = () => {
   const [mainTab, setMainTab] = useState("providers");

@@ -17,6 +17,7 @@ import ServiceCatalog from "../pages/public/ServiceCatalog";
 import ServiceRegistration from "../pages/public/ServiceRegistration";
 import Chat from "../pages/user/ChatPage";
 import Favorites from "../pages/user/Favorites";
+import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
 import UserProfile from "../pages/user/UserProfile";
 
@@ -64,6 +65,7 @@ const AppRouter = () => {
                     <Route path="profile" element={<UserProfile />} />
                     <Route path="chat" element={<Chat />} />
                     <Route path="service/:id" element={<ServiceDetail />} />
+                     <Route path="search-result" element={<SearchResult />} />
                 </Route>
 
                 <Route path="/admin" element={<AdminLayout />}>
@@ -81,7 +83,7 @@ const AppRouter = () => {
                     <Route path="revenue" element={<RevenueStatistics />} />
                     <Route path="completed-orders" element={<CompletedOrders />} />
                     <Route path="messages" element={<Messages />} />
-                    <Route path="/provider/staffs" element={<ProviderStaffManagement />} />
+                    <Route path="staffs" element={<ProviderStaffManagement />} />
                     <Route path="profile" element={<ProviderProfile />} />
                 </Route>
 

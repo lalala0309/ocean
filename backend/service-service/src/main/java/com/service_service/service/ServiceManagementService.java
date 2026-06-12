@@ -125,8 +125,20 @@ public class ServiceManagementService {
                         .build())
                 .toList();
 
+        Long providerId = s.getCategory() != null
+                ? s.getCategory().getProvider()
+                : null;
+
+        System.out.println(
+                "serviceId=" + s.getServiceId()
+                        + ", categoryId=" + (s.getCategory() != null ? s.getCategory().getCategoryId() : null)
+                        + ", providerId=" + providerId);
         return ServiceResponseDTO.builder()
                 .serviceId(s.getServiceId())
+                .providerId(
+                        s.getCategory() != null
+                                ? s.getCategory().getProvider()
+                                : null)
                 .categoryId(
                         s.getCategory() != null
                                 ? s.getCategory().getCategoryId()
@@ -216,5 +228,54 @@ public class ServiceManagementService {
         }
         fileUploadService.delete(image.getImageUrl());
         serviceImageRepository.deleteById(imageId);
+    }
+
+    public List<ServiceResponseDTO> searchServices(
+            String keyword,
+            List<Long> categoryIds) {
+
+        List<com.service_service.entity.Service> services;
+
+        if (categoryIds != null && !categoryIds.isEmpty()) {
+            services = serviceRepository.findByCategory_CategoryIdIn(categoryIds);
+        } else {
+            services = serviceRepository.findAll();
+        }
+
+        if (keyword != null && !keyword.isBlank()) {
+
+            String kw = keyword.toLowerCase();
+
+            services = services.stream()
+                    .filter(s -> (s.getName() != null
+                            && s.getName().toLowerCase().contains(kw))
+                            ||
+                            (s.getShortDescription() != null
+                                    && s.getShortDescription().toLowerCase().contains(kw))
+                            ||
+                            (s.getDescription() != null
+                                    && s.getDescription().toLowerCase().contains(kw)))
+                    .toList();
+        }
+
+        return services.stream()
+                .map(this::toDTO)
+                .toList();
+    }
+
+    public List<ServiceResponseDTO> getServicesByIds(List<Long> ids) {
+
+        return serviceRepository.findByServiceIdIn(ids)
+                .stream()
+                .map(this::toDTO)
+                .toList();
+    }
+
+    public List<ServiceResponseDTO> getServicesByProvider(Long providerId) {
+
+        return serviceRepository.findByCategory_Provider(providerId)
+                .stream()
+                .map(this::toDTO)
+                .toList();
     }
 }

@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class ServiceResponseDTO {
     private Long serviceId;
     private Long categoryId;
+    private Long providerId;
     private String categoryName;
 
     private String name;

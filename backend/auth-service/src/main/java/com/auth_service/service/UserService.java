@@ -338,4 +338,69 @@ public class UserService {
                 .updatedAt(user.getUpdatedAt())
                 .build();
     }
+
+    public UserInfoResponseDTO uploadInternalUserAvatar(Long authId, MultipartFile file) {
+        try {
+            AuthUser user = authUserRepository.findById(authId)
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
+
+            if (file == null || file.isEmpty()) {
+                throw new RuntimeException("Vui lòng chọn ảnh đại diện.");
+            }
+
+            String contentType = file.getContentType();
+
+            if (contentType == null || !contentType.startsWith("image/")) {
+                throw new RuntimeException("File upload phải là hình ảnh.");
+            }
+
+            String originalFilename = file.getOriginalFilename();
+            String extension = ".jpg";
+
+            if (originalFilename != null && originalFilename.contains(".")) {
+                extension = originalFilename.substring(
+                        originalFilename.lastIndexOf("."));
+            }
+
+            String fileName = "employee_"
+                    + user.getAuthId()
+                    + "_avatar_"
+                    + System.currentTimeMillis()
+                    + extension;
+
+            Path uploadPath = Paths.get("uploads/employees/avatars");
+
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+
+            Path filePath = uploadPath.resolve(fileName);
+
+            Files.copy(
+                    file.getInputStream(),
+                    filePath,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            String avatarUrl = "/uploads/employees/avatars/" + fileName;
+
+            user.setAvatarUrl(avatarUrl);
+            user.setUpdatedAt(LocalDateTime.now());
+
+            AuthUser saved = authUserRepository.save(user);
+
+            return UserInfoResponseDTO.builder()
+                    .authId(saved.getAuthId())
+                    .fullName(saved.getFullName())
+                    .email(saved.getEmail())
+                    .phone(saved.getPhone())
+                    .dateOfBirth(saved.getDateOfBirth())
+                    .gender(saved.getGender())
+                    .avatarUrl(saved.getAvatarUrl())
+                    .coverUrl(saved.getCoverUrl())
+                    .build();
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh nhân viên.");
+        }
+    }
 }

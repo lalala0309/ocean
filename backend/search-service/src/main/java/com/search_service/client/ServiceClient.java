@@ -1,0 +1,43 @@
+package com.search_service.client;
+
+import java.util.List;
+
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+
+import com.search_service.dto.external.ServiceCategoryProviderDTO;
+import com.search_service.dto.external.ServiceResponseDTO;
+
+@FeignClient(name = "SERVICE-SERVICE")
+public interface ServiceClient {
+
+    @PostMapping("/api/services/search")
+    List<ServiceResponseDTO> searchServices(
+            @RequestBody SearchKeywordRequest request);
+
+    @PostMapping("/api/services/by-category-ids")
+    List<ServiceResponseDTO> getServicesByCategoryIds(
+            @RequestBody List<Long> categoryIds);
+
+    @PostMapping("/api/services/by-ids")
+    List<ServiceResponseDTO> getServicesByIds(
+            @RequestBody List<Long> serviceIds);
+
+    @PostMapping("/api/service-categories/by-provider-ids")
+    List<ServiceCategoryProviderDTO> getCategoriesByProviderIds(
+            @RequestBody List<Long> providerIds);
+
+    @GetMapping("/api/services/provider/{providerId}")
+    List<ServiceResponseDTO> getServicesByProvider(
+            @PathVariable("providerId") Long providerId);
+
+    @lombok.Data
+    @lombok.AllArgsConstructor
+    class SearchKeywordRequest {
+        private String keyword;
+        private List<Long> categoryIds;
+    }
+}

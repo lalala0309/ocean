@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.service_service.dto.SearchKeywordRequestDTO;
 import com.service_service.dto.ServiceRequestDTO;
 import com.service_service.dto.ServiceResponseDTO;
 import com.service_service.service.ServiceManagementService;
@@ -102,5 +103,39 @@ public class ServiceManagementController {
             @RequestHeader("X-Auth-Id") String authId) {
         return ResponseEntity.ok(
                 serviceManagementService.uploadThumbnail(serviceId, file, authId));
+    }
+
+    @PostMapping("/search")
+    public ResponseEntity<List<ServiceResponseDTO>> searchServices(
+            @RequestBody SearchKeywordRequestDTO request) {
+
+        return ResponseEntity.ok(
+                serviceManagementService.searchServices(
+                        request.getKeyword(),
+                        request.getCategoryIds()));
+    }
+
+    @PostMapping("/by-category-ids")
+    public ResponseEntity<List<ServiceResponseDTO>> getByCategoryIdsPost(
+            @RequestBody List<Long> ids) {
+
+        return ResponseEntity.ok(
+                serviceManagementService.getServicesByCategoryIds(ids));
+    }
+
+    @PostMapping("/by-ids")
+    public ResponseEntity<List<ServiceResponseDTO>> getByIds(
+            @RequestBody List<Long> ids) {
+
+        return ResponseEntity.ok(
+                serviceManagementService.getServicesByIds(ids));
+    }
+
+    @GetMapping("/provider/{providerId}")
+    public ResponseEntity<List<ServiceResponseDTO>> getByProvider(
+            @PathVariable Long providerId) {
+
+        return ResponseEntity.ok(
+                serviceManagementService.getServicesByProvider(providerId));
     }
 }

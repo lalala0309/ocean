@@ -261,4 +261,22 @@ public class ProviderProfileService {
 
                 .build();
     }
+
+    public List<ProviderProfileResponseDTO> getProvidersByIds(List<Long> ids) {
+
+        System.out.println("SEARCH IDS = " + ids);
+
+        List<ProviderProfileResponseDTO> result = providerProfileRepository.findByProfileIdIn(ids)
+                .stream()
+                .map(profile -> {
+                    AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
+
+                    return toResponseDTO(profile, owner);
+                })
+                .toList();
+
+        System.out.println("FOUND PROVIDERS = " + result.size());
+
+        return result;
+    }
 }

@@ -9,4 +9,9 @@ import com.service_service.entity.ServiceCategory;
 public interface ServiceCategoryRepository extends JpaRepository<ServiceCategory, Long> {
     List<ServiceCategory> findByProviderAndIsActiveTrue(Long provider);
 
+    /**
+     * Lấy tất cả category thuộc danh sách providerIds.
+     * Field "provider" trong entity ServiceCategory là kiểu Long.
+     */
+    List<ServiceCategory> findByProviderIn(List<Long> providerIds);
 }

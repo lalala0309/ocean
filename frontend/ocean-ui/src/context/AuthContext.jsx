@@ -31,6 +31,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem("user", JSON.stringify(userData));
       localStorage.setItem("token", data.token);
       localStorage.setItem("role", data.role);
+      localStorage.setItem("roleDisplay", data.roleDisplay);
+  localStorage.setItem("userAvatar", data.avatarUrl || "");
       localStorage.setItem("authId", data.authId);
   localStorage.setItem("fullName", data.fullName);
   };

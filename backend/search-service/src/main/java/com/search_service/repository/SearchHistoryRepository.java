@@ -10,8 +10,14 @@ import com.search_service.entity.SearchHistory;
 @Repository
 public interface SearchHistoryRepository extends JpaRepository<SearchHistory, Long> {
     List<SearchHistory> findByUserId(Long userId);
+
     List<SearchHistory> findByKeyword(String keyword);
+
     List<SearchHistory> findByCategory(String category);
+
     List<SearchHistory> findByUserIdOrderBySearchedAtDesc(Long userId);
+
+    List<SearchHistory> findByKeywordIgnoreCaseOrderBySearchedAtDesc(String keyword);
+
     List<SearchHistory> findByKeywordOrderBySearchedAtDesc(String keyword);
 }
