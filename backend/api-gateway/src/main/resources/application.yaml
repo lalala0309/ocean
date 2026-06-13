@@ -74,14 +74,11 @@ spring:
           uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/uploads/services/**
-<<<<<<< HEAD
 
         - id: search-service
           uri: lb://SEARCH-SERVICE
           predicates:
             - Path=/api/search/**
-=======
->>>>>>> fa2e940e2425d855185cf4bdeaa02cc2084e71eb
 
 
 eureka:
