@@ -24,8 +24,8 @@ public interface ProviderEmployeeRepository
         FROM ProviderEmployee e
         JOIN FETCH e.provider
         WHERE e.userId = :userId
-          AND e.isActive = true
-          AND e.workStatus <> 'DELETED'
+        AND e.isActive = true
+        AND e.workStatus <> 'DELETED'
     """)
     Optional<ProviderEmployee> findMyActiveEmployeeWithProvider(@Param("userId") Long userId);
 }

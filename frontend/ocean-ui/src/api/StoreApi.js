@@ -14,3 +14,10 @@ export const getStorePackagesByService = async (serviceId) => {
   const response = await apiClient.get(`/api/service-packages/service/${serviceId}`);
   return response.data;
 };
+
+export const getStoreCategoriesByProvider = async (providerId) => {
+  const response = await apiClient.get(
+    `/api/service-categories/provider/${providerId}`
+  );
+  return response.data;
+};

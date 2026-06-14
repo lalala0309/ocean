@@ -8,10 +8,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import com.search_service.dto.PublicCategorySearchDTO;
+import com.search_service.dto.PublicPackageSearchDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 
-@FeignClient(name = "SERVICE-SERVICE")
+@FeignClient(name = "SERVICE-SERVICE", contextId = "serviceClient")
 public interface ServiceClient {
 
     @PostMapping("/api/services/search")
@@ -40,4 +42,10 @@ public interface ServiceClient {
         private String keyword;
         private List<Long> categoryIds;
     }
+
+    @GetMapping("/api/services/public-search/categories")
+    List<PublicCategorySearchDTO> getActiveCategories();
+
+    @GetMapping("/api/services/public-search/packages")
+    List<PublicPackageSearchDTO> getActivePackages();
 }

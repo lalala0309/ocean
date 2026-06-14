@@ -1,14 +1,15 @@
 import apiClient from "./apiClient";
 
-// Search dịch vụ nâng cao
+// ======================
+// SEARCH SERVICES (ADMIN)
+// ======================
 export const searchServicesFull = async ({
   keyword,
   adminCategoryId,
   providerIds,
   page = 0,
-  size = 20
+  size = 20,
 }) => {
-
   const token = localStorage.getItem("token");
 
   const response = await apiClient.post(
@@ -30,21 +31,65 @@ export const searchServicesFull = async ({
   return response.data;
 };
 
+// ======================
+// SEARCH GUEST
+// ======================
+const GUEST_SEARCH_BASE = "/api/search";
+
+export const searchGuestServices = async (params = {}) => {
+  const response = await apiClient.get(
+    `${GUEST_SEARCH_BASE}/guest`,
+    { params }
+  );
+
+  return response.data;
+};
+
+// ======================
+// PROVIDERS
+// ======================
+
 // Lấy providers theo admin category
 export const getProvidersByAdminCategory = async (categoryId) => {
-    const response = await apiClient.get(`/api/providers/profile/by-service-category/${categoryId}`);
-    return response.data; // List<ProviderProfileResponseDTO>
+  const response = await apiClient.get(
+    `/api/providers/profile/by-service-category/${categoryId}`
+  );
+  return response.data;
 };
 
-// Lấy thông tin nhiều providers theo IDs
+// Lấy nhiều providers theo IDs
 export const getProvidersByIds = async (ids) => {
-    if (!ids || ids.length === 0) return [];
-    const response = await apiClient.post("/api/search/by-ids", ids);
-    return response.data; // List<ProviderProfileResponseDTO>
+  if (!ids || ids.length === 0) return [];
+
+  const response = await apiClient.post(
+    "/api/search/by-ids",
+    ids
+  );
+
+  return response.data;
 };
 
-// Lấy tất cả admin categories
+// ======================
+// ADMIN CATEGORIES
+// ======================
 export const getAdminCategories = async () => {
-    const response = await apiClient.get("/api/service-categories");
-    return response.data;
+  const response = await apiClient.get("/api/service-categories");
+  return response.data;
+};
+
+// ======================
+// IMAGE HELPER
+// ======================
+export const buildImageUrl = (url) => {
+  if (!url) return null;
+
+  if (url.startsWith("http")) {
+    return url;
+  }
+
+  if (url.startsWith("/uploads/services/")) {
+    return `http://localhost:8082${url}`;
+  }
+
+  return `http://localhost:8080${url}`;
 };

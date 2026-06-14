@@ -29,4 +29,8 @@ public interface ProviderProfileRepository
     List<ProviderProfile> findByUserIdIn(List<Long> userIds);
 
     List<ProviderProfile> findByProfileIdIn(List<Long> profileIds);
+
+    List<ProviderProfile> findByStatus(String status);
+
+    List<ProviderProfile> findByStatusAndServiceCategoryId(String status, Long serviceCategoryId);
 }
