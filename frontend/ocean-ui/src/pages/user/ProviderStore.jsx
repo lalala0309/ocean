@@ -1,120 +1,33 @@
+import {
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    Grid2X2,
+    Heart,
+    MessageCircle,
+    Phone,
+    Plus,
+    ShieldCheck,
+    Sparkles,
+    Star
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-    Star,
-    MessageCircle,
-    Plus,
-    ChevronRight,
-    ChevronLeft,
-    ChevronDown,
-    ShieldCheck,
-    Heart,
-    Sparkles,
-    Grid2X2,
-    FileText,
-    ListChecks,
-    X,
-} from "lucide-react";
 
 import {
-    getStoreCategories,
-    getStoreServicesByCategory,
-    getStorePackagesByService,
+    getStoreCategoriesByProvider,
+    getStoreServicesByCategory
 } from "../../api/StoreApi";
 
 import { getPublicProviderProfile } from "../../api/ProviderApi";
 
-const serviceCategories = [
-    { id: 1, name: "Vệ sinh", count: 12, image: "/service/dondep.jpg" },
-    { id: 2, name: "Máy lạnh", count: 6, image: "/service/maylanh.jpg" },
-    { id: 3, name: "Nấu ăn", count: 5, image: "/service/daubep.jpg" },
-    { id: 4, name: "Thú cưng", count: 4, image: "/service/spathucung.jpg" },
-];
+import ServiceCard from "../../components/card/ServiceCard";
 
-const servicePackages = {
-    1: [
-        {
-            id: 1,
-            name: "Vệ sinh nhà cơ bản",
-            description: "Dọn dẹp phòng khách, phòng ngủ, bếp, nhà tắm.",
-            price: "250.000đ",
-            rating: 4.8,
-            booked: 412,
-            image: "/service/dondep.jpg",
-            tag: "Bán chạy",
-        },
-        {
-            id: 2,
-            name: "Vệ sinh tổng quát",
-            description: "Vệ sinh toàn bộ nhà, lau chùi kỹ các khu vực.",
-            price: "500.000đ",
-            rating: 4.9,
-            booked: 318,
-            image: "/service/dondep.jpg",
-            tag: "Yêu thích",
-        },
-        {
-            id: 3,
-            name: "Vệ sinh theo giờ",
-            description: "Linh hoạt theo thời gian bạn chọn. Tối thiểu 2 giờ.",
-            price: "120.000đ/giờ",
-            rating: 4.7,
-            booked: 156,
-            image: "/service/dondep.jpg",
-        },
-        {
-            id: 4,
-            name: "Vệ sinh chuyên sâu",
-            description: "Loại bỏ bụi bẩn cứng đầu, vệ sinh kỹ từng khu vực.",
-            price: "800.000đ",
-            rating: 4.9,
-            booked: 203,
-            image: "/service/dondep.jpg",
-        },
-        {
-            id: 5,
-            name: "Khử khuẩn nhà cửa",
-            description: "Phun khử khuẩn, làm sạch không gian sống an toàn.",
-            price: "300.000đ",
-            rating: 4.8,
-            booked: 98,
-            image: "/service/dondep.jpg",
-        },
-    ],
-    2: [
-        {
-            id: 6,
-            name: "Vệ sinh máy lạnh treo tường",
-            description: "Làm sạch dàn lạnh, lưới lọc và kiểm tra hoạt động.",
-            price: "180.000đ",
-            rating: 4.8,
-            booked: 120,
-            image: "/service/maylanh.jpg",
-        },
-    ],
-    3: [
-        {
-            id: 7,
-            name: "Nấu bữa ăn gia đình",
-            description: "Chuẩn bị bữa ăn tại nhà theo thực đơn đã chọn.",
-            price: "350.000đ",
-            rating: 4.9,
-            booked: 88,
-            image: "/service/daubep.jpg",
-        },
-    ],
-    4: [
-        {
-            id: 8,
-            name: "Tắm thú cưng tại nhà",
-            description: "Tắm, sấy và chăm sóc cơ bản cho thú cưng.",
-            price: "180.000đ",
-            rating: 5,
-            booked: 214,
-            image: "/service/spathucung.jpg",
-        },
-    ],
-};
+import {
+    getFavoriteServices,
+    addFavoriteService,
+    removeFavoriteService,
+} from "../../api/FavoriteApi";
 
 const aiSuggestions = [
     {
@@ -180,28 +93,31 @@ export default function ProviderStore() {
     const navigate = useNavigate();
     const [selectedService, setSelectedService] = useState("all");
     const [categoryPage, setCategoryPage] = useState(0);
-    const [favorites, setFavorites] = useState([]);
+    const [favoriteIds, setFavoriteIds] = useState(new Set());
     const [store, setStore] = useState(null);
     const [categories, setCategories] = useState([]);
     const [services, setServices] = useState([]);
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    const filterServicesByProvider = (list) => {
+        return list.filter(
+            (service) => Number(service.providerId) === Number(profileId)
+        );
+    };
+
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [profileId]);
+
     useEffect(() => {
         const loadStore = async () => {
             try {
-                const data = await getPublicProviderProfile(profileId);
-
-                console.log("STORE DATA:", data);
+                const data = await getPublicProviderProfile(profileId)
 
                 setStore(data);
 
-                const categoryData = await getStoreCategories();
-
-                const providerCategories = categoryData.filter(
-                    (item) => item.parentId !== null
-                );
-
+                const providerCategories = await getStoreCategoriesByProvider(profileId);
                 setCategories(providerCategories);
 
                 // load category đầu tiên
@@ -210,14 +126,11 @@ export default function ProviderStore() {
 
                     setSelectedService(firstCategory.categoryId);
 
-                    const serviceData =
-                        await getStoreServicesByCategory(
-                            firstCategory.categoryId
-                        );
+                    const serviceData = await getStoreServicesByCategory(
+                        firstCategory.categoryId
+                    );
 
-                    setServices(serviceData);
-
-                    console.log("SERVICES:", serviceData);
+                    setServices(filterServicesByProvider(serviceData));
                 }
 
             } catch (error) {
@@ -258,6 +171,43 @@ export default function ProviderStore() {
         (item) => item.categoryId === selectedService
     );
 
+    useEffect(() => {
+        const loadFavorites = async () => {
+            try {
+                const data = await getFavoriteServices();
+                setFavoriteIds(new Set(data.map((item) => item.serviceId)));
+            } catch (error) {
+                console.error("Load favorites failed:", error);
+            }
+        };
+
+        loadFavorites();
+    }, []);
+
+    const handleToggleFavorite = async (serviceId) => {
+        try {
+            if (favoriteIds.has(serviceId)) {
+                await removeFavoriteService(serviceId);
+
+                setFavoriteIds((prev) => {
+                    const next = new Set(prev);
+                    next.delete(serviceId);
+                    return next;
+                });
+            } else {
+                await addFavoriteService(serviceId);
+
+                setFavoriteIds((prev) => {
+                    const next = new Set(prev);
+                    next.add(serviceId);
+                    return next;
+                });
+            }
+        } catch (error) {
+            console.error("Toggle favorite failed:", error);
+        }
+    };
+
     if (loading) {
         return (
             <div className="p-10 text-center">
@@ -266,18 +216,19 @@ export default function ProviderStore() {
         );
     }
 
+
     return (
         <div className="min-h-screen bg-beige/50 pb-8 select-none">
             <main className="mx-auto w-full max-w-[1780px] px-4 sm:px-6 xl:px-8 pt-3">
-                <div className="rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
+                <div className="rounded-md border border-sky/20 bg-white p-4 shadow-sm">
                     {/* Shop header */}
-                    <section className="overflow-hidden rounded-2xl border border-sky/25 bg-white shadow-sm">
+                    <section className="overflow-hidden rounded-md border border-sky/25 bg-white shadow-sm">
                         <div className="relative h-[150px] overflow-hidden">
                             <img
                                 src={getImageUrl(store?.coverUrl) || "/service/dondep.jpg"}
                                 alt={store?.shopName || "Cửa hàng"}
                                 className="h-full w-full object-cover object-center"
-                            />          
+                            />
                             <div className="absolute inset-0 bg-gradient-to-r from-white/70 via-white/25 to-navy/10" />
                         </div>
 
@@ -306,20 +257,36 @@ export default function ProviderStore() {
                                             {store?.description || "Cửa hàng chưa cập nhật mô tả"}
                                         </p>
 
-                                        <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
-                                            <span>
-                                                ⭐ {store?.ratingAvg ?? 0} ({store?.ratingCount ?? 0} đánh giá)
-                                            </span>
+                            <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
 
-                                            <span>
-                                                📞 {store?.shopPhone || "Chưa cập nhật"}
-                                            </span>
+                                {/* Rating */}
+                                <span className="flex items-center gap-1">
+                                    <Star size={14} className="text-amber-500 fill-amber-400" />
+                                    {store?.ratingAvg ?? 0}
+                                    <span className="text-slate-500">
+                                        ({store?.ratingCount ?? 0} đánh giá)
+                                    </span>
+                                </span>
 
-                                            <span className="font-semibold">
-                                                {store?.isOpen ? "🟢 Đang mở cửa" : "🔴 Tạm đóng"}
-                                            </span>
-                                        </div>
+                                {/* Phone */}
+                                <span className="flex items-center gap-1">
+                                    <Phone size={14} className="text-teal" />
+                                    {store?.shopPhone || "Chưa cập nhật"}
+                                </span>
 
+                                {/* Status */}
+                              <span className="flex items-center gap-1 font-semibold">
+                                    <span
+                                        className={`h-2.5 w-2.5 rounded-full ${
+                                            store?.isOpen ? "bg-emerald-500" : "bg-red-500"
+                                        }`}
+                                    />
+                                    <span className={store?.isOpen ? "text-emerald-600" : "text-red-500"}>
+                                        {store?.isOpen ? "Đang mở cửa" : "Tạm đóng"}
+                                    </span>
+                                </span>
+
+                            </div>
                                     </div>
                                 </div>
 
@@ -445,27 +412,13 @@ export default function ProviderStore() {
                                                 </button>
 
                                                 <button
-                                                    onClick={() =>
-                                                        setFavorites((prev) =>
-                                                            prev.includes(item.id)
-                                                                ? prev.filter((id) => id !== item.id)
-                                                                : [...prev, item.id]
-                                                        )
-                                                    }
-                                                    className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all ${
-                                                        favorites.includes(item.id)
-                                                            ? "border-red-300 bg-red-50 text-red-500"
-                                                            : "border-pink-200 text-pink-500 hover:bg-pink-50"
-                                                    }`}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        alert("Chức năng gợi ý sẽ làm sau nha");
+                                                    }}
+                                                    className="flex h-10 w-10 items-center justify-center rounded-xl border border-pink-200 text-pink-500 transition-all hover:bg-pink-50"
                                                 >
-                                                    <Heart
-                                                        size={16}
-                                                        fill={
-                                                            favorites.includes(item.id)
-                                                                ? "currentColor"
-                                                                : "none"
-                                                        }
-                                                    />
+                                                    <Heart size={16} fill="none" />
                                                 </button>
                                             </div>
                                         </div>
@@ -477,7 +430,7 @@ export default function ProviderStore() {
 
                     {/* Service categories */}
                     <>
-                        <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
+                        <section className="mt-5 rounded-md border border-sky/20 bg-white p-4 shadow-sm">
                             <div className="mb-3 flex items-center justify-between">
                                 <h2 className="text-[18px] font-extrabold text-navy">
                                     Danh mục dịch vụ
@@ -527,12 +480,12 @@ export default function ProviderStore() {
                                                         )
                                                     );
 
-                                                    setServices(allServices.flat());
+                                                    setServices(filterServicesByProvider(allServices.flat()));
                                                     return;
                                                 }
 
                                                 const serviceData = await getStoreServicesByCategory(item.id);
-                                                setServices(serviceData);
+                                                setServices(filterServicesByProvider(serviceData));
                                             }}
                                             className={`flex h-[72px] items-center rounded-xl border bg-white px-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
                                                 selectedService === item.id
@@ -550,20 +503,12 @@ export default function ProviderStore() {
                                                         <p className="text-[14px] font-extrabold text-navy">
                                                             Tất cả
                                                         </p>
-                                                        <p className="mt-0.5 text-[12px] text-teal">
-                                                            dịch vụ
-                                                        </p>
+
                                                     </div>
                                                 </div>
                                             ) : (
-                                                <div className="flex min-w-0 items-center gap-3">
-                                                    <img
-                                                        src={item.image}
-                                                        alt={item.name}
-                                                        className="h-11 w-11 rounded-xl object-cover"
-                                                    />
-
-                                                    <div className="min-w-0">
+                                                <div className="flex min-w-0 items-center gap-2">
+                                                    <div className="min-w-0 px-4">
                                                         <p className="truncate text-[14px] font-extrabold text-navy">
                                                             {item.name}
                                                         </p>
@@ -578,7 +523,7 @@ export default function ProviderStore() {
                                 })}
                             </div>
                         </section>
-                        
+
 
                     {/* Packages */}
                     <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
@@ -598,87 +543,31 @@ export default function ProviderStore() {
                             </button>
                         </div>
 
-                        <div className="grid grid-cols-5 gap-5">
+                        <div className="grid grid-cols-5 gap-2">
                             {services.map((item) => (
-                                <div
+                                <ServiceCard
                                     key={item.serviceId}
-                                    onClick={() => handleViewService(item)}
-                                    className="group cursor-pointer overflow-hidden rounded-xl border border-sky/25 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
-                                >
-                                    <div className="relative h-[118px] overflow-hidden bg-sky/20">
-                                        <img
-                                            src={getImageUrl(item.imageUrl)}
-                                            alt={item.name}
-                                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                        />
-
-                                        {item.tag && (
-                                            <span className="absolute left-2 top-2 rounded-md bg-red-500 px-2 py-1 text-[11px] font-bold text-white">
-                                                {item.tag}
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div className="p-3">
-                                        <h3 className="line-clamp-1 text-[14px] font-extrabold text-navy">
-                                            {item.name}
-                                        </h3>
-
-                                        <p className="mt-2 line-clamp-2 min-h-[38px] text-[12px] leading-[19px] text-navy/60">
-                                            {item.description}
-                                        </p>
-
-                                        <div className="mt-2 flex items-center gap-1 text-[12px] text-navy/60">
-                                            <Star
-                                                size={13}
-                                                className="fill-amber-500 stroke-amber-500"
-                                            />
-                                            <span className="font-bold text-orange-500">
-                                                {item.rating}
-                                            </span>
-                                            <span>• Đã đặt {item.booked}</span>
-                                        </div>
-
-                                        <div className="mt-3">
-                                            <p className="text-[18px] font-extrabold text-blue-600">
-                                                {item.price}
-                                            </p>
-
-                                            <div className="mt-3 flex items-center gap-2">
-                                                <button
-                                                    className="flex-1 rounded-lg bg-navy py-2 text-[12px] font-bold text-white transition hover:opacity-90"
-                                                >
-                                                    Đặt dịch vụ
-                                                </button>
-
-                                                <button
-                                                    onClick={() =>
-                                                        setFavorites((prev) =>
-                                                            prev.includes(item.serviceId)
-                                                                ? prev.filter((id) => id !== item.serviceId)
-                                                                : [...prev, item.serviceId]
-                                                        )
-                                                    }
-                                                    className={`rounded-lg border p-2 transition-all ${
-                                                        favorites.includes(item.serviceId)
-                                                            ? "border-red-300 bg-red-50 text-red-500"
-                                                            : "border-pink-200 text-pink-500 hover:bg-pink-50"
-                                                    }`}
-                                                >
-                                                    <Heart
-                                                        size={16}
-                                                        fill={
-                                                            favorites.includes(item.serviceId)
-                                                                ? "currentColor"
-                                                                : "none"
-                                                        }
-                                                    />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                    </div>
-                                </div>
+                                    item={{
+                                        id: item.serviceId,
+                                        serviceId: item.serviceId,
+                                        title: item.name,
+                                        image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
+                                        location: store?.shopName || "Cửa hàng",
+                                        rating: item.rating ?? store?.ratingAvg ?? 0,
+                                        reviewCount: item.booked ?? store?.ratingCount ?? 0,
+                                        price: item.price || "Liên hệ",
+                                        oldPrice: item.oldPrice,
+                                        badge: item.tag,
+                                        provider: {
+                                            profileId: profileId,
+                                            name: store?.shopName || "Cửa hàng",
+                                            avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
+                                            verified: true,
+                                        },
+                                    }}
+                                    isFavorite={favoriteIds.has(item.serviceId)}
+                                    onToggleFavorite={handleToggleFavorite}
+                                />
                             ))}
                         </div>
 
@@ -690,14 +579,14 @@ export default function ProviderStore() {
                         </div>
                     </section>
                         </>
-                   
+
 
                     <p className="mt-2 text-[10px] text-navy/30">
                         Profile ID: {profileId}
                     </p>
                 </div>
 
-                
+
 
             </main>
         </div>
