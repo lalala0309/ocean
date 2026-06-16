@@ -80,7 +80,10 @@ spring:
           predicates:
             - Path=/api/search/**
 
-
+        - id: search-service
+          uri: lb://SEARCH-SERVICE
+          predicates:
+            - Path=/api/search/**
 eureka:
   client:
     service-url:

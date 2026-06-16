@@ -9,11 +9,11 @@ import {
     CreditCard,
     FileText,
     Heart,
+    ListOrdered,
     MapPin,
     MessageCircle,
     MessageSquare,
     ShieldCheck,
-    ShoppingCart,
     Star,
     Store,
     User,
@@ -251,37 +251,49 @@ export default function ServiceDetail() {
                                     </div>
                                 </div>
 
-                                {/* CHỌN THỜI GIAN & LỜI NHẮN */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                                    <div className="space-y-1">
-                                        <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase"><Calendar size={13} /> Ngày hẹn</label>
-                                        <input
-                                            type="date"
-                                            value={bookingDate}
-                                            onChange={(e) => setBookingDate(e.target.value)}
-                                            className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] font-medium"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase"><Clock size={13} /> Giờ hẹn</label>
-                                        <input
-                                            type="time"
-                                            value={bookingTime}
-                                            onChange={(e) => setBookingTime(e.target.value)}
-                                            className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] font-medium"
-                                        />
-                                    </div>
-                                    <div className="space-y-1">
-                                        <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase"><FileText size={13} /> Lời nhắn cho shop</label>
-                                        <textarea
-                                            rows={1}
-                                            value={note}
-                                            onChange={(e) => setNote(e.target.value)}
-                                            placeholder="Cún nhát người lạ..."
-                                            className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] resize-none placeholder-[#CBD9E6]"
-                                        />
-                                    </div>
+{/* CHỌN THỜI GIAN & LỜI NHẮN */}
+<div className="space-y-3 pt-2">
+    <div className="space-y-1">
+        <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
+            <Calendar size={13} /> Ngày hẹn
+        </label>
+        <input
+            type="date"
+            value={bookingDate}
+            onChange={(e) => setBookingDate(e.target.value)}
+            className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] font-medium"
+        />
+    </div>
+
+    {bookingDate && (
+        <div className="grid grid-cols-2 gap-3 animate-fade-in">
+            <div className="space-y-1">
+                <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
+                    <Clock size={13} /> Giờ hẹn
+                </label>
+                <input
+                    type="time"
+                    value={bookingTime}
+                    onChange={(e) => setBookingTime(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] font-medium"
+                />
+            </div>
+            <div className="space-y-1">
+                <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
+                    <FileText size={13} /> Ghi chú
+                </label>
+                <textarea
+                    rows={1}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                    placeholder="Cún nhát người lạ..."
+                    className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] resize-none placeholder-[#CBD9E6]"
+                />
+            </div>
+        </div>
+    )}
                                 </div>
+
                             </div>
 
                             {/*  NÚT THAO TÁC MUA HÀNG */}
@@ -292,9 +304,21 @@ export default function ServiceDetail() {
                                 </div>
                                 <div className="flex items-center gap-3 w-full sm:w-auto">
                                     <button className="flex-1 sm:flex-none px-5 py-3 bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border border-black/30 font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98">
-                                        <ShoppingCart size={15} /> Thêm yêu thích
+                                        <Heart size={15} /> Thêm yêu thích
                                     </button>
-                                    <button className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98">
+                                   <button
+                                        onClick={() => navigate(`/user/booking/${service.id}`, {
+                                            state: {
+                                                service,
+                                                selectedOpt,
+                                                bookingDate,
+                                                bookingTime,
+                                                note,
+                                                finalPrice
+                                            }
+                                        })}
+                                        className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98"
+                                    >
                                         <CreditCard size={15} /> Đặt Lịch Ngay
                                     </button>
                                 </div>
@@ -309,25 +333,88 @@ export default function ServiceDetail() {
 
                     {/* KHỐI TRÁI (RỘNG 8 CỘT): CHI TIẾT DỊCH VỤ & PHẢN HỒI KHÁCH HÀNG */}
                     <div className="lg:col-span-8 space-y-2">
+{/* Chi tiết mô tả dịch vụ */}
+<div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-4">
+    <h3 className="text-base font-bold bg-[#F5EFEB] p-3 text-[#2F416D] rounded-sm border-l-4 border-[#2F416D]">
+        Mô tả chi tiết dịch vụ
+    </h3>
+    <div className="text-xs sm:text-sm text-[#2F416D] leading-relaxed space-y-5 px-1">
 
-                        {/* Chi tiết mô tả dịch vụ */}
-                        <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-4">
-                            <h3 className="text-base font-bold bg-[#F5EFEB] p-3 text-[#2F416D] rounded-sm border-l-4 border-[#2F416D]">
-                                Chi tiết dịch vụ khách hàng cần biết
-                            </h3>
-                            <div className="text-xs sm:text-sm text-[#2F416D] leading-relaxed space-y-4 whitespace-pre-line px-1">
-                                <p className="text-[#2F416D]/90">{service.description}</p>
-                                <div className="bg-[#F5EFEB] border border-[#CBD9E6] p-4 rounded-md text-xs text-[#2F416D] space-y-1.5">
-                                    <div className="font-bold flex items-center gap-1.5 text-[#2F416D] text-base mb-1">
-                                        Lưu ý dịch vụ
-                                    </div>
-                                    <div>• Vui lòng chuẩn bị sẵn một khu vực có ổ cắm điện và nguồn nước ấm phù hợp.</div>
-                                    <div>• Các bé có tiểu sử bệnh nền hoặc đang mang thai vui lòng báo trước với nhân viên qua khung chat.</div>
-                                    <div>• Giá cả minh bạch, cam kết không phát sinh bất kỳ phụ phí ẩn nào ngoài cấu hình đã chọn.</div>
-                                </div>
-                            </div>
-                        </div>
+        {/* Mô tả tổng quan */}
+        <p className="text-[#2F416D]/90">{service.description}</p>
 
+        {/* QUY TRÌNH */}
+        <div className="space-y-2.5">
+            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                <ListOrdered size={13} className="text-[#587C8D]" />
+                Quy trình thực hiện
+            </h4>
+            {[
+                { title: "Tiếp nhận & Khám sơ bộ", desc: "Groomer kiểm tra tình trạng da, lông và sức khỏe tổng quát của bé trước khi bắt đầu." },
+                { title: "Tắm dưỡng chuyên sâu", desc: "Sử dụng sữa tắm nhập khẩu cao cấp phù hợp từng loại lông, xả sạch hoàn toàn." },
+                { title: "Sấy & Đánh bông", desc: "Sấy khô bằng máy chuyên dụng, đánh bông lông để tạo độ phồng mượt tự nhiên." },
+                { title: "Vệ sinh tai – Cắt mài móng", desc: "Vệ sinh tai nhẹ nhàng và cắt mài móng an toàn, không gây khó chịu cho bé." },
+                { title: "Cắt tỉa tạo kiểu", desc: "Cắt tỉa theo yêu cầu của chủ nuôi, hoàn thiện bằng nước hoa khử mùi chuyên dụng." },
+            ].map((item, idx) => (
+                <div key={idx} className="flex gap-2.5 items-start text-xs">
+                    <span className="shrink-0 mt-0.5 text-[#587C8D]">•</span>
+                    <span><span className="font-semibold text-[#2F416D]">{item.title}:</span> <span className="text-[#2F416D]/75">{item.desc}</span></span>
+                </div>
+            ))}
+        </div>
+
+        <div className="border-t border-[#F5EFEB]" />
+
+        {/* BẢO HÀNH */}
+        <div className="space-y-2.5">
+            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                <ShieldCheck size={13} className="text-[#587C8D]" />
+                Chính sách bảo hành dịch vụ
+            </h4>
+            {[
+                <><strong>Bảo hành 7 ngày</strong> kể từ ngày thực hiện — nếu lông bé bị xước, cắt lệch hoặc không đúng yêu cầu, PetCare sẽ hoàn thiện miễn phí.</>,
+                <>Bé có phản ứng dị ứng với sữa tắm trong 48 giờ đầu, PetCare hỗ trợ tư vấn và bồi thường chi phí điều trị theo quy định.</>,
+                <>Liên hệ hotline trong giờ hành chính để yêu cầu bảo hành. Không áp dụng với trường hợp bé tự gãi hoặc cào sau khi groomer đã rời đi.</>,
+            ].map((item, idx) => (
+                <div key={idx} className="flex gap-2.5 items-start text-xs">
+                    <span className="shrink-0 mt-0.5 text-[#587C8D]">•</span>
+                    <span className="text-[#2F416D]/90">{item}</span>
+                </div>
+            ))}
+        </div>
+
+        <div className="border-t border-[#F5EFEB]" />
+
+        {/* ĐIỀU KIỆN */}
+        <div className="space-y-2.5">
+            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                <FileText size={13} className="text-[#587C8D]" />
+                Điều kiện áp dụng
+            </h4>
+            {[
+                <>Dịch vụ chỉ áp dụng trong <strong>khu vực Phường Ninh Kiều, TP. Cần Thơ</strong> và các phường lân cận trong bán kính 5km.</>,
+                <>Đặt lịch trước tối thiểu <strong>2 tiếng</strong>. Hủy lịch trước 1 tiếng không bị tính phí; hủy muộn hơn tính phí 20% giá trị đơn.</>,
+                <>Thú cưng bị bệnh truyền nhiễm, ghẻ nặng hoặc đang trong giai đoạn điều trị bằng thuốc không được phép sử dụng dịch vụ.</>,
+                <>Khách hàng cần chuẩn bị sẵn nguồn nước ấm và ổ điện 3 chân tại nơi làm dịch vụ.</>,
+                <>Ưu đãi giảm giá không áp dụng đồng thời với các chương trình khuyến mãi khác của nền tảng.</>,
+            ].map((item, idx) => (
+                <div key={idx} className="flex gap-2.5 items-start text-xs">
+                    <span className="shrink-0 mt-0.5 text-[#587C8D]">•</span>
+                    <span className="text-[#2F416D]/90">{item}</span>
+                </div>
+            ))}
+        </div>
+
+        {/* LƯU Ý — khung duy nhất */}
+        <div className="bg-[#F5EFEB] border border-[#CBD9E6] p-4 rounded-md space-y-1.5 text-xs text-[#2F416D]">
+            <div className="font-bold text-[#2F416D] mb-1">Lưu ý sử dụng dịch vụ</div>
+            <div className="flex gap-2.5 items-start"><span className="shrink-0 mt-0.5 text-[#587C8D]">•</span><span>Vui lòng chuẩn bị sẵn một khu vực có ổ cắm điện và nguồn nước ấm phù hợp.</span></div>
+            <div className="flex gap-2.5 items-start"><span className="shrink-0 mt-0.5 text-[#587C8D]">•</span><span>Các bé có tiểu sử bệnh nền hoặc đang mang thai vui lòng báo trước với nhân viên qua khung chat.</span></div>
+            <div className="flex gap-2.5 items-start"><span className="shrink-0 mt-0.5 text-[#587C8D]">•</span><span>Giá cả minh bạch, cam kết không phát sinh bất kỳ phụ phí ẩn nào ngoài cấu hình đã chọn.</span></div>
+        </div>
+
+    </div>
+</div>
                         {/* ĐÁNH GIÁ & BÌNH LUẬN KHÁCH HÀNG (CẬP NHẬT CHUẨN SHOPEE) */}
                         <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-6">
                             <h3 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">

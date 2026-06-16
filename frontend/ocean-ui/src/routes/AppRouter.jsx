@@ -16,6 +16,7 @@ import Register from "../pages/public/Register";
 import Search from "../pages/public/Search";
 import ServiceCatalog from "../pages/public/ServiceCatalog";
 import ServiceRegistration from "../pages/public/ServiceRegistration";
+import BookingPage from "../pages/user/BookingPage";
 import Chat from "../pages/user/ChatPage";
 import Favorites from "../pages/user/Favorites";
 import SearchResult from "../pages/user/SearchResult";
@@ -68,6 +69,7 @@ const AppRouter = () => {
                     <Route path="service/:id" element={<ServiceDetail />} />
                     <Route path="search-result" element={<SearchResult />} />
                     <Route path="provider-store/:profileId" element={<ProviderStore />} />
+                    <Route path="booking/:id" element={<BookingPage />} />
                     <Route path="provider-store/:profileId/service/:serviceId" element={<ServiceDetail />} />
                 </Route>
 

@@ -11,4 +11,12 @@ public interface ServicePackageRepository
     List<ServicePackage> findByService_ServiceIdOrderByCreatedAtAsc(Long serviceId);
 
     void deleteByService_ServiceId(Long serviceId);
+
+    List<ServicePackage> findByIsActiveTrue();
+
+    List<ServicePackage> findByProviderIdAndIsActiveTrue(Long providerId);
+
+    List<ServicePackage> findByProviderIdInAndIsActiveTrue(
+        List<Long> providerIds);
+
 }

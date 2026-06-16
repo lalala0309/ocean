@@ -15,103 +15,12 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
-    getStoreCategories,
+    getStoreCategoriesByProvider,
     getStoreServicesByCategory
 } from "../../api/StoreApi";
 
 import { getPublicProviderProfile } from "../../api/ProviderApi";
 
-const serviceCategories = [
-    { id: 1, name: "Vệ sinh", count: 12, image: "/service/dondep.jpg" },
-    { id: 2, name: "Máy lạnh", count: 6, image: "/service/maylanh.jpg" },
-    { id: 3, name: "Nấu ăn", count: 5, image: "/service/daubep.jpg" },
-    { id: 4, name: "Thú cưng", count: 4, image: "/service/spathucung.jpg" },
-];
-
-const servicePackages = {
-    1: [
-        {
-            id: 1,
-            name: "Vệ sinh nhà cơ bản",
-            description: "Dọn dẹp phòng khách, phòng ngủ, bếp, nhà tắm.",
-            price: "250.000đ",
-            rating: 4.8,
-            booked: 412,
-            image: "/service/dondep.jpg",
-            tag: "Bán chạy",
-        },
-        {
-            id: 2,
-            name: "Vệ sinh tổng quát",
-            description: "Vệ sinh toàn bộ nhà, lau chùi kỹ các khu vực.",
-            price: "500.000đ",
-            rating: 4.9,
-            booked: 318,
-            image: "/service/dondep.jpg",
-            tag: "Yêu thích",
-        },
-        {
-            id: 3,
-            name: "Vệ sinh theo giờ",
-            description: "Linh hoạt theo thời gian bạn chọn. Tối thiểu 2 giờ.",
-            price: "120.000đ/giờ",
-            rating: 4.7,
-            booked: 156,
-            image: "/service/dondep.jpg",
-        },
-        {
-            id: 4,
-            name: "Vệ sinh chuyên sâu",
-            description: "Loại bỏ bụi bẩn cứng đầu, vệ sinh kỹ từng khu vực.",
-            price: "800.000đ",
-            rating: 4.9,
-            booked: 203,
-            image: "/service/dondep.jpg",
-        },
-        {
-            id: 5,
-            name: "Khử khuẩn nhà cửa",
-            description: "Phun khử khuẩn, làm sạch không gian sống an toàn.",
-            price: "300.000đ",
-            rating: 4.8,
-            booked: 98,
-            image: "/service/dondep.jpg",
-        },
-    ],
-    2: [
-        {
-            id: 6,
-            name: "Vệ sinh máy lạnh treo tường",
-            description: "Làm sạch dàn lạnh, lưới lọc và kiểm tra hoạt động.",
-            price: "180.000đ",
-            rating: 4.8,
-            booked: 120,
-            image: "/service/maylanh.jpg",
-        },
-    ],
-    3: [
-        {
-            id: 7,
-            name: "Nấu bữa ăn gia đình",
-            description: "Chuẩn bị bữa ăn tại nhà theo thực đơn đã chọn.",
-            price: "350.000đ",
-            rating: 4.9,
-            booked: 88,
-            image: "/service/daubep.jpg",
-        },
-    ],
-    4: [
-        {
-            id: 8,
-            name: "Tắm thú cưng tại nhà",
-            description: "Tắm, sấy và chăm sóc cơ bản cho thú cưng.",
-            price: "180.000đ",
-            rating: 5,
-            booked: 214,
-            image: "/service/spathucung.jpg",
-        },
-    ],
-};
 
 const aiSuggestions = [
     {
@@ -184,6 +93,12 @@ export default function ProviderStore() {
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
 
+    const filterServicesByProvider = (list) => {
+        return list.filter(
+            (service) => Number(service.providerId) === Number(profileId)
+        );
+    };
+
     useEffect(() => {
         window.scrollTo(0, 0);
     }, [profileId]);
@@ -191,18 +106,11 @@ export default function ProviderStore() {
     useEffect(() => {
         const loadStore = async () => {
             try {
-                const data = await getPublicProviderProfile(profileId);
-
-                console.log("STORE DATA:", data);
+                const data = await getPublicProviderProfile(profileId)
 
                 setStore(data);
 
-                const categoryData = await getStoreCategories();
-
-                const providerCategories = categoryData.filter(
-                    (item) => item.parentId !== null
-                );
-
+                const providerCategories = await getStoreCategoriesByProvider(profileId);
                 setCategories(providerCategories);
 
                 // load category đầu tiên
@@ -211,14 +119,11 @@ export default function ProviderStore() {
 
                     setSelectedService(firstCategory.categoryId);
 
-                    const serviceData =
-                        await getStoreServicesByCategory(
-                            firstCategory.categoryId
-                        );
+                    const serviceData = await getStoreServicesByCategory(
+                        firstCategory.categoryId
+                    );
 
-                    setServices(serviceData);
-
-                    console.log("SERVICES:", serviceData);
+                    setServices(filterServicesByProvider(serviceData));
                 }
 
             } catch (error) {
@@ -463,13 +368,15 @@ export default function ProviderStore() {
                                                 </button>
 
                                                 <button
-                                                    onClick={() =>
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+
                                                         setFavorites((prev) =>
                                                             prev.includes(item.id)
                                                                 ? prev.filter((id) => id !== item.id)
                                                                 : [...prev, item.id]
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                     className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all ${
                                                         favorites.includes(item.id)
                                                             ? "border-red-300 bg-red-50 text-red-500"
@@ -545,12 +452,12 @@ export default function ProviderStore() {
                                                         )
                                                     );
 
-                                                    setServices(allServices.flat());
+                                                    setServices(filterServicesByProvider(allServices.flat()));
                                                     return;
                                                 }
 
                                                 const serviceData = await getStoreServicesByCategory(item.id);
-                                                setServices(serviceData);
+                                                setServices(filterServicesByProvider(serviceData));
                                             }}
                                             className={`flex h-[72px] items-center rounded-xl border bg-white px-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
                                                 selectedService === item.id
@@ -662,13 +569,15 @@ export default function ProviderStore() {
                                                 </button>
 
                                                 <button
-                                                    onClick={() =>
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+
                                                         setFavorites((prev) =>
                                                             prev.includes(item.serviceId)
                                                                 ? prev.filter((id) => id !== item.serviceId)
                                                                 : [...prev, item.serviceId]
-                                                        )
-                                                    }
+                                                        );
+                                                    }}
                                                     className={`rounded-lg border p-2 transition-all ${
                                                         favorites.includes(item.serviceId)
                                                             ? "border-red-300 bg-red-50 text-red-500"

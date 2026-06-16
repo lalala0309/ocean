@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.auth_service.dto.ChangePasswordRequestDTO;
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
 import com.auth_service.dto.UpdateUserInfoRequestDTO;
@@ -151,4 +152,45 @@ public class UserController {
         }
     }
 
+    @PutMapping("/internal/{authId}/status")
+    public ResponseEntity<?> updateUserStatus(
+            @PathVariable Long authId,
+            @RequestParam("status") String status) {
+        try {
+            return ResponseEntity.ok(
+                    userService.updateUserStatus(authId, status));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    @PostMapping("/internal/{authId}/cover")
+    public ResponseEntity<?> uploadInternalUserCover(
+            @PathVariable Long authId,
+            @RequestParam("cover") MultipartFile file) {
+        try {
+            return ResponseEntity.ok(
+                    userService.uploadInternalUserCover(authId, file));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // đổi mk
+    @PutMapping("/internal/{authId}/password")
+    public ResponseEntity<?> changeInternalUserPassword(
+            @PathVariable Long authId,
+            @RequestBody ChangePasswordRequestDTO request) {
+        try {
+            userService.changeInternalUserPassword(authId, request);
+
+            return ResponseEntity.ok(
+                    Map.of("message", "Đổi mật khẩu thành công"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
 }

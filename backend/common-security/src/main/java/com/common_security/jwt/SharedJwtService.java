@@ -14,7 +14,7 @@ import io.jsonwebtoken.security.Keys;
 @Service
 public class SharedJwtService {
 
-    private final SecretKey signingKey; // đổi Key → SecretKey
+    private final SecretKey signingKey;
     private final long expirationMillis;
 
     public SharedJwtService(String secret, long expirationMillis) {

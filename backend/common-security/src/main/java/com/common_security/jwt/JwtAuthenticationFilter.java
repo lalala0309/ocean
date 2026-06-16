@@ -59,8 +59,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().setAuthentication(authentication);
             }
         } catch (Exception ex) {
-            // Invalid token: log and continue without setting authentication
-            // This allows public endpoints to remain accessible
         }
 
         // Continue filter chain

@@ -1,4 +1,4 @@
-import apiClient from "./apiClient";
+import apiClient, { authHeaders } from "./apiClient";
 
 const PROVIDER_BASE = "/api/providers";
 
@@ -229,9 +229,24 @@ export const uploadStaffCoverByAuthId = async (authId, file) => {
   return response.data;
 };
 
+
 export const getMyEmployeeProfile = async (userId) => {
+  const token = localStorage.getItem("token");
+
   const response = await apiClient.get(
-    `${PROVIDER_BASE}/employees/me/${userId}`
+    `${PROVIDER_BASE}/employees/me/${userId}`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+
+  return response.data;
+};
+
+export const changeStaffPasswordByAuthId = async (authId, payload) => {
+  const response = await apiClient.put(
+    `/api/users/internal/${authId}/password`,
+    payload
   );
   return response.data;
 };

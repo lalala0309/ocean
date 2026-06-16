@@ -17,7 +17,6 @@ import com.provider_service.dto.ProviderEmployeeResponseDTO;
 import com.provider_service.dto.UpdateProviderEmployeeRequestDTO;
 import com.provider_service.service.ProviderEmployeeService;
 
-
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -35,19 +34,19 @@ public class ProviderEmployeeController {
                 providerEmployeeService.getEmployeesByProviderUserId(providerUserId));
     }
 
-        @PostMapping("/{providerUserId}/employees")
-        public ResponseEntity<?> createEmployee(
-                @PathVariable Long providerUserId,
-                @RequestBody CreateEmployeeRequestDTO request) {
+    @PostMapping("/{providerUserId}/employees")
+    public ResponseEntity<?> createEmployee(
+            @PathVariable Long providerUserId,
+            @RequestBody CreateEmployeeRequestDTO request) {
         try {
-                return ResponseEntity.ok(
-                        providerEmployeeService.createEmployee(providerUserId, request));
+            return ResponseEntity.ok(
+                    providerEmployeeService.createEmployee(providerUserId, request));
         } catch (RuntimeException e) {
-                return ResponseEntity
-                        .badRequest()
-                        .body(java.util.Map.of("message", e.getMessage()));
+            return ResponseEntity
+                    .badRequest()
+                    .body(java.util.Map.of("message", e.getMessage()));
         }
-        }
+    }
 
     @PutMapping("/employees/{employeeId}/toggle-active")
     public ResponseEntity<?> toggleEmployeeActive(
@@ -58,41 +57,36 @@ public class ProviderEmployeeController {
     }
 
     @PutMapping("/employees/{employeeId}")
-        public ResponseEntity<?> updateEmployee(
-                @PathVariable Long employeeId,
-                @RequestBody UpdateProviderEmployeeRequestDTO request) {
+    public ResponseEntity<?> updateEmployee(
+            @PathVariable Long employeeId,
+            @RequestBody UpdateProviderEmployeeRequestDTO request) {
         try {
-                return ResponseEntity.ok(
-                        providerEmployeeService.updateEmployee(employeeId, request));
+            return ResponseEntity.ok(
+                    providerEmployeeService.updateEmployee(employeeId, request));
         } catch (RuntimeException e) {
-                return ResponseEntity
-                        .badRequest()
-                        .body(Map.of("message", e.getMessage()));
+            return ResponseEntity
+                    .badRequest()
+                    .body(Map.of("message", e.getMessage()));
         }
     }
 
     @PutMapping("/employees/{employeeId}/toggle-status")
-        public ResponseEntity<ProviderEmployeeResponseDTO> toggleStatus(
-                @PathVariable Long employeeId
-        ) {
+    public ResponseEntity<ProviderEmployeeResponseDTO> toggleStatus(
+            @PathVariable Long employeeId) {
         return ResponseEntity.ok(
-                providerEmployeeService.toggleEmployeeStatus(employeeId)
-        );
-     }
+                providerEmployeeService.toggleEmployeeStatus(employeeId));
+    }
 
-     @DeleteMapping("/employees/{employeeId}")
-        public ResponseEntity<Void> deleteEmployee(@PathVariable Long employeeId) {
+    @DeleteMapping("/employees/{employeeId}")
+    public ResponseEntity<Void> deleteEmployee(@PathVariable Long employeeId) {
         providerEmployeeService.deleteEmployee(employeeId);
         return ResponseEntity.noContent().build();
-        }
+    }
 
-
-     @GetMapping("/employees/me/{userId}")
-        public ResponseEntity<?> getMyEmployeeProfile(
-                @PathVariable Long userId
-        ) {
+    @GetMapping("/employees/me/{userId}")
+    public ResponseEntity<?> getMyEmployeeProfile(
+            @PathVariable Long userId) {
         return ResponseEntity.ok(
-                providerEmployeeService.getMyEmployeeProfile(userId)
-        );
-      }
+                providerEmployeeService.getMyEmployeeProfile(userId));
+    }
 }

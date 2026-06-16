@@ -723,7 +723,7 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                             </div>
 
                             {/* GRID CARD */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2">
                                 {filteredServices.length === 0 ? (
                                     <div className="col-span-4 py-12 text-center text-xs text-slate-400 font-semibold bg-slate-50 border border-dashed border-sky rounded-lg">
                                         Chưa có dịch vụ nào. Nhấn "Thêm dịch vụ mới" để bắt đầu.
