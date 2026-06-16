@@ -37,9 +37,14 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody LoginUserRequestDTO request) {
-        System.out.println("LOGIN API CALLED");
-        LoginUserResponseDTO response = authService.login(request);
-        return ResponseEntity.ok(response);
+        try {
+            System.out.println("LOGIN API CALLED");
+            LoginUserResponseDTO response = authService.login(request);
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", e.getMessage()));
+        }
     }
 
     @PostMapping("/google")

@@ -91,6 +91,9 @@ public class AuthService {
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
                 .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
+        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
+            throw new RuntimeException("Tài khoản của bạn đã bị khóa.");
+        }
 
         boolean isMatch = passwordEncoder.matches(
                 request.getPassword(),

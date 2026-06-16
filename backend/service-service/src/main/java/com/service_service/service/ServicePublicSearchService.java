@@ -2,6 +2,7 @@ package com.service_service.service;
 
 import java.util.List;
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,8 +34,14 @@ public class ServicePublicSearchService {
     }
 
     @Transactional(readOnly = true)
-    public List<PublicPackageSearchDTO> getActivePackages() {
-        return servicePackageRepository.findByIsActiveTrue()
+    public List<PublicPackageSearchDTO> searchPackages(
+            String keyword,
+            Long categoryId
+    ) {
+        String searchKeyword = keyword == null ? "" : keyword.trim();
+
+        return servicePackageRepository
+                .searchPublicPackages(searchKeyword, categoryId, PageRequest.of(0, 40))
                 .stream()
                 .map(this::toPackageDTO)
                 .toList();

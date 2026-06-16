@@ -36,11 +36,13 @@ export const searchServicesFull = async ({
 // ======================
 const GUEST_SEARCH_BASE = "/api/search";
 
-export const searchGuestServices = async (params = {}) => {
-  const response = await apiClient.get(
-    `${GUEST_SEARCH_BASE}/guest`,
-    { params }
-  );
+export const searchGuestServices = async ({ keyword, categoryId } = {}) => {
+  const response = await apiClient.get(`${GUEST_SEARCH_BASE}/guest`, {
+    params: {
+      keyword: keyword || "",
+      categoryId: categoryId || null,
+    },
+  });
 
   return response.data;
 };
@@ -61,10 +63,7 @@ export const getProvidersByAdminCategory = async (categoryId) => {
 export const getProvidersByIds = async (ids) => {
   if (!ids || ids.length === 0) return [];
 
-  const response = await apiClient.post(
-    "/api/search/by-ids",
-    ids
-  );
+  const response = await apiClient.post("/api/search/by-ids", ids);
 
   return response.data;
 };
@@ -83,12 +82,8 @@ export const getAdminCategories = async () => {
 export const buildImageUrl = (url) => {
   if (!url) return null;
 
-  if (url.startsWith("http")) {
+  if (url.startsWith("http") || url.startsWith("blob:")) {
     return url;
-  }
-
-  if (url.startsWith("/uploads/services/")) {
-    return `http://localhost:8082${url}`;
   }
 
   return `http://localhost:8080${url}`;

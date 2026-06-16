@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import com.search_service.dto.PublicCategorySearchDTO;
 import com.search_service.dto.PublicPackageSearchDTO;
@@ -47,5 +48,7 @@ public interface ServiceClient {
     List<PublicCategorySearchDTO> getActiveCategories();
 
     @GetMapping("/api/services/public-search/packages")
-    List<PublicPackageSearchDTO> getActivePackages();
+    List<PublicPackageSearchDTO> searchPackages(
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "categoryId", required = false) Long categoryId);
 }

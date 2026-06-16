@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.service_service.dto.PublicCategorySearchDTO;
@@ -25,7 +26,10 @@ public class ServicePublicSearchController {
     }
 
     @GetMapping("/packages")
-    public List<PublicPackageSearchDTO> getActivePackages() {
-        return servicePublicSearchService.getActivePackages();
+    public List<PublicPackageSearchDTO> searchPackages(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long categoryId
+    ) {
+        return servicePublicSearchService.searchPackages(keyword, categoryId);
     }
 }

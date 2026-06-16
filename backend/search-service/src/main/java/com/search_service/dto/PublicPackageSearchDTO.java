@@ -29,4 +29,7 @@ public class PublicPackageSearchDTO {
     private String parentCategoryName;
 
     private String imageUrl;
+
+    private String providerName;
+    private String providerAvatar;
 }

@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import com.search_service.dto.ProviderPublicSearchDTO;
+import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.external.ProviderProfileResponseDTO;
 
 @FeignClient(name = "PROVIDER-SERVICE")
@@ -23,11 +23,11 @@ public interface ProviderClient {
     List<ProviderProfileResponseDTO> getProvidersByIds(
             @RequestBody List<Long> ids);
 
-    @GetMapping("/api/providers/profile/{providerId}")
-    ProviderProfileResponseDTO getProviderById(
-            @PathVariable("providerId") Long providerId);
+    @GetMapping("/api/providers/internal/search")
+    List<ProviderSearchItemDTO> searchProviders(
+            @RequestParam(value = "keyword", required = false) String keyword);
 
-    @GetMapping("/api/providers/public-search/active")
-    List<ProviderPublicSearchDTO> getActiveProviders(
-            @RequestParam(required = false) Long serviceCategoryId);
+    @GetMapping("/api/providers/internal/by-ids")
+    List<ProviderSearchItemDTO> getProviderSearchItemsByIds(
+            @RequestParam("ids") List<Long> ids);
 }
