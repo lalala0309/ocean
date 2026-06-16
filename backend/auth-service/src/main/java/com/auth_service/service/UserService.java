@@ -10,9 +10,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.auth_service.dto.ChangePasswordRequestDTO;
 import com.auth_service.dto.ProfileResponseDTO;
 import com.auth_service.dto.UpdateProfileRequestDTO;
 import com.auth_service.dto.UpdateUserInfoRequestDTO;
@@ -33,6 +35,8 @@ public class UserService {
 
     @Value("${app.upload.customer-cover-dir}")
     private String customerCoverDir;
+
+    private final PasswordEncoder passwordEncoder;
 
     public List<UserResponseDTO> getAllUsers() {
         List<AuthUser> users = authUserRepository.findAll();
@@ -256,6 +260,8 @@ public class UserService {
                 .fullName(user.getFullName())
                 .email(user.getEmail())
                 .phone(user.getPhone())
+                .avatarUrl(user.getAvatarUrl())
+                .coverUrl(user.getCoverUrl())
                 .dateOfBirth(user.getDateOfBirth())
                 .gender(user.getGender())
                 .build();
@@ -318,6 +324,145 @@ public class UserService {
                 .dateOfBirth(saved.getDateOfBirth())
                 .gender(saved.getGender())
                 .build();
+    }
+
+    public UserInfoResponseDTO uploadInternalUserCover(Long authId, MultipartFile file) {
+        try {
+            AuthUser user = authUserRepository.findById(authId)
+                    .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
+
+            if (file == null || file.isEmpty()) {
+                throw new RuntimeException("Vui lòng chọn ảnh bìa.");
+            }
+
+            String contentType = file.getContentType();
+
+            if (contentType == null || !contentType.startsWith("image/")) {
+                throw new RuntimeException("File upload phải là hình ảnh.");
+            }
+
+            String originalFilename = file.getOriginalFilename();
+            String extension = ".jpg";
+
+            if (originalFilename != null && originalFilename.contains(".")) {
+                extension = originalFilename.substring(originalFilename.lastIndexOf("."));
+            }
+
+            String fileName = "employee_"
+                    + user.getAuthId()
+                    + "_cover_"
+                    + System.currentTimeMillis()
+                    + extension;
+
+            Path uploadPath = Paths.get("uploads/employees/covers");
+
+            if (!Files.exists(uploadPath)) {
+                Files.createDirectories(uploadPath);
+            }
+
+            Path filePath = uploadPath.resolve(fileName);
+
+            Files.copy(
+                    file.getInputStream(),
+                    filePath,
+                    StandardCopyOption.REPLACE_EXISTING);
+
+            String coverUrl = "/uploads/employees/covers/" + fileName;
+
+            user.setCoverUrl(coverUrl);
+            user.setUpdatedAt(LocalDateTime.now());
+
+            AuthUser saved = authUserRepository.save(user);
+
+            return UserInfoResponseDTO.builder()
+                    .authId(saved.getAuthId())
+                    .fullName(saved.getFullName())
+                    .email(saved.getEmail())
+                    .phone(saved.getPhone())
+                    .dateOfBirth(saved.getDateOfBirth())
+                    .gender(saved.getGender())
+                    .avatarUrl(saved.getAvatarUrl())
+                    .coverUrl(saved.getCoverUrl())
+                    .status(saved.getStatus())
+                    .lastLoginAt(saved.getLastLoginAt())
+                    .build();
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh bìa nhân viên.");
+        }
+    }
+
+    public UserInfoResponseDTO updateUserStatus(Long authId, String status) {
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
+
+        user.setStatus(status);
+        user.setUpdatedAt(LocalDateTime.now());
+
+        AuthUser saved = authUserRepository.save(user);
+
+        return UserInfoResponseDTO.builder()
+                .authId(saved.getAuthId())
+                .fullName(saved.getFullName())
+                .email(saved.getEmail())
+                .phone(saved.getPhone())
+                .dateOfBirth(saved.getDateOfBirth())
+                .gender(saved.getGender())
+                .avatarUrl(saved.getAvatarUrl())
+                .coverUrl(saved.getCoverUrl())
+                .status(saved.getStatus())
+                .lastLoginAt(saved.getLastLoginAt())
+                .build();
+    }
+
+    // Đổi mk
+    public void changeInternalUserPassword(
+            Long authId,
+            ChangePasswordRequestDTO request) {
+
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
+
+        if (request.getCurrentPassword() == null || request.getCurrentPassword().isBlank()) {
+            throw new RuntimeException("Vui lòng nhập mật khẩu hiện tại.");
+        }
+
+        if (request.getNewPassword() == null || request.getNewPassword().isBlank()) {
+            throw new RuntimeException("Vui lòng nhập mật khẩu mới.");
+        }
+
+        if (request.getConfirmPassword() == null || request.getConfirmPassword().isBlank()) {
+            throw new RuntimeException("Vui lòng xác nhận mật khẩu mới.");
+        }
+
+        if (request.getNewPassword().length() < 6) {
+            throw new RuntimeException("Mật khẩu mới phải có ít nhất 6 ký tự.");
+        }
+
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new RuntimeException("Mật khẩu xác nhận không khớp.");
+        }
+
+        if (user.getPasswordHash() == null || user.getPasswordHash().isBlank()) {
+            throw new RuntimeException("Tài khoản này không hỗ trợ đổi mật khẩu.");
+        }
+
+        if (!passwordEncoder.matches(
+                request.getCurrentPassword(),
+                user.getPasswordHash())) {
+            throw new RuntimeException("Mật khẩu hiện tại không đúng.");
+        }
+
+        if (passwordEncoder.matches(
+                request.getNewPassword(),
+                user.getPasswordHash())) {
+            throw new RuntimeException("Mật khẩu mới không được trùng mật khẩu cũ.");
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        user.setUpdatedAt(java.time.LocalDateTime.now());
+
+        authUserRepository.save(user);
     }
 
     /*

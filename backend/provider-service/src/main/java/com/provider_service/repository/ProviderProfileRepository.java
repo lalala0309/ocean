@@ -4,6 +4,10 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.Collection;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.provider_service.entity.ProviderProfile;
 
@@ -29,4 +33,37 @@ public interface ProviderProfileRepository
     List<ProviderProfile> findByUserIdIn(List<Long> userIds);
 
     List<ProviderProfile> findByProfileIdIn(List<Long> profileIds);
+
+    List<ProviderProfile> findByStatus(String status);
+
+    List<ProviderProfile> findByStatusAndServiceCategoryId(
+            String status,
+            Long serviceCategoryId
+    );
+
+    @Query("""
+        SELECT p
+        FROM ProviderProfile p
+        WHERE p.status = 'ACTIVE'
+        AND (
+            :keyword IS NULL
+            OR :keyword = ''
+            OR LOWER(p.shopName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        )
+        ORDER BY p.ratingAvg DESC, p.createdAt DESC
+    """)
+    List<ProviderProfile> searchActiveProvidersByKeyword(
+            @Param("keyword") String keyword,
+            Pageable pageable
+    );
+
+    @Query("""
+        SELECT p
+        FROM ProviderProfile p
+        WHERE p.profileId IN :profileIds
+    """)
+    List<ProviderProfile> findProvidersByIdsForGuestSearch(
+            @Param("profileIds") Collection<Long> profileIds
+    );
 }
