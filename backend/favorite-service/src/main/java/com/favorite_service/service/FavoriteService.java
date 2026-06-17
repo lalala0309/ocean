@@ -1,9 +1,15 @@
 package com.favorite_service.service;
 
 import java.util.List;
+import java.math.BigDecimal;
 
 import org.springframework.stereotype.Service;
 
+import com.favorite_service.dto.ServicePackageInfoDTO;
+import com.favorite_service.client.ServiceClient;
+import com.favorite_service.dto.ServiceInfoDTO;
+import com.favorite_service.client.ProviderClient;
+import com.favorite_service.dto.ProviderInfoDTO;
 import com.favorite_service.dto.FavoriteResponseDTO;
 import com.favorite_service.entity.Favorite;
 import com.favorite_service.entity.FavoriteLog;
@@ -20,6 +26,8 @@ public class FavoriteService {
 
     private final FavoriteRepository favoriteRepository;
     private final FavoriteLogRepository favoriteLogRepository;
+    private final ServiceClient serviceClient;
+    private final ProviderClient providerClient;
 
     public void addServiceFavorite(Long authId, Long serviceId) {
         boolean exists = favoriteRepository.existsByAuthIdAndTargetIdAndTargetType(
@@ -32,17 +40,20 @@ public class FavoriteService {
             return;
         }
 
+        ServiceInfoDTO serviceInfo =
+                serviceClient.getServiceById(serviceId);
+
         Favorite favorite = Favorite.builder()
                 .authId(authId)
                 .targetId(serviceId)
                 .targetType(FavoriteType.SERVICE)
                 .serviceId(serviceId)
-                .providerId(null)
+                .providerId(serviceInfo.getProviderId())
                 .build();
 
         favoriteRepository.save(favorite);
 
-        saveLog(authId, serviceId, FavoriteType.SERVICE, null, serviceId, FavoriteAction.ADD);
+        saveLog(authId, serviceId, FavoriteType.SERVICE, serviceInfo.getProviderId(), serviceId, FavoriteAction.ADD);
     }
 
     public void removeServiceFavorite(Long authId, Long serviceId) {
@@ -98,14 +109,51 @@ public class FavoriteService {
     }
 
     private FavoriteResponseDTO toResponseDTO(Favorite favorite) {
+
+        ServiceInfoDTO serviceInfo = serviceClient.getServiceById(favorite.getServiceId());
+
+        Long providerId = favorite.getProviderId();
+
+        if (providerId == null) {
+                providerId = serviceInfo.getProviderId();
+        }
+
+        ProviderInfoDTO providerInfo = providerClient.getProviderProfile(providerId);
+
+        List<ServicePackageInfoDTO> packages =
+                serviceClient.getPackagesByService(favorite.getServiceId());
+
+        BigDecimal minPrice = packages.stream()
+                .map(ServicePackageInfoDTO::getBasePrice)
+                .filter(price -> price != null)
+                .min(BigDecimal::compareTo)
+                .orElse(null);
+
+        Integer packageCount = packages.size();
+
         return FavoriteResponseDTO.builder()
                 .favoriteId(favorite.getFavoriteId())
                 .authId(favorite.getAuthId())
                 .targetId(favorite.getTargetId())
                 .targetType(favorite.getTargetType())
-                .providerId(favorite.getProviderId())
+
+                .providerId(providerId)
                 .serviceId(favorite.getServiceId())
+
+                .serviceName(serviceInfo.getName())
+                .serviceImageUrl(serviceInfo.getImageUrl())
+                .shortDescription(serviceInfo.getShortDescription())
+
+                .parentCategoryName(serviceInfo.getParentCategoryName())
+                .categoryName(serviceInfo.getCategoryName())
+
+                .providerName(providerInfo.getShopName())
+                .providerAvatar(providerInfo.getAvatarUrl())
+
+                .minPrice(minPrice)
+                .packageCount(packageCount)
+
                 .createdAt(favorite.getCreatedAt())
                 .build();
-    }
+        }
 }

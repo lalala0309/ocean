@@ -24,8 +24,20 @@ public class FavoriteResponseDTO {
     private FavoriteType targetType;
 
     private Long providerId;
-
     private Long serviceId;
+
+    private String serviceName;
+    private String serviceImageUrl;
+    private String shortDescription;
+
+    private String providerName;
+    private String providerAvatar;
+
+    private String parentCategoryName;
+    private String categoryName;
+
+    private java.math.BigDecimal minPrice;
+    private Integer packageCount;
 
     private LocalDateTime createdAt;
 }

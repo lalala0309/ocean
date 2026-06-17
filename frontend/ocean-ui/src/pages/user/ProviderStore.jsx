@@ -97,6 +97,7 @@ export default function ProviderStore() {
     const [store, setStore] = useState(null);
     const [categories, setCategories] = useState([]);
     const [services, setServices] = useState([]);
+    const [serviceCounts, setServiceCounts] = useState({});
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
 
@@ -120,17 +121,30 @@ export default function ProviderStore() {
                 const providerCategories = await getStoreCategoriesByProvider(profileId);
                 setCategories(providerCategories);
 
-                // load category đầu tiên
-                if (providerCategories.length > 0) {
-                    const firstCategory = providerCategories[0];
+                const counts = {};
 
-                    setSelectedService(firstCategory.categoryId);
-
+                for (const category of providerCategories) {
                     const serviceData = await getStoreServicesByCategory(
-                        firstCategory.categoryId
+                        category.categoryId
                     );
 
-                    setServices(filterServicesByProvider(serviceData));
+                    counts[category.categoryId] =
+                        filterServicesByProvider(serviceData).length;
+                }
+
+                setServiceCounts(counts);
+
+                // mặc định load tất cả dịch vụ của cửa hàng
+                setSelectedService("all");
+
+                if (providerCategories.length > 0) {
+                const allServices = await Promise.all(
+                    providerCategories.map((category) =>
+                    getStoreServicesByCategory(category.categoryId)
+                    )
+                );
+
+                setServices(filterServicesByProvider(allServices.flat()));
                 }
 
             } catch (error) {
@@ -148,7 +162,7 @@ export default function ProviderStore() {
         ...categories.map((item) => ({
             id: item.categoryId,
             name: item.name,
-            count: item.partnerCount ?? 0,
+            count: serviceCounts[item.categoryId] ?? 0,
             image: "/service/spathucung.jpg",
         })),
     ];
@@ -502,6 +516,13 @@ export default function ProviderStore() {
                                                     <div>
                                                         <p className="text-[14px] font-extrabold text-navy">
                                                             Tất cả
+                                                        </p>
+
+                                                        <p className="mt-0.5 text-[12px] text-teal">
+                                                            {Object.values(serviceCounts).reduce(
+                                                                (sum, count) => sum + count,
+                                                                0
+                                                            )} gói
                                                         </p>
 
                                                     </div>

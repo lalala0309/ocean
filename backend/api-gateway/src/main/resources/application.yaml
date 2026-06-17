@@ -40,10 +40,14 @@ spring:
           predicates:
             - Path=/api/auth/**,/api/users/**
 
+<<<<<<< HEAD
         - id: auth-uploads
+=======
+        - id: auth-upload
+>>>>>>> c6a7298 (Update favorites, staff count and service display)
           uri: lb://AUTH-SERVICE
           predicates:
-            - Path=/uploads/customers/**
+            - Path=/uploads/customers/**,/uploads/employees/**
 
         - id: provider-service
           uri: lb://PROVIDER-SERVICE
