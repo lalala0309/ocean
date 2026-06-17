@@ -1,15 +1,10 @@
-<<<<<<< HEAD
 import React, { useEffect, useState } from "react";
 import { Users, ArrowLeft, CheckCircle2, Lock, Ban } from "lucide-react";
-=======
-import { ArrowLeft, Ban, CheckCircle2, Lock, Users } from "lucide-react";
-import { useEffect, useState } from "react";
+
 import { getProviderProfile, getProviderEmployees } from "../../api/ProviderApi";
->>>>>>> c6a7298 (Update favorites, staff count and service display)
 import CustomerDetail from "../../components/layouts/admin/CustomerDetail";
 import ProviderDetail from "../../components/layouts/admin/ProviderDetail";
 import StaffList from "../../components/layouts/admin/StaffList";
-import { getProviderProfile } from "../../api/ProviderApi";
 
 const UserManagement = () => {
   const [mainTab, setMainTab] = useState("providers");
