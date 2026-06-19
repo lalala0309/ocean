@@ -21,6 +21,13 @@ import {
 
 import { getPublicProviderProfile } from "../../api/ProviderApi";
 
+import ServiceCard from "../../components/card/ServiceCard";
+
+import {
+    addFavoriteService,
+    getFavoriteServices,
+    removeFavoriteService,
+} from "../../api/FavoriteApi";
 
 const aiSuggestions = [
     {
@@ -86,12 +93,14 @@ export default function ProviderStore() {
     const navigate = useNavigate();
     const [selectedService, setSelectedService] = useState("all");
     const [categoryPage, setCategoryPage] = useState(0);
-    const [favorites, setFavorites] = useState([]);
+    const [favoriteIds, setFavoriteIds] = useState(new Set());
     const [store, setStore] = useState(null);
     const [categories, setCategories] = useState([]);
     const [services, setServices] = useState([]);
+    const [serviceCounts, setServiceCounts] = useState({});
     const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
+    const [favorites, setFavorites] = useState([]);
 
     const filterServicesByProvider = (list) => {
         return list.filter(
@@ -113,17 +122,30 @@ export default function ProviderStore() {
                 const providerCategories = await getStoreCategoriesByProvider(profileId);
                 setCategories(providerCategories);
 
-                // load category đầu tiên
-                if (providerCategories.length > 0) {
-                    const firstCategory = providerCategories[0];
+                const counts = {};
 
-                    setSelectedService(firstCategory.categoryId);
-
+                for (const category of providerCategories) {
                     const serviceData = await getStoreServicesByCategory(
-                        firstCategory.categoryId
+                        category.categoryId
                     );
 
-                    setServices(filterServicesByProvider(serviceData));
+                    counts[category.categoryId] =
+                        filterServicesByProvider(serviceData).length;
+                }
+
+                setServiceCounts(counts);
+
+                // mặc định load tất cả dịch vụ của cửa hàng
+                setSelectedService("all");
+
+                if (providerCategories.length > 0) {
+                const allServices = await Promise.all(
+                    providerCategories.map((category) =>
+                    getStoreServicesByCategory(category.categoryId)
+                    )
+                );
+
+                setServices(filterServicesByProvider(allServices.flat()));
                 }
 
             } catch (error) {
@@ -141,7 +163,7 @@ export default function ProviderStore() {
         ...categories.map((item) => ({
             id: item.categoryId,
             name: item.name,
-            count: item.partnerCount ?? 0,
+            count: serviceCounts[item.categoryId] ?? 0,
             image: "/service/spathucung.jpg",
         })),
     ];
@@ -163,6 +185,43 @@ export default function ProviderStore() {
     const selectedCategory = categories.find(
         (item) => item.categoryId === selectedService
     );
+
+    useEffect(() => {
+        const loadFavorites = async () => {
+            try {
+                const data = await getFavoriteServices();
+                setFavoriteIds(new Set(data.map((item) => item.serviceId)));
+            } catch (error) {
+                console.error("Load favorites failed:", error);
+            }
+        };
+
+        loadFavorites();
+    }, []);
+
+    const handleToggleFavorite = async (serviceId) => {
+        try {
+            if (favoriteIds.has(serviceId)) {
+                await removeFavoriteService(serviceId);
+
+                setFavoriteIds((prev) => {
+                    const next = new Set(prev);
+                    next.delete(serviceId);
+                    return next;
+                });
+            } else {
+                await addFavoriteService(serviceId);
+
+                setFavoriteIds((prev) => {
+                    const next = new Set(prev);
+                    next.add(serviceId);
+                    return next;
+                });
+            }
+        } catch (error) {
+            console.error("Toggle favorite failed:", error);
+        }
+    };
 
     if (loading) {
         return (
@@ -383,14 +442,7 @@ export default function ProviderStore() {
                                                             : "border-pink-200 text-pink-500 hover:bg-pink-50"
                                                     }`}
                                                 >
-                                                    <Heart
-                                                        size={16}
-                                                        fill={
-                                                            favorites.includes(item.id)
-                                                                ? "currentColor"
-                                                                : "none"
-                                                        }
-                                                    />
+                                                    <Heart size={16} fill="none" />
                                                 </button>
                                             </div>
                                         </div>
@@ -476,6 +528,13 @@ export default function ProviderStore() {
                                                             Tất cả
                                                         </p>
 
+                                                        <p className="mt-0.5 text-[12px] text-teal">
+                                                            {Object.values(serviceCounts).reduce(
+                                                                (sum, count) => sum + count,
+                                                                0
+                                                            )} gói
+                                                        </p>
+
                                                     </div>
                                                 </div>
                                             ) : (
@@ -517,87 +576,29 @@ export default function ProviderStore() {
 
                         <div className="grid grid-cols-5 gap-2">
                             {services.map((item) => (
-                                <div
+                                <ServiceCard
                                     key={item.serviceId}
-                                    onClick={() => handleViewService(item)}
-                                    className="group cursor-pointer overflow-hidden rounded-md border border-sky/25 bg-white shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md"
-                                >
-                                    <div className="relative h-[118px] overflow-hidden bg-sky/20">
-                                        <img
-                                            src={getImageUrl(item.imageUrl)}
-                                            alt={item.name}
-                                            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                        />
-
-                                        {item.tag && (
-                                            <span className="absolute left-2 top-2 rounded-md bg-red-500 px-2 py-1 text-[11px] font-bold text-white">
-                                                {item.tag}
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <div className="p-3">
-                                        <h3 className="line-clamp-1 text-[14px] font-extrabold text-navy">
-                                            {item.name}
-                                        </h3>
-
-                                        <p className="mt-2 line-clamp-2 min-h-[38px] text-[12px] leading-[19px] text-navy/60">
-                                            {item.description}
-                                        </p>
-
-                                        <div className="mt-2 flex items-center gap-1 text-[12px] text-navy/60">
-                                            <Star
-                                                size={13}
-                                                className="fill-amber-500 stroke-amber-500"
-                                            />
-                                            <span className="font-bold text-orange-500">
-                                                {item.rating}
-                                            </span>
-                                            <span>• Đã đặt {item.booked}</span>
-                                        </div>
-
-                                        <div className="mt-3">
-                                            <p className="text-[18px] font-extrabold text-blue-600">
-                                                {item.price}
-                                            </p>
-
-                                            <div className="mt-3 flex items-center gap-2">
-                                                <button
-                                                    className="flex-1 rounded-lg bg-navy py-2 text-[12px] font-bold text-white transition hover:opacity-90"
-                                                >
-                                                    Đặt dịch vụ
-                                                </button>
-
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-
-                                                        setFavorites((prev) =>
-                                                            prev.includes(item.serviceId)
-                                                                ? prev.filter((id) => id !== item.serviceId)
-                                                                : [...prev, item.serviceId]
-                                                        );
-                                                    }}
-                                                    className={`rounded-lg border p-2 transition-all ${
-                                                        favorites.includes(item.serviceId)
-                                                            ? "border-red-300 bg-red-50 text-red-500"
-                                                            : "border-pink-200 text-pink-500 hover:bg-pink-50"
-                                                    }`}
-                                                >
-                                                    <Heart
-                                                        size={16}
-                                                        fill={
-                                                            favorites.includes(item.serviceId)
-                                                                ? "currentColor"
-                                                                : "none"
-                                                        }
-                                                    />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                    </div>
-                                </div>
+                                    item={{
+                                        id: item.serviceId,
+                                        serviceId: item.serviceId,
+                                        title: item.name,
+                                        image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
+                                        location: store?.shopName || "Cửa hàng",
+                                        rating: item.rating ?? store?.ratingAvg ?? 0,
+                                        reviewCount: item.booked ?? store?.ratingCount ?? 0,
+                                        price: item.price || "Liên hệ",
+                                        oldPrice: item.oldPrice,
+                                        badge: item.tag,
+                                        provider: {
+                                            profileId: profileId,
+                                            name: store?.shopName || "Cửa hàng",
+                                            avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
+                                            verified: true,
+                                        },
+                                    }}
+                                    isFavorite={favoriteIds.has(item.serviceId)}
+                                    onToggleFavorite={handleToggleFavorite}
+                                />
                             ))}
                         </div>
 

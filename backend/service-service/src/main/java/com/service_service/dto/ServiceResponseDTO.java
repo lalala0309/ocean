@@ -16,6 +16,11 @@ public class ServiceResponseDTO {
     private Long serviceId;
     private Long categoryId;
     private Long providerId;
+
+
+    private Long parentCategoryId;
+    private String parentCategoryName;
+
     private String categoryName;
 
     private String name;

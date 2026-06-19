@@ -18,8 +18,10 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";
 import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
+
 const BASE_URL = "http://localhost:8080";
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
 const MOCK_PET_SERVICE = {
@@ -74,6 +76,8 @@ export default function ServiceDetail() {
     const service = MOCK_PET_SERVICE;
     const [serviceDetail, setServiceDetail] = useState(null);
     const [activeImg, setActiveImg] = useState("");
+    const [bookingDate, setBookingDate] = useState("");
+    const [bookingTime, setBookingTime] = useState("");
     const [note, setNote] = useState("");
     const [isLiked, setIsLiked] = useState(false);
     const [packages, setPackages] = useState([]);
@@ -120,6 +124,26 @@ export default function ServiceDetail() {
         }
     }, [id]);
 
+    useEffect(() => {
+        const loadFavoriteStatus = async () => {
+            try {
+                const data = await getFavoriteServices();
+
+                const liked = data.some(
+                    (item) => Number(item.serviceId) === Number(id)
+                );
+
+                setIsLiked(liked);
+            } catch (error) {
+                console.error("Load favorite status failed:", error);
+            }
+        };
+
+        if (id) {
+            loadFavoriteStatus();
+        }
+    }, [id]);
+
 
     // STATE ĐỂ PHÓNG TO HÌNH ẢNH ĐÁNH GIÁ (LIGHTBOX)
     const [previewImage, setPreviewImage] = useState(null);
@@ -154,13 +178,13 @@ export default function ServiceDetail() {
         setCurrentPage(1);
     };
 
-const selectedPackage =
-    packages.find(p => p.packageId === selectedOpt);
+    const selectedPackage =
+        packages.find(p => p.packageId === selectedOpt);
 
-const finalPrice =
-    selectedPackage?.basePrice
-        ? Number(selectedPackage.basePrice).toLocaleString("vi-VN") + "đ"
-            : "0đ";
+    const finalPrice =
+        selectedPackage?.basePrice
+            ? Number(selectedPackage.basePrice).toLocaleString("vi-VN") + "đ"
+                : "0đ";
 
     const bookingData = {
         serviceId: serviceDetail?.serviceId,
@@ -181,7 +205,21 @@ const finalPrice =
         finalPrice
     };
     console.log(selectedPackage);
-console.log(bookingData);
+    console.log(bookingData);
+    const handleToggleFavorite = async () => {
+        try {
+            if (isLiked) {
+                await removeFavoriteService(id);
+                setIsLiked(false);
+            } else {
+                await addFavoriteService(id);
+                setIsLiked(true);
+            }
+        } catch (error) {
+            console.error("Toggle favorite failed:", error);
+        }
+    };
+
     return (
         <div className="min-h-screen bg-[#F5EFEB] text-[#2F416D] pb-12px select-none">
 
@@ -359,16 +397,34 @@ console.log(bookingData);
                                     <span className="text-2xl font-black text-red-500">{finalPrice}</span>
                                 </div>
                                 <div className="flex items-center gap-3 w-full sm:w-auto">
-                                    <button className="flex-1 sm:flex-none px-5 py-3 bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border border-black/30 font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98">
-                                        <Heart size={15} /> Thêm yêu thích
+                                    <button
+                                        onClick={handleToggleFavorite}
+                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${
+                                            isLiked
+                                                ? "bg-red-50 border-red-300 text-red-500"
+                                                : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
+                                        }`}
+                                    >
+                                        <Heart
+                                            size={15}
+                                            className={isLiked ? "fill-red-500 text-red-500" : ""}
+                                        />
+                                        {isLiked ? "Đã yêu thích" : "Thêm yêu thích"}
                                     </button>
                                    <button
-                                        onClick={() => navigate(`/user/booking/${serviceDetail.serviceId}`, {
-                                            state: bookingData
+                                        onClick={() => navigate(`/user/booking/${service.id}`, {
+                                            state: {
+                                                service,
+                                                selectedOpt,
+                                                bookingDate,
+                                                bookingTime,
+                                                note,
+                                                finalPrice
+                                            }
                                         })}
                                         className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98"
                                     >
-                                        <CreditCard size={15} /> Đặt Ngay
+                                        <CreditCard size={15} /> Đặt Lịch Ngay
                                     </button>
                                 </div>
                             </div>

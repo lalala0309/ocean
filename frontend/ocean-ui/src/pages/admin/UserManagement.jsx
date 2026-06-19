@@ -1,6 +1,7 @@
 import { ArrowLeft, Ban, CheckCircle2, Lock, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getProviderProfile } from "../../api/ProviderApi";
+
+import { getProviderEmployees, getProviderProfile } from "../../api/ProviderApi";
 import CustomerDetail from "../../components/layouts/admin/CustomerDetail";
 import ProviderDetail from "../../components/layouts/admin/ProviderDetail";
 import StaffList from "../../components/layouts/admin/StaffList";
@@ -15,6 +16,7 @@ const UserManagement = () => {
   const [viewingStaffProvider, setViewingStaffProvider] = useState(null);
 
   const [users, setUsers] = useState([]);
+  const [providerStaffs, setProviderStaffs] = useState([]);
 
   useEffect(() => {
     const loadUsers = async () => {
@@ -31,10 +33,13 @@ const UserManagement = () => {
               try {
                 const profile = await getProviderProfile(user.authId);
 
+                const employees = await getProviderEmployees(user.authId);
+
                 return {
                   ...user,
                   avatarUrl: profile.avatarUrl,
                   shopName: profile.shopName,
+                  staffCount: employees.length,
                 };
               } catch (error) {
                 console.error(
@@ -112,6 +117,7 @@ const UserManagement = () => {
         u.role === "SERVICE_PROVIDER_ORGANIZATION"
     )
     .map((u) => ({
+      authId: u.authId,
       id: `NCC${String(u.authId).padStart(2, "0")}`,
 
       brandName: u.shopName || u.fullName || "Chưa cập nhật",
@@ -145,7 +151,7 @@ const UserManagement = () => {
       address: "Chưa cập nhật",
 
       status: convertStatus(u.status),
-
+      staffCount: u.staffCount || 0,
       staffs: []
     }));
 
@@ -176,9 +182,22 @@ const UserManagement = () => {
   };
 
   const renderStaffStatusBadge = (status) => {
-    if (status === "Sẵn sàng")
-      return <span className="inline-flex items-center justify-center bg-emerald-50 text-emerald-600 border border-emerald-100 px-2.5 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase">Sẵn sàng</span>;
+    if (status === "Hoạt động")
+      return <span className="inline-flex items-center justify-center bg-emerald-50 text-emerald-600 border border-emerald-100 px-2.5 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase">Hoạt động</span>;
     return <span className="inline-flex items-center justify-center bg-sky/30 text-teal border border-sky/40 px-2.5 py-0.5 rounded text-[10px] font-bold tracking-wide uppercase">Đang làm việc</span>;
+  };
+
+  const handleViewStaff = async (provider) => {
+    try {
+      const employees = await getProviderEmployees(provider.authId);
+
+      setProviderStaffs(employees);
+      setViewingStaffProvider(provider.id);
+
+      console.log("Nhân viên:", employees);
+    } catch (error) {
+      console.error("Lỗi lấy danh sách nhân sự:", error);
+    }
   };
 
   const CUSTOMER_STATUS_TABS = ["Tất cả", "Đang hoạt động", "Tạm khóa", "Khóa vĩnh viễn"];
@@ -331,9 +350,9 @@ const UserManagement = () => {
                         <td className="py-2.5 px-3 font-bold text-teal/70">{p.type}</td>
                         <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
                           {p.type === "Tập thể" && (
-                            <button onClick={() => setViewingStaffProvider(p.id)}
+                            <button onClick={() => handleViewStaff(p)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-teal bg-sky/5 rounded border border-sky/40 hover:bg-sky/20 transition-all cursor-pointer shadow-2xs">
-                              <Users size={11} /> {p.staffs.length}
+                              <Users size={11} /> {p.staffCount || 0}
                             </button>
                           )}
                         </td>
@@ -369,6 +388,7 @@ const UserManagement = () => {
       {activeProviderStaff && (
         <StaffList
           provider={activeProviderStaff}
+          staffs={providerStaffs}
           renderStaffStatusBadge={renderStaffStatusBadge}
           onBack={goBack}
         />

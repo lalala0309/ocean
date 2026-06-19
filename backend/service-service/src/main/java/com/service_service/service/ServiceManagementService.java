@@ -143,10 +143,26 @@ public class ServiceManagementService {
                         s.getCategory() != null
                                 ? s.getCategory().getCategoryId()
                                 : null)
+
+
+                .parentCategoryId(
+                    s.getCategory() != null
+                            && s.getCategory().getParent() != null
+                        ? s.getCategory().getParent().getCategoryId()
+                        : null)
+
+                .parentCategoryName(
+                    s.getCategory() != null
+                            && s.getCategory().getParent() != null
+                        ? s.getCategory().getParent().getName()
+                        : null)
+
+
                 .categoryName(
                         s.getCategory() != null
                                 ? s.getCategory().getName()
                                 : null)
+
                 .name(s.getName())
 
                 .imageUrl(s.getImageUrl())
