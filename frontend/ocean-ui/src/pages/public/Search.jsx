@@ -1,53 +1,35 @@
 import { AnimatePresence, motion } from "framer-motion";
 import {
+    CalendarDays,
     Check,
     Loader2,
     MapPin,
     Search,
     Star,
-    Store,
-    X
+    X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { buildImageUrl, searchGuestServices } from "../../api/SearchApi";
-
-const BASE_URL = "http://localhost:8080";
+import {
+    buildImageUrl,
+    getAdminCategories,
+    searchGuestServices,
+} from "../../api/SearchApi";
 
 const fallbackServiceImage = "/service/dondep.jpg";
 
 const resolveUrl = (url) => {
     if (!url) return null;
-    if (url.startsWith("http") || url.startsWith("blob:")) return url;
-
-    const builtUrl = buildImageUrl(url);
-    if (builtUrl) return builtUrl;
-
-    return `${BASE_URL}${url}`;
+    return buildImageUrl(url);
 };
 
-const formatPrice = (price) => {
-    if (!price && price !== 0) return null;
-
-    return new Intl.NumberFormat("vi-VN", {
-        style: "currency",
-        currency: "VND",
-    })
-        .format(price)
-        .replace("₫", "đ");
-};
-
-const formatRating = (value) => {
-    if (!value && value !== 0) return "0.0";
-    const numberValue = Number(value);
-    if (Number.isNaN(numberValue)) return "0.0";
-    return numberValue.toFixed(1);
-};
-
+//Lấy id cửa hàng từ package (frontend lấy id này để ghép package với đúng cửa hàng)
 const getProviderIdFromPackage = (pkg) => {
     return pkg.categoryProviderId || pkg.providerId || null;
 };
 
+
+//Hàm chọn ảnh cho card dịch vụ theo thứ tự ưu tiên
 const getImageUrl = (item, provider) => {
     return (
         resolveUrl(item.thumbnail) ||
@@ -58,34 +40,8 @@ const getImageUrl = (item, provider) => {
     );
 };
 
-const groupPackagesByService = (provider, packages = []) => {
-    const groupedByService = new Map();
 
-    packages.forEach((pkg) => {
-        const serviceKey =
-            pkg.serviceId ||
-            pkg.serviceName ||
-            pkg.categoryName ||
-            pkg.packageId;
-
-        if (!groupedByService.has(serviceKey)) {
-            const relatedPackages = packages.filter(
-                (item) =>
-                    item.serviceId === pkg.serviceId ||
-                    item.serviceName === pkg.serviceName
-            );
-
-            groupedByService.set(serviceKey, {
-                mainPackage: pkg,
-                relatedPackages,
-                provider,
-            });
-        }
-    });
-
-    return Array.from(groupedByService.values());
-};
-
+//Hàm ghép provider với package (provider.profileID===Package.providerId)
 const buildProvidersWithPackages = (providers = [], packages = []) => {
     return providers.map((provider) => {
         const matchedPackages = packages.filter((pkg) => {
@@ -100,9 +56,31 @@ const buildProvidersWithPackages = (providers = [], packages = []) => {
     });
 };
 
+//Không hiển thị nnhều gói cùng một dịch vụ
+const groupPackagesByService = (provider, packages = []) => {
+    const groupedByService = new Map();
+
+    packages.forEach((pkg) => {
+        const serviceKey =
+            pkg.serviceId ||
+            pkg.serviceName ||
+            pkg.categoryName ||
+            pkg.packageId;
+
+        if (!groupedByService.has(serviceKey)) {
+            groupedByService.set(serviceKey, {
+                mainPackage: pkg,
+                provider,
+            });
+        }
+    });
+
+    return Array.from(groupedByService.values());
+};
+
 const SearchServiceCard = ({ item }) => {
     const navigate = useNavigate();
-    const { provider, mainPackage, relatedPackages } = item;
+    const { provider, mainPackage } = item;
 
     const providerAvatar =
         resolveUrl(provider?.avatarUrl) ||
@@ -115,94 +93,85 @@ const SearchServiceCard = ({ item }) => {
         mainPackage.name ||
         "Dịch vụ";
 
-    const price =
-        formatPrice(mainPackage.price) ||
-        formatPrice(mainPackage.minPrice) ||
-        null;
-
     return (
         <div
             onClick={() => navigate("/login")}
-            className="w-full bg-white border border-sky/30 rounded-md overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer select-none relative group flex flex-col justify-between"
+            className="w-full overflow-hidden rounded-xl border border-sky/30 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md cursor-pointer select-none group"
         >
-            <div className="w-full h-24 sm:h-28 overflow-hidden bg-sky/20 relative">
+            <div className="relative h-36 w-full overflow-hidden bg-sky/20">
                 <img
                     src={getImageUrl(mainPackage, provider)}
                     alt={serviceName}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     onError={(e) => {
                         e.currentTarget.src = fallbackServiceImage;
                     }}
                 />
 
                 {(mainPackage.adminCategoryName || mainPackage.categoryName) && (
-                    <span className="absolute bottom-1.5 left-1.5 bg-navy/85 text-beige text-[9px] px-1.5 py-0.5 rounded-md">
+                    <span className="absolute bottom-2 left-2 rounded-md bg-navy/85 px-2 py-1 text-[10px] font-bold text-beige">
                         {mainPackage.adminCategoryName || mainPackage.categoryName}
                     </span>
                 )}
             </div>
 
-            <div className="p-2 sm:p-3 flex flex-col justify-between flex-1 min-h-[150px]">
-                <div>
-                    <div className="flex items-center gap-1 mb-1.5 pb-1.5 border-b border-sky/10">
-                        <img
-                            src={providerAvatar}
-                            alt={provider?.shopName || mainPackage.providerName || "Cửa hàng"}
-                            className="w-6 h-6 sm:w-9 sm:h-9 rounded-full object-cover border border-sky/30 cursor-pointer"
-                            onError={(e) => {
-                                e.currentTarget.src = "/avatar-icon.svg";
-                            }}
+            <div className="p-3">
+                <div className="mb-3 flex items-center gap-2 border-b border-sky/10 pb-3">
+                    <img
+                        src={providerAvatar}
+                        alt={provider?.shopName || mainPackage.providerName || "Cửa hàng"}
+                        className="h-9 w-9 rounded-full border border-sky/30 object-cover"
+                        onError={(e) => {
+                            e.currentTarget.src = "/avatar-icon.svg";
+                        }}
+                    />
+
+                    <span className="flex-1 truncate text-[13px] font-extrabold text-teal">
+                        {provider?.shopName || mainPackage.providerName || "Cửa hàng"}
+                    </span>
+                </div>
+
+                <h4 className="min-h-[42px] text-sm font-semibold leading-5 text-navy line-clamp-2">
+                    {serviceName}
+                </h4>
+
+                <div className="mt-2 flex items-center gap-1 text-[11px] text-teal/80">
+                    <MapPin size={12} />
+                    <span className="truncate">
+                        {mainPackage.ward || mainPackage.province
+                            ? [mainPackage.ward, mainPackage.province]
+                                  .filter(Boolean)
+                                  .join(", ")
+                            : "Khu vực gần bạn"}
+                    </span>
+                </div>
+
+                <div className="mt-3 border-t border-sky/15 pt-2">
+                    <div className="flex items-center gap-1 text-[11px] text-navy/70">
+                        <Star size={12} className="fill-amber-500 stroke-amber-500" />
+                        <span className="font-bold text-amber-500">
+                            {provider?.ratingAvg
+                                ? Number(provider.ratingAvg).toFixed(1)
+                                : "0.0"}
+                        </span>
+                        <span>
+                            • Đã đặt{" "}
+                            {mainPackage.bookingCount || mainPackage.soldCount || 0}
+                        </span>
+                    </div>
+
+                    <div className="mt-3">
+                        <button
+                            type="button"
                             onClick={(e) => {
                                 e.stopPropagation();
                                 navigate("/login");
                             }}
-                        />
-
-                        <span className="text-[10px] sm:text-[12px] font-bold text-teal truncate flex-1">
-                            {provider?.shopName || mainPackage.providerName || "Cửa hàng"}
-                        </span>
-                    </div>
-
-                    <h4 className="text-navy font-bold text-[11px] sm:text-xs line-clamp-2">
-                        {serviceName}
-                    </h4>
-
-                    <p className="mt-1 text-[10px] leading-4 text-slate-500 line-clamp-2">
-                        {mainPackage.serviceDescription ||
-                            mainPackage.description ||
-                            "Dịch vụ đang được cung cấp bởi cửa hàng."}
-                    </p>
-
-                    {(mainPackage.ward || mainPackage.province) && (
-                        <div className="flex items-center gap-0.5 text-teal/80 text-[10px] mt-1">
-                            <MapPin size={10} />
-                            <span className="truncate">
-                                {[mainPackage.ward, mainPackage.province]
-                                    .filter(Boolean)
-                                    .join(", ")}
-                            </span>
-                        </div>
-                    )}
-                </div>
-
-                <div className="mt-2 pt-1 border-t border-sky/15">
-                    <div className="flex items-center justify-between gap-1 text-[10px] text-navy/70">
-                        <div className="flex items-center gap-1">
-                            <span className="font-bold text-amber-500">
-                                {formatRating(provider?.ratingAvg || mainPackage.ratingAvg)}
-                            </span>
-                            {(provider?.ratingCount || mainPackage.ratingCount) > 0 && (
-                                <span>
-                                    • {provider?.ratingCount || mainPackage.ratingCount} đánh giá
-                                </span>
-                            )}
-                        </div>
-
-                        {price && (
-                            <span className="font-extrabold text-teal shrink-0">
-                                {price}
-                            </span>
-                        )}
+                            className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg bg-teal text-xs font-extrabold text-white hover:bg-teal/90"
+                        >
+                            <CalendarDays size={15} />
+                            Đặt ngay
+                        </button>
                     </div>
                 </div>
             </div>
@@ -210,80 +179,32 @@ const SearchServiceCard = ({ item }) => {
     );
 };
 
-const ProviderSliderCard = ({ provider, onClick }) => (
-    <div
-        onClick={onClick}
-        className="flex flex-col items-center p-3 rounded-xl border border-sky/10 bg-gray-50/40 hover:bg-white hover:border-teal/40 hover:shadow-sm transition-all duration-300 cursor-pointer text-center min-w-[100px] sm:min-w-[130px] max-w-[130px] shrink-0 group select-none"
-    >
-        <div className="relative">
-            <img
-                src={resolveUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
-                alt={provider.shopName || "Cửa hàng"}
-                className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-white shadow-sm group-hover:scale-105 transition-transform duration-300"
-                onError={(e) => {
-                    e.currentTarget.src = "/placeholder-avatar.jpg";
-                }}
-            />
-        </div>
-
-        <h3 className="text-[11px] sm:text-xs font-bold text-navy mt-2 line-clamp-1 group-hover:text-teal transition-colors w-full">
-            {provider.shopName || "Cửa hàng"}
-        </h3>
-
-        {provider.isOpen !== undefined && (
-            <span
-                className={`text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-medium mt-1 shrink-0 ${
-                    provider.isOpen
-                        ? "bg-emerald-50 text-emerald-600"
-                        : "bg-gray-100 text-gray-400"
-                }`}
-            >
-                {provider.isOpen ? "Đang mở" : "Đã đóng"}
-            </span>
-        )}
-    </div>
-);
-
 const ProviderGridCard = ({ provider, onClick }) => (
     <div
         onClick={onClick}
-        className="flex flex-col items-center p-3 sm:p-4 rounded-xl border border-sky/20 bg-gray-50/40 hover:bg-white hover:border-teal/50 hover:shadow-md transition-all duration-300 cursor-pointer text-center group select-none"
+        className="flex flex-col items-center rounded-xl border border-sky/20 bg-gray-50/40 p-3 text-center transition-all duration-300 hover:border-teal/50 hover:bg-white hover:shadow-md cursor-pointer select-none group"
     >
-        <div className="relative">
-            <img
-                src={resolveUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
-                alt={provider.shopName || "Cửa hàng"}
-                className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-sky/10 shadow-sm group-hover:scale-105 transition-transform duration-300"
-                onError={(e) => {
-                    e.currentTarget.src = "/placeholder-avatar.jpg";
-                }}
-            />
-        </div>
+        <img
+            src={resolveUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
+            alt={provider.shopName || "Cửa hàng"}
+            className="h-14 w-14 rounded-full border-2 border-sky/10 object-cover shadow-sm transition-transform duration-300 group-hover:scale-105 sm:h-16 sm:w-16"
+            onError={(e) => {
+                e.currentTarget.src = "/placeholder-avatar.jpg";
+            }}
+        />
 
-        <h3 className="text-xs font-extrabold text-navy mt-2 sm:mt-3 line-clamp-2 group-hover:text-teal transition-colors w-full h-8 flex items-center justify-center leading-tight">
+        <h3 className="mt-2 flex h-8 w-full items-center justify-center text-xs font-extrabold leading-tight text-navy line-clamp-2 group-hover:text-teal sm:mt-3">
             {provider.shopName || "Cửa hàng"}
         </h3>
 
         {provider.serviceCategoryName && (
-            <p className="text-[10px] text-teal mt-1 line-clamp-1">
+            <p className="mt-1 text-[10px] text-teal line-clamp-1">
                 {provider.serviceCategoryName}
             </p>
         )}
 
-        {provider.ratingAvg > 0 && (
-            <div className="flex items-center gap-0.5 mt-1">
-                <Star size={10} className="fill-amber-400 stroke-amber-400" />
-                <span className="text-[10px] font-bold text-amber-600">
-                    {Number(provider.ratingAvg).toFixed(1)}
-                </span>
-                <span className="text-[10px] text-gray-400">
-                    ({provider.ratingCount || 0})
-                </span>
-            </div>
-        )}
-
         <span
-            className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold mt-1.5 sm:mt-2 ${
+            className={`mt-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                 provider.isOpen
                     ? "bg-emerald-50 text-emerald-600"
                     : "bg-gray-100 text-gray-400"
@@ -295,62 +216,158 @@ const ProviderGridCard = ({ provider, onClick }) => (
 );
 
 export default function SearchPage() {
+    const navigate = useNavigate();
+
     const [searchInput, setSearchInput] = useState("");
     const [searchedKeyword, setSearchedKeyword] = useState("");
     const [providers, setProviders] = useState([]);
     const [packages, setPackages] = useState([]);
-    const [activeTab, setActiveTab] = useState("all");
+    const [categoryProviders, setCategoryProviders] = useState([]);
+    const [categoryPackages, setCategoryPackages] = useState([]);
+    const [categories, setCategories] = useState([]);
+    const [selectedCategoryId, setSelectedCategoryId] = useState(null);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState(null);
-    const [showAllProviders, setShowAllProviders] = useState(false);
 
     const providersWithPackages = useMemo(() => {
         return buildProvidersWithPackages(providers, packages);
     }, [providers, packages]);
 
-    const serviceCards = useMemo(() => {
+    const keywordServiceCards = useMemo(() => {
         return providersWithPackages.flatMap((provider) =>
             groupPackagesByService(provider, provider.matchedPackages || [])
         );
     }, [providersWithPackages]);
 
-    const totalResults = providers.length + serviceCards.length;
+    const categoryProvidersWithPackages = useMemo(() => {
+        return buildProvidersWithPackages(categoryProviders, categoryPackages);
+    }, [categoryProviders, categoryPackages]);
+
+    const categoryServiceCards = useMemo(() => {
+        return categoryProvidersWithPackages.flatMap((provider) =>
+            groupPackagesByService(provider, provider.matchedPackages || [])
+        );
+    }, [categoryProvidersWithPackages]);
+
+    const visibleServiceCards =
+        selectedCategoryId === null ? keywordServiceCards : categoryServiceCards;
+
+    const visibleProviders =
+        selectedCategoryId === null ? [] : categoryProvidersWithPackages;
+
+
+    //Load danh mục khi mở trang
+    useEffect(() => {
+        const loadCategories = async () => {
+            try {
+                const data = await getAdminCategories();
+                const list = Array.isArray(data) ? data : [];
+
+                setCategories(
+                    list.filter(
+                        (category) =>
+                            category.isActive !== false &&
+                            (category.parentId === null ||
+                                category.parentId === undefined)
+                    )
+                );
+            } catch (error) {
+                console.error("Load categories error:", error);
+                setCategories([]);
+            }
+        };
+
+        loadCategories();
+    }, []);
 
     const triggerToast = (message, type = "success") => {
         setToast({ message, type });
         setTimeout(() => setToast(null), 3500);
     };
 
-    const handleSearch = async () => {
-        const keyword = searchInput.trim();
+
+    /*
+    Khi khách nhập->tìm sẽ gọi hàm searchGuestServices (GET /api/search/guest?keyword=)
+    Backend trả providers, packages -> frontend lưu vào providers, packages
+     */
+    const loadByKeyword = async (keywordValue) => {
+        const keyword = keywordValue.trim();
 
         if (!keyword) {
             setSearchedKeyword("");
             setProviders([]);
             setPackages([]);
-            setActiveTab("all");
-            setShowAllProviders(false);
+            setCategoryProviders([]);
+            setCategoryPackages([]);
+            setSelectedCategoryId(null);
             return;
         }
 
         try {
             setLoading(true);
+            setSelectedCategoryId(null);
             setSearchedKeyword(keyword);
 
             const data = await searchGuestServices({ keyword });
 
             setProviders(Array.isArray(data?.providers) ? data.providers : []);
             setPackages(Array.isArray(data?.packages) ? data.packages : []);
-            setActiveTab("all");
-            setShowAllProviders(false);
+            setCategoryProviders([]);
+            setCategoryPackages([]);
         } catch (error) {
             console.error("Search error:", error);
             triggerToast("Không thể tải dữ liệu tìm kiếm.", "error");
             setProviders([]);
             setPackages([]);
+            setCategoryProviders([]);
+            setCategoryPackages([]);
         } finally {
             setLoading(false);
         }
+    };
+
+
+
+    //GET /api/search/guest?keyword=&categoryId=1
+    const loadByCategory = async (categoryId) => {
+        try {
+            setLoading(true);
+            setSelectedCategoryId(categoryId);
+
+            const data = await searchGuestServices({
+                keyword: "",
+                categoryId,
+            });
+
+            setCategoryProviders(
+                Array.isArray(data?.providers) ? data.providers : []
+            );
+            setCategoryPackages(
+                Array.isArray(data?.packages) ? data.packages : []
+            );
+        } catch (error) {
+            console.error("Category search error:", error);
+            triggerToast("Không thể tải dữ liệu loại dịch vụ.", "error");
+            setCategoryProviders([]);
+            setCategoryPackages([]);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleSearch = async () => {
+        await loadByKeyword(searchInput);
+    };
+
+
+    //Bấm tất cả thì selectedCategoryId = null và quay lại kq tìm kiếm theo từ khóa
+    const handleCategoryClick = async (categoryId) => {
+        if (categoryId === null) {
+            setSelectedCategoryId(null);
+            return;
+        }
+
+        await loadByCategory(categoryId);
     };
 
     const handleKeyDown = (event) => {
@@ -364,8 +381,9 @@ export default function SearchPage() {
         setSearchedKeyword("");
         setProviders([]);
         setPackages([]);
-        setActiveTab("all");
-        setShowAllProviders(false);
+        setCategoryProviders([]);
+        setCategoryPackages([]);
+        setSelectedCategoryId(null);
     };
 
     return (
@@ -376,56 +394,52 @@ export default function SearchPage() {
                         initial={{ opacity: 0, y: -50, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -20, scale: 0.9 }}
-                        className={`fixed top-6 left-1/2 -translate-x-1/2 z-[100] px-6 py-4 rounded-2xl shadow-xl flex items-center gap-3 border ${
+                        className={`fixed left-1/2 top-6 z-[100] flex -translate-x-1/2 items-center gap-3 rounded-2xl border px-6 py-4 shadow-xl ${
                             toast.type === "error"
-                                ? "bg-red-50 border-red-200 text-red-800"
-                                : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                ? "border-red-200 bg-red-50 text-red-800"
+                                : "border-emerald-200 bg-emerald-50 text-emerald-800"
                         }`}
                     >
                         {toast.type === "error" ? (
-                            <div className="w-6 h-6 rounded-full bg-red-500 text-white flex items-center justify-center font-bold">
+                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-red-500 font-bold text-white">
                                 !
                             </div>
                         ) : (
-                            <Check className="w-5 h-5 text-emerald-600" />
+                            <Check className="h-5 w-5 text-emerald-600" />
                         )}
 
-                        <span className="font-semibold text-sm">{toast.message}</span>
+                        <span className="text-sm font-semibold">{toast.message}</span>
                     </motion.div>
                 )}
             </AnimatePresence>
 
-            <main className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20 pt-6">
-                <section className="w-full bg-white rounded-2xl shadow-sm border border-sky/20 p-4 sm:p-5 mb-6">
-                    <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 border-b border-sky/20 pb-4 mb-4">
+            <main className="mx-auto max-w-8xl px-4 pt-6 sm:px-6 xl:px-20">
+                <section className="mb-6 w-full rounded-2xl border border-sky/20 bg-white p-4 shadow-sm sm:p-5">
+                    <div className="mb-4 flex flex-col items-start justify-between gap-6 border-b border-sky/20 pb-4 md:flex-row md:items-end">
                         <div>
                             <div className="flex items-center gap-1">
-                                <div className="p-1 rounded-xl text-navy">
+                                <div className="rounded-xl p-1 text-navy">
                                     <Search size={20} className="stroke-[2.5]" />
                                 </div>
 
-                                <h2 className="text-base sm:text-lg font-extrabold text-navy uppercase tracking-tight">
+                                <h2 className="text-base font-extrabold uppercase tracking-tight text-navy sm:text-lg">
                                     Tìm kiếm dịch vụ quanh bạn
                                 </h2>
                             </div>
-
-                            <p className="text-teal mt-2 text-xs sm:text-sm">
-                                Nhập tên dịch vụ hoặc tên cửa hàng rồi nhấn Enter để tìm kiếm
-                            </p>
                         </div>
 
-                        <div className="w-full md:w-[560px] relative flex gap-2">
+                        <div className="relative flex w-full gap-2 md:w-[560px]">
                             <div className="relative flex-1">
                                 <input
                                     type="text"
-                                    placeholder="Tìm kiếm dịch vụ hoặc cửa hàng..."
+                                    placeholder="Nhập tên dịch vụ cần tìm"
                                     value={searchInput}
                                     onChange={(e) => setSearchInput(e.target.value)}
                                     onKeyDown={handleKeyDown}
-                                    className="w-full pl-10 pr-10 py-3 rounded-xl border border-sky/40 focus:outline-none focus:ring-2 focus:ring-teal bg-white text-sm"
+                                    className="w-full rounded-xl border border-sky/40 bg-white py-3 pl-10 pr-10 text-sm focus:outline-none focus:ring-2 focus:ring-teal"
                                 />
 
-                                <Search className="absolute left-3 top-3.5 w-4 h-4 text-teal/70" />
+                                <Search className="absolute left-3 top-3.5 h-4 w-4 text-teal/70" />
 
                                 {searchInput && (
                                     <button
@@ -433,7 +447,7 @@ export default function SearchPage() {
                                         onClick={handleClearSearch}
                                         className="absolute right-3 top-3 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
                                     >
-                                        <X className="w-4 h-4" />
+                                        <X className="h-4 w-4" />
                                     </button>
                                 )}
                             </div>
@@ -441,209 +455,115 @@ export default function SearchPage() {
                             <button
                                 type="button"
                                 onClick={handleSearch}
-                                className="px-4 py-3 rounded-xl bg-teal text-white text-xs font-extrabold hover:bg-teal/90 transition-all"
+                                className="flex items-center justify-center rounded-xl bg-teal px-4 py-3 text-white transition-all hover:bg-teal/90"
                             >
-                                Tìm
+                                <Search size={18} />
                             </button>
                         </div>
                     </div>
 
-                    {searchedKeyword && (
-                        <div className="mb-4 flex flex-wrap items-center gap-2">
-                            <span className="text-xs text-gray-400 font-medium">
-                                Đang tìm:
-                            </span>
+                    <div className="mb-4 flex flex-wrap gap-2">
+                        <button
+                            onClick={() => handleCategoryClick(null)}
+                            className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${
+                                selectedCategoryId === null
+                                    ? "border-teal bg-teal text-white shadow-sm"
+                                    : "border-sky/30 bg-white text-gray-500 hover:border-teal/50 hover:text-teal"
+                            }`}
+                        >
+                            Tất cả
+                        </button>
 
-                            <div className="flex items-center gap-1.5 px-3 py-1.5 bg-teal/10 border border-teal/30 rounded-full">
-                                <Search size={12} className="text-teal shrink-0" />
-
-                                <span className="text-xs font-bold text-teal">
-                                    {searchedKeyword}
-                                </span>
-
-                                <button
-                                    onClick={handleClearSearch}
-                                    className="ml-1 text-teal/50 hover:text-teal transition-colors"
-                                >
-                                    <X size={12} />
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="mb-4">
-                        <h3 className="text-sm font-extrabold text-navy uppercase">
-                            {searchedKeyword
-                                ? `Kết quả cho: "${searchedKeyword}"`
-                                : "Tìm kiếm dịch vụ"}
-                        </h3>
-
-                        <p className="text-xs text-teal mt-1">
-                            {loading
-                                ? "Đang tìm kiếm..."
-                                : searchedKeyword
-                                    ? `Tìm thấy ${totalResults} kết quả phù hợp`
-                                    : "Nhập từ khóa để bắt đầu tìm kiếm"}
-                        </p>
+                        {categories.map((category) => (
+                            <button
+                                key={category.categoryId}
+                                onClick={() => handleCategoryClick(category.categoryId)}
+                                className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${
+                                    String(selectedCategoryId) ===
+                                    String(category.categoryId)
+                                        ? "border-teal bg-teal text-white shadow-sm"
+                                        : "border-sky/30 bg-white text-gray-500 hover:border-teal/50 hover:text-teal"
+                                }`}
+                            >
+                                {category.name}
+                            </button>
+                        ))}
                     </div>
-
-                    {searchedKeyword && (
-                        <div className="mb-4 flex flex-wrap gap-2">
-                            <button
-                                onClick={() => setActiveTab("all")}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                                    activeTab === "all"
-                                        ? "bg-teal text-white border-teal"
-                                        : "bg-white text-gray-500 border-sky/30 hover:text-teal"
-                                }`}
-                            >
-                                Tất cả ({totalResults})
-                            </button>
-
-                            <button
-                                onClick={() => setActiveTab("providers")}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                                    activeTab === "providers"
-                                        ? "bg-teal text-white border-teal"
-                                        : "bg-white text-gray-500 border-sky/30 hover:text-teal"
-                                }`}
-                            >
-                                Cửa hàng ({providers.length})
-                            </button>
-
-                            <button
-                                onClick={() => setActiveTab("services")}
-                                className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                                    activeTab === "services"
-                                        ? "bg-teal text-white border-teal"
-                                        : "bg-white text-gray-500 border-sky/30 hover:text-teal"
-                                }`}
-                            >
-                                Dịch vụ ({serviceCards.length})
-                            </button>
-                        </div>
-                    )}
 
                     {loading ? (
-                        <div className="py-16 flex flex-col items-center justify-center text-slate-500">
-                            <Loader2 className="w-8 h-8 animate-spin text-navy" />
+                        <div className="flex flex-col items-center justify-center py-16 text-slate-500">
+                            <Loader2 className="h-8 w-8 animate-spin text-navy" />
                             <p className="mt-3 text-sm font-semibold">
-                                Đang tìm kiếm...
+                                Đang tải dữ liệu...
                             </p>
                         </div>
-                    ) : !searchedKeyword ? (
+                    ) : !searchedKeyword && selectedCategoryId === null ? (
                         <div className="py-16 text-center text-slate-400">
-                            <Search className="mx-auto mb-3 w-10 h-10 text-slate-300" />
-                            Nhập từ khóa và nhấn Enter để tìm kiếm.
-                        </div>
-                    ) : totalResults === 0 ? (
-                        <div className="py-16 text-center text-slate-400">
-                            <Store className="mx-auto mb-3 w-10 h-10 text-slate-300" />
-                            Không tìm thấy kết quả phù hợp.
+                            <Search className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+                            Nhập dịch vụ bạn cần tìm kiếm
                         </div>
                     ) : (
                         <>
-                            {(activeTab === "all" || activeTab === "providers") &&
-                                providersWithPackages.length > 0 && (
-                                    <div className="mb-6">
-                                        <div className="flex items-center justify-between mb-3">
-                                            <h4 className="text-xs font-extrabold text-navy uppercase">
-                                                Cửa hàng phù hợp
-                                            </h4>
+                            {selectedCategoryId !== null && visibleProviders.length > 0 && (
+                                <div className="mb-6">
+                                    <h4 className="mb-3 text-xs font-extrabold uppercase text-navy">
+                                        Cửa hàng thuộc loại dịch vụ
+                                    </h4>
 
-                                            {providersWithPackages.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setShowAllProviders((prev) => !prev)
-                                                    }
-                                                    className="text-xs font-bold text-teal hover:underline"
+                                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 md:grid-cols-5 lg:grid-cols-6">
+                                        <AnimatePresence>
+                                            {visibleProviders.map((provider) => (
+                                                <motion.div
+                                                    key={provider.profileId}
+                                                    layout
+                                                    initial={{ opacity: 0, scale: 0.96 }}
+                                                    animate={{ opacity: 1, scale: 1 }}
+                                                    exit={{ opacity: 0, scale: 0.96 }}
                                                 >
-                                                    {showAllProviders
-                                                        ? "Thu gọn"
-                                                        : "Xem dạng lưới"}
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        {!showAllProviders ? (
-                                            <div className="flex items-center gap-3 sm:gap-2 overflow-x-auto no-scrollbar pb-1.5">
-                                                {providersWithPackages.map((provider) => (
-                                                    <ProviderSliderCard
-                                                        key={provider.profileId}
+                                                    <ProviderGridCard
                                                         provider={provider}
                                                         onClick={() => navigate("/login")}
                                                     />
-                                                ))}
-                                            </div>
-                                        ) : (
-                                            <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
-                                                <AnimatePresence>
-                                                    {providersWithPackages.map((provider) => (
-                                                        <motion.div
-                                                            key={provider.profileId}
-                                                            layout
-                                                            initial={{
-                                                                opacity: 0,
-                                                                scale: 0.96,
-                                                            }}
-                                                            animate={{
-                                                                opacity: 1,
-                                                                scale: 1,
-                                                            }}
-                                                            exit={{
-                                                                opacity: 0,
-                                                                scale: 0.96,
-                                                            }}
-                                                        >
-                                                            <ProviderGridCard
-                                                                provider={provider}
-                                                                onClick={() => navigate("/login")}
-                                                            />
-                                                        </motion.div>
-                                                    ))}
-                                                </AnimatePresence>
-                                            </div>
-                                        )}
+                                                </motion.div>
+                                            ))}
+                                        </AnimatePresence>
                                     </div>
-                                )}
+                                </div>
+                            )}
 
-                            {(activeTab === "all" || activeTab === "services") &&
-                                serviceCards.length > 0 && (
-                                    <div>
-                                        <h4 className="text-xs font-extrabold text-navy uppercase mb-3">
-                                            Dịch vụ phù hợp
-                                        </h4>
+                            {visibleServiceCards.length > 0 ? (
+                                <div>
+                                    <h4 className="mb-3 text-xs font-extrabold uppercase text-navy">
+                                        {selectedCategoryId === null
+                                            ? "Dịch vụ phù hợp"
+                                            : "Dịch vụ thuộc loại dịch vụ"}
+                                    </h4>
 
-                                        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-2">
-                                            <AnimatePresence>
-                                                {serviceCards.map((item) => (
-                                                    <motion.div
-                                                        key={`${item.provider.profileId}-${
-                                                            item.mainPackage.serviceId ||
-                                                            item.mainPackage.packageId
-                                                        }`}
-                                                        layout
-                                                        initial={{
-                                                            opacity: 0,
-                                                            scale: 0.96,
-                                                        }}
-                                                        animate={{
-                                                            opacity: 1,
-                                                            scale: 1,
-                                                        }}
-                                                        exit={{
-                                                            opacity: 0,
-                                                            scale: 0.96,
-                                                        }}
-                                                    >
-                                                        <SearchServiceCard item={item} />
-                                                    </motion.div>
-                                                ))}
-                                            </AnimatePresence>
-                                        </div>
+                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-3.5 md:grid-cols-4 lg:grid-cols-5">
+                                        <AnimatePresence>
+                                            {visibleServiceCards.map((item) => (
+                                                <motion.div
+                                                    key={`${item.provider.profileId}-${
+                                                        item.mainPackage.serviceId ||
+                                                        item.mainPackage.packageId
+                                                    }`}
+                                                    layout
+                                                    initial={{ opacity: 0, scale: 0.96 }}
+                                                    animate={{ opacity: 1, scale: 1 }}
+                                                    exit={{ opacity: 0, scale: 0.96 }}
+                                                >
+                                                    <SearchServiceCard item={item} />
+                                                </motion.div>
+                                            ))}
+                                        </AnimatePresence>
                                     </div>
-                                )}
+                                </div>
+                            ) : (
+                                <div className="py-16 text-center text-slate-400">
+                                    <Search className="mx-auto mb-3 h-10 w-10 text-slate-300" />
+                                    Không tìm thấy dịch vụ phù hợp.
+                                </div>
+                            )}
                         </>
                     )}
                 </section>

@@ -16,12 +16,15 @@ import lombok.RequiredArgsConstructor;
 public class GuestSearchController {
 
     private final GuestSearchService guestSearchService;
-
+    /* Nhận request  FE
+        GET /api/search/guest?keyword=triệt
+        GET /api/search/guest?keyword=&categoryId=1
+       Sau đó gọi guestSearchService.search(keyword, categoryId)
+    */
     @GetMapping("/guest")
     public GuestSearchResponseDTO search(
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Long categoryId
-    ) {
+            @RequestParam(required = false) Long categoryId) {
         return guestSearchService.search(keyword, categoryId);
     }
 }

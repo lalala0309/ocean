@@ -1,6 +1,6 @@
-import { CheckCircle2, ChevronDown, Compass, Flame, MapPin, Percent, Sparkles, Star } from "lucide-react";
+import { ChevronDown, Compass, Flame, MapPin, Percent, Sparkles } from "lucide-react";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import ServiceCard from "../../components/card/ServiceCard";
 
 // Dữ liệu mẫu gốc cho các gói dịch vụ TẠI NHÀ kèm thông tin chi tiết nhà cung cấp (Provider)
 const MOCK_SERVICES = [
@@ -156,88 +156,6 @@ const getInfiniteServices = (baseServices, limit) => {
         });
     }
     return result;
-};
-
-// Thành phần Card Dịch vụ dùng chung (Khai báo bên ngoài Home để tránh unmount vô lý)
-const ServiceCard = ({ item }) => {
-    const navigate = useNavigate();
-
-    return (
-        <div
-            onClick={() => navigate(`/user/service/${item.id.split('-inf-')[0]}`)}
-            className="w-full bg-white border border-sky/30 rounded-xl overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer select-none relative group flex flex-col justify-between"
-        >
-            {/* Nhãn giảm giá ở góc phải */}
-            {item.isDiscount && (
-                <div className="absolute top-0 right-0 bg-red-500 text-white font-bold text-[11px] px-2 py-0.5 rounded-bl-xl z-10 flex items-center gap-0.5 shadow-sm">
-                    <Percent size={10} /> {item.discountPercent}
-                </div>
-            )}
-
-            {/* Ảnh đại diện dịch vụ */}
-            <div className="w-full h-32 sm:h-36 overflow-hidden bg-sky/20 relative">
-                <img
-                    src={item.image}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-                {item.badge && (
-                    <span className="absolute bottom-2 left-2 bg-navy/85 backdrop-blur-sm text-beige text-[10px] font-semibold px-2 py-0.5 rounded-md">
-                        {item.badge}
-                    </span>
-                )}
-            </div>
-
-            {/* Nội dung chi tiết của gói dịch vụ */}
-            <div className="p-3 flex flex-col justify-between flex-1 min-h-[175px]">
-                <div>
-                    {/* Phần THÔNG TIN NHÀ CUNG CẤP */}
-                    <div className="flex items-center gap-1.5 mb-2 pb-2 border-b border-sky/10">
-                        <img
-                            src={item.provider.avatar}
-                            alt={item.provider.name}
-                            className="w-9 h-9 rounded-full object-cover border border-sky/30"
-                        />
-                        <span className="text-[12px] font-bold text-teal truncate flex-1 leading-tight">
-                            {item.provider.name}
-                        </span>
-                        {item.provider.verified && (
-                            <CheckCircle2 size={11} className="text-emerald-500 fill-emerald-500/10 shrink-0" title="Đã xác minh" />
-                        )}
-                    </div>
-
-                    {/* Tiêu đề dịch vụ */}
-                    <h4 className="text-navy font-bold text-xs sm:text-sm line-clamp-2 group-hover:text-teal transition-colors min-h-[36px] sm:min-h-[40px] leading-tight">
-                        {item.title}
-                    </h4>
-
-                    {/* Vị trí khu vực */}
-                    <div className="flex items-center gap-1 text-teal/80 text-[11px] mt-1.5">
-                        <MapPin size={12} className="shrink-0 text-teal" />
-                        <span className="truncate">{item.location}</span>
-                    </div>
-                </div>
-
-                {/* Phần thông tin điểm đánh giá & Giá bán */}
-                <div className="mt-2.5 pt-1.5 border-t border-sky/15">
-                    <div className="flex items-center gap-1 text-[11px] text-navy/70">
-                        <div className="flex items-center text-amber-500">
-                            <Star size={11} className="fill-amber-500 stroke-amber-500" />
-                            <span className="font-bold ml-0.5">{item.rating}</span>
-                        </div>
-                        <span>• Đã đặt {item.reviewCount}</span>
-                    </div>
-
-                    <div className="flex items-baseline flex-wrap gap-1 mt-1">
-                        <span className="text-red-500 font-extrabold text-sm sm:text-base">{item.price}</span>
-                        {item.oldPrice && (
-                            <span className="text-gray-400 line-through text-[10px] sm:text-xs">{item.oldPrice}</span>
-                        )}
-                    </div>
-                </div>
-            </div>
-        </div>
-    );
 };
 
 // Khung bố cục dọc hiển thị 5 cột và hỗ trợ tải thêm liên tục tại chỗ (Khai báo bên ngoài Home)

@@ -2,7 +2,6 @@ import {
     ArrowLeft,
     ArrowRight,
     Loader2,
-    MapPin,
     Search,
     SlidersHorizontal,
     Star,
@@ -15,6 +14,7 @@ import {
     getProvidersByAdminCategory,
     searchServicesFull
 } from "../../api/SearchApi";
+import ServiceCard from "../../components/card/ServiceCard";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -26,89 +26,6 @@ const resolveUrl = (url) => {
     return `${BASE_URL}${url}`;
 };
 
-const formatPrice = (price) => {
-    if (!price && price !== 0) return null;
-    return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" })
-        .format(price)
-        .replace("₫", "đ");
-};
-
-// ServiceCard
-const ServiceCard = ({ item }) => {
-    const navigate = useNavigate();
-
-    return (
-        <div
-            onClick={() => navigate(`/user/service/${item.serviceId}`)}
-            className="w-full bg-white border border-sky/30 rounded-md overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer select-none relative group flex flex-col justify-between"
-        >
-            {/* Ảnh dịch vụ */}
-            <div className="w-full h-24 sm:h-28 overflow-hidden bg-sky/20 relative">
-                <img
-                    src={resolveUrl(item.thumbnail) || "/placeholder-service.jpg"}
-                    alt={item.serviceName}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                />
-
-                {item.adminCategoryName && (
-                    <span className="absolute bottom-1.5 left-1.5 bg-navy/85 text-beige text-[9px] px-1.5 py-0.5 rounded-md">
-                        {item.adminCategoryName}
-                    </span>
-                )}
-            </div>
-
-            <div className="p-2 sm:p-3 flex flex-col justify-between flex-1 min-h-[150px]">
-
-                {/* Provider info - CLICK AVATAR */}
-                <div className="flex items-center gap-1 mb-1.5 pb-1.5 border-b border-sky/10">
-
-                    <img
-                        src={resolveUrl(item.providerAvatar) || "/avatar-icon.svg"}
-                        alt={item.providerName}
-                        className="w-6 h-6 sm:w-9 sm:h-9 rounded-full object-cover border border-sky/30 cursor-pointer"
-
-                        onClick={(e) => {
-                            e.stopPropagation(); //chặn click card
-                            navigate(`/user/provider-store/${item.providerId}`);
-                        }}
-                    />
-
-                    <span className="text-[10px] sm:text-[12px] font-bold text-teal truncate flex-1">
-                        {item.providerName}
-                    </span>
-                </div>
-
-                {/* Service name */}
-                <h4 className="text-navy font-bold text-[11px] sm:text-xs line-clamp-2">
-                    {item.serviceName}
-                </h4>
-
-                {/* location */}
-                {(item.ward || item.province) && (
-                    <div className="flex items-center gap-0.5 text-teal/80 text-[10px] mt-1">
-                        <MapPin size={10} />
-                        <span className="truncate">
-                            {[item.ward, item.province].filter(Boolean).join(", ")}
-                        </span>
-                    </div>
-                )}
-
-                {/* rating */}
-                <div className="mt-2 pt-1 border-t border-sky/15">
-                    <div className="flex items-center gap-1 text-[10px] text-navy/70">
-                        <span className="font-bold text-amber-500">
-                            {item.ratingAvg ? item.ratingAvg.toFixed(1) : ""}
-                        </span>
-                        {item.ratingCount > 0 && (
-                            <span>• {item.ratingCount} đánh giá</span>
-                        )}
-                    </div>
-                </div>
-
-            </div>
-        </div>
-    );
-};
 // ─── ProviderSliderCard ───────────────────────────────────────────────────────
 const ProviderSliderCard = ({ provider, onClick }) => (
     <div
@@ -171,43 +88,37 @@ const ProviderGridCard = ({ provider, onClick }) => (
 );
 
 // ─── SearchPage ───────────────────────────────────────────────────────────────
-export default function SearchPage() {
+export default function SearchResult() {
     const [searchParams, setSearchParams] = useSearchParams();
     const queryParam = searchParams.get("q") || "";
     const categoryParam = searchParams.get("cat") || "";
     const navigate = useNavigate();
 
-    // ── State ──
     const [services, setServices]               = useState([]);
     const [providers, setProviders]             = useState([]);
     const [adminCategories, setAdminCategories] = useState([]);
     const [totalElements, setTotalElements]     = useState(0);
 
-    const [sortBy, setSortBy]                       = useState("popular");
+    const [sortBy, setSortBy]                         = useState("popular");
     const [selectedCategoryId, setSelectedCategoryId] = useState(categoryParam || "");
-    const [showAllProviders, setShowAllProviders]   = useState(false);
+    const [showAllProviders, setShowAllProviders]     = useState(false);
 
-    const [loadingServices, setLoadingServices] = useState(false);
+    const [loadingServices, setLoadingServices]   = useState(false);
     const [loadingProviders, setLoadingProviders] = useState(false);
-    const [errorServices, setErrorServices]     = useState(null);
+    const [errorServices, setErrorServices]       = useState(null);
 
-    // ── Load admin categories một lần ──
     useEffect(() => {
         getAdminCategories()
             .then(setAdminCategories)
             .catch(() => {});
     }, []);
 
-    const parentCategories = useMemo(() => {
-    return adminCategories.filter(cat => cat.parentId === null);
-}, [adminCategories]);
+    const parentCategories = useMemo(() =>
+        adminCategories.filter(cat => cat.parentId === null),
+    [adminCategories]);
 
-    // ── Load providers khi đổi category ──
     useEffect(() => {
-        if (!selectedCategoryId) {
-            setProviders([]);
-            return;
-        }
+        if (!selectedCategoryId) { setProviders([]); return; }
         setLoadingProviders(true);
         getProvidersByAdminCategory(selectedCategoryId)
             .then(setProviders)
@@ -215,7 +126,6 @@ export default function SearchPage() {
             .finally(() => setLoadingProviders(false));
     }, [selectedCategoryId]);
 
-    // ── Load services khi keyword hoặc category thay đổi ──
     const fetchServices = useCallback(async () => {
         setLoadingServices(true);
         setErrorServices(null);
@@ -228,12 +138,10 @@ export default function SearchPage() {
                 page: 0,
                 size: 40,
             });
-
-            // result là Page<ServiceResponseDTO> — lấy content
             const content = result.content ?? result ?? [];
             setServices(content);
             setTotalElements(result.totalElements ?? content.length);
-        } catch (err) {
+        } catch {
             setErrorServices("Không thể tải dịch vụ. Vui lòng thử lại.");
             setServices([]);
         } finally {
@@ -241,21 +149,37 @@ export default function SearchPage() {
         }
     }, [queryParam, selectedCategoryId, providers]);
 
-    useEffect(() => {
-        fetchServices();
-    }, [fetchServices]);
+    useEffect(() => { fetchServices(); }, [fetchServices]);
 
-    // ── Sort phía client ──
     const sortedServices = useMemo(() => {
         const list = [...services];
-        if (sortBy === "rating") {
+        if (sortBy === "rating")
             list.sort((a, b) => (b.ratingAvg ?? 0) - (a.ratingAvg ?? 0));
-        } else if (sortBy === "distance") {
+        else if (sortBy === "distance")
             list.sort((a, b) => (a.distanceKm ?? 999) - (b.distanceKm ?? 999));
-        }
-        // "popular" giữ thứ tự server trả về
         return list;
     }, [services, sortBy]);
+
+    // ── Adapter: map ServiceResponseDTO → shape mà ServiceCard mong đợi ──────
+    const mapToCardItem = (service) => ({
+        id: service.serviceId,
+        title: service.serviceName,
+        image: resolveUrl(service.thumbnail) || "/placeholder-service.jpg",
+        badge: service.adminCategoryName || null,
+        isDiscount: false,
+        discountPercent: null,
+        oldPrice: null,
+        price: "",                        // không có price trong DTO → để trống
+        rating: service.ratingAvg ? service.ratingAvg.toFixed(1) : "",
+        reviewCount: service.ratingCount ?? 0,
+        location: [service.ward, service.province].filter(Boolean).join(", "),
+        provider: {
+            avatar: resolveUrl(service.providerAvatar) || "/avatar-icon.svg",
+            name: service.providerName || "",
+            verified: false,
+            profileId: service.providerId,
+        },
+    });
 
     const handleClearSearch = () => {
         setSortBy("popular");
@@ -271,11 +195,10 @@ export default function SearchPage() {
         setSearchParams(newParams);
     };
 
-    // ── Skeleton loader ──
     const SkeletonCard = () => (
         <div className="w-full bg-white border border-sky/20 rounded-xl overflow-hidden animate-pulse">
-            <div className="w-full h-24 sm:h-28 bg-sky/10" />
-            <div className="p-2 sm:p-3 space-y-2">
+            <div className="w-full h-32 sm:h-36 bg-sky/10" />
+            <div className="p-3 space-y-2">
                 <div className="h-3 bg-sky/10 rounded w-3/4" />
                 <div className="h-3 bg-sky/10 rounded w-full" />
                 <div className="h-3 bg-sky/10 rounded w-1/2" />
@@ -287,17 +210,14 @@ export default function SearchPage() {
         <div className="min-h-screen bg-gray-50/60 pb-12 text-navy">
             <main className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20 pt-4">
 
-                {/* ── Tag từ khóa tìm kiếm ── */}
+                {/* Tag từ khóa */}
                 {queryParam && (
                     <div className="flex flex-wrap items-center gap-2 mb-3">
                         <span className="text-xs text-gray-400 font-medium">Đang tìm:</span>
                         <div className="flex items-center gap-1.5 px-3 py-1.5 bg-teal/10 border border-teal/30 rounded-full">
                             <Search size={12} className="text-teal shrink-0" />
                             <span className="text-xs font-bold text-teal">{queryParam}</span>
-                            <button
-                                onClick={handleClearSearch}
-                                className="ml-1 text-teal/50 hover:text-teal transition-colors"
-                            >
+                            <button onClick={handleClearSearch} className="ml-1 text-teal/50 hover:text-teal transition-colors">
                                 <X size={12} />
                             </button>
                         </div>
@@ -309,9 +229,9 @@ export default function SearchPage() {
                     </div>
                 )}
 
-                {/* ── Bộ lọc danh mục admin ── */}
+                {/* Bộ lọc danh mục */}
                 {adminCategories.length > 0 && (
-                   <div className="flex flex-wrap items-center gap-2 mb-3 pb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-3 pb-1">
                         <button
                             onClick={() => handleCategoryChange("")}
                             className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
@@ -322,7 +242,7 @@ export default function SearchPage() {
                         >
                             Tất cả
                         </button>
-                     {parentCategories.map(cat => (
+                        {parentCategories.map(cat => (
                             <button
                                 key={cat.categoryId}
                                 onClick={() => handleCategoryChange(cat.categoryId)}
@@ -338,12 +258,12 @@ export default function SearchPage() {
                     </div>
                 )}
 
-                {/* ── Section nhà cung cấp ── */}
+                {/* Section nhà cung cấp */}
                 {(providers.length > 0 || loadingProviders) && (
                     <section className="mb-8 bg-white border border-sky/20 rounded-md p-4 sm:p-5 shadow-sm">
                         <div className="flex items-center justify-between mb-4">
                             <div>
-                                <h2 className="text-sm sm:text-sm font-extrabold text-navy uppercase">
+                                <h2 className="text-sm font-extrabold text-navy uppercase">
                                     Nhà cung cấp dịch vụ nổi bật
                                 </h2>
                                 <p className="text-[11px] sm:text-xs text-gray-400 mt-0.5">
@@ -355,19 +275,17 @@ export default function SearchPage() {
                                     onClick={() => setShowAllProviders(prev => !prev)}
                                     className="flex items-center gap-1 text-xs font-bold text-teal hover:underline group shrink-0"
                                 >
-                                    {showAllProviders ? (
-                                        <><ArrowLeft size={14} /><span>Thu gọn</span></>
-                                    ) : (
-                                        <><span>Xem thêm</span><ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" /></>
-                                    )}
+                                    {showAllProviders
+                                        ? <><ArrowLeft size={14} /><span>Thu gọn</span></>
+                                        : <><span>Xem thêm</span><ArrowRight size={14} /></>
+                                    }
                                 </button>
                             )}
                         </div>
 
-                        {/* Slider avatar */}
                         {loadingProviders ? (
                             <div className="flex gap-3 overflow-hidden">
-                                {[1, 2, 3, 4].map(i => (
+                                {[1,2,3,4].map(i => (
                                     <div key={i} className="min-w-[100px] h-28 rounded-xl bg-sky/10 animate-pulse shrink-0" />
                                 ))}
                             </div>
@@ -383,7 +301,6 @@ export default function SearchPage() {
                             </div>
                         )}
 
-                        {/* Grid mở rộng */}
                         {showAllProviders && providers.length > 0 && (
                             <div className="mt-4 pt-4 border-t border-sky/10">
                                 <p className="text-[11px] sm:text-xs text-gray-400 font-medium mb-3">
@@ -403,7 +320,7 @@ export default function SearchPage() {
                     </section>
                 )}
 
-                {/* ── Thanh trạng thái & sort ── */}
+                {/* Thanh sort */}
                 <div className="flex items-center justify-between text-xs sm:text-sm text-gray-500 mb-4 px-1">
                     <span>
                         {loadingServices ? (
@@ -431,7 +348,7 @@ export default function SearchPage() {
                     </div>
                 </div>
 
-                {/* ── Grid dịch vụ ── */}
+                {/* Grid dịch vụ */}
                 {loadingServices ? (
                     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3.5">
                         {Array.from({ length: 10 }).map((_, i) => <SkeletonCard key={i} />)}
@@ -449,25 +366,24 @@ export default function SearchPage() {
                 ) : sortedServices.length > 0 ? (
                     <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-2 sm:gap-2">
                         {sortedServices.map(service => (
-                            <ServiceCard key={service.serviceId} item={service} />
+                            <ServiceCard
+                                key={service.serviceId}
+                                item={mapToCardItem(service)}
+                            />
                         ))}
                     </div>
                 ) : (
-                    <>
-                        {/* Empty state */}
-                        <div className="text-center py-10 sm:py-12 bg-white border border-sky/20 rounded-2xl p-5 sm:p-6 shadow-sm">
-                            <div className="w-14 h-14 sm:w-16 sm:h-16 bg-sky/15 rounded-full flex items-center justify-center mx-auto mb-4 text-teal">
-                                <Search size={26} />
-                            </div>
-                            <h3 className="font-extrabold text-sm sm:text-base text-navy">
-                                Không tìm thấy kết quả phù hợp
-                            </h3>
-                            <p className="text-xs text-gray-400 mt-1 mb-4">
-                                Thử tìm với từ khóa khác
-                            </p>
-
+                    <div className="text-center py-10 sm:py-12 bg-white border border-sky/20 rounded-2xl p-5 sm:p-6 shadow-sm">
+                        <div className="w-14 h-14 sm:w-16 sm:h-16 bg-sky/15 rounded-full flex items-center justify-center mx-auto mb-4 text-teal">
+                            <Search size={26} />
                         </div>
-                    </>
+                        <h3 className="font-extrabold text-sm sm:text-base text-navy">
+                            Không tìm thấy kết quả phù hợp
+                        </h3>
+                        <p className="text-xs text-gray-400 mt-1 mb-4">
+                            Thử tìm với từ khóa khác
+                        </p>
+                    </div>
                 )}
 
             </main>

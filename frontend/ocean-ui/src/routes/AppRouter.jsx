@@ -12,6 +12,7 @@ import ProviderStore from "../pages/user/ProviderStore";
 
 import Index from "../pages/public/Index";
 import Login from "../pages/public/Login";
+import ForgotPassword from "../pages/public/ForgotPassword";
 import Register from "../pages/public/Register";
 import Search from "../pages/public/Search";
 import ServiceCatalog from "../pages/public/ServiceCatalog";
@@ -50,6 +51,7 @@ const AppRouter = () => {
             <Routes>
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
 
                 <Route element={<PublicLayout />}>
                     <Route path="/" element={<Index />} />

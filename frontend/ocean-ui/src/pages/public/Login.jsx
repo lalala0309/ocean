@@ -270,9 +270,12 @@ console.log("After navigate provider");
                 </div>
 
                 <div className="text-right mt-2">
-                  <button type="button" className="text-[#456EFF] text-sm hover:underline">
+                  <Link
+                    to="/forgot-password"
+                    className="text-[#456EFF] text-sm hover:underline"
+                  >
                     Quên mật khẩu?
-                  </button>
+                  </Link>
                 </div>
               </div>
 

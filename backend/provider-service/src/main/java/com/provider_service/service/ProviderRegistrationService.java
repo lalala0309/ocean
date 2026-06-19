@@ -181,6 +181,9 @@ public class ProviderRegistrationService {
         return savedProfile;
     }
 
+
+
+
     @Transactional
     public ProviderRegistrationRequest rejectRequest(Long requestId, String reason) {
 
@@ -204,6 +207,9 @@ public class ProviderRegistrationService {
 
         return savedRequest;
     }
+
+
+
 
     public ProviderRegistrationDetailDTO getRequestDetail(Long requestId) {
 
