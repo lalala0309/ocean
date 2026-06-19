@@ -1,0 +1,292 @@
+Database gồm 2 bảng:
+
+```sql
+CREATE TABLE provinces (
+    areaId INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(10) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    administrativeLevel VARCHAR(100),
+    decree TEXT
+);
+
+CREATE TABLE communes (
+    areaId INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(10) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    administrativeLevel VARCHAR(100),
+    provinceCode VARCHAR(10) NOT NULL,
+    decree TEXT,
+    CONSTRAINT fk_commune_province
+        FOREIGN KEY (provinceCode)
+        REFERENCES provinces(code)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE
+);
+```
+
+Quan hệ:
+
+* Một Province có nhiều Commune.
+* Commune tham chiếu Province thông qua:
+
+  * communes.provinceCode
+  * provinces.code
+
+Yêu cầu sinh đầy đủ source code:
+
+1. Province Entity
+2. Commune Entity
+3. ProvinceRepository
+4. CommuneRepository
+5. DTO Response
+6. Service Interface
+7. Service Implementation
+8. REST Controller
+9. Mapping DTO
+10. Tối ưu N+1 Query cho API lấy toàn bộ dữ liệu bằng EntityGraph hoặc Fetch Join
+
+Không được trả Entity trực tiếp ra API.
+
+Sử dụng:
+
+* Lombok
+* Constructor Injection
+* @RequiredArgsConstructor
+* Stream API
+* DTO Pattern
+
+Các DTO phải trả về:
+
+ProvinceResponse
+
+```json
+{
+  "id": 1,
+  "code": "89",
+  "name": "An Giang",
+  "administrativeLevel": "Tỉnh"
+}
+```
+
+CommuneResponse
+
+```json
+{
+  "id": 100,
+  "code": "89001",
+  "name": "Châu Phú",
+  "administrativeLevel": "Xã",
+  "provinceCode": "89"
+  "provinceName": "An Giang"
+}
+```
+
+ProvinceWithCommunesResponse
+
+```json
+{
+  "id": 1,
+  "code": "89",
+  "name": "An Giang",
+  "administrativeLevel": "Tỉnh",
+  "communes": [
+    {
+      "id": 100,
+      "code": "89001",
+      "name": "Châu Phú",
+      "administrativeLevel": "Xã",
+      "provinceCode": "89"
+    }
+  ]
+}
+```
+
+Xây dựng các API sau:
+
+1. Lấy tất cả tỉnh
+
+GET /api/areas/provinces
+
+Response:
+
+```json
+[
+  {
+    "id": 1,
+    "code": "89",
+    "name": "An Giang",
+    "administrativeLevel": "Tỉnh"
+  }
+]
+```
+
+2. Lấy tỉnh theo code
+
+GET /api/areas/provinces/{code}
+
+Ví dụ:
+
+GET /api/areas/provinces/89
+
+Response:
+
+```json
+{
+  "id": 1,
+  "code": "89",
+  "name": "An Giang",
+  "administrativeLevel": "Tỉnh"
+}
+```
+
+3. Lấy danh sách xã theo tỉnh
+
+GET /api/areas/provinces/{code}/communes
+
+Ví dụ:
+
+GET /api/areas/provinces/89/communes
+
+Response:
+
+```json
+[
+  {
+    "id": 100,
+    "code": "89001",
+    "name": "Châu Phú",
+    "administrativeLevel": "Xã",
+    "provinceCode": "89"
+     "provinceName": "An Giang"
+  }
+]
+```
+
+4. Lấy toàn bộ xã
+
+GET /api/areas/communes
+
+Response:
+
+```json
+[
+  {
+    "id": 100,
+    "code": "89001",
+    "name": "Châu Phú",
+    "administrativeLevel": "Xã",
+    "provinceCode": "89"
+    "provinceName": "An Giang"
+  }
+]
+```
+
+5. Lấy xã theo code
+
+GET /api/areas/communes/{code}
+
+Ví dụ:
+
+GET /api/areas/communes/89001
+
+Response:
+
+```json
+{
+  "id": 100,
+  "code": "89001",
+  "name": "Châu Phú",
+  "administrativeLevel": "Xã",
+  "provinceCode": "89",
+  "provinceName": "An Giang"
+}
+```
+
+6. Tìm kiếm xã theo tên
+
+GET /api/areas/communes/search?keyword=chau
+
+Response:
+
+```json
+[
+  {
+    "id": 100,
+    "code": "89001",
+    "name": "Châu Phú",
+    "administrativeLevel": "Xã",
+    "provinceCode": "89",
+    "provinceName": "An Giang"
+  }
+]
+```
+
+7. Lấy toàn bộ tỉnh kèm xã
+
+GET /api/areas/areaes/full
+
+Response:
+
+```json
+[
+  {
+    "id": 1,
+    "code": "89",
+    "name": "An Giang",
+    "administrativeLevel": "Tỉnh",
+    "communes": [
+      {
+        "id": 100,
+        "code": "89001",
+        "name": "Châu Phú",
+        "administrativeLevel": "Xã",
+        "provinceCode": "89"
+      }
+    ]
+  }
+]
+```
+
+8. Tìm kiếm tỉnh theo tên
+
+GET /api/areas/provinces/search?keyword=giang
+
+Response:
+
+```json
+[
+  {
+    "id": 1,
+    "code": "89",
+    "name": "An Giang",
+    "administrativeLevel": "Tỉnh"
+  }
+]
+```
+
+9. API tra cứu địa chỉ đầy đủ theo mã xã
+
+GET /api/areas/address/{communeCode}
+
+Ví dụ:
+
+GET /api/areas/address/89001
+
+Response:
+
+```json
+{
+  "province": {
+    "id": 1,
+    "code": "89",
+    "name": "An Giang"
+  },
+  "commune": {
+    "id": 100,
+    "code": "89001",
+    "name": "Châu Phú"
+  }
+}
+```
+
+Sinh toàn bộ source code hoàn chỉnh cho tất cả các file Java, repository query, DTO, service và controller.

@@ -58,10 +58,16 @@ export const getPublicProviderProfile = async (profileId) => {
 };
 
 export const updateProviderProfile = async (userId, payload) => {
+  const token = localStorage.getItem("token");
+
   const response = await apiClient.put(
     `${PROVIDER_BASE}/profile/${userId}`,
-    payload
+    payload,
+    {
+      headers: authHeaders(token),
+    }
   );
+
   return response.data;
 };
 

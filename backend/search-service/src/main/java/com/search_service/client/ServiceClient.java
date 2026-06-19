@@ -14,7 +14,7 @@ import com.search_service.dto.PublicPackageSearchDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 
-@FeignClient(name = "SERVICE-SERVICE")
+@FeignClient(name = "SERVICE-SERVICE", contextId = "serviceClient")
 public interface ServiceClient {
 
     @PostMapping("/api/services/search")

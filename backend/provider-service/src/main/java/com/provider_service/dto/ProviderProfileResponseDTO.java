@@ -42,4 +42,9 @@ public class ProviderProfileResponseDTO {
     private String ownerPhone;
     private LocalDate ownerDateOfBirth;
     private String ownerGender;
+
+    private String addressDetail;
+    private String provinceCode;
+    private String communeCode;
+    private String fullAddress;
 }

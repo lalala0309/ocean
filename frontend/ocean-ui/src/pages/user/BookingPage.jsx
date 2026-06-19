@@ -1,118 +1,113 @@
 import {
     ArrowLeft,
-    Calendar,
     Check,
-    ChevronDown,
     Clock,
     CreditCard,
     PenLine,
     ShieldCheck,
     Smartphone,
-    Tag,
     Wallet
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-const TINH = ["Cần Thơ", "Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "An Giang"];
-const QUAN = { "Cần Thơ": ["Ninh Kiều", "Bình Thủy", "Cái Răng", "Ô Môn"], "Hồ Chí Minh": ["Quận 1", "Quận 3", "Bình Thạnh", "Gò Vấp"], "Hà Nội": ["Hoàn Kiếm", "Đống Đa", "Ba Đình", "Cầu Giấy"], "Đà Nẵng": ["Hải Châu", "Sơn Trà", "Ngũ Hành Sơn"], "An Giang": ["Long Xuyên", "Châu Đốc"] };
-const PHUONG = { "Ninh Kiều": ["Phường An Hòa", "Phường An Lạc", "Phường An Nghiệp", "Phường Cái Khế"], "Bình Thủy": ["Phường Bình Thủy", "Phường Long Hòa", "Phường Trà An"] };
-
 const PAYMENT_METHODS = [
-    { id: "cod", label: "Thanh toán khi hoàn thành", icon: Wallet, desc: "Trả tiền mặt sau khi groomer hoàn tất" },
+    { id: "cod", label: "Thanh toán khi hoàn thành", icon: Wallet, desc: "Trả tiền mặt sau khi nhân viên hoàn tất" },
     { id: "momo", label: "Ví MoMo", icon: Smartphone, desc: "Thanh toán qua ví điện tử MoMo" },
     { id: "bank", label: "Chuyển khoản ngân hàng", icon: CreditCard, desc: "ATM / Internet Banking / QR Code" },
 ];
 
-const VOUCHERS = [
-    { code: "PETCARE10", label: "Giảm 10%", discount: 0.1 },
-    { code: "FREESHIP", label: "Miễn phí di chuyển", discount: 0.05 },
-];
-
-const Select = ({ value, onChange, options, placeholder }) => (
-    <div className="relative">
-        <select
-            value={value}
-            onChange={e => onChange(e.target.value)}
-            className="w-full appearance-none px-3 py-2.5 bg-white border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] cursor-pointer"
-        >
-            <option value="">{placeholder}</option>
-            {options.map(o => <option key={o} value={o}>{o}</option>)}
-        </select>
-        <ChevronDown size={13} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#587C8D] pointer-events-none" />
-    </div>
-);
-
 export default function BookingPage() {
     const navigate = useNavigate();
     const { state } = useLocation();
-    const { service, selectedOpt, bookingDate, bookingTime, note, finalPrice } = state || {};
-    const selectedOption = service?.options?.find(o => o.id === selectedOpt);
 
+    const {
+        serviceId,
+        serviceName,
+        serviceImage,
+
+        providerId,
+        providerName,
+
+        packageId,
+        packageName,
+        packageDescription,
+        packagePrice,
+
+        shopDiscount,
+
+        note,
+        finalPrice
+    } = state || {};
+
+
+    const shopDiscountPercent = shopDiscount || 0;
     const priceNum = parseInt((finalPrice || "0").replace(/\D/g, ""));
 
+    // THÔNG TIN LIÊN HỆ: Lấy tự động từ Database
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
-    const [tinh, setTinh] = useState("");
-    const [quan, setQuan] = useState("");
-    const [phuong, setPhuong] = useState("");
-    const [streetDetail, setStreetDetail] = useState("");
+    const [email, setEmail] = useState("");
+
+    useEffect(() => {
+        const fetchUserDataFromDB = () => {
+            setName("Nguyễn Văn A");
+            setPhone("0901234567");
+            setEmail("nguyenvana@gmail.com");
+        };
+        fetchUserDataFromDB();
+    }, []);
+
     const [payMethod, setPayMethod] = useState("cod");
-    const [voucher, setVoucher] = useState("");
-    const [appliedVoucher, setAppliedVoucher] = useState(null);
-    const [voucherError, setVoucherError] = useState("");
     const [petNote, setPetNote] = useState(note || "");
     const [agreed, setAgreed] = useState(false);
     const [submitted, setSubmitted] = useState(false);
-    const [showVoucherList, setShowVoucherList] = useState(false);
 
-    const discount = appliedVoucher ? Math.round(priceNum * appliedVoucher.discount) : 0;
-    const totalFinal = priceNum - discount;
+    const shopDiscountAmount = shopDiscountPercent > 0 ? Math.round(priceNum * shopDiscountPercent) : 0;
+    const totalFinal = priceNum - shopDiscountAmount;
 
-    const handleApplyVoucher = () => {
-        const found = VOUCHERS.find(v => v.code === voucher.trim().toUpperCase());
-        if (found) { setAppliedVoucher(found); setVoucherError(""); }
-        else setVoucherError("Mã không hợp lệ hoặc đã hết hạn");
-    };
-
-    const canSubmit = name && phone && tinh && quan && streetDetail && agreed;
-
+    const canSubmit = name && phone && email && agreed;
     const handleSubmit = () => { if (canSubmit) setSubmitted(true); };
 
+    // MÀN HÌNH CHỜ XÁC NHẬN SAU KHI ĐẶT THÀNH CÔNG
     if (submitted) return (
         <div className="min-h-screen bg-[#F5EFEB] flex flex-col">
             <div className="bg-white border-b border-[#CBD9E6] h-12 flex items-center px-8">
                 <span className="text-[#2F416D] font-black text-xl tracking-wider">Ocean</span>
                 <span className="text-[#CBD9E6] mx-2 text-sm">|</span>
-                <span className="font-semibold text-sm text-[#587C8D]">Đặt lịch thành công</span>
+                <span className="font-semibold text-sm text-[#587C8D]">Đặt dịch vụ</span>
             </div>
             <div className="flex-1 flex items-center justify-center px-4">
                 <div className="bg-white rounded-sm border border-[#CBD9E6] p-10 max-w-lg w-full text-center space-y-5 shadow-sm">
-                    <div className="w-20 h-20 rounded-full bg-[#eaf6f0] border-2 border-green-500 flex items-center justify-center mx-auto">
-                        <Check size={36} className="text-green-500" strokeWidth={2.5} />
+                    <div className="w-20 h-20 rounded-full bg-amber-50 border-2 border-amber-400 flex items-center justify-center mx-auto">
+                        <Clock size={36} className="text-amber-400" strokeWidth={2} />
                     </div>
                     <div>
-                        <h2 className="text-xl font-black text-[#2F416D]">Đặt lịch thành công!</h2>
+                        <h2 className="text-xl font-black text-[#2F416D]">Đang chờ xác nhận</h2>
                         <p className="text-xs text-[#587C8D] mt-1.5 leading-relaxed">
-                            PetCare sẽ liên hệ xác nhận trong vòng <strong>15 phút</strong>. Cảm ơn bạn đã tin tưởng!
+                            Yêu cầu của bạn đã được gửi đến nhà cung cấp.<br />
+                            Họ sẽ xác nhận và liên hệ trong vòng <strong>15 phút</strong>.
                         </p>
                     </div>
                     <div className="bg-[#F5EFEB] rounded-sm p-4 text-xs text-left space-y-2 border border-[#CBD9E6]">
                         {[
                             ["Khách hàng", name],
                             ["Số điện thoại", phone],
-                            ["Địa chỉ", `${streetDetail}, ${phuong || quan}, ${tinh}`],
-                            ["Ngày hẹn", bookingDate || "—"],
-                            ["Giờ hẹn", bookingTime || "—"],
-                            ["Gói dịch vụ", selectedOption?.name],
+                            ["Email", email],
+                            ["Gói dịch vụ", packageName],
+                            petNote ? ["Ghi chú", petNote] : null,
                             ["Tổng tiền", totalFinal.toLocaleString("vi-VN") + "đ"],
-                        ].map(([k, v]) => (
+                            ["Trạng thái", "⏳ Chờ nhà cung cấp xác nhận"],
+                        ].filter(Boolean).map(([k, v]) => (
                             <div key={k} className="flex justify-between gap-4">
                                 <span className="text-[#587C8D] shrink-0">{k}</span>
                                 <span className="font-semibold text-[#2F416D] text-right">{v}</span>
                             </div>
                         ))}
                     </div>
+                    <p className="text-[10px] text-[#587C8D]">
+                        Hệ thống sẽ chỉ đường đến vị trí của bạn khi nhà cung cấp xác nhận đơn.
+                    </p>
                     <button onClick={() => navigate("/")} className="w-full py-3 bg-[#2F416D] text-white font-bold text-sm rounded-sm hover:bg-[#2F416D]/90 transition-all">
                         Về trang chủ
                     </button>
@@ -126,19 +121,18 @@ export default function BookingPage() {
 
             {/* HEADER */}
             <div className="bg-white border-b border-[#CBD9E6] sticky top-0 z-30 shadow-sm">
-                <div className="max-w-5xl mx-auto h-14 px-4 flex items-center justify-between">
+                <div className="max-w-6xl mx-auto h-14 px-4 flex items-center justify-between">
                     <div className="flex items-center gap-3">
                         <button onClick={() => navigate(-1)} className="p-1.5 hover:bg-[#F5EFEB] rounded-full text-[#587C8D]">
                             <ArrowLeft size={20} />
                         </button>
                         <span className="text-[#2F416D] font-black text-xl tracking-wider">Ocean</span>
                         <span className="text-[#CBD9E6]">|</span>
-                        <span className="font-semibold text-sm text-[#587C8D]">Thanh toán</span>
+                        <span className="font-semibold text-sm text-[#587C8D]">Xác nhận đặt dịch vụ</span>
                     </div>
 
-                    {/* STEP BAR */}
                     <div className="hidden sm:flex items-center gap-0 text-[11px] font-semibold">
-                        {["Chọn dịch vụ", "Thanh toán", "Hoàn tất"].map((s, i) => (
+                        {["Chọn dịch vụ", "Xác nhận", "Chờ duyệt"].map((s, i) => (
                             <div key={i} className="flex items-center">
                                 <div className="flex items-center gap-1.5">
                                     <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[9px] font-black shrink-0
@@ -154,92 +148,49 @@ export default function BookingPage() {
                 </div>
             </div>
 
-            <main className="max-w-5xl mx-auto px-4 pt-5 space-y-3">
+            <main className="max-w-6xl mx-auto px-4 pt-2 space-y-2">
 
-                {/* ĐỊA CHỈ NHẬN DỊCH VỤ */}
-                {/* <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm">
-                    <div className="px-6 py-4 border-b border-[#F5EFEB] flex items-center gap-2">
-                        <MapPin size={16} className="text-red-500 shrink-0" />
-                        <h3 className="text-sm font-bold text-[#2F416D]">Địa chỉ nhận dịch vụ</h3>
-                    </div>
-                    <div className="px-6 py-5 space-y-3">
-                        <div className="grid grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <label className="text-[11px] font-bold text-[#587C8D] uppercase">Họ và tên *</label>
-                                <input type="text" value={name} onChange={e => setName(e.target.value)} placeholder="Nguyễn Văn A"
-                                    className="w-full px-3 py-2.5 bg-white border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6]" />
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-[11px] font-bold text-[#587C8D] uppercase">Số điện thoại *</label>
-                                <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder="0901 234 567"
-                                    className="w-full px-3 py-2.5 bg-white border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6]" />
-                            </div>
-                        </div>
-                        <div className="grid grid-cols-3 gap-3">
-                            <div className="space-y-1">
-                                <label className="text-[11px] font-bold text-[#587C8D] uppercase">Tỉnh / Thành phố *</label>
-                                <Select value={tinh} onChange={v => { setTinh(v); setQuan(""); setPhuong(""); }} options={TINH} placeholder="Chọn tỉnh/thành" />
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-[11px] font-bold text-[#587C8D] uppercase">Quận / Huyện *</label>
-                                <Select value={quan} onChange={v => { setQuan(v); setPhuong(""); }} options={tinh ? (QUAN[tinh] || []) : []} placeholder="Chọn quận/huyện" />
-                            </div>
-                            <div className="space-y-1">
-                                <label className="text-[11px] font-bold text-[#587C8D] uppercase">Phường / Xã</label>
-                                <Select value={phuong} onChange={setPhuong} options={quan ? (PHUONG[quan] || []) : []} placeholder="Chọn phường/xã" />
-                            </div>
-                        </div>
-                        <div className="space-y-1">
-                            <label className="text-[11px] font-bold text-[#587C8D] uppercase">Địa chỉ cụ thể *</label>
-                            <input type="text" value={streetDetail} onChange={e => setStreetDetail(e.target.value)} placeholder="Số nhà, tên đường..."
-                                className="w-full px-3 py-2.5 bg-white border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6]" />
-                        </div>
-                    </div>
-                </div> */}
-
-                {/* SẢN PHẨM ĐẶT LỊCH */}
+                {/* TÓM TẮT DỊCH VỤ ĐẶT */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm">
-                    {/* Header cột */}
                     <div className="px-6 py-3 border-b border-[#F5EFEB] grid grid-cols-12 text-[11px] font-bold text-[#587C8D] uppercase">
-                        <div className="col-span-6">Dịch vụ</div>
-                        <div className="col-span-2 text-center">Thời gian</div>
+                        <div className="col-span-8">Dịch vụ</div>
                         <div className="col-span-2 text-center">Gói chọn</div>
                         <div className="col-span-2 text-right">Thành tiền</div>
                     </div>
 
-                    {/* Row dịch vụ */}
                     <div className="px-6 py-5">
                         <div className="flex items-start gap-2 mb-1 text-xs font-semibold text-[#587C8D]">
                             <ShieldCheck size={13} className="text-[#2F416D] mt-0.5" />
-                            <span>{service?.provider?.name}</span>
+                         <span>{providerName}</span>
+                            {shopDiscountPercent > 0 && (
+                                <span className="ml-2 bg-red-100 text-red-600 text-[10px] px-1.5 py-0.5 rounded-sm font-bold">
+                                    Shop giảm {shopDiscountPercent * 100}%
+                                </span>
+                            )}
                         </div>
                         <div className="grid grid-cols-12 items-start gap-3 py-3 border-t border-[#F5EFEB]">
-                            <div className="col-span-6 flex gap-3 items-start">
-                                <img src={service?.image} alt="" className="w-16 h-16 rounded-sm object-cover border border-[#CBD9E6] shrink-0" />
+                            <div className="col-span-8 flex gap-3 items-start">
+                               <img src={serviceImage} alt="" className="w-16 h-16 rounded-sm object-cover border border-[#CBD9E6] shrink-0" />
                                 <div className="space-y-1">
-                                    <p className="text-xs font-semibold text-[#2F416D] leading-snug line-clamp-3">{service?.title}</p>
-                                    <span className="text-[10px] text-[#587C8D]">Phân loại: {selectedOption?.name?.split(" - ")[0]}</span>
-                                </div>
-                            </div>
-                            <div className="col-span-2 text-center space-y-1">
-                                <div className="text-xs font-semibold text-[#2F416D] flex items-center justify-center gap-1">
-                                    <Calendar size={11} className="text-[#587C8D]" /> {bookingDate || "—"}
-                                </div>
-                                <div className="text-xs text-[#587C8D] flex items-center justify-center gap-1">
-                                    <Clock size={11} /> {bookingTime || "—"}
+                                    <p className="text-xs font-semibold text-[#2F416D] leading-snug line-clamp-3">{serviceName}</p>
+                                    <span className="text-[10px] text-[#587C8D]">Phân loại: {packageName}</span>
                                 </div>
                             </div>
                             <div className="col-span-2 text-center">
-                                <span className="text-[10px] text-[#587C8D] bg-[#F5EFEB] px-2 py-0.5 rounded-sm border border-[#CBD9E6] inline-block leading-relaxed text-center">
-                                    {selectedOption?.name?.split(" - ")[0]}
-                                </span>
+                               <div className="text-[10px] text-[#2F416D] bg-[#F5EFEB] px-2 py-1 rounded-sm border border-[#CBD9E6] leading-relaxed">
+                                    <span className="font-semibold">{packageName}</span>
+                                    {packageDescription && (
+                                        <span className="text-[#587C8D]">
+                                            {" - "}{packageDescription}
+                                        </span>
+                                    )}
+                                </div>
                             </div>
                             <div className="col-span-2 text-right">
                                 <span className="text-sm font-bold text-red-500">{finalPrice}</span>
                             </div>
                         </div>
 
-                        {/* Ghi chú cho shop */}
                         <div className="border-t border-[#F5EFEB] pt-4 flex items-center gap-2 justify-end">
                             <PenLine size={13} className="text-[#587C8D]" />
                             <span className="text-[11px] text-[#587C8D]">Lời nhắn:</span>
@@ -247,57 +198,41 @@ export default function BookingPage() {
                                 type="text"
                                 value={petNote}
                                 onChange={e => setPetNote(e.target.value)}
-                                placeholder="Nhắn gửi cho PetCare (không bắt buộc)"
+                                placeholder="Nhắn gửi cho nhà cung cấp (không bắt buộc)"
                                 className="flex-1 max-w-xs px-2.5 py-1.5 bg-white border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6]"
                             />
                         </div>
                     </div>
                 </div>
 
-                {/* VOUCHER */}
+                {/* THÔNG TIN LIÊN HỆ (Đã làm sạch khung và xếp theo từng dòng text) */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm">
-                    <div className="px-6 py-4 flex items-center gap-3">
-                        <Tag size={15} className="text-red-500 shrink-0" />
-                        <span className="text-sm font-bold text-[#2F416D]">Mã giảm giá của Shop</span>
-                        <div className="flex-1" />
-                        {!appliedVoucher ? (
-                            <div className="flex items-center gap-2">
-                                <input
-                                    type="text"
-                                    value={voucher}
-                                    onChange={e => { setVoucher(e.target.value); setVoucherError(""); }}
-                                    placeholder="Nhập mã giảm giá"
-                                    className="w-44 px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6]"
-                                />
-                                <button onClick={handleApplyVoucher} className="px-4 py-2 border border-[#2F416D] text-[#2F416D] text-xs font-bold rounded-sm hover:bg-[#F5EFEB] transition-all">
-                                    Áp dụng
-                                </button>
-                                <button onClick={() => setShowVoucherList(!showVoucherList)} className="text-xs text-red-500 font-semibold hover:underline">
-                                    Chọn mã
-                                </button>
-                            </div>
-                        ) : (
-                            <div className="flex items-center gap-2">
-                                <span className="text-xs text-green-600 font-semibold">✓ {appliedVoucher.label}</span>
-                                <button onClick={() => { setAppliedVoucher(null); setVoucher(""); }} className="text-[10px] text-[#587C8D] underline hover:text-red-500">Bỏ</button>
-                            </div>
-                        )}
+                    <div className="px-6 py-4 border-b border-[#F5EFEB]">
+                        <h3 className="text-sm font-bold text-[#2F416D]">Thông tin liên hệ</h3>
+                        <p className="text-[10px] text-[#587C8D] mt-0.5">Thông tin tài khoản được điền tự động từ hệ thống.</p>
                     </div>
-                    {voucherError && <p className="px-6 pb-3 text-[10px] text-red-500">{voucherError}</p>}
-                    {showVoucherList && !appliedVoucher && (
-                        <div className="px-6 pb-4 space-y-2">
-                            {VOUCHERS.map(v => (
-                                <div key={v.code} onClick={() => { setVoucher(v.code); setShowVoucherList(false); }}
-                                    className="flex items-center justify-between p-3 border border-dashed border-red-300 rounded-sm cursor-pointer hover:bg-red-50 transition-all">
-                                    <div>
-                                        <span className="text-xs font-bold text-red-500">{v.code}</span>
-                                        <span className="text-[10px] text-[#587C8D] ml-2">{v.label}</span>
-                                    </div>
-                                    <span className="text-[10px] text-[#2F416D] font-semibold">Dùng ngay</span>
-                                </div>
-                            ))}
+
+                    {/* Dạng danh sách từng dòng văn bản sạch sẽ */}
+                    <div className="px-6 py-4 space-y-2.5 text-xs">
+                        <div className="flex items-center">
+                            <span className="w-28 text-[#587C8D] font-medium">Họ và tên:</span>
+                            <span className="text-[#2F416D] font-semibold">{name}</span>
                         </div>
-                    )}
+                        <div className="flex items-center">
+                            <span className="w-28 text-[#587C8D] font-medium">Số điện thoại:</span>
+                            <span className="text-[#2F416D] font-semibold">{phone}</span>
+                        </div>
+                        <div className="flex items-center">
+                            <span className="w-28 text-[#587C8D] font-medium">Email:</span>
+                            <span className="text-[#2F416D] font-semibold">{email}</span>
+                        </div>
+                    </div>
+
+                    <div className="px-6 pb-4">
+                        <p className="text-[10px] text-amber-600 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2">
+                            Địa chỉ của bạn sẽ được hệ thống xác định tự động khi nhà cung cấp xác nhận đơn.
+                        </p>
+                    </div>
                 </div>
 
                 {/* PHƯƠNG THỨC THANH TOÁN */}
@@ -323,27 +258,25 @@ export default function BookingPage() {
                 {/* TỔNG KẾT & XÁC NHẬN */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm">
                     <div className="px-6 py-5 space-y-3">
-                        {/* Cam kết */}
                         <label className="flex items-start gap-2.5 cursor-pointer" onClick={() => setAgreed(!agreed)}>
                             <div className={`w-4 h-4 rounded-sm border flex items-center justify-center shrink-0 mt-0.5 transition-all ${agreed ? "bg-red-500 border-red-500 text-white" : "border-[#CBD9E6] bg-white"}`}>
                                 {agreed && <Check size={9} strokeWidth={4} />}
                             </div>
                             <span className="text-[11px] text-[#587C8D] leading-relaxed">
-                                Tôi đồng ý với <span className="text-red-500 cursor-pointer">Điều khoản dịch vụ</span> và <span className="text-red-500 cursor-pointer">Chính sách bảo hành</span> của PetCare.
+                                Tôi đồng ý với <span className="text-red-500 cursor-pointer">Điều khoản dịch vụ</span> và <span className="text-red-500 cursor-pointer">Chính sách bảo hành</span>.
                             </span>
                         </label>
 
                         <div className="border-t border-[#F5EFEB] pt-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                            {/* Tổng tiền */}
                             <div className="text-xs text-[#587C8D] space-y-1">
                                 <div className="flex gap-6">
                                     <span>Tổng tiền dịch vụ:</span>
                                     <span className="text-[#2F416D] font-semibold">{priceNum.toLocaleString("vi-VN")}đ</span>
                                 </div>
-                                {appliedVoucher && (
-                                    <div className="flex gap-6 text-green-600">
-                                        <span>Giảm giá ({appliedVoucher.label}):</span>
-                                        <span>-{discount.toLocaleString("vi-VN")}đ</span>
+                                {shopDiscountAmount > 0 && (
+                                    <div className="flex gap-6 text-red-500 font-medium">
+                                        <span>Ưu đãi từ Shop ({shopDiscountPercent * 100}%):</span>
+                                        <span>-{shopDiscountAmount.toLocaleString("vi-VN")}đ</span>
                                     </div>
                                 )}
                                 <div className="flex gap-6 items-baseline">
@@ -352,13 +285,12 @@ export default function BookingPage() {
                                 </div>
                             </div>
 
-                            {/* Nút xác nhận */}
                             <button
                                 onClick={handleSubmit}
                                 disabled={!canSubmit}
                                 className="px-12 py-3.5 bg-red-500 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all shadow-sm active:scale-[0.98] whitespace-nowrap"
                             >
-                                Đặt lịch ({totalFinal.toLocaleString("vi-VN")}đ)
+                                Gửi yêu cầu ({totalFinal.toLocaleString("vi-VN")}đ)
                             </button>
                         </div>
 

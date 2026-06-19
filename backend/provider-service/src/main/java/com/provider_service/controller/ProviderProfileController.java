@@ -45,6 +45,7 @@ public class ProviderProfileController {
     public ResponseEntity<ProviderProfileResponseDTO> updateProfile(
             @PathVariable Long userId,
             @RequestBody UpdateProviderProfileRequestDTO request) {
+        System.out.println("===== UPDATE PROFILE =====");
         return ResponseEntity.ok(
                 providerProfileService.updateProfile(userId, request));
     }

@@ -1,0 +1,168 @@
+package com.area_service.service;
+
+import java.util.List;
+
+import org.springframework.stereotype.Service;
+
+import com.area_service.dto.AddressResponse;
+import com.area_service.dto.CommuneResponse;
+import com.area_service.dto.ProvinceResponse;
+import com.area_service.dto.ProvinceWithCommunesResponse;
+import com.area_service.entity.Commune;
+import com.area_service.entity.Province;
+import com.area_service.repository.CommuneRepository;
+import com.area_service.repository.ProvinceRepository;
+
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class AreaService {
+
+    private final ProvinceRepository provinceRepository;
+    private final CommuneRepository communeRepository;
+
+    /*
+     * ==========================
+     * PROVINCES
+     * ==========================
+     */
+
+    public List<ProvinceResponse> getAllProvinces() {
+        return provinceRepository.findAll()
+                .stream()
+                .map(this::toProvinceResponse)
+                .toList();
+    }
+
+    public ProvinceResponse getProvinceByCode(String code) {
+        return provinceRepository.findByCode(code)
+                .map(this::toProvinceResponse)
+                .orElseThrow(() -> new RuntimeException("Province not found"));
+    }
+
+    public List<ProvinceResponse> searchProvinces(String keyword) {
+        return provinceRepository.findByNameContainingIgnoreCase(keyword)
+                .stream()
+                .map(this::toProvinceResponse)
+                .toList();
+    }
+
+    /*
+     * ==========================
+     * COMMUNES
+     * ==========================
+     */
+
+    public List<CommuneResponse> getCommunesByProvince(String provinceCode) {
+
+        return communeRepository.findByProvince_Code(provinceCode)
+                .stream()
+                .map(this::toCommuneResponse)
+                .toList();
+    }
+
+    public List<CommuneResponse> getAllCommunes() {
+
+        return communeRepository.findAll()
+                .stream()
+                .map(this::toCommuneResponse)
+                .toList();
+    }
+
+    public CommuneResponse getCommuneByCode(String code) {
+
+        return communeRepository.findByCode(code)
+                .map(this::toCommuneResponse)
+                .orElseThrow(() -> new RuntimeException("Commune not found"));
+    }
+
+    public List<CommuneResponse> searchCommunes(String keyword) {
+
+        return communeRepository.findByNameContainingIgnoreCase(keyword)
+                .stream()
+                .map(this::toCommuneResponse)
+                .toList();
+    }
+
+    /*
+     * ==========================
+     * PROVINCES + COMMUNES
+     * ==========================
+     */
+
+    public List<ProvinceWithCommunesResponse> getFullData() {
+
+        return provinceRepository.findAllWithCommunes()
+                .stream()
+                .map(province -> ProvinceWithCommunesResponse.builder()
+                        .id(province.getAreaId())
+                        .code(province.getCode())
+                        .name(province.getName())
+                        .administrativeLevel(province.getAdministrativeLevel())
+                        .communes(
+                                province.getCommunes()
+                                        .stream()
+                                        .map(this::toCommuneResponse)
+                                        .toList())
+                        .build())
+                .toList();
+    }
+
+    /*
+     * ==========================
+     * ADDRESS LOOKUP
+     * ==========================
+     */
+
+    public AddressResponse getAddress(String communeCode) {
+
+        Commune commune = communeRepository.findByCode(communeCode)
+                .orElseThrow(() -> new RuntimeException("Commune not found"));
+
+        Province province = commune.getProvince();
+
+        return AddressResponse.builder()
+                .province(
+                        AddressResponse.ProvinceInfo.builder()
+                                .id(province.getAreaId())
+                                .code(province.getCode())
+                                .name(province.getName())
+                                .build())
+                .commune(
+                        AddressResponse.CommuneInfo.builder()
+                                .id(commune.getAreaId())
+                                .code(commune.getCode())
+                                .name(commune.getName())
+                                .build())
+                .build();
+    }
+
+    /*
+     * ==========================
+     * MAPPERS
+     * ==========================
+     */
+
+    private ProvinceResponse toProvinceResponse(Province province) {
+
+        return ProvinceResponse.builder()
+                .id(province.getAreaId())
+                .code(province.getCode())
+                .name(province.getName())
+                .administrativeLevel(province.getAdministrativeLevel())
+                .build();
+    }
+
+    private CommuneResponse toCommuneResponse(Commune commune) {
+
+        return CommuneResponse.builder()
+                .id(commune.getAreaId())
+                .code(commune.getCode())
+                .name(commune.getName())
+                .administrativeLevel(commune.getAdministrativeLevel())
+                .provinceCode(commune.getProvince().getCode())
+                .provinceName(commune.getProvince().getName())
+                .build();
+    }
+}

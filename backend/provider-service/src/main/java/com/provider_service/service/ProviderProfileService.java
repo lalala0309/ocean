@@ -11,15 +11,20 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.provider_service.client.AreaClient;
 import com.provider_service.client.AuthClient;
 import com.provider_service.client.ServiceCategoryClient;
 import com.provider_service.dto.AuthUserInfoDTO;
+import com.provider_service.dto.CommuneResponse;
 import com.provider_service.dto.ProviderProfileResponseDTO;
 import com.provider_service.dto.ServiceCategoryResponseDTO;
 import com.provider_service.dto.UpdateProviderProfileRequestDTO;
+import com.provider_service.entity.ProviderAddress;
 import com.provider_service.entity.ProviderProfile;
+import com.provider_service.repository.ProviderAddressRepository;
 import com.provider_service.repository.ProviderProfileRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -29,7 +34,9 @@ import lombok.RequiredArgsConstructor;
 public class ProviderProfileService {
 
     private final ProviderProfileRepository providerProfileRepository;
+    private final ProviderAddressRepository providerAddressRepository;
     private final AuthClient authClient;
+    private final AreaClient areaClient;
     private final ServiceCategoryClient serviceCategoryClient;
 
     @Value("${app.upload.provider-avatar-dir}")
@@ -61,36 +68,52 @@ public class ProviderProfileService {
             Long userId,
             UpdateProviderProfileRequestDTO request) {
 
-        ProviderProfile profile = providerProfileRepository.findByUserId(userId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
+        ProviderProfile profile = providerProfileRepository
+                .findByUserId(userId)
+                .orElseThrow(() -> new RuntimeException("Provider not found"));
 
-        if (request.getShopName() != null && !request.getShopName().isBlank()) {
-            profile.setShopName(request.getShopName());
-        }
-
-        if (request.getDescription() != null) {
-            profile.setDescription(request.getDescription());
-        }
-
-        if (request.getShopPhone() != null && !request.getShopPhone().isBlank()) {
-            profile.setPhone(request.getShopPhone());
-        }
-
-        if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()) {
-            profile.setAvatarUrl(request.getAvatarUrl());
-        }
-
-        if (request.getCoverUrl() != null && !request.getCoverUrl().isBlank()) {
-            profile.setCoverUrl(request.getCoverUrl());
-        }
-
+        profile.setShopName(request.getShopName());
+        profile.setDescription(request.getDescription());
+        profile.setPhone(request.getShopPhone());
         profile.setUpdatedAt(LocalDateTime.now());
 
-        ProviderProfile savedProfile = providerProfileRepository.save(profile);
+        providerProfileRepository.save(profile);
 
-        AuthUserInfoDTO owner = authClient.getUserInfoById(userId);
+        ProviderAddress address = providerAddressRepository
+                .findByProvider_ProfileIdAndIsPrimaryTrue(
+                        profile.getProfileId())
+                .orElse(null);
 
-        return toResponseDTO(savedProfile, owner);
+        if (address == null) {
+
+            address = ProviderAddress.builder()
+                    .provider(profile)
+                    .isPrimary(true)
+                    .locationType("SHOP")
+                    .build();
+        }
+
+        address.setAddressText(request.getAddressDetail());
+        address.setProvinceCode(request.getProvinceCode());
+        address.setCommuneCode(request.getCommuneCode());
+        if (StringUtils.hasText(request.getProvinceCode())) {
+            areaClient.getProvince(request.getProvinceCode());
+        }
+
+        if (StringUtils.hasText(request.getCommuneCode())) {
+
+            CommuneResponse commune = areaClient.getCommune(request.getCommuneCode());
+
+            if (!commune.getProvinceCode()
+                    .equals(request.getProvinceCode())) {
+
+                throw new RuntimeException(
+                        "Phường/Xã không thuộc tỉnh đã chọn");
+            }
+        }
+        providerAddressRepository.save(address);
+
+        return getProfileByUserId(userId);
     }
 
     @Transactional
@@ -241,6 +264,50 @@ public class ProviderProfileService {
             }
         }
 
+        ProviderAddress address = providerAddressRepository
+                .findByProvider_ProfileIdAndIsPrimaryTrue(profile.getProfileId())
+                .orElse(null);
+
+        String addressDetail = null;
+        String provinceCode = null;
+        String communeCode = null;
+        String fullAddress = null;
+
+        if (address != null) {
+
+            addressDetail = address.getAddressText();
+            provinceCode = address.getProvinceCode();
+            communeCode = address.getCommuneCode();
+
+            String provinceName = "";
+            String communeName = "";
+
+            try {
+                if (StringUtils.hasText(provinceCode)) {
+                    provinceName = areaClient
+                            .getProvince(provinceCode)
+                            .getName();
+                }
+
+                if (StringUtils.hasText(communeCode)) {
+                    communeName = areaClient
+                            .getCommune(communeCode)
+                            .getName();
+                }
+
+            } catch (Exception ignored) {
+            }
+
+            fullAddress = String.join(", ",
+                    List.of(
+                            addressDetail,
+                            communeName,
+                            provinceName)
+                            .stream()
+                            .filter(StringUtils::hasText)
+                            .toList());
+        }
+
         return ProviderProfileResponseDTO.builder()
                 .profileId(profile.getProfileId())
                 .userId(profile.getUserId())
@@ -267,6 +334,11 @@ public class ProviderProfileService {
                 .ownerPhone(owner.getPhone())
                 .ownerDateOfBirth(owner.getDateOfBirth())
                 .ownerGender(owner.getGender())
+
+                .addressDetail(addressDetail)
+                .provinceCode(provinceCode)
+                .communeCode(communeCode)
+                .fullAddress(fullAddress)
 
                 .build();
     }

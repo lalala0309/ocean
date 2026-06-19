@@ -1,10 +1,7 @@
 import {
     ArrowLeft,
     Award,
-    Calendar,
-    Check,
     ChevronLeft, ChevronRight,
-    Clock,
     CornerDownRight,
     CreditCard,
     FileText,
@@ -21,6 +18,9 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { getPublicProviderProfile } from "../../api/ProviderApi";
+import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
+const BASE_URL = "http://localhost:8080";
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
 const MOCK_PET_SERVICE = {
     id: 4,
@@ -63,7 +63,6 @@ const MOCK_PET_SERVICE = {
         { id: 6, user: "Lê Hoàng Nam", rating: 5, date: "3 tuần trước", variant: "Gói Thú Cưng Vừa (5kg - 12kg)", comment: "Groomer làm việc rất chuyên nghiệp, nhẹ nhàng với thú cưng.", images: [], reply: "" }
     ]
 };
-
 const maskName = (name) => {
     if (!name) return "K******";
     return name.split(" ").map(w => w.length === 0 ? "" : w[0] + "*".repeat(w.length - 1)).join(" ");
@@ -73,17 +72,54 @@ export default function ServiceDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
     const service = MOCK_PET_SERVICE;
-
-    const [activeImg, setActiveImg] = useState(service.image);
-    const [selectedOpt, setSelectedOpt] = useState(service.options[0].id);
-    const [bookingDate, setBookingDate] = useState("");
-    const [bookingTime, setBookingTime] = useState("");
+    const [serviceDetail, setServiceDetail] = useState(null);
+    const [activeImg, setActiveImg] = useState("");
     const [note, setNote] = useState("");
     const [isLiked, setIsLiked] = useState(false);
+    const [packages, setPackages] = useState([]);
+    const [selectedOpt, setSelectedOpt] = useState(null);
+    const [provider, setProvider] = useState(null);
 
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
+
+    // load dữ liệu theo id
+    useEffect(() => {
+        const fetchService = async () => {
+            try {
+                const data = await getServiceById(id);
+
+                setServiceDetail(data);
+
+                if (data.providerId) {
+                    const providerData = await getPublicProviderProfile(data.providerId);
+                    setProvider(providerData);
+                }
+
+              if (data.imageUrl) {
+                    setActiveImg(`${BASE_URL}${data.imageUrl}`);
+                }
+
+                // load package
+                const packageData = await getPackagesByService(id);
+
+                setPackages(packageData);
+
+                if (packageData.length > 0) {
+                    setSelectedOpt(packageData[0].packageId);
+                }
+
+            } catch (err) {
+                console.error("Load service detail failed", err);
+            }
+        };
+
+        if (id) {
+            fetchService();
+        }
+    }, [id]);
+
 
     // STATE ĐỂ PHÓNG TO HÌNH ẢNH ĐÁNH GIÁ (LIGHTBOX)
     const [previewImage, setPreviewImage] = useState(null);
@@ -118,10 +154,34 @@ export default function ServiceDetail() {
         setCurrentPage(1);
     };
 
-    const currentPriceNum = parseInt(service.price.replace(/\D/g, ""));
-    const addedPrice = service.options.find(o => o.id === selectedOpt)?.priceDiff || 0;
-    const finalPrice = (currentPriceNum + addedPrice).toLocaleString("vi-VN") + "đ";
+const selectedPackage =
+    packages.find(p => p.packageId === selectedOpt);
 
+const finalPrice =
+    selectedPackage?.basePrice
+        ? Number(selectedPackage.basePrice).toLocaleString("vi-VN") + "đ"
+            : "0đ";
+
+    const bookingData = {
+        serviceId: serviceDetail?.serviceId,
+        serviceName: serviceDetail?.name,
+        serviceImage: activeImg,
+
+        providerId: provider?.providerId,
+        providerName: provider?.shopName,
+
+        packageId: selectedPackage?.packageId,
+        packageName: selectedPackage?.name,
+        packageDescription: selectedPackage?.description,
+        packagePrice: selectedPackage?.basePrice,
+
+        shopDiscount: provider?.shopDiscount ?? 0,
+
+        note,
+        finalPrice
+    };
+    console.log(selectedPackage);
+console.log(bookingData);
     return (
         <div className="min-h-screen bg-[#F5EFEB] text-[#2F416D] pb-12px select-none">
 
@@ -152,23 +212,35 @@ export default function ServiceDetail() {
                     <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
 
                         {/* Bên trái: Ảnh sản phẩm & Chia sẻ */}
-                        <div className="lg:col-span-5 space-y-4">
+                        <div className="lg:col-span-4 space-y-4">
                             <div className="w-full aspect-square bg-[#F5EFEB] rounded-md overflow-hidden relative border border-[#CBD9E6]">
-                                <img src={activeImg} alt={service.title} className="w-full h-full object-cover" />
+                              <img src={activeImg} alt={serviceDetail?.name} className="w-full h-full object-cover" />
                                 <div className="absolute top-2 left-2 bg-[#2F416D] text-white text-[10px] font-bold px-2 py-0.5 rounded-xs uppercase">
                                     {service.badge}
                                 </div>
                             </div>
                             {/* Hàng ảnh phụ */}
                             <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                                {service.subImages.map((img, idx) => (
+                               {(serviceDetail?.images || []).map((img) => (
                                     <button
-                                        key={idx}
-                                        onMouseEnter={() => setActiveImg(img)}
-                                        onClick={() => setActiveImg(img)}
-                                        className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${activeImg === img ? 'border-[#2F416D]' : 'border-transparent hover:border-[#587C8D]'}`}
+                                        key={img.imageId}
+                                        onMouseEnter={() =>
+                                            setActiveImg(`http://localhost:8080${img.imageUrl}`)
+                                        }
+                                        onClick={() =>
+                                            setActiveImg(`http://localhost:8080${img.imageUrl}`)
+                                        }
+                                        className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${
+                                            activeImg === `http://localhost:8080${img.imageUrl}`
+                                                ? "border-[#2F416D]"
+                                                : "border-transparent hover:border-[#587C8D]"
+                                        }`}
                                     >
-                                        <img src={img} alt="" className="w-full h-full object-cover" />
+                                        <img
+                                            src={`http://localhost:8080${img.imageUrl}`}
+                                            alt=""
+                                            className="w-full h-full object-cover"
+                                        />
                                     </button>
                                 ))}
                             </div>
@@ -176,16 +248,14 @@ export default function ServiceDetail() {
                             <div className="flex items-center justify-center gap-6 pt-2 text-xs font-medium text-[#587C8D]">
                                 <Heart size={15} />
                                 <span>Đã thích ({isLiked ? service.reviewCount + 1 : service.reviewCount})</span>
-
-
                             </div>
                         </div>
 
                         {/* Bên phải: Tên, Đánh giá, Giá & Cấu hình dịch vụ */}
-                        <div className="lg:col-span-7 flex flex-col justify-between space-y-5">
+                        <div className="lg:col-span-8 flex flex-col justify-between space-y-5">
                             <div className="space-y-4">
                                 <h1 className="text-lg sm:text-xl font-bold text-[#2F416D] leading-snug">
-                                    {service.title}
+                                 {serviceDetail?.name}
                                 </h1>
 
                                 {/* Thanh thông số Đánh Giá / Số lượng bán */}
@@ -205,11 +275,9 @@ export default function ServiceDetail() {
                                 </div>
 
                                 {/* Khung hiển thị giá */}
-                                <div className="bg-[#F5EFEB] p-4 rounded-md flex items-center gap-3 border border-[#CBD9E6]/50">
-                                    <span className="text-[#587C8D] line-through text-xs sm:text-sm">{service.oldPrice}</span>
-                                    <span className="text-red-500 text-2xl sm:text-3xl font-bold">{finalPrice}</span>
-                                    <span className="bg-red-400 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-sm uppercase">
-                                        {service.discountPercent} GIẢM
+                                <div className="bg-[#F5EFEB] p-4 rounded-md border border-[#CBD9E6]/50">
+                                    <span className="text-red-500 text-2xl sm:text-3xl font-bold">
+                                        {finalPrice}
                                     </span>
                                 </div>
 
@@ -230,69 +298,57 @@ export default function ServiceDetail() {
                                 {/* CHỌN PHÂN LOẠI CƠ CẤU GÓI */}
                                 <div className="space-y-2 pt-2">
                                     <label className="block text-xs font-bold text-black-600 uppercase">Chọn gói dịch vụ</label>
-                                    <div className="flex flex-col gap-2">
-                                        {service.options.map((opt) => (
+                                    <div className="flex flex-col gap-1">
+                                        {packages.map((pkg, index) => (
                                             <div
-                                                key={opt.id}
-                                                onClick={() => setSelectedOpt(opt.id)}
-                                                className={`flex items-center justify-between p-3 rounded-md border cursor-pointer transition-all ${selectedOpt === opt.id ? 'bg-[#F5EFEB] border-[#2F416D]' : 'border-[#CBD9E6] hover:border-[#587C8D]'}`}
+                                                key={pkg.packageId}
+                                                onClick={() => setSelectedOpt(pkg.packageId)}
+                                                className={`grid grid-cols-12 items-center cursor-pointer border border-[#CBD9E6] rounded transition-all
+                                                ${
+                                                    selectedOpt === pkg.packageId
+                                                        ? "bg-[#F5EFEB]"
+                                                        : "hover:bg-gray-50"
+                                                }
+                                                ${index !== packages.length - 1 ? "border border-[#CBD9E6]" : ""}
+                                                `}
                                             >
-                                                <div className="flex items-center gap-2.5">
-                                                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${selectedOpt === opt.id ? 'border-[#2F416D] bg-[#2F416D] text-white' : 'border-[#CBD9E6] bg-white'}`}>
-                                                        {selectedOpt === opt.id && <Check size={10} strokeWidth={4} />}
+                                                <div className="col-span-7 p-3">
+                                                    <div className="font-semibold text-sm text-[#2F416D]">
+                                                        {pkg.name}
                                                     </div>
-                                                    <span className="text-xs font-semibold text-black/80">{opt.name}</span>
+
+                                                    {pkg.description && (
+                                                        <div className="text-xs text-[#587C8D] mt-1">
+                                                            {pkg.description}
+                                                        </div>
+                                                    )}
                                                 </div>
-                                                <span className="text-[11px] font-bold text-black/60 whitespace-nowrap ml-4">
-                                                    {opt.priceDiff === 0 ? "Bằng giá gốc" : `+${opt.priceDiff.toLocaleString("vi-VN")}đ`}
-                                                </span>
+
+                                                <div className="col-span-2 text-center text-xs text-[#587C8D]">
+                                                    {pkg.durationMinutes} phút
+                                                </div>
+
+                                                <div className="col-span-3 text-right pr-3 font-bold text-red-500">
+                                                    {Number(pkg.basePrice).toLocaleString("vi-VN")}đ
+                                                </div>
                                             </div>
                                         ))}
                                     </div>
                                 </div>
 
-{/* CHỌN THỜI GIAN & LỜI NHẮN */}
-<div className="space-y-3 pt-2">
-    <div className="space-y-1">
-        <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
-            <Calendar size={13} /> Ngày hẹn
-        </label>
-        <input
-            type="date"
-            value={bookingDate}
-            onChange={(e) => setBookingDate(e.target.value)}
-            className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] font-medium"
-        />
-    </div>
-
-    {bookingDate && (
-        <div className="grid grid-cols-2 gap-3 animate-fade-in">
-            <div className="space-y-1">
-                <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
-                    <Clock size={13} /> Giờ hẹn
-                </label>
-                <input
-                    type="time"
-                    value={bookingTime}
-                    onChange={(e) => setBookingTime(e.target.value)}
-                    className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] font-medium"
-                />
-            </div>
-            <div className="space-y-1">
-                <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
-                    <FileText size={13} /> Ghi chú
-                </label>
-                <textarea
-                    rows={1}
-                    value={note}
-                    onChange={(e) => setNote(e.target.value)}
-                    placeholder="Cún nhát người lạ..."
-                    className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] resize-none placeholder-[#CBD9E6]"
-                />
-            </div>
-        </div>
-    )}
-                                </div>
+{/* GHI CHÚ CHO NHÀ CUNG CẤP */}
+<div className="space-y-1 pt-2">
+    <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
+        <FileText size={13} /> Ghi chú
+    </label>
+    <textarea
+        rows={2}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        placeholder="Cún nhát người lạ, yêu cầu đặc biệt..."
+        className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] resize-none placeholder-[#CBD9E6]"
+    />
+</div>
 
                             </div>
 
@@ -307,19 +363,12 @@ export default function ServiceDetail() {
                                         <Heart size={15} /> Thêm yêu thích
                                     </button>
                                    <button
-                                        onClick={() => navigate(`/user/booking/${service.id}`, {
-                                            state: {
-                                                service,
-                                                selectedOpt,
-                                                bookingDate,
-                                                bookingTime,
-                                                note,
-                                                finalPrice
-                                            }
+                                        onClick={() => navigate(`/user/booking/${serviceDetail.serviceId}`, {
+                                            state: bookingData
                                         })}
                                         className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98"
                                     >
-                                        <CreditCard size={15} /> Đặt Lịch Ngay
+                                        <CreditCard size={15} /> Đặt Ngay
                                     </button>
                                 </div>
                             </div>
@@ -335,85 +384,89 @@ export default function ServiceDetail() {
                     <div className="lg:col-span-8 space-y-2">
 {/* Chi tiết mô tả dịch vụ */}
 <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-4">
-    <h3 className="text-base font-bold bg-[#F5EFEB] p-3 text-[#2F416D] rounded-sm border-l-4 border-[#2F416D]">
+   <h3 className="text-base font-bold bg-[#F5EFEB] p-3 text-[#2F416D] rounded-sm border-l-4 border-[#2F416D]">
         Mô tả chi tiết dịch vụ
     </h3>
-    <div className="text-xs sm:text-sm text-[#2F416D] leading-relaxed space-y-5 px-1">
 
-        {/* Mô tả tổng quan */}
-        <p className="text-[#2F416D]/90">{service.description}</p>
+    {serviceDetail ? (
+        <div className="text-xs sm:text-sm text-[#2F416D] leading-relaxed space-y-6 px-1">
 
-        {/* QUY TRÌNH */}
-        <div className="space-y-2.5">
-            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
-                <ListOrdered size={13} className="text-[#587C8D]" />
-                Quy trình thực hiện
-            </h4>
-            {[
-                { title: "Tiếp nhận & Khám sơ bộ", desc: "Groomer kiểm tra tình trạng da, lông và sức khỏe tổng quát của bé trước khi bắt đầu." },
-                { title: "Tắm dưỡng chuyên sâu", desc: "Sử dụng sữa tắm nhập khẩu cao cấp phù hợp từng loại lông, xả sạch hoàn toàn." },
-                { title: "Sấy & Đánh bông", desc: "Sấy khô bằng máy chuyên dụng, đánh bông lông để tạo độ phồng mượt tự nhiên." },
-                { title: "Vệ sinh tai – Cắt mài móng", desc: "Vệ sinh tai nhẹ nhàng và cắt mài móng an toàn, không gây khó chịu cho bé." },
-                { title: "Cắt tỉa tạo kiểu", desc: "Cắt tỉa theo yêu cầu của chủ nuôi, hoàn thiện bằng nước hoa khử mùi chuyên dụng." },
-            ].map((item, idx) => (
-                <div key={idx} className="flex gap-2.5 items-start text-xs">
-                    <span className="shrink-0 mt-0.5 text-[#587C8D]">•</span>
-                    <span><span className="font-semibold text-[#2F416D]">{item.title}:</span> <span className="text-[#2F416D]/75">{item.desc}</span></span>
+            {/* Mô tả */}
+            {serviceDetail.description && (
+                <div>
+                    <p className="text-[#2F416D]/90 whitespace-pre-line">
+                        {serviceDetail.description}
+                    </p>
                 </div>
-            ))}
-        </div>
+            )}
 
-        <div className="border-t border-[#F5EFEB]" />
+            {/* Quy trình */}
+            {serviceDetail.steps && (
+                <div>
+                    <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                    <ListOrdered size={13} className="text-[#587C8D]" />
+                    Quy trình thực hiện
+                </h4>
 
-        {/* BẢO HÀNH */}
-        <div className="space-y-2.5">
-            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                <div className="flex gap-2.5 py-2 items-start text-sm whitespace-pre-line">
+                        {serviceDetail.steps}
+                    </div>
+                </div>
+            )}
+
+            {/* Điều kiện */}
+            {serviceDetail.condition && (
+                <div className="">
+                    <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                        <FileText size={13} className="text-[#587C8D]" />
+                        Điều kiện áp dụng
+                    </h4>
+
+                    <div className="p-2 text-sm whitespace-pre-line">
+                        {serviceDetail.condition}
+                    </div>
+                </div>
+            )}
+
+            {/* Chính sách */}
+            {serviceDetail.policy && (
+                <div>
+      <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
                 <ShieldCheck size={13} className="text-[#587C8D]" />
                 Chính sách bảo hành dịch vụ
             </h4>
-            {[
-                <><strong>Bảo hành 7 ngày</strong> kể từ ngày thực hiện — nếu lông bé bị xước, cắt lệch hoặc không đúng yêu cầu, PetCare sẽ hoàn thiện miễn phí.</>,
-                <>Bé có phản ứng dị ứng với sữa tắm trong 48 giờ đầu, PetCare hỗ trợ tư vấn và bồi thường chi phí điều trị theo quy định.</>,
-                <>Liên hệ hotline trong giờ hành chính để yêu cầu bảo hành. Không áp dụng với trường hợp bé tự gãi hoặc cào sau khi groomer đã rời đi.</>,
-            ].map((item, idx) => (
-                <div key={idx} className="flex gap-2.5 items-start text-xs">
-                    <span className="shrink-0 mt-0.5 text-[#587C8D]">•</span>
-                    <span className="text-[#2F416D]/90">{item}</span>
+
+                    <div className="p-2 whitespace-pre-line text-sm">
+                        {serviceDetail.policy}
+                    </div>
                 </div>
-            ))}
-        </div>
+            )}
 
-        <div className="border-t border-[#F5EFEB]" />
+            {/* Ghi chú */}
+            {serviceDetail.notes && (
+                <div className="bg-[#F5EFEB] border border-[#CBD9E6] p-4 rounded-md space-y-1.5 text-sm text-[#2F416D]">
+                    <h4 className="font-bold text-[#2F416D] mb-1">
+                        Lưu ý sử dụng dịch vụ
+                    </h4>
 
-        {/* ĐIỀU KIỆN */}
-        <div className="space-y-2.5">
-            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
-                <FileText size={13} className="text-[#587C8D]" />
-                Điều kiện áp dụng
-            </h4>
-            {[
-                <>Dịch vụ chỉ áp dụng trong <strong>khu vực Phường Ninh Kiều, TP. Cần Thơ</strong> và các phường lân cận trong bán kính 5km.</>,
-                <>Đặt lịch trước tối thiểu <strong>2 tiếng</strong>. Hủy lịch trước 1 tiếng không bị tính phí; hủy muộn hơn tính phí 20% giá trị đơn.</>,
-                <>Thú cưng bị bệnh truyền nhiễm, ghẻ nặng hoặc đang trong giai đoạn điều trị bằng thuốc không được phép sử dụng dịch vụ.</>,
-                <>Khách hàng cần chuẩn bị sẵn nguồn nước ấm và ổ điện 3 chân tại nơi làm dịch vụ.</>,
-                <>Ưu đãi giảm giá không áp dụng đồng thời với các chương trình khuyến mãi khác của nền tảng.</>,
-            ].map((item, idx) => (
-                <div key={idx} className="flex gap-2.5 items-start text-xs">
-                    <span className="shrink-0 mt-0.5 text-[#587C8D]">•</span>
-                    <span className="text-[#2F416D]/90">{item}</span>
+                   <div className="space-y-1">
+                        {serviceDetail.notes.split("\n").map((line, index) => (
+                            line.trim() && (
+                                <div key={index} className="flex gap-2">
+                                    <span>•</span>
+                                    <span>{line}</span>
+                                </div>
+                            )
+                        ))}
+                    </div>
                 </div>
-            ))}
+            )}
         </div>
-
-        {/* LƯU Ý — khung duy nhất */}
-        <div className="bg-[#F5EFEB] border border-[#CBD9E6] p-4 rounded-md space-y-1.5 text-xs text-[#2F416D]">
-            <div className="font-bold text-[#2F416D] mb-1">Lưu ý sử dụng dịch vụ</div>
-            <div className="flex gap-2.5 items-start"><span className="shrink-0 mt-0.5 text-[#587C8D]">•</span><span>Vui lòng chuẩn bị sẵn một khu vực có ổ cắm điện và nguồn nước ấm phù hợp.</span></div>
-            <div className="flex gap-2.5 items-start"><span className="shrink-0 mt-0.5 text-[#587C8D]">•</span><span>Các bé có tiểu sử bệnh nền hoặc đang mang thai vui lòng báo trước với nhân viên qua khung chat.</span></div>
-            <div className="flex gap-2.5 items-start"><span className="shrink-0 mt-0.5 text-[#587C8D]">•</span><span>Giá cả minh bạch, cam kết không phát sinh bất kỳ phụ phí ẩn nào ngoài cấu hình đã chọn.</span></div>
+    ) : (
+        <div className="py-10 text-center text-sm text-[#587C8D]">
+            Đang tải thông tin dịch vụ...
         </div>
-
-    </div>
+    )}
 </div>
                         {/* ĐÁNH GIÁ & BÌNH LUẬN KHÁCH HÀNG (CẬP NHẬT CHUẨN SHOPEE) */}
                         <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-6">
@@ -566,11 +619,16 @@ export default function ServiceDetail() {
                     <div className="lg:col-span-4 bg-white rounded-md p-5 border border-[#CBD9E6] shadow-xs space-y-4 sticky top-16">
                         <div className="flex items-center gap-3 border-b border-[#F5EFEB] pb-4">
                             <div className="relative shrink-0">
-                                <img src={service.provider.avatar} alt="" className="w-12 h-12 rounded-full object-cover border border-[#CBD9E6]" />
+                                <img src={
+                                            provider?.avatarUrl
+                                                ? `${BASE_URL}${provider.avatarUrl}`
+                                                : "/default-avatar.png"
+                                        }
+                                    alt={provider?.businessName} className="w-12 h-12 rounded-full object-cover border border-[#CBD9E6]" />
                             </div>
                             <div className="flex-1 min-w-0">
-                                <h4 className="font-bold text-sm text-black truncate">{service.provider.name}</h4>
-                                <p className="text-[11px] text-black/60 mt-0.5 truncate">Hệ thống Spa chuyên nghiệp tại nhà</p>
+                                <h4 className="font-bold text-sm text-black truncate"> {provider?.shopName || "Nhà cung cấp"}</h4>
+                                <p className="text-[11px] text-black/60 mt-0.5 truncate"> {provider?.description || "Chưa có mô tả"}</p>
                             </div>
                         </div>
 
@@ -603,9 +661,12 @@ export default function ServiceDetail() {
                                 <MessageCircle size={14} />
                                 Chat Ngay
                             </button>
-                            <button className="px-3 py-2 bg-[#2F416D] text-white hover:bg-[#2F416D]/90 rounded-md font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs active:scale-98">
+                           <button
+                                onClick={() => navigate(`/user/provider-store/${serviceDetail.providerId}`)}
+                                className="px-3 py-2 bg-[#2F416D] text-white hover:bg-[#2F416D]/90 rounded-md font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs active:scale-98"
+                            >
                                 <Store size={14} />
-                                Xem Shop
+                                Xem thêm
                             </button>
                         </div>
                     </div>

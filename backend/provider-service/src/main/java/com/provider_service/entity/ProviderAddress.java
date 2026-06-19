@@ -46,11 +46,11 @@ public class ProviderAddress {
     @Column(name = "address_text")
     private String addressText;
 
-    @Column(length = 100)
-    private String province;
+    @Column(name = "province_code", length = 10, nullable = false)
+    private String provinceCode;
 
-    @Column(length = 100)
-    private String ward;
+    @Column(name = "commune_code", length = 10, nullable = false)
+    private String communeCode;
 
     @Column(name = "is_primary")
     private Boolean isPrimary;

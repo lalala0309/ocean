@@ -1,15 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import Logo from "../../../assets/images/logo.png";
-import { logout } from "../../Logout";
-
 import {
     AlertCircle,
     Bell,
     CalendarDays,
-    Check,
     ChevronDown,
-    DollarSign,
     Heart,
     House,
     LogOut,
@@ -19,10 +12,17 @@ import {
     Search,
     SlidersHorizontal,
     Star,
-    Tag,
     Truck,
     X
 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import {
+    getAllProvinces,
+    getCommunesByProvince
+} from "../../../api/AreaApi";
+import Logo from "../../../assets/images/logo.png";
+import { logout } from "../../Logout";
 import NotificationSidebar from "./NotificationSidebar";
 
 export default function Topbar() {
@@ -38,17 +38,26 @@ export default function Topbar() {
 
     const handleSearch = (e) => {
         if (e.key === "Enter" && searchQuery.trim()) {
-            navigate(`/user/search-result?q=${encodeURIComponent(searchQuery.trim())}`);
+            executeSearch();
         }
     };
 
     const handleSearchClick = () => {
         if (searchQuery.trim()) {
-            navigate(`/user/search-result?q=${encodeURIComponent(searchQuery.trim())}`);
+            executeSearch();
         }
     };
 
-    const [userName,   setUserName]   = useState(
+    const executeSearch = () => {
+        const params = new URLSearchParams();
+        if (searchQuery.trim()) params.append("q", searchQuery.trim());
+        if (selectedProvince) params.append("province", selectedProvince);
+        if (selectedWard) params.append("ward", selectedWard);
+
+        navigate(`/user/search-result?${params.toString()}`);
+    };
+
+    const [userName, setUserName] = useState(
         localStorage.getItem("fullName") || localStorage.getItem("userName") || "Người dùng"
     );
     const [userAvatar, setUserAvatar] = useState(
@@ -58,19 +67,11 @@ export default function Topbar() {
         localStorage.getItem("roleDisplay") || localStorage.getItem("userRoleDisplay") || "Thành viên"
     );
     const DEFAULT_AVATAR =
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
+        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
 
     const getAvatarUrl = (url) => {
         if (!url) return DEFAULT_AVATAR;
-
-        if (url.startsWith("http")) {
-            return url;
-        }
-
-        if (url.startsWith("blob:")) {
-            return url;
-        }
-
+        if (url.startsWith("http") || url.startsWith("blob:")) return url;
         return `http://localhost:8081${url}`;
     };
 
@@ -91,17 +92,114 @@ export default function Topbar() {
 
     const isChatPage = location.pathname === "/user/chat";
 
-    const [radius, setRadius] = useState("0");
-    const [serviceType, setServiceType] = useState("all");
-    const [priceRange, setPriceRange] = useState("all");
+    // ── QUẢN LÝ LOCATION POPUP & DATA (CHỢ TỐT CUSTOM LIST STYLE) ──
+    const [isOpenLocationPopup, setIsOpenLocationPopup] = useState(false);
+    const [selectedProvince, setSelectedProvince] = useState("");
+    const [selectedWard, setSelectedWard] = useState("");
+    const [provinces, setProvinces] = useState([]);
+    const [communes, setCommunes] = useState([]);
 
-    const [unreadChatCount, setUnreadChatCount] = useState(5);
+    useEffect(() => {
+        const loadProvinces = async () => {
+                try {
+                    const data = await getAllProvinces();
+                    setProvinces(data);
+                } catch (err) {
+                    console.error("Load provinces failed", err);
+                }
+            };
+
+            loadProvinces();
+    }, []);
+
+    // Trạng thái bật/tắt hiển thị danh sách + ô search tương ứng khi được nhấn
+    const [activeDropdown, setActiveDropdown] = useState(""); // "" | "province" | "ward"
+
+    const [searchProvinceKeyword, setSearchProvinceKeyword] = useState("");
+    const [searchWardKeyword, setSearchWardKeyword] = useState("");
+
+
+    const filteredProvinces = useMemo(() => {
+        return provinces.filter(p =>
+            p.name.toLowerCase()
+                .includes(searchProvinceKeyword.toLowerCase())
+        );
+    }, [provinces, searchProvinceKeyword]);
+
+    const availableWards = useMemo(() => {
+        return communes.filter(c =>
+            c.name.toLowerCase()
+                .includes(searchWardKeyword.toLowerCase())
+        );
+    }, [communes, searchWardKeyword]);
+
+    const handleSelectProvince = async (provinceCode) => {
+        setSelectedProvince(provinceCode);
+        setSelectedWard("");
+
+        setSearchWardKeyword("");
+        setActiveDropdown("");
+
+        if (!provinceCode) {
+            setCommunes([]);
+            return;
+        }
+
+        try {
+            const data = await getCommunesByProvince(provinceCode);
+            setCommunes(data);
+        } catch (err) {
+            console.error("Load communes failed", err);
+            setCommunes([]);
+        }
+    };
+
+    const handleSelectWard = (communeCode) => {
+        setSelectedWard(communeCode);
+        setActiveDropdown("");
+    };
+
+    const selectedProvinceLabel = useMemo(() => {
+        if (!selectedProvince) return "Chọn Tỉnh / Thành phố";
+
+        return provinces.find(
+            p => p.code === selectedProvince
+        )?.name || "Chọn Tỉnh / Thành phố";
+    }, [selectedProvince, provinces]);
+
+    const locationDisplayLabel = useMemo(() => {
+        if (!selectedProvince) return "Toàn quốc";
+
+        const province = provinces.find(
+            p => p.code === selectedProvince
+        );
+
+        const commune = communes.find(
+            c => c.code === selectedWard
+        );
+
+        if (!commune) {
+            return province?.name || "Toàn quốc";
+        }
+
+        return `${commune.name}, ${province?.name}`;
+    }, [
+        selectedProvince,
+        selectedWard,
+        provinces,
+        communes
+    ]);
+
+    const [unreadChatCount] = useState(5);
     const [isOpenNotification, setIsOpenNotification] = useState(false);
-    const [isFilterOpen, setIsFilterOpen] = useState(false);
+    const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
+
     const notificationRef = useRef(null);
     const bellButtonRef = useRef(null);
-    const filterRef = useRef(null);
-    const filterBtnRef = useRef(null);
+    const locationPopupRef = useRef(null);
+    const locationBtnRef = useRef(null);
+    const mobileFilterRef = useRef(null);
+    const mobileFilterBtnRef = useRef(null);
 
     const [notificationSections] = useState([
         {
@@ -151,9 +249,14 @@ export default function Topbar() {
                 bellButtonRef.current && !bellButtonRef.current.contains(e.target)) {
                 setIsOpenNotification(false);
             }
-            if (filterRef.current && !filterRef.current.contains(e.target) &&
-                filterBtnRef.current && !filterBtnRef.current.contains(e.target)) {
-                setIsFilterOpen(false);
+            if (locationPopupRef.current && !locationPopupRef.current.contains(e.target) &&
+                locationBtnRef.current && !locationBtnRef.current.contains(e.target)) {
+                setIsOpenLocationPopup(false);
+                setActiveDropdown("");
+            }
+            if (mobileFilterRef.current && !mobileFilterRef.current.contains(e.target) &&
+                mobileFilterBtnRef.current && !mobileFilterBtnRef.current.contains(e.target)) {
+                setIsMobileFilterOpen(false);
             }
         }
         document.addEventListener("mousedown", handleClickOutside);
@@ -165,64 +268,30 @@ export default function Topbar() {
             isActive ? "bg-white/15 text-beige shadow-md scale-105" : "text-white hover:bg-white/10 hover:text-beige"
         }`;
 
-    // giao diện mobile chỉ có icon
     const mobileNavClass = ({ isActive }) =>
         `flex flex-col items-center justify-center p-2.5 rounded-xl transition-all duration-300 ${
             isActive ? "bg-white/15 text-beige" : "text-white/80 hover:bg-white/10 hover:text-white"
         }`;
 
-    // Count active filters
-    const activeFilterCount = [
-        radius !== "0",
-        serviceType !== "all",
-        priceRange !== "all"
-    ].filter(Boolean).length;
-
-    const filterOptions = {
-        radius: [
-            { value: "0", label: "Tất cả khu vực" },
-            { value: "1", label: "Trong vòng 1 km" },
-            { value: "3", label: "Trong vòng 3 km" },
-            { value: "5", label: "Trong vòng 5 km" },
-            { value: "10", label: "Trong vòng 10 km" },
-        ],
-      serviceType: [
-            { value: "all", label: "Tất cả dịch vụ" },
-            { value: "cleaning", label: "Nấu ăn & Dọn dẹp" },
-            { value: "beauty", label: "Làm đẹp & Làm tóc" },
-            { value: "pet", label: "Chăm sóc thú cưng" },
-            { value: "repair", label: "Sửa chữa gia dụng" },
-        ],
-        priceRange: [
-            { value: "all", label: "Mọi mức giá" },
-            { value: "low", label: "Dưới 500.000đ" },
-            { value: "mid", label: "500k – 1.5tr" },
-            { value: "high", label: "1.5tr – 3tr" },
-            { value: "luxury", label: "Trên 3.000.000đ" },
-        ],
-    };
-
     return (
         <header className="w-full border-b border-sky/20 sticky top-0 z-50 shadow-lg select-none">
-
-            {/* topbar */}
+            {/* Topbar chính */}
             <div className="w-full bg-navy backdrop-blur relative z-30">
                 <div className="max-w-8xl mx-auto flex items-center justify-between px-4 sm:px-6 xl:px-20 py-2.5">
-
-                    {/* logo */}
+                    {/* Logo */}
                     <NavLink to="/" className="text-2xl font-black text-sky italic tracking-tight flex items-center gap-2 cursor-pointer shrink-0">
                         <img src={Logo} alt="logo" className="w-11 h-11 object-contain" />
                         <span className="hidden sm:inline">Ocean</span>
                     </NavLink>
 
-                    {/* Nút điều hướng desktop */}
+                    {/* Điều hướng Desktop */}
                     <nav className="hidden md:flex items-center gap-1.5">
                         <NavLink to="/user" end className={navClass}><House size={16} />Trang chủ</NavLink>
                         <NavLink to="/user/booking-map" className={navClass}><Map size={16} />Bản đồ</NavLink>
                         <NavLink to="/user/booking-history" className={navClass}><CalendarDays size={16} />Lịch sử đặt</NavLink>
                     </nav>
 
-                    {/* Thanh điều hướng ở giao diện mobile*/}
+                    {/* Điều hướng Mobile */}
                     <nav className="flex md:hidden items-center gap-0.5">
                         <NavLink to="/user" end className={mobileNavClass} title="Trang chủ">
                             <House size={18} />
@@ -235,13 +304,11 @@ export default function Topbar() {
                         </NavLink>
                     </nav>
 
-
+                    {/* Khối chức năng bên phải */}
                     <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-
-                        {/* út danh mục yêu thích */}
                         <button
                             onClick={() => navigate("/user/favorites")}
-                            className={` xs:flex p-2 sm:p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites" ? "bg-white/10" : "hover:bg-white/10"}`}
+                            className={`p-2 sm:p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites" ? "bg-white/10" : "hover:bg-white/10"}`}
                             title="Danh mục yêu thích"
                         >
                             <Heart size={18}
@@ -249,7 +316,6 @@ export default function Topbar() {
                             />
                         </button>
 
-                        {/* Thanh ngắn tin */}
                         <div className="relative">
                             <button
                                 onClick={() => navigate("/user/chat")}
@@ -267,7 +333,6 @@ export default function Topbar() {
                             </button>
                         </div>
 
-                        {/* thông báo */}
                         <div className="relative">
                             <button
                                 ref={bellButtonRef}
@@ -292,18 +357,16 @@ export default function Topbar() {
 
                         <div className="w-[1px] h-5 bg-sky/20 hidden sm:block mx-0.5"></div>
 
-                        {/* Avt, ở giao diện mobile chỉ còn at */}
                         <div
                             onClick={() => navigate("/user/profile")}
                             className="flex items-center gap-2 pl-1 pr-2 sm:pr-3 py-1 rounded-xl hover:bg-white/10 cursor-pointer transition-all group"
                         >
-                        <img
-                            src={getAvatarUrl(userAvatar)}
-                            alt="User avatar"
-                            referrerPolicy="no-referrer"
-                            className="w-8 h-8 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
-                        />
-
+                            <img
+                                src={getAvatarUrl(userAvatar)}
+                                alt="User avatar"
+                                referrerPolicy="no-referrer"
+                                className="w-8 h-8 rounded-full object-cover border-2 border-teal group-hover:border-beige transition-colors"
+                            />
                             <div className="hidden sm:flex flex-col text-left">
                                 <span className="text-sm font-bold text-white group-hover:text-beige transition-colors line-clamp-1">
                                     {fullName || userName || "Người dùng"}
@@ -323,151 +386,339 @@ export default function Topbar() {
                 </div>
             </div>
 
-            {/* Thanh search và fileter */}
+            {/* Thanh Search tích hợp Bộ lọc Địa điểm */}
             {!hideSearchBar && (
-                <div className="w-full bg-teal py-2.5 border-t border-white/10 relative z-10">
+                <div className="w-full bg-teal py-2 border-t border-white/10 relative z-10">
                     <div className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20">
 
+                        {/* GIAO DIỆN SEARCH & FILTER CHO DESKTOP */}
+                        <div className="hidden md:flex items-center gap-2 max-w-5xl mx-auto bg-navy/25 border border-white/20 rounded-xl p-1">
 
-                        <div className="hidden md:flex items-center gap-2">
-                            <div className="relative flex-[2] min-w-0">
+                            {/* Ô nhập từ khóa tìm kiếm chính */}
+                            <div className="relative flex-[2.5] min-w-0">
                                 <input
                                     type="text"
-                                    placeholder="Tìm kiếm dịch vụ ..."
+                                    placeholder="Tìm kiếm dịch vụ..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     onKeyDown={handleSearch}
-                                    className="w-full bg-navy/25 border border-white/20 rounded-xl py-2 pl-4 pr-10 text-white placeholder-white/60 text-sm focus:outline-none focus:bg-navy/35 transition-all"
+                                    className="w-full bg-transparent text-white placeholder-white/50 text-sm pl-3 pr-8 py-1 focus:outline-none"
                                 />
-                                <Search
-                                    onClick={handleSearchClick}
-                                    className="absolute right-3.5 top-2.5 text-white/60 w-4 h-4 pointer-events-none"
-                                />
+                                {searchQuery && (
+                                    <X
+                                        size={14}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/40 hover:text-white cursor-pointer"
+                                        onClick={() => setSearchQuery("")}
+                                    />
+                                )}
                             </div>
 
-                            {[
-                                { value: radius, setter: setRadius, options: filterOptions.radius },
-                                { value: serviceType, setter: setServiceType, options: filterOptions.serviceType },
-                                { value: priceRange, setter: setPriceRange, options: filterOptions.priceRange },
-                            ].map((f, i) => (
-                                <div key={i} className="relative flex-1 min-w-0">
-                                    <select
-                                        value={f.value}
-                                        onChange={e => f.setter(e.target.value)}
-                                        className="w-full appearance-none bg-navy/25 border border-white/20 rounded-xl py-2 pl-3 pr-7 text-white text-xs font-semibold focus:outline-none hover:bg-navy/40 transition-all cursor-pointer"
-                                    >
-                                        {f.options.map(o => (
-                                            <option key={o.value} value={o.value}>{o.label}</option>
-                                        ))}
-                                    </select>
-                                    <ChevronDown size={12} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/70 pointer-events-none" />
-                                </div>
-                            ))}
+                            <div className="w-[1px] h-5 bg-white/20"></div>
 
-                            <button className="flex-shrink-0 px-4 py-2 text-xs font-bold bg-white/15 hover:bg-white/25 text-white border border-white/20 rounded-xl transition-colors">
-                                Áp dụng
+                            {/* TAG CHỌN KHU VỰC */}
+                            <div className="relative flex-[1.2] min-w-[130px]">
+                                <button
+                                    ref={locationBtnRef}
+                                    onClick={() => setIsOpenLocationPopup(!isOpenLocationPopup)}
+                                    className="w-full flex items-center justify-between text-left text-[11px] font-semibold text-white px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/10 transition-all"
+                                >
+                                    <div className="flex items-center gap-1.5 truncate">
+                                        <MapPin size={12} className="text-sky shrink-0" />
+                                        <span className="truncate text-white/90">{locationDisplayLabel}</span>
+                                    </div>
+                                    <ChevronDown size={11} className="text-white/60 shrink-0 ml-1" />
+                                </button>
+
+                                {/* POPUP KHUNG TÌM KIẾM ĐỊA ĐIỂM TÙY CHỈNH */}
+                                {isOpenLocationPopup && (
+                                    <div
+                                        ref={locationPopupRef}
+                                        className="absolute right-0 top-full mt-2 w-72 bg-white rounded-xl shadow-2xl border border-teal/20 p-4 z-50 flex flex-col gap-3"
+                                        style={{ animation: "slideDown 0.15s ease-out" }}
+                                    >
+                                        <div className="flex items-center justify-between border-b border-teal/10 pb-2">
+                                            <span className="text-teal font-bold text-xs">Lọc theo vị trí</span>
+                                            {(selectedProvince || selectedWard) && (
+                                                <button
+                                                    onClick={() => {
+                                                        setSelectedProvince("");
+                                                        setSelectedWard("");
+                                                        setSearchProvinceKeyword("");
+                                                        setSearchWardKeyword("");
+                                                        setActiveDropdown("");
+                                                    }}
+                                                    className="text-[11px] text-red-500 font-medium hover:underline"
+                                                >
+                                                    Xóa lọc
+                                                </button>
+                                            )}
+                                        </div>
+
+                                        {/* Cấp 1: Tỉnh / Thành phố */}
+                                        <div className="flex flex-col gap-1 relative">
+                                            <label className="text-[10px] text-teal/80 uppercase font-semibold mb-0.5">Tỉnh / Thành phố</label>
+
+                                            {/* Tag Nút nhấn Chọn - Khi Click mới hiển thị List & Search */}
+                                            <div
+                                                onClick={() => setActiveDropdown(activeDropdown === "province" ? "" : "province")}
+                                                className={`w-full flex items-center justify-between border rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                                                    activeDropdown === "province" ? "border-teal bg-teal/5 text-teal" : "border-teal/20 text-teal-900 bg-white hover:bg-teal/5"
+                                                }`}
+                                            >
+                                                <span className="truncate">{selectedProvinceLabel}</span>
+                                                <ChevronDown size={12} className={`text-teal/50 transition-transform ${activeDropdown === "province" ? "rotate-180" : ""}`} />
+                                            </div>
+
+                                            {/* Khung tìm kiếm và Danh sách tỉnh chỉ hiển thị khi bấm */}
+                                            {activeDropdown === "province" && (
+                                                <div className="absolute left-0 top-[102%] w-full bg-white border border-teal/20 rounded-md shadow-xl z-50 p-2 flex flex-col gap-1.5 animate-[slideDown_0.12s_ease-out]">
+                                                    <div className="relative">
+                                                        <Search size={11} className="absolute left-2.5 top-2.5 text-teal/40" />
+                                                        <input
+                                                            type="text"
+                                                            autoFocus
+                                                            placeholder="Nhập tên tỉnh cần tìm..."
+                                                            value={searchProvinceKeyword}
+                                                            onChange={(e) => setSearchProvinceKeyword(e.target.value)}
+                                                            className="w-full bg-teal/5 text-teal text-[11px] border border-teal/10 rounded pl-6 pr-2 py-1.5 focus:outline-none focus:border-teal/40"
+                                                        />
+                                                    </div>
+                                                    <div className="max-h-36 overflow-y-auto custom-scrollbar flex flex-col">
+                                                        <div
+                                                            onClick={() => handleSelectProvince("")}
+                                                            className="px-2.5 py-1.5 text-[11px] text-teal-900 hover:bg-teal/5 cursor-pointer rounded"
+                                                        >
+                                                            -- Toàn quốc --
+                                                        </div>
+                                                        {filteredProvinces.map(p => (
+                                                            <div
+                                                                key={p.code}
+                                                                onClick={() => handleSelectProvince(p.code)}
+                                                                className={`px-2.5 py-1.5 text-[11px] hover:bg-teal/5 cursor-pointer rounded flex items-center justify-between ${
+                                                                    selectedProvince === p.code
+                                                                        ? "text-teal font-bold bg-teal/5"
+                                                                        : "text-teal-900"
+                                                                }`}
+                                                            >
+                                                                <span>{p.name}</span>
+                                                            </div>
+                                                        ))}
+                                                        {filteredProvinces.length === 0 && (
+                                                            <span className="text-[10px] text-teal/40 p-2 text-center">Không tìm thấy tỉnh</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Cấp 2: Quận / Huyện */}
+                                        <div className="flex flex-col gap-1 relative">
+                                            <label className="text-[10px] text-teal/80 uppercase font-semibold mb-0.5">Xã / Phường</label>
+
+                                            {/* Tag Nút nhấn Chọn Quận/Huyện */}
+                                            <div
+                                                onClick={() => selectedProvince && setActiveDropdown(activeDropdown === "ward" ? "" : "ward")}
+                                                className={`w-full flex items-center justify-between border rounded-md px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                                                    !selectedProvince
+                                                        ? "bg-teal/5 border-teal/5 text-teal/30 cursor-not-allowed"
+                                                        : activeDropdown === "ward" ? "border-teal bg-teal/5 text-teal cursor-pointer" : "border-teal/20 text-teal-900 bg-white hover:bg-teal/5 cursor-pointer"
+                                                }`}
+                                            >
+                                                <span className="truncate">
+                                                    {
+                                                    communes.find(c => c.code === selectedWard)?.name ||
+                                                    (selectedProvince ? "Tất cả" : "Vui lòng chọn tỉnh trước")
+                                                    }
+                                                </span>
+                                                <ChevronDown size={12} className={`text-teal/50 transition-transform ${activeDropdown === "ward" ? "rotate-180" : ""}`} />
+                                            </div>
+
+                                            {/* Khung tìm kiếm và Danh sách Quận/Huyện chỉ hiển thị khi bấm */}
+                                            {selectedProvince && activeDropdown === "ward" && (
+                                                <div className="absolute left-0 top-[102%] w-full bg-white border border-teal/20 rounded-md shadow-xl z-50 p-2 flex flex-col gap-1.5 animate-[slideDown_0.12s_ease-out]">
+                                                    <div className="relative">
+                                                        <Search size={11} className="absolute left-2.5 top-2.5 text-teal/40" />
+                                                        <input
+                                                            type="text"
+                                                            autoFocus
+                                                            placeholder="Nhập xã/phường cần tìm..."
+                                                            value={searchWardKeyword}
+                                                            onChange={(e) => setSearchWardKeyword(e.target.value)}
+                                                            className="w-full bg-teal/5 text-teal text-[11px] border border-teal/10 rounded pl-6 pr-2 py-1.5 focus:outline-none focus:border-teal/40"
+                                                        />
+                                                    </div>
+                                                    <div className="max-h-36 overflow-y-auto custom-scrollbar flex flex-col">
+                                                        <div
+                                                            onClick={() => handleSelectWard("")}
+                                                            className="px-2.5 py-1.5 text-[11px] text-teal-900 hover:bg-teal/5 cursor-pointer rounded"
+                                                        >
+                                                            -- Tất cả --
+                                                        </div>
+                                                      {availableWards.map(commune => (
+                                                            <div
+                                                                key={commune.code}
+                                                                onClick={() => handleSelectWard(commune.code)}
+                                                                className={`px-2.5 py-1.5 text-[11px] hover:bg-teal/5 cursor-pointer rounded flex items-center justify-between ${
+                                                                    selectedWard === commune.code
+                                                                        ? "text-teal font-bold bg-teal/5"
+                                                                        : "text-teal-900"
+                                                                }`}
+                                                            >
+                                                                <span>{commune.name}</span>
+                                                            </div>
+                                                        ))}
+                                                        {availableWards.length === 0 && (
+                                                            <span className="text-[10px] text-teal/40 p-2 text-center">Không tìm thấy khu vực</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <button
+                                            onClick={() => setIsOpenLocationPopup(false)}
+                                            className="w-full py-2 bg-teal hover:bg-teal-600 text-white font-bold text-[11px] rounded-lg text-center transition-colors shadow-sm mt-1.5 relative z-10"
+                                        >
+                                            Xác nhận
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Nút Tìm kiếm */}
+                            <button
+                                onClick={handleSearchClick}
+                                className="px-4 py-1.5 text-[11px] font-bold bg-sky hover:bg-sky/90 text-navy rounded-lg transition-colors flex items-center gap-1 shrink-0"
+                            >
+                                <Search size={12} />
+                                Tìm kiếm
                             </button>
                         </div>
 
-                        {/*Search ở mobile */}
+                        {/* GIAO DIỆN SEARCH & FILTER CHO MOBILE */}
                         <div className="flex md:hidden items-center gap-2">
-
-                            {/* Search */}
                             <div className="relative flex-1 min-w-0">
                                 <input
                                     type="text"
-                                    placeholder="Tìm kiếm dịch vụ ..."
+                                    placeholder="Tìm kiếm dịch vụ..."
                                     value={searchQuery}
                                     onChange={(e) => setSearchQuery(e.target.value)}
                                     onKeyDown={handleSearch}
-                                    className="w-full bg-navy/25 border border-white/20 rounded-xl py-2 pl-4 pr-10 text-white placeholder-white/60 text-sm focus:outline-none focus:bg-navy/35 transition-all"
+                                    className="w-full bg-navy/25 border border-white/20 rounded-xl py-1.5 pl-3.5 pr-9 text-white placeholder-white/60 text-sm focus:outline-none focus:bg-navy/35 transition-all"
                                 />
                                 <Search
                                     onClick={handleSearchClick}
-                                    className="absolute right-3.5 top-2.5 text-white/60 w-4 h-4 pointer-events-none"
+                                    className="absolute right-3 top-2.5 text-white/60 w-3.5 h-3.5 cursor-pointer"
                                 />
                             </div>
 
-                            {/* Filter button */}
-                            <div className="relative">
+                            {/* Nút Lọc Địa điểm Mobile */}
+                            <div className="relative shrink-0">
                                 <button
-                                    ref={filterBtnRef}
-                                    onClick={() => setIsFilterOpen(!isFilterOpen)}
-                                    className={`relative flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
-                                        isFilterOpen || activeFilterCount > 0
+                                    ref={mobileFilterBtnRef}
+                                    onClick={() => setIsMobileFilterOpen(!isMobileFilterOpen)}
+                                    className={`flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-all ${
+                                        isMobileFilterOpen || selectedProvince
                                             ? "bg-white/20 border-white/40 text-white"
-                                            : "bg-navy/25 border-white/20 text-white/80 hover:bg-navy/40"
+                                            : "bg-navy/25 border-white/20 text-white/80"
                                     }`}
-                                    title="Bộ lọc"
                                 >
-                                    <SlidersHorizontal size={15} />
-                                    <span className="hidden xs:inline">Lọc</span>
-                                    {activeFilterCount > 0 && (
-                                        <span className="flex h-4 min-w-[16px] items-center justify-center rounded-full bg-amber-400 text-navy px-1 text-[10px] font-black">
-                                            {activeFilterCount}
-                                        </span>
-                                    )}
+                                    <SlidersHorizontal size={13} />
+                                    <span>{selectedProvince ? locationDisplayLabel : "Lọc"}</span>
                                 </button>
 
-
-                                {isFilterOpen && (
+                                {/* POPUP ĐỊA ĐIỂM MOBILE (CHỢ TỐT CUSTOM LIST STYLE) */}
+                                {isMobileFilterOpen && (
                                     <div
-                                        ref={filterRef}
-                                        className="absolute right-0 top-full mt-2 w-72 bg-navy rounded-2xl shadow-2xl border border-white/10 overflow-hidden z-50"
-                                        style={{ animation: "slideDown 0.18s ease" }}
+                                        ref={mobileFilterRef}
+                                        className="absolute right-0 top-full mt-2 w-64 bg-white rounded-xl shadow-2xl border border-teal/20 p-4 z-50 flex flex-col gap-3.5"
                                     >
-                                        {/* Header */}
-                                        <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-                                            <span className="text-white font-bold text-sm">Bộ lọc tìm kiếm</span>
-                                            <button
-                                                onClick={() => setIsFilterOpen(false)}
-                                                className="p-1 rounded-lg hover:bg-white/10 text-white/60 hover:text-white transition-colors"
-                                            >
-                                                <X size={15} />
-                                            </button>
+                                        <div className="flex items-center justify-between border-b border-teal/10 pb-1.5">
+                                            <span className="text-teal font-bold text-xs">Khu vực</span>
+                                            <X size={14} className="text-teal/60 cursor-pointer" onClick={() => setIsMobileFilterOpen(false)} />
                                         </div>
 
-                                        <div className="p-4 flex flex-col gap-4">
+                                        {/* Tỉnh Mobile */}
+                                        <div className="flex flex-col gap-1 relative">
+                                            <div
+                                                onClick={() => setActiveDropdown(activeDropdown === "province" ? "" : "province")}
+                                                className="w-full flex items-center justify-between border border-teal/20 bg-white rounded-md px-2.5 py-1.5 text-[11px] text-teal-900 cursor-pointer"
+                                            >
+                                                <span className="truncate">{selectedProvinceLabel}</span>
+                                                <ChevronDown size={11} className="text-teal/40" />
+                                            </div>
 
-                                            {/* Khu vực */}
-                                            <FilterGroup
-                                                icon={<MapPin size={14} className="text-sky" />}
-                                                label="Khu vực"
-                                                options={filterOptions.radius}
-                                                value={radius}
-                                                onChange={setRadius}
-                                            />
-
-                                            {/* Loại dịch vụ */}
-                                            <FilterGroup
-                                                icon={<Tag size={14} className="text-teal-300" />}
-                                                label="Loại dịch vụ"
-                                                options={filterOptions.serviceType}
-                                                value={serviceType}
-                                                onChange={setServiceType}
-                                            />
-
-                                            {/* Mức giá */}
-                                            <FilterGroup
-                                                icon={<DollarSign size={14} className="text-amber-400" />}
-                                                label="Mức giá"
-                                                options={filterOptions.priceRange}
-                                                value={priceRange}
-                                                onChange={setPriceRange}
-                                            />
+                                            {activeDropdown === "province" && (
+                                                <div className="absolute left-0 top-[102%] w-full bg-white border border-teal/20 rounded-md shadow-xl z-50 p-2 flex flex-col gap-1.5">
+                                                    <input
+                                                        type="text"
+                                                        autoFocus
+                                                        placeholder="Tìm tỉnh..."
+                                                        value={searchProvinceKeyword}
+                                                        onChange={(e) => setSearchProvinceKeyword(e.target.value)}
+                                                        className="w-full bg-teal/5 text-teal text-[11px] border border-teal/10 rounded px-2 py-1 focus:outline-none"
+                                                    />
+                                                    <div className="max-h-28 overflow-y-auto flex flex-col">
+                                                        <div onClick={() => handleSelectProvince("")} className="px-2 py-1 text-[11px] text-teal-900">-- Toàn quốc --</div>
+                                                        {filteredProvinces.map(p => (
+                                                            <div key={p.code} onClick={() => handleSelectProvince(p.code)} className="px-2 py-1 text-[11px] text-teal-900">{p.name}</div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
                                         </div>
 
-                                        {/* Footer actions */}
-                                        <div className="flex gap-2 px-4 pb-4">
-                                            <button
-                                                onClick={() => { setRadius("0"); setServiceType("all"); setPriceRange("all"); }}
-                                                className="flex-1 py-2 rounded-xl text-xs font-semibold text-white/60 border border-white/15 hover:bg-white/10 hover:text-white transition-colors"
+                                        {/* Xã Mobile */}
+                                        <div className="flex flex-col gap-1 relative">
+                                            <div
+                                                onClick={() => selectedProvince && setActiveDropdown(activeDropdown === "ward" ? "" : "ward")}
+                                                className={`w-full flex items-center justify-between border rounded-md px-2.5 py-1.5 text-[11px] ${selectedProvince ? "border-teal/20 bg-white text-teal-900 cursor-pointer" : "bg-teal/5 border-teal/5 text-teal/30 cursor-not-allowed"}`}
                                             >
-                                                Xóa lọc
+                                                <span className="truncate">
+                                                       {
+                                                            communes.find(c => c.code === selectedWard)?.name ||
+                                                            (selectedProvince ? "Tất cả" : "Chọn tỉnh trước")
+                                                        }
+                                                </span>
+                                                <ChevronDown size={11} className="text-teal/40" />
+                                            </div>
+
+                                            {selectedProvince && activeDropdown === "ward" && (
+                                                <div className="absolute left-0 top-[102%] w-full bg-white border border-teal/20 rounded-md shadow-xl z-50 p-2 flex flex-col gap-1.5">
+                                                    <input
+                                                        type="text"
+                                                        autoFocus
+                                                        placeholder="Tìm xã/phường..."
+                                                        value={searchWardKeyword}
+                                                        onChange={(e) => setSearchWardKeyword(e.target.value)}
+                                                        className="w-full bg-teal/5 text-teal text-[11px] border border-teal/10 rounded px-2 py-1 focus:outline-none"
+                                                    />
+                                                    <div className="max-h-28 overflow-y-auto flex flex-col">
+                                                        <div onClick={() => handleSelectWard("")} className="px-2 py-1 text-[11px] text-teal-900">-- Tất cả --</div>
+                                                       {availableWards.map(commune =>(
+                                                            <div key={commune.code} onClick={() => handleSelectWard(commune.code)} className="px-2 py-1 text-[11px] text-teal-900">{commune.name}</div>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        <div className="flex gap-2 pt-1 relative z-10">
+                                            <button
+                                                onClick={() => {
+                                                    setSelectedProvince("");
+                                                    setSelectedWard("");
+                                                    setSearchProvinceKeyword("");
+                                                    setSearchWardKeyword("");
+                                                    setActiveDropdown("");
+                                                }}
+                                                className="flex-1 py-1.5 rounded-md text-[11px] font-semibold text-teal/60 border border-teal/20 bg-teal/5 text-center"
+                                            >
+                                                Xóa
                                             </button>
                                             <button
-                                                onClick={() => setIsFilterOpen(false)}
-                                                className="flex-1 py-2 rounded-xl text-xs font-bold bg-sky/80 hover:bg-sky text-navy transition-colors"
+                                                onClick={() => { setIsMobileFilterOpen(false); executeSearch(); }}
+                                                className="flex-1 py-1.5 bg-teal hover:bg-teal-600 text-white font-bold text-[11px] rounded-md shadow-sm"
                                             >
                                                 Áp dụng
                                             </button>
@@ -481,41 +732,27 @@ export default function Topbar() {
                 </div>
             )}
 
-            {/* Slide-down keyframe */}
+            {/* Khung hiệu ứng keyframes và tùy chỉnh thanh cuộn nội bộ */}
             <style>{`
                 @keyframes slideDown {
                     from { opacity: 0; transform: translateY(-8px); }
                     to   { opacity: 1; transform: translateY(0); }
                 }
+                .custom-scrollbar::-webkit-scrollbar {
+                    width: 4px;
+                }
+                .custom-scrollbar::-webkit-scrollbar-track {
+                    background: rgba(20, 110, 120, 0.05);
+                    border-radius: 4px;
+                }
+                .custom-scrollbar::-webkit-scrollbar-thumb {
+                    background: rgba(20, 110, 120, 0.2);
+                    border-radius: 4px;
+                }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+                    background: rgba(20, 110, 120, 0.4);
+                }
             `}</style>
         </header>
-    );
-}
-
-/* ── Sub-component: Filter group with pill selector ── */
-function FilterGroup({ icon, label, options, value, onChange }) {
-    return (
-        <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-1.5 text-white/70 text-xs font-semibold uppercase tracking-wider">
-                {icon}
-                {label}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-                {options.map(opt => (
-                    <button
-                        key={opt.value}
-                        onClick={() => onChange(opt.value)}
-                        className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium transition-all ${
-                            value === opt.value
-                                ? "bg-sky/20 text-sky border border-sky/40"
-                                : "bg-white/5 text-white/70 border border-white/10 hover:bg-white/10 hover:text-white"
-                        }`}
-                    >
-                        {value === opt.value && <Check size={10} />}
-                        {opt.label}
-                    </button>
-                ))}
-            </div>
-        </div>
     );
 }

@@ -20,8 +20,7 @@ public class GuestSearchController {
     @GetMapping("/guest")
     public GuestSearchResponseDTO search(
             @RequestParam(required = false) String keyword,
-            @RequestParam(required = false) Long categoryId
-    ) {
+            @RequestParam(required = false) Long categoryId) {
         return guestSearchService.search(keyword, categoryId);
     }
 }

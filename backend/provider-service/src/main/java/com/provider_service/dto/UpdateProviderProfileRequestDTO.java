@@ -11,4 +11,9 @@ public class UpdateProviderProfileRequestDTO {
 
     private String avatarUrl;
     private String coverUrl;
+
+    private String addressDetail;
+    // code của area-service
+    private String provinceCode;
+    private String communeCode;
 }
