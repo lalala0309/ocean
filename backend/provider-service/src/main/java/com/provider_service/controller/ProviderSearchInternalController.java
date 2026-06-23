@@ -1,13 +1,14 @@
 package com.provider_service.controller;
 
-import java.util.Collection;
 import java.util.List;
 
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.provider_service.dto.ProviderMapInfoDTO;
 import com.provider_service.dto.ProviderSearchItemDTO;
 import com.provider_service.entity.ProviderProfile;
 import com.provider_service.repository.ProviderProfileRepository;
@@ -50,6 +51,19 @@ public class ProviderSearchInternalController {
                 .stream()
                 .map(this::toDTO)
                 .toList();
+    }
+
+    @GetMapping("/api/providers/internal/map-info")
+    public ResponseEntity<List<ProviderMapInfoDTO>> getProviderMapInfo(
+            @RequestParam List<Long> profileIds
+    ) {
+        if (profileIds == null || profileIds.isEmpty()) {
+            return ResponseEntity.ok(List.of());
+        }
+
+        return ResponseEntity.ok(
+                providerProfileRepository.findMapInfoByProfileIds(profileIds)
+        );
     }
 
     private ProviderSearchItemDTO toDTO(ProviderProfile profile) {

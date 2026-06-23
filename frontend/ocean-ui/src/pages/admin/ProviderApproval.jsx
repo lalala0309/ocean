@@ -12,6 +12,8 @@ const ProviderApproval = () => {
   const [requests, setRequests] = useState([]);
   const [serviceCategories, setServiceCategories] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [approvingId, setApprovingId] = useState(null);
+  const [rejectingId, setRejectingId] = useState(null);
 
   const TABS = ["Chờ xét duyệt", "Đã phê duyệt", "Đã từ chối"];
 
@@ -137,18 +139,28 @@ const ProviderApproval = () => {
   };
 
   const handleApprove = async (id) => {
+    if (approvingId || rejectingId) return;
+
     try {
+      setApprovingId(id);
+
       await ProviderApi.approveProviderRequest(id);
+
+      alert("Đã phê duyệt hồ sơ");
+
       handleBackToList();
       await loadData();
-      alert("Đã phê duyệt hồ sơ");
     } catch (error) {
       console.error("Approve provider request error:", error);
-      alert("Phê duyệt hồ sơ thất bại");
+      alert(error.response?.data?.message || "Phê duyệt hồ sơ thất bại");
+    } finally {
+      setApprovingId(null);
     }
   };
 
   const handleReject = async (id) => {
+    if (approvingId || rejectingId) return;
+
     const reason = prompt("Nhập lý do từ chối hồ sơ:");
 
     if (!reason || reason.trim() === "") {
@@ -157,13 +169,19 @@ const ProviderApproval = () => {
     }
 
     try {
-      await ProviderApi.rejectProviderRequest(id, reason);
+      setRejectingId(id);
+
+      await ProviderApi.rejectProviderRequest(id, reason.trim());
+
+      alert("Đã từ chối hồ sơ");
+
       handleBackToList();
       await loadData();
-      alert("Đã từ chối hồ sơ");
     } catch (error) {
       console.error("Reject provider request error:", error);
-      alert("Từ chối hồ sơ thất bại");
+      alert(error.response?.data?.message || "Từ chối hồ sơ thất bại");
+    } finally {
+      setRejectingId(null);
     }
   };
 
@@ -340,6 +358,8 @@ const ProviderApproval = () => {
           onApprove={handleApprove}
           onReject={handleReject}
           renderStatusBadge={renderStatusBadge}
+          approvingId={approvingId}
+          rejectingId={rejectingId}
         />
       )}
     </div>

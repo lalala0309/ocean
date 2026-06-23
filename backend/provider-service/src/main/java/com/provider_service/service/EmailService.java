@@ -3,6 +3,7 @@ package com.provider_service.service;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
+import org.springframework.scheduling.annotation.Async;
 
 import lombok.RequiredArgsConstructor;
 
@@ -12,6 +13,13 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
+    /*
+     Hàm sendApprovedEmail() trong EmailService đã được đánh dấu @Async.
+     Vì vậy khi gọi hàm này, Spring sẽ tự chạy việc gửi email ở một thread nền.
+     API duyệt hồ sơ không cần chờ gửi email xong mới trả kết quả về frontend.
+      */
+ 
+    @Async
     public void sendApprovedEmail(String toEmail, String fullName) {
 
         SimpleMailMessage message = new SimpleMailMessage();
@@ -31,6 +39,17 @@ public class EmailService {
         mailSender.send(message);
     }
 
+
+    /*
+    * Gửi email thông báo từ chối hồ sơ.
+    *
+    * Hàm sendRejectedEmail() đã chạy bất đồng bộ bằng @Async,
+    * nên API có thể trả kết quả từ chối ngay sau khi cập nhật trạng thái trong database.
+    *
+    * Nếu gửi email thất bại, lỗi sẽ được xử lý bên trong EmailService
+    * và không làm rollback việc từ chối hồ sơ.
+    */
+    @Async
     public void sendRejectedEmail(String toEmail, String fullName, String reason) {
         SimpleMailMessage message = new SimpleMailMessage();
 

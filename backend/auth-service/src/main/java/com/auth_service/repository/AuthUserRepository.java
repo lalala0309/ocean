@@ -1,5 +1,6 @@
 package com.auth_service.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -34,4 +35,20 @@ public interface AuthUserRepository
         Optional<AuthUser> findByEmailWithRole(@Param("email") String email);
 
         boolean existsByPhone(String phone);
+
+        //Tìm vị trí, authId
+        @Query(value = """
+                SELECT 
+                auth_id,
+                ST_Y(location),
+                ST_X(location)
+                FROM auth_users
+                WHERE auth_id IN (:authIds)
+                AND location IS NOT NULL
+        """, nativeQuery = true)
+        List<Object[]> findLocationsByAuthIds(@Param("authIds") List<Long> authIds);
+
+
+
+
 }

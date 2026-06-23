@@ -44,7 +44,7 @@ import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
-
+import RouteTestPage from "../pages/RouteTestPage";
 const AppRouter = () => {
     return (
         <BrowserRouter>
@@ -52,6 +52,7 @@ const AppRouter = () => {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="route-test" element={<RouteTestPage />} />
 
                 <Route element={<PublicLayout />}>
                     <Route path="/" element={<Index />} />

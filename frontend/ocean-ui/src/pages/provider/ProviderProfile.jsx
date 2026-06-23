@@ -28,6 +28,7 @@ import {
     updateProviderProfile,
     uploadProviderAvatar,
     uploadProviderCover,
+    updateProviderAddressLocation,
 } from "../../api/ProviderApi";
 
 import { useAuth } from "../../context/AuthContext";
@@ -208,6 +209,17 @@ const [communes, setCommunes] = useState([]);
     } catch (error) {
       console.error(error);
       alert("Cập nhật thất bại");
+    }
+  };
+
+  const handleUpdateAddressLocation = async () => {
+    try {
+      await updateProviderAddressLocation(user?.authId);
+
+      alert("Cập nhật tọa độ cửa hàng thành công.");
+    } catch (error) {
+      console.error(error);
+      alert(error.response?.data || "Cập nhật tọa độ cửa hàng thất bại.");
     }
   };
 
@@ -439,6 +451,19 @@ const [communes, setCommunes] = useState([]);
                 )
               }
             />
+
+            
+            {/*Nút cập nhật vị trí vào provider_addresses*/}
+            {profile?.providerType === "ORGANIZATION" && (
+              <button
+                type="button"
+                onClick={handleUpdateAddressLocation}
+                className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition"
+              >
+                <MapPin size={16} />
+                Cập nhật tọa độ cửa hàng
+              </button>
+            )}
 
             {editing ? (
               <div className="mt-4 rounded-xl border border-[#D9E6F8] bg-[#EEF5FF] p-4">
