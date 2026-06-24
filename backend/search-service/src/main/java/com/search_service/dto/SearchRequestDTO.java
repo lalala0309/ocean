@@ -7,6 +7,8 @@ import lombok.Data;
 
 @Data
 public class SearchRequestDTO {
+    private String provinceCode;
+    private String communeCode;
     private String keyword;
     private Long adminCategoryId;
     private List<Long> providerIds;

@@ -10,6 +10,10 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
+    getAllProvinces,
+    getCommunesByProvince
+} from "../../api/AreaApi";
+import {
     getAdminCategories,
     getProvidersByAdminCategory,
     searchServicesFull
@@ -24,6 +28,14 @@ const resolveUrl = (url) => {
     if (!url) return null;
     if (url.startsWith("http") || url.startsWith("blob:")) return url;
     return `${BASE_URL}${url}`;
+};
+
+const formatCurrency = (value) => {
+    if (value === null || value === undefined || value === "") {
+        return "Liên hệ";
+    }
+
+    return Number(value).toLocaleString("vi-VN") + "đ";
 };
 
 // ─── ProviderSliderCard ───────────────────────────────────────────────────────
@@ -89,9 +101,13 @@ const ProviderGridCard = ({ provider, onClick }) => (
 
 // ─── SearchPage ───────────────────────────────────────────────────────────────
 export default function SearchResult() {
+    const [provinceMap, setProvinceMap] = useState({});
+    const [communeMap, setCommuneMap] = useState({});
     const [searchParams, setSearchParams] = useSearchParams();
     const queryParam = searchParams.get("q") || "";
     const categoryParam = searchParams.get("cat") || "";
+    const provinceParam = searchParams.get("province") || "";
+    const wardParam = searchParams.get("ward") || "";
     const navigate = useNavigate();
 
     const [services, setServices]               = useState([]);
@@ -126,6 +142,57 @@ export default function SearchResult() {
             .finally(() => setLoadingProviders(false));
     }, [selectedCategoryId]);
 
+    useEffect(() => {
+        const loadProvinces = async () => {
+            try {
+                const data = await getAllProvinces();
+
+                const map = {};
+                data.forEach((p) => {
+                    map[p.code] = p.name;
+                });
+
+                setProvinceMap(map);
+            } catch (error) {
+                console.error("Load provinces failed", error);
+            }
+        };
+
+        loadProvinces();
+    }, []);
+
+    useEffect(() => {
+        const loadCommunesForResults = async () => {
+            const provinceCodes = [
+                ...new Set(
+                    services
+                        .map((s) => s.provinceCode || s.province)
+                        .filter(Boolean)
+                ),
+            ];
+
+            if (provinceCodes.length === 0) return;
+
+            try {
+                const communeResults = await Promise.all(
+                    provinceCodes.map((code) => getCommunesByProvince(code))
+                );
+
+                const map = {};
+
+                communeResults.flat().forEach((c) => {
+                    map[c.code] = c.name;
+                });
+
+                setCommuneMap(map);
+            } catch (error) {
+                console.error("Load communes failed", error);
+            }
+        };
+
+        loadCommunesForResults();
+    }, [services]);
+
     const fetchServices = useCallback(async () => {
         setLoadingServices(true);
         setErrorServices(null);
@@ -135,19 +202,32 @@ export default function SearchResult() {
                 keyword: queryParam,
                 adminCategoryId: selectedCategoryId || null,
                 providerIds: selectedCategoryId ? providerIds : [],
+                provinceCode: provinceParam || null,
+                communeCode: wardParam || null,
                 page: 0,
                 size: 40,
             });
             const content = result.content ?? result ?? [];
             setServices(content);
             setTotalElements(result.totalElements ?? content.length);
-        } catch {
-            setErrorServices("Không thể tải dịch vụ. Vui lòng thử lại.");
+       } catch (error) {``
+            console.error("SEARCH ERROR:", error);
+
+            console.error("STATUS:", error?.response?.status);
+            console.error("DATA:", error?.response?.data);
+            console.error("URL:", error?.config?.url);
+
+            setErrorServices(
+                error?.response?.data?.message ||
+                error?.message ||
+                "Không thể tải dịch vụ"
+            );
+
             setServices([]);
         } finally {
             setLoadingServices(false);
         }
-    }, [queryParam, selectedCategoryId, providers]);
+}, [queryParam, selectedCategoryId, providers, provinceParam, wardParam]);
 
     useEffect(() => { fetchServices(); }, [fetchServices]);
 
@@ -166,13 +246,30 @@ export default function SearchResult() {
         title: service.serviceName,
         image: resolveUrl(service.thumbnail) || "/placeholder-service.jpg",
         badge: service.adminCategoryName || null,
+
         isDiscount: false,
         discountPercent: null,
         oldPrice: null,
-        price: "",                        // không có price trong DTO → để trống
-        rating: service.ratingAvg ? service.ratingAvg.toFixed(1) : "",
+
+        price: service.minPrice
+            ? `Từ ${formatCurrency(service.minPrice)}`
+            : "Liên hệ",
+
+        rating: service.ratingAvg
+            ? Number(service.ratingAvg).toFixed(1)
+            : "0.0",
+
         reviewCount: service.ratingCount ?? 0,
-        location: [service.ward, service.province].filter(Boolean).join(", "),
+
+        location: [
+            communeMap[service.communeCode || service.ward] ||
+                service.ward,
+            provinceMap[service.provinceCode || service.province] ||
+                service.province,
+        ]
+            .filter(Boolean)
+            .join(", ") || "Chưa cập nhật",
+
         provider: {
             avatar: resolveUrl(service.providerAvatar) || "/avatar-icon.svg",
             name: service.providerName || "",
@@ -180,7 +277,6 @@ export default function SearchResult() {
             profileId: service.providerId,
         },
     });
-
     const handleClearSearch = () => {
         setSortBy("popular");
         setSelectedCategoryId("");

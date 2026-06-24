@@ -1,5 +1,6 @@
 package com.search_service.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -21,8 +22,10 @@ import org.springframework.util.StringUtils;
 
 import com.search_service.client.ProviderClient;
 import com.search_service.client.ServiceClient;
+import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.SearchRequestDTO;
 import com.search_service.dto.SearchResultDTO;
+import com.search_service.dto.ServiceMinPriceDTO;
 import com.search_service.dto.external.ProviderProfileResponseDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
@@ -59,86 +62,158 @@ public class SearchService {
 
         List<ServiceResponseDTO> services;
         Map<Long, ProviderProfileResponseDTO> providerMap;
+        Map<Long, ProviderSearchItemDTO> providerSearchItemMap = Collections.emptyMap();
 
         boolean hasKeyword = StringUtils.hasText(request.getKeyword());
         boolean hasCategory = request.getAdminCategoryId() != null;
-        boolean hasProviders = request.getProviderIds() != null && !request.getProviderIds().isEmpty();
+        boolean hasProviders = request.getProviderIds() != null
+                && !request.getProviderIds().isEmpty();
 
-        // ── Bước 1: Xác định danh sách provider ──────────────────────────────
+        boolean hasLocation = StringUtils.hasText(request.getProvinceCode())
+                || StringUtils.hasText(request.getCommuneCode());
+
         List<Long> targetProviderIds = new ArrayList<>();
 
+        // 1. Lọc provider theo danh mục
         if (hasCategory) {
-            // Lấy providers thuộc admin category
             List<ProviderProfileResponseDTO> categoryProviders = providerClient
                     .getProvidersByCategory(request.getAdminCategoryId());
+
             targetProviderIds = categoryProviders.stream()
                     .map(ProviderProfileResponseDTO::getProfileId)
+                    .filter(Objects::nonNull)
+                    .distinct()
                     .collect(Collectors.toList());
-        } else if (hasProviders) {
-            targetProviderIds = request.getProviderIds();
         }
 
-        // ── Bước 2 & 3: Lấy services ─────────────────────────────────────────
+        // 2. Lọc provider theo providerIds từ request
+        if (hasProviders) {
+            List<Long> requestProviderIds = request.getProviderIds();
+
+            if (targetProviderIds.isEmpty()) {
+                targetProviderIds = new ArrayList<>(requestProviderIds);
+            } else {
+                targetProviderIds = targetProviderIds.stream()
+                        .filter(requestProviderIds::contains)
+                        .collect(Collectors.toList());
+            }
+        }
+
+        // 3. Lọc provider theo địa chỉ
+        if (hasLocation) {
+            List<ProviderSearchItemDTO> locationProviders = providerClient.searchProvidersByLocation(
+                    request.getProvinceCode(),
+                    request.getCommuneCode());
+
+            List<Long> locationProviderIds = locationProviders.stream()
+                    .map(ProviderSearchItemDTO::getProfileId)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .toList();
+
+            if (targetProviderIds.isEmpty()) {
+                targetProviderIds = new ArrayList<>(locationProviderIds);
+            } else {
+                targetProviderIds = targetProviderIds.stream()
+                        .filter(locationProviderIds::contains)
+                        .collect(Collectors.toList());
+            }
+        }
+
+        // 4. Lấy services
         if (!targetProviderIds.isEmpty()) {
-            // Lấy provider categories → lấy services theo category ids
             List<ServiceCategoryProviderDTO> providerCategories = serviceClient
                     .getCategoriesByProviderIds(targetProviderIds);
 
             List<Long> categoryIds = providerCategories.stream()
                     .map(ServiceCategoryProviderDTO::getCategoryId)
+                    .filter(Objects::nonNull)
                     .distinct()
                     .collect(Collectors.toList());
 
-            services = serviceClient.getServicesByCategoryIds(categoryIds);
+            if (categoryIds.isEmpty()) {
+                services = Collections.emptyList();
+            } else {
+                services = serviceClient.getServicesByCategoryIds(categoryIds);
+            }
 
-            // Filter thêm bằng keyword nếu có
             if (hasKeyword) {
                 String key = request.getKeyword().toLowerCase();
                 services = services.stream()
                         .filter(s -> matchesKeyword(s, key))
                         .collect(Collectors.toList());
             }
-        } else if (hasKeyword) {
-            // Chỉ có keyword, không giới hạn category/provider
+
+        } else if (hasKeyword && !hasLocation && !hasCategory && !hasProviders) {
             services = serviceClient.searchServices(
-                    new ServiceClient.SearchKeywordRequest(request.getKeyword(), null));
+                    new ServiceClient.SearchKeywordRequest(
+                            request.getKeyword(),
+                            null));
         } else {
-            // Không có bộ lọc nào → trả rỗng tránh load toàn bộ DB
             services = Collections.emptyList();
         }
 
-        // ── Bước 4: Build categoryId -> providerId ───────────────────────────
-        Map<Long, Long> categoryIdToProviderId = buildCategoryToProviderMap(targetProviderIds, services);
-
-        // Lấy danh sách provider cần thiết
+        // 5. Lấy provider info
         Set<Long> providerIdsNeeded = services.stream()
                 .map(ServiceResponseDTO::getProviderId)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        // Load provider profiles
         if (!providerIdsNeeded.isEmpty()) {
-            List<ProviderProfileResponseDTO> providerList = providerClient.getProvidersByIds(
-                    new ArrayList<>(providerIdsNeeded));
+            List<Long> providerIdList = new ArrayList<>(providerIdsNeeded);
+
+            List<ProviderProfileResponseDTO> providerList = providerClient.getProvidersByIds(providerIdList);
 
             providerMap = providerList.stream()
                     .collect(Collectors.toMap(
                             ProviderProfileResponseDTO::getProfileId,
-                            Function.identity()));
+                            Function.identity(),
+                            (a, b) -> a));
+
+            List<ProviderSearchItemDTO> providerSearchItems = providerClient
+                    .getProviderSearchItemsByIds(providerIdList);
+
+            providerSearchItemMap = providerSearchItems.stream()
+                    .collect(Collectors.toMap(
+                            ProviderSearchItemDTO::getProfileId,
+                            Function.identity(),
+                            (a, b) -> a));
+
         } else {
             providerMap = Collections.emptyMap();
+            providerSearchItemMap = Collections.emptyMap();
         }
 
-        // ── Bước 5: Ghép SearchResultDTO ─────────────────────────────────────
+        // 6. Lấy giá gói thấp nhất
+        List<Long> serviceIds = services.stream()
+                .map(ServiceResponseDTO::getServiceId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Long, BigDecimal> minPriceMap = serviceIds.isEmpty()
+                ? Collections.emptyMap()
+                : serviceClient.getMinPriceByServiceIds(serviceIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                ServiceMinPriceDTO::getServiceId,
+                                ServiceMinPriceDTO::getMinPrice,
+                                (a, b) -> a));
+
+        // 7. Build result
+        final Map<Long, ProviderProfileResponseDTO> finalProviderMap = providerMap;
+        final Map<Long, BigDecimal> finalMinPriceMap = minPriceMap;
+        final Map<Long, ProviderSearchItemDTO> finalProviderSearchItemMap = providerSearchItemMap;
         List<SearchResultDTO> results = services.stream()
-                .map(service -> buildResult(service, providerMap))
+                .map(service -> buildResult(
+                        service,
+                        finalProviderMap,
+                        finalMinPriceMap,
+                        finalProviderSearchItemMap))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
-
-        // ── Ghi lịch sử tìm kiếm async ───────────────────────────────────────
         saveSearchHistoryAsync(request, userId, results.size());
 
-        // ── Phân trang phía service ───────────────────────────────────────────
         int page = request.getPage();
         int size = request.getSize();
         int total = results.size();
@@ -150,7 +225,6 @@ public class SearchService {
                 PageRequest.of(page, size),
                 total);
     }
-
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private boolean matchesKeyword(ServiceResponseDTO s, String key) {
@@ -165,9 +239,12 @@ public class SearchService {
      */
     private SearchResultDTO buildResult(
             ServiceResponseDTO service,
-            Map<Long, ProviderProfileResponseDTO> providerMap) {
-
+            Map<Long, ProviderProfileResponseDTO> providerMap,
+            Map<Long, BigDecimal> minPriceMap,
+            Map<Long, ProviderSearchItemDTO> providerSearchItemMap) {
         ProviderProfileResponseDTO provider = providerMap.get(service.getProviderId());
+
+        ProviderSearchItemDTO providerSearch = providerSearchItemMap.get(service.getProviderId());
 
         return SearchResultDTO.builder()
                 .serviceId(service.getServiceId())
@@ -175,13 +252,23 @@ public class SearchService {
                 .shortDescription(service.getShortDescription())
                 .thumbnail(service.getImageUrl())
 
-                .providerId(provider != null ? provider.getProfileId() : null)
+                .providerId(provider != null ? provider.getProfileId() : service.getProviderId())
                 .providerName(provider != null ? provider.getShopName() : null)
                 .providerAvatar(provider != null ? provider.getAvatarUrl() : null)
 
+                .adminCategoryId(service.getCategoryId())
                 .adminCategoryName(service.getCategoryName())
+
                 .ratingAvg(provider != null ? provider.getRatingAvg() : null)
                 .ratingCount(provider != null ? provider.getRatingCount() : null)
+
+                .minPrice(minPriceMap.get(service.getServiceId()))
+
+                .provinceCode(providerSearch != null ? providerSearch.getProvinceCode() : null)
+                .communeCode(providerSearch != null ? providerSearch.getCommuneCode() : null)
+                .province(providerSearch != null ? providerSearch.getProvinceCode() : null)
+                .ward(providerSearch != null ? providerSearch.getCommuneCode() : null)
+
                 .build();
     }
 

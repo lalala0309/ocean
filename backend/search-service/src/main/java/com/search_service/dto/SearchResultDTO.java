@@ -30,4 +30,8 @@ public class SearchResultDTO {
     private BigDecimal distanceKm;
     private String province;
     private String ward;
+
+    private BigDecimal minPrice;
+    private String provinceCode;
+    private String communeCode;
 }

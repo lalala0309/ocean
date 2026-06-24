@@ -43,4 +43,13 @@ public class BookingAssignment {
 
     @Column(nullable = false)
     private String status;
+
+    @Column(name = "staff_user_id")
+    private Long staffUserId;
+
+    @Column(name = "staff_name")
+    private String staffName;
+
+    @Column(name = "staff_phone")
+    private String staffPhone;
 }

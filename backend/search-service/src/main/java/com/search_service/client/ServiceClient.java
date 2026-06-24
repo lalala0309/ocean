@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.search_service.dto.PublicCategorySearchDTO;
 import com.search_service.dto.PublicPackageSearchDTO;
+import com.search_service.dto.ServiceMinPriceDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 
@@ -51,4 +52,7 @@ public interface ServiceClient {
     List<PublicPackageSearchDTO> searchPackages(
             @RequestParam(value = "keyword", required = false) String keyword,
             @RequestParam(value = "categoryId", required = false) Long categoryId);
+
+    @PostMapping("/api/service-packages/min-price/by-service-ids")
+    List<ServiceMinPriceDTO> getMinPriceByServiceIds(@RequestBody List<Long> serviceIds);
 }

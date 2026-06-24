@@ -6,5 +6,5 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ProviderGalleryRepository
-        extends JpaRepository<ProviderGallery, Long> {
+    extends JpaRepository<ProviderGallery, Long> {
 }

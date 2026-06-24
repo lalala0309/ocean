@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import com.search_service.dto.ProviderMapInfoDTO;
 import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.external.ProviderProfileResponseDTO;
 
@@ -30,4 +31,14 @@ public interface ProviderClient {
     @GetMapping("/api/providers/internal/by-ids")
     List<ProviderSearchItemDTO> getProviderSearchItemsByIds(
             @RequestParam("ids") List<Long> ids);
+
+    @GetMapping("/api/providers/internal/map-info")
+    List<ProviderMapInfoDTO> getProviderMapInfo(
+            @RequestParam("profileIds") List<Long> profileIds);
+
+    @GetMapping("/api/providers/internal/search/by-location")
+    List<ProviderSearchItemDTO> searchProvidersByLocation(
+            @RequestParam(value = "provinceCode", required = false) String provinceCode,
+            @RequestParam(value = "communeCode", required = false) String communeCode);
+
 }

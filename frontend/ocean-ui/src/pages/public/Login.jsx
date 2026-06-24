@@ -118,7 +118,7 @@ console.log("After navigate provider");
         longitude: location.longitude,
       });
 
-     login(data);
+     login(data, location);
 
       if (data.roleName === "ADMIN") {
         navigate("/admin");
@@ -168,7 +168,7 @@ console.log("After navigate provider");
         longitude: location.longitude,
       });
 
-    login(data);
+    login(data, location);
       redirectByRole(data.roleName || data.roleName);
     } catch (error) {
       console.error("Google Login Error:", error);

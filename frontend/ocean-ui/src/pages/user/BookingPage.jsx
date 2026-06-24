@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { createBooking } from "../../api/BookingApi";
+import { useAuth } from "../../context/AuthContext";
 
 const PAYMENT_METHODS = [
     { id: "cod", label: "Thanh toán khi hoàn thành", icon: Wallet, desc: "Trả tiền mặt sau khi nhân viên hoàn tất" },
@@ -18,8 +20,12 @@ const PAYMENT_METHODS = [
 ];
 
 export default function BookingPage() {
+    useEffect(() => {
+            window.scrollTo(0, 0);
+        }, []);
     const navigate = useNavigate();
     const { state } = useLocation();
+    const { user, location } = useAuth();
 
     const {
         serviceId,
@@ -33,6 +39,9 @@ export default function BookingPage() {
         packageName,
         packageDescription,
         packagePrice,
+
+        serviceCategoryName,
+        durationMinutes,
 
         shopDiscount,
 
@@ -50,13 +59,10 @@ export default function BookingPage() {
     const [email, setEmail] = useState("");
 
     useEffect(() => {
-        const fetchUserDataFromDB = () => {
-            setName("Nguyễn Văn A");
-            setPhone("0901234567");
-            setEmail("nguyenvana@gmail.com");
-        };
-        fetchUserDataFromDB();
-    }, []);
+        setName(user?.fullName || "");
+        setPhone(user?.phone || "");
+        setEmail(user?.email || "");
+    }, [user]);
 
     const [payMethod, setPayMethod] = useState("cod");
     const [petNote, setPetNote] = useState(note || "");
@@ -67,7 +73,58 @@ export default function BookingPage() {
     const totalFinal = priceNum - shopDiscountAmount;
 
     const canSubmit = name && phone && email && agreed;
-    const handleSubmit = () => { if (canSubmit) setSubmitted(true); };
+    const [bookingResult, setBookingResult] = useState(null);
+    const handleSubmit = async () => {
+        if (!canSubmit) return;
+
+        if (!location) {
+            alert("Không tìm thấy vị trí hiện tại");
+            return;
+        }
+
+        try {
+            console.log("serviceCategoryName =", serviceCategoryName);
+            console.log("durationMinutes =", durationMinutes);
+            const payload = {
+                customerId: user.authId,
+
+                customerName: name,
+                customerPhone: phone,
+
+                providerId,
+                serviceId,
+                packageId,
+
+                serviceName,
+                packageName,
+                serviceCategoryName,
+                durationMinutes,
+
+
+                scheduledTime: new Date().toISOString(),
+
+                latitude: location.latitude,
+                longitude: location.longitude,
+
+                note: petNote,
+
+                basePrice: totalFinal,
+                extraFee: 0,
+                totalPrice: totalFinal,
+
+                paymentMethod: payMethod
+            };
+
+            const result = await createBooking(payload);
+
+            setBookingResult(result);
+            setSubmitted(true);
+
+        } catch (error) {
+            console.error(error);
+            alert("Không thể tạo đơn");
+        }
+    };
 
     // MÀN HÌNH CHỜ XÁC NHẬN SAU KHI ĐẶT THÀNH CÔNG
     if (submitted) return (
@@ -77,10 +134,10 @@ export default function BookingPage() {
                 <span className="text-[#CBD9E6] mx-2 text-sm">|</span>
                 <span className="font-semibold text-sm text-[#587C8D]">Đặt dịch vụ</span>
             </div>
-            <div className="flex-1 flex items-center justify-center px-4">
-                <div className="bg-white rounded-sm border border-[#CBD9E6] p-10 max-w-lg w-full text-center space-y-5 shadow-sm">
-                    <div className="w-20 h-20 rounded-full bg-amber-50 border-2 border-amber-400 flex items-center justify-center mx-auto">
-                        <Clock size={36} className="text-amber-400" strokeWidth={2} />
+<div className="flex-1 flex justify-center pt-6 pb-40 px-4">
+                <div className="bg-white rounded-sm border border-[#CBD9E6] p-10 max-w-lg w-full text-center space-y-3 shadow-sm">
+                    <div className="w-20 h-20 rounded-full bg-blue-50 border-2 border-blue-400 flex items-center justify-center mx-auto">
+                        <Clock size={36} className="text-blue-400" strokeWidth={2} />
                     </div>
                     <div>
                         <h2 className="text-xl font-black text-[#2F416D]">Đang chờ xác nhận</h2>
@@ -97,7 +154,7 @@ export default function BookingPage() {
                             ["Gói dịch vụ", packageName],
                             petNote ? ["Ghi chú", petNote] : null,
                             ["Tổng tiền", totalFinal.toLocaleString("vi-VN") + "đ"],
-                            ["Trạng thái", "⏳ Chờ nhà cung cấp xác nhận"],
+                            ["Trạng thái", "Chờ nhà cung cấp dịch vụ xác nhận"],
                         ].filter(Boolean).map(([k, v]) => (
                             <div key={k} className="flex justify-between gap-4">
                                 <span className="text-[#587C8D] shrink-0">{k}</span>

@@ -46,6 +46,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/provider/**")
                         .hasAnyRole("SERVICE_PROVIDER_INDIVIDUAL", "SERVICE_PROVIDER_ORGANIZATION")
                         .requestMatchers(HttpMethod.GET, "/api/service-packages/**").permitAll()
+                        .requestMatchers("/api/service-packages/min-price/by-service-ids").permitAll()
                         .requestMatchers("/api/service-packages/**")
                         .hasAnyRole("SERVICE_PROVIDER_INDIVIDUAL", "SERVICE_PROVIDER_ORGANIZATION")
                         .requestMatchers("/api/staff/**").hasRole("STAFF")

@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.service_service.dto.ServiceMinPriceDTO;
 import com.service_service.dto.ServicePackageRequestDTO;
 import com.service_service.dto.ServicePackageResponseDTO;
 import com.service_service.entity.Service;
@@ -100,5 +101,13 @@ public class ServicePackageService {
                 .createdAt(p.getCreatedAt())
                 .updatedAt(p.getUpdatedAt())
                 .build();
+    }
+
+    public List<ServiceMinPriceDTO> getMinPriceByServiceIds(List<Long> serviceIds) {
+        if (serviceIds == null || serviceIds.isEmpty()) {
+            return List.of();
+        }
+
+        return packageRepository.findMinPriceByServiceIds(serviceIds);
     }
 }

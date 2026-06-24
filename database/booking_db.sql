@@ -27,11 +27,14 @@ CREATE TABLE `booking_assignments` (
   `booking_id` bigint NOT NULL,
   `employee_id` bigint NOT NULL,
   `assigned_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `status` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `staff_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `staff_phone` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `staff_user_id` bigint DEFAULT NULL,
   PRIMARY KEY (`assignment_id`),
   KEY `fk_assignment_booking` (`booking_id`),
   CONSTRAINT `fk_assignment_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -40,6 +43,7 @@ CREATE TABLE `booking_assignments` (
 
 LOCK TABLES `booking_assignments` WRITE;
 /*!40000 ALTER TABLE `booking_assignments` DISABLE KEYS */;
+INSERT INTO `booking_assignments` VALUES (1,6,1,'2026-06-23 10:18:19','ASSIGNED','hihi','09876543211',16);
 /*!40000 ALTER TABLE `booking_assignments` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -53,7 +57,7 @@ DROP TABLE IF EXISTS `booking_cancellations`;
 CREATE TABLE `booking_cancellations` (
   `cancellation_id` bigint NOT NULL AUTO_INCREMENT,
   `booking_id` bigint NOT NULL,
-  `cancelled_by` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `cancelled_by` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `reason` text COLLATE utf8mb4_unicode_ci NOT NULL,
   `cancelled_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`cancellation_id`),
@@ -81,9 +85,9 @@ DROP TABLE IF EXISTS `booking_status_logs`;
 CREATE TABLE `booking_status_logs` (
   `log_id` bigint NOT NULL AUTO_INCREMENT,
   `booking_id` bigint NOT NULL,
-  `old_status` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `new_status` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `changed_by` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `old_status` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `new_status` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `changed_by` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `note` text COLLATE utf8mb4_unicode_ci,
   `changed_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`log_id`),
@@ -117,21 +121,27 @@ CREATE TABLE `bookings` (
   `service_name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
   `package_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `scheduled_time` datetime NOT NULL,
-  `address` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
   `note` text COLLATE utf8mb4_unicode_ci,
-  `base_price` decimal(15,2) NOT NULL,
-  `extra_fee` decimal(15,2) DEFAULT '0.00',
-  `total_price` decimal(15,2) NOT NULL,
+  `base_price` decimal(38,2) NOT NULL,
+  `extra_fee` decimal(38,2) DEFAULT NULL,
+  `total_price` decimal(38,2) NOT NULL,
   `status` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `created_at` datetime(6) DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_at` datetime(6) DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  `payment_status` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT 'UNPAID',
+  `customer_location` point NOT NULL /*!80003 SRID 4326 */,
+  `payment_method` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `service_category_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `duration_minutes` int DEFAULT NULL,
+  `customer_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `customer_phone` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`booking_id`),
   KEY `idx_customer` (`customer_id`),
   KEY `idx_provider` (`provider_id`),
   KEY `idx_service` (`service_id`),
   KEY `idx_status` (`status`),
   KEY `idx_schedule` (`scheduled_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -140,6 +150,7 @@ CREATE TABLE `bookings` (
 
 LOCK TABLES `bookings` WRITE;
 /*!40000 ALTER TABLE `bookings` DISABLE KEYS */;
+INSERT INTO `bookings` VALUES (3,5,4,1,4,'T·∫Øm th√∫ c∆∞ng c∆° b·∫£n','Ph·ªï th√¥ng ','2026-06-22 17:10:57','',40000.00,0.00,40000.00,'PENDING','2026-06-23 00:10:58.949500','2026-06-23 00:10:58.949500','UNPAID',_binary '\Ê\0\0\0\0\0,\ﬂ2uqZ@\Ê\‘:πÑ$@',NULL,NULL,NULL,NULL,NULL),(4,5,5,15,6,'Nail m·∫Øt m√®o ƒë·ªè r·ª±c r·ª°','C∆° b·∫£n','2026-06-22 17:50:14','',150000.00,0.00,150000.00,'PENDING','2026-06-23 00:50:15.785030','2026-06-23 00:50:15.785030','UNPAID',_binary '\Ê\0\0\0\0\0\‚Wt/uqZ@g:1Œá$@','cod','Nail m·∫Øt m√®o ƒë·ªè r·ª±c r·ª°',60,'hihi','035299993'),(5,5,4,12,1,'Nhu·ªôm l√¥ng g·∫•u tr√∫c ','vip','2026-06-22 18:01:03','',1000000.00,0.00,1000000.00,'REJECTED','2026-06-23 01:01:02.734688','2026-06-23 15:09:40.481739','UNPAID',_binary '\Ê\0\0\0\0\0\¬3˚=uqZ@Ü\«>îÑ$@','cod','Nhu·ªôm l√¥ng g·∫•u tr√∫c ',80,'hihi','035299993'),(6,5,4,12,1,'Nhu·ªôm l√¥ng g·∫•u tr√∫c ','vip','2026-06-22 18:07:32','',1000000.00,0.00,1000000.00,'CONFIRMED','2026-06-23 01:07:32.283961','2026-06-23 17:18:19.121503','UNPAID',_binary '\Ê\0\0\0\0\0\¬3˚=uqZ@Ü\«>îÑ$@','cod','Nhu·ªôm l√¥ng g·∫•u tr√∫c ',80,'hihi','035299993');
 /*!40000 ALTER TABLE `bookings` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -152,4 +163,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-06-17 23:46:43
+-- Dump completed on 2026-06-23 18:40:52

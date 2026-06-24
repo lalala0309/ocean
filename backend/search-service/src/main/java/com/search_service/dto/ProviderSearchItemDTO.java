@@ -20,4 +20,8 @@ public class ProviderSearchItemDTO {
     private Boolean isOpen;
     private BigDecimal ratingAvg;
     private Integer ratingCount;
+
+    private String provinceCode;
+    private String communeCode;
+    private String addressText;
 }

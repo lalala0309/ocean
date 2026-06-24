@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.provider_service.client.AuthClient;
+import com.provider_service.client.BookingClient;
 import com.provider_service.dto.AuthUserInfoDTO;
 import com.provider_service.dto.CreateEmployeeRequestDTO;
 import com.provider_service.dto.CreateEmployeeResponseDTO;
@@ -26,17 +27,51 @@ public class ProviderEmployeeService {
     private final ProviderEmployeeRepository providerEmployeeRepository;
     private final ProviderProfileRepository providerProfileRepository;
     private final AuthClient authClient;
+    private final BookingClient bookingClient;
 
     public List<ProviderEmployeeResponseDTO> getEmployeesByProviderUserId(Long providerUserId) {
         ProviderProfile profile = providerProfileRepository.findByUserId(providerUserId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
 
-        return providerEmployeeRepository
+        List<ProviderEmployeeResponseDTO> employees = providerEmployeeRepository
                 .findByProvider_ProfileId(profile.getProfileId())
                 .stream()
                 .filter(employee -> !"DELETED".equals(employee.getWorkStatus()))
                 .map(this::toResponseDTO)
                 .toList();
+
+        List<Long> employeeIds = employees.stream()
+                .filter(emp -> Boolean.TRUE.equals(emp.getIsActive()))
+                .map(ProviderEmployeeResponseDTO::getEmployeeId)
+                .toList();
+
+        try {
+            List<Long> busyIds = employeeIds.isEmpty()
+                    ? List.of()
+                    : bookingClient.getBusyEmployeeIds(employeeIds);
+
+            employees.forEach(emp -> {
+                if (!Boolean.TRUE.equals(emp.getIsActive())) {
+                    emp.setWorkStatus("LOCKED");
+                } else if (busyIds.contains(emp.getEmployeeId())) {
+                    emp.setWorkStatus("BUSY");
+                } else {
+                    emp.setWorkStatus("AVAILABLE");
+                }
+            });
+        } catch (Exception e) {
+            System.out.println("Không lấy được trạng thái bận từ booking-service: " + e.getMessage());
+
+            employees.forEach(emp -> {
+                if (Boolean.TRUE.equals(emp.getIsActive())) {
+                    emp.setWorkStatus("AVAILABLE");
+                } else {
+                    emp.setWorkStatus("LOCKED");
+                }
+            });
+        }
+
+        return employees;
     }
 
     @Transactional
@@ -46,7 +81,7 @@ public class ProviderEmployeeService {
 
         ProviderProfile profile = providerProfileRepository.findByUserId(providerUserId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
-                System.out.println("Provider user id: " + providerUserId);
+        System.out.println("Provider user id: " + providerUserId);
 
         CreateEmployeeResponseDTO authResponse = authClient.createEmployee(request);
 
@@ -117,7 +152,6 @@ public class ProviderEmployeeService {
                 .build();
     }
 
-
     @Transactional
     public ProviderEmployeeResponseDTO updateEmployee(
             Long employeeId,
@@ -149,8 +183,6 @@ public class ProviderEmployeeService {
         return toResponseDTO(savedEmployee);
     }
 
-
-
     public ProviderEmployeeResponseDTO getMyEmployeeProfile(Long userId) {
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(userId)
@@ -158,9 +190,6 @@ public class ProviderEmployeeService {
 
         return toResponseDTO(employee);
     }
-
-
-
 
     // Khóa / mở khóa tài khoản nhân viên
     @Transactional
@@ -190,11 +219,6 @@ public class ProviderEmployeeService {
 
         return toResponseDTO(savedEmployee);
     }
-
-
-
-
-
 
     // Xóa mềm nhân viên khỏi cửa hàng
     @Transactional

@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
 import { Navigation } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 /**
  * RadarMap — Component bản đồ OpenLayers độc lập
@@ -24,6 +24,9 @@ export default function RadarMap({
     const userFeatureRef = useRef(null);
     const radarFeatureRef = useRef(null);
 
+    console.log("userLocation", userLocation);
+console.log("markers", markers);
+
     // Refs dùng trong closure renderer — không trigger re-render
     const radarAngleRef = useRef(0);
     const waveProgressRef = useRef(0);
@@ -35,10 +38,10 @@ export default function RadarMap({
     // Đồng bộ radiusKm vào ref và auto-zoom khi bán kính thay đổi
     useEffect(() => {
         radiusRef.current = radiusKm;
-        
+
         // Auto-zoom dựa trên bán kính
         if (!mapInstance.current) return;
-        
+
         const calculateZoomLevel = (radiusKm) => {
             // Ánh xạ bán kính sang mức zoom hợp lý
             if (radiusKm <= 0.5) return 16;
@@ -48,7 +51,7 @@ export default function RadarMap({
             if (radiusKm <= 5) return 12;
             return 11;
         };
-        
+
         const targetZoom = calculateZoomLevel(radiusKm);
         mapInstance.current.getView().animate({
             zoom: targetZoom,

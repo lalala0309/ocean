@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.service_service.dto.ServiceMinPriceDTO;
 import com.service_service.dto.ServicePackageRequestDTO;
 import com.service_service.dto.ServicePackageResponseDTO;
 import com.service_service.service.ServicePackageService;
@@ -60,5 +61,11 @@ public class ServicePackageController {
     public ResponseEntity<Void> delete(@PathVariable Long packageId) {
         packageService.delete(packageId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/min-price/by-service-ids")
+    public List<ServiceMinPriceDTO> getMinPriceByServiceIds(
+            @RequestBody List<Long> serviceIds) {
+        return packageService.getMinPriceByServiceIds(serviceIds);
     }
 }

@@ -128,6 +128,7 @@ public class AuthService {
                 .authId(user.getAuthId())
                 .fullName(user.getFullName())
                 .email(user.getEmail())
+                .phone(user.getPhone())
                 .role(user.getRole().getName())
                 .roleName(user.getRole().getName())
                 .roleDisplay(user.getRole().getDisplayName())

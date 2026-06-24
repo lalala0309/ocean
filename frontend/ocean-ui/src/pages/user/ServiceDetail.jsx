@@ -191,7 +191,7 @@ export default function ServiceDetail() {
         serviceName: serviceDetail?.name,
         serviceImage: activeImg,
 
-        providerId: provider?.providerId,
+        providerId: serviceDetail?.providerId,
         providerName: provider?.shopName,
 
         packageId: selectedPackage?.packageId,
@@ -199,13 +199,23 @@ export default function ServiceDetail() {
         packageDescription: selectedPackage?.description,
         packagePrice: selectedPackage?.basePrice,
 
+        serviceCategoryName:
+            serviceDetail?.serviceName ||
+            serviceDetail?.name ||
+            "Dịch vụ",
+
+        durationMinutes:
+            selectedPackage?.durationMinutes,
+
         shopDiscount: provider?.shopDiscount ?? 0,
 
         note,
         finalPrice
     };
-    console.log(selectedPackage);
-    console.log(bookingData);
+    console.log("BOOKING DATA", bookingData);
+    console.log("SERVICE DETAIL", serviceDetail);
+    console.log("SELECTED PACKAGE", selectedPackage);
+
     const handleToggleFavorite = async () => {
         try {
             if (isLiked) {
@@ -413,14 +423,7 @@ export default function ServiceDetail() {
                                     </button>
                                    <button
                                         onClick={() => navigate(`/user/booking/${service.id}`, {
-                                            state: {
-                                                service,
-                                                selectedOpt,
-                                                bookingDate,
-                                                bookingTime,
-                                                note,
-                                                finalPrice
-                                            }
+                                           state: bookingData
                                         })}
                                         className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98"
                                     >

@@ -51,3 +51,11 @@ export const uploadCover = async (token, file) => {
 
   return response.data;
 };
+
+export const getUserInfoById = async (authId) => {
+  const response = await apiClient.get(
+    `${USER_BASE}/internal/${authId}`
+  );
+
+  return response.data;
+};

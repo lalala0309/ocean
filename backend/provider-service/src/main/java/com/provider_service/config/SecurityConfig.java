@@ -48,47 +48,40 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Disable CSRF for stateless API
                 .csrf(csrf -> csrf.disable())
-
-                // Set session policy to STATELESS (no session cookies)
+                .cors(cors -> cors.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-
-                // Configure authorization
                 .authorizeHttpRequests(auth -> auth
-                        // Allow OPTIONS requests (CORS preflight)
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // Public health check endpoints
+                        // API nội bộ cho search-service gọi
+                        .requestMatchers("/api/providers/internal/**").permitAll()
+
+                        // Public API
+                        .requestMatchers("/api/providers/profile/**").permitAll()
+                        .requestMatchers("/api/providers/search/**").permitAll()
+                        .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers("/health", "/actuator/health").permitAll()
 
-                        // Public provider profile endpoints
-                        .requestMatchers("/api/providers/profile/**", "/api/providers/search/**").permitAll()
-
-                        // Admin-only endpoints
-                        .requestMatchers("/api/admin/**").hasRole("ADMIN")
-
-                        // Service provider endpoints (can manage their own profiles/requests)
+                        // Tạm thời mở toàn bộ provider để debug
                         .requestMatchers("/api/providers/**").permitAll()
 
-                        // Customer endpoints (can view provider profiles)
-                        .requestMatchers("/api/customer/**").permitAll()
-
-                        // Staff endpoints
-                        .requestMatchers("/api/staff/**").permitAll()
-
-                        .requestMatchers(
-                                "/uploads/**",
-                                "/health",
-                                "/actuator/health")
-                        .permitAll()
-
-                        // All other requests require authentication
                         .anyRequest().authenticated())
-
-                // Add JWT filter before Spring's default UsernamePasswordAuthenticationFilter
-                .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(
+                        jwtAuthenticationFilter(),
+                        UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
+    // @Bean
+    // public SecurityFilterChain securityFilterChain(HttpSecurity http) throws
+    // Exception {
+    // http
+    // .csrf(csrf -> csrf.disable())
+    // .cors(cors -> cors.disable())
+    // .authorizeHttpRequests(auth -> auth
+    // .anyRequest().permitAll());
+
+    // return http.build();
+    // }
 }
