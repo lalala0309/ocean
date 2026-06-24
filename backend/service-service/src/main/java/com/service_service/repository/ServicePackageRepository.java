@@ -1,5 +1,6 @@
 package com.service_service.repository;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 import org.springframework.data.domain.Pageable;
@@ -7,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.service_service.dto.MapPackageSearchDTO;
 import com.service_service.entity.ServicePackage;
 
 public interface ServicePackageRepository extends JpaRepository<ServicePackage, Long> {
@@ -21,6 +23,17 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
 
     List<ServicePackage> findByProviderIdInAndIsActiveTrue(List<Long> providerIds);
 
+   @Query("""
+        SELECT DISTINCT p
+        FROM ServicePackage p
+        WHERE p.isActive = true
+        AND p.providerId IN :providerIds
+        ORDER BY p.createdAt DESC
+    """)
+    List<ServicePackage> findPublicPackagesByProviderIds(
+            @Param("providerIds") List<Long> providerIds
+    );
+    
     @Query("""
         SELECT DISTINCT p
         FROM ServicePackage p
@@ -37,17 +50,9 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
             :keyword IS NULL
             OR :keyword = ''
             OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
-
             OR LOWER(s.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            OR LOWER(s.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            OR LOWER(s.shortDescription) LIKE LOWER(CONCAT('%', :keyword, '%'))
-
             OR LOWER(c.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            OR LOWER(c.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
-
             OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
-            OR LOWER(parent.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
         )
         ORDER BY p.createdAt DESC
     """)
@@ -55,5 +60,35 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
             @Param("keyword") String keyword,
             @Param("categoryId") Long categoryId,
             Pageable pageable
+    );
+
+
+    @Query("""
+        SELECT new com.service_service.dto.MapPackageSearchDTO(
+            p.packageId,
+            s.serviceId,
+            p.providerId,
+            p.name,
+            s.name,
+            s.imageUrl,
+            p.basePrice,
+            c.categoryId
+        )
+        FROM ServicePackage p
+        JOIN p.service s
+        JOIN s.category c
+        WHERE p.isActive = true
+        AND (
+                :serviceCategoryId IS NULL
+                OR c.categoryId = :serviceCategoryId
+                OR c.parent.categoryId = :serviceCategoryId
+        )
+        AND (:minPrice IS NULL OR p.basePrice >= :minPrice)
+        AND (:maxPrice IS NULL OR p.basePrice <= :maxPrice)
+    """)
+    List<MapPackageSearchDTO> findPackagesForMapSearch(
+            @Param("serviceCategoryId") Long serviceCategoryId,
+            @Param("minPrice") BigDecimal minPrice,
+            @Param("maxPrice") BigDecimal maxPrice
     );
 }

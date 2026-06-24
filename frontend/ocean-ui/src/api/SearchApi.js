@@ -88,3 +88,33 @@ export const buildImageUrl = (url) => {
 
   return `http://localhost:8080${url}`;
 };
+
+
+// ======================
+// MAP SEARCH - USER
+// ======================
+
+// Lấy danh mục dịch vụ tự động cho dropdown bản đồ
+export const getMapSearchCategories = async () => {
+  const response = await apiClient.get(
+    "/api/services/public-search/categories"
+  );
+
+  return response.data;
+};
+
+// Quét nhà cung cấp gần vị trí khách hàng
+export const searchProvidersForMap = async (payload) => {
+  const token = localStorage.getItem("token");
+  const response = await apiClient.post(
+    "/api/search/map-providers",
+    payload,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }
+  );
+
+  return response.data;
+};

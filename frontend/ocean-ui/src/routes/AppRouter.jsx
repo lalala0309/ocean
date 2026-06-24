@@ -10,9 +10,9 @@ import UserHome from "../pages/user/Home";
 import ProviderStore from "../pages/user/ProviderStore";
 
 
+import ForgotPassword from "../pages/public/ForgotPassword";
 import Index from "../pages/public/Index";
 import Login from "../pages/public/Login";
-import ForgotPassword from "../pages/public/ForgotPassword";
 import Register from "../pages/public/Register";
 import Search from "../pages/public/Search";
 import ServiceCatalog from "../pages/public/ServiceCatalog";
@@ -33,7 +33,8 @@ import UserManagement from "../pages/admin/UserManagement";
 import StaffLayout from "../layouts/StaffLayout";
 import CompletedOrders from "../pages/provider/CompletedOrders";
 import Messages from "../pages/provider/Messages";
-import OrderConfirmation from "../pages/provider/OrderConfirmation";
+import OrderConfirmationIndividual from "../pages/provider/OrderConfirmationIndividual";
+import OrderConfirmationOrganization from "../pages/provider/OrderConfirmationOranization";
 import ProviderDashboard from "../pages/provider/ProviderDashboard";
 import ProviderProfile from "../pages/provider/ProviderProfile";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
@@ -85,7 +86,8 @@ const AppRouter = () => {
 
                 <Route path="/provider" element={<ProviderLayout />}>
                     <Route index element={<ProviderDashboard />} />
-                    <Route path="order-confirmation" element={<OrderConfirmation />} />
+                    <Route path="order-individual" element={<OrderConfirmationIndividual />} />
+                    <Route path="order-organization" element={<OrderConfirmationOrganization />} />
                     <Route path="service-packages" element={<ServicePackages />} />
                     <Route path="revenue" element={<RevenueStatistics />} />
                     <Route path="completed-orders" element={<CompletedOrders />} />

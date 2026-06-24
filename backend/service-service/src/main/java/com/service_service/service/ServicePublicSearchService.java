@@ -34,14 +34,24 @@ public class ServicePublicSearchService {
     }
 
     @Transactional(readOnly = true)
-    public List<PublicPackageSearchDTO> searchPackages(
-            String keyword,
-            Long categoryId
-    ) {
+    public List<PublicPackageSearchDTO> searchPackages(String keyword, Long categoryId) {
         String searchKeyword = keyword == null ? "" : keyword.trim();
 
         return servicePackageRepository
                 .searchPublicPackages(searchKeyword, categoryId, PageRequest.of(0, 40))
+                .stream()
+                .map(this::toPackageDTO)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicPackageSearchDTO> getPackagesByProviderIds(List<Long> providerIds) {
+        if (providerIds == null || providerIds.isEmpty()) {
+            return List.of();
+        }
+
+        return servicePackageRepository
+                .findPublicPackagesByProviderIds(providerIds)
                 .stream()
                 .map(this::toPackageDTO)
                 .toList();

@@ -8,7 +8,13 @@ public enum BookingStatus {
 
     ASSIGNED,
 
+    ARRIVING,
+
+    ARRIVED,
+
     IN_PROGRESS,
+
+    WAITING_CUSTOMER_CONFIRMATION,
 
     COMPLETED,
 

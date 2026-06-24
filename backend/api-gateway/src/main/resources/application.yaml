@@ -89,6 +89,17 @@ spring:
           uri: lb://FAVORITE-SERVICE
           predicates:
             - Path=/api/favorites/**
+
+        - id: booking-service
+          uri: lb://BOOKING-SERVICE
+          predicates:
+            - Path=/api/bookings/**
+            
+        - id: booking-upload
+          uri: lb://BOOKING-SERVICE
+          predicates:
+            - Path=/uploads/bookings/**
+
 eureka:
   client:
     service-url:

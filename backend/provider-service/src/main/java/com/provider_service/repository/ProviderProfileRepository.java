@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.provider_service.dto.ProviderMapInfoDTO;
 import com.provider_service.entity.ProviderProfile;
 
 public interface ProviderProfileRepository
@@ -48,7 +49,6 @@ public interface ProviderProfileRepository
                     :keyword IS NULL
                     OR :keyword = ''
                     OR LOWER(p.shopName) LIKE LOWER(CONCAT('%', :keyword, '%'))
-                    OR LOWER(p.description) LIKE LOWER(CONCAT('%', :keyword, '%'))
                 )
                 ORDER BY p.ratingAvg DESC, p.createdAt DESC
             """)
@@ -63,4 +63,20 @@ public interface ProviderProfileRepository
             """)
     List<ProviderProfile> findProvidersByIdsForGuestSearch(
             @Param("profileIds") Collection<Long> profileIds);
+
+    @Query("""
+            SELECT new com.provider_service.dto.ProviderMapInfoDTO(
+                    p.profileId,
+                    p.userId,
+                    p.shopName,
+                    p.avatarUrl,
+                    p.ratingAvg,
+                    p.isOpen,
+                    p.status
+            )
+            FROM ProviderProfile p
+            WHERE p.profileId IN :profileIds
+            """)
+    List<ProviderMapInfoDTO> findMapInfoByProfileIds(
+            @Param("profileIds") List<Long> profileIds);
 }

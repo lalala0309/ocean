@@ -2,12 +2,19 @@ package com.booking_service.entity;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
+
+import org.locationtech.jts.geom.Point;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -32,6 +39,12 @@ public class Booking {
     @Column(name = "customer_id", nullable = false)
     private Long customerId;
 
+    @Column(name = "customer_name")
+    private String customerName;
+
+    @Column(name = "customer_phone")
+    private String customerPhone;
+
     @Column(name = "provider_id", nullable = false)
     private Long providerId;
 
@@ -50,8 +63,8 @@ public class Booking {
     @Column(name = "scheduled_time", nullable = false)
     private LocalDateTime scheduledTime;
 
-    @Column(nullable = false, length = 500)
-    private String address;
+    @Column(name = "customer_location", columnDefinition = "POINT SRID 4326")
+    private Point customerLocation;
 
     @Column(columnDefinition = "TEXT")
     private String note;
@@ -65,12 +78,40 @@ public class Booking {
     @Column(name = "total_price", nullable = false)
     private BigDecimal totalPrice;
 
+    @Column(name = "payment_method")
+    private String paymentMethod;
+
+    @Column(name = "completion_image_url",
+        columnDefinition = "TEXT")
+    private String completionImageUrl;
+
+    @Column(name = "service_category_name")
+    private String serviceCategoryName;
+
+    @Column(name = "duration_minutes")
+    private Integer durationMinutes;
+
     @Column(nullable = false)
-    private String status;
+    @Enumerated(EnumType.STRING)
+    private BookingStatus status;
 
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at", insertable = false, updatable = false)
     private LocalDateTime updatedAt;
+
+    @OneToMany(mappedBy = "booking")
+    private List<BookingAssignment> assignments;
+
+    @OneToMany(mappedBy = "booking")
+    private List<BookingStatusLog> statusLogs;
+
+    @OneToOne(mappedBy = "booking")
+    private BookingCancellation cancellation;
+
+    @Column(name = "payment_status", nullable = false)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
 }
