@@ -16,7 +16,6 @@ public class BookingDetailResponse {
     private String status;
     private String paymentStatus;
     private String paymentMethod;
-
     private LocalDateTime scheduledTime;
 
     private String note;

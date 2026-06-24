@@ -44,11 +44,12 @@ public class BookingService {
     private final ProviderClient providerClient;
     private final ServiceClient serviceClient;
 
+    /**
+     * Khách hàng tạo booking mới
+     * Status mặc định: PENDING
+     **/
     public Booking createBooking(CreateBookingRequestDTO request) {
-        System.out.println("CUSTOMER ID = " + request.getCustomerId());
-        System.out.println("CUSTOMER NAME = " + request.getCustomerName());
-        System.out.println("CUSTOMER PHONE = " + request.getCustomerPhone());
-        System.out.println("PAYMENT METHOD = " + request.getPaymentMethod());
+
         Point customerLocation = geometryFactory.createPoint(
                 new Coordinate(
                         request.getLongitude(),
@@ -66,18 +67,14 @@ public class BookingService {
                 .serviceName(request.getServiceName())
                 .packageName(request.getPackageName())
                 .scheduledTime(request.getScheduledTime())
-
                 .customerLocation(customerLocation)
-
                 .note(request.getNote())
                 .basePrice(request.getBasePrice())
                 .extraFee(request.getExtraFee())
                 .totalPrice(request.getTotalPrice())
-
                 .paymentMethod(request.getPaymentMethod())
                 .serviceCategoryName(request.getServiceCategoryName())
                 .durationMinutes(request.getDurationMinutes())
-
                 .status(BookingStatus.PENDING)
                 .paymentStatus(PaymentStatus.UNPAID)
                 .build();
@@ -85,39 +82,69 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    /**
+     * Lấy chi tiết booking
+     **/
     public BookingDetailResponse getBookingDetail(Long bookingId) {
 
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = getBookingOrThrow(bookingId);
 
         return toResponse(booking);
     }
 
+    /**
+     * Lấy danh sách booking của khách hàng
+     **/
     public List<BookingDetailResponse> getCustomerBookings(Long customerId) {
 
-        List<Booking> bookings = bookingRepository.findByCustomerIdOrderByCreatedAtDesc(customerId);
+        List<Booking> bookings = bookingRepository
+                .findByCustomerIdOrderByCreatedAtDesc(customerId);
 
         return bookings.stream()
                 .map(this::toResponse)
                 .toList();
     }
 
+    /**
+     * Lấy danh sách booking của provider
+     **/
     public List<BookingDetailResponse> getProviderBookings(Long providerId) {
 
-        List<Booking> bookings = bookingRepository.findByProviderIdOrderByCreatedAtDesc(providerId);
+        List<Booking> bookings = bookingRepository
+                .findByProviderIdOrderByCreatedAtDesc(providerId);
 
         return bookings.stream()
                 .map(this::toResponse)
                 .toList();
     }
 
+    /**
+     * Provider xác nhận booking
+     * Status: PENDING -> CONFIRMED
+     **/
     public Booking confirmBooking(Long bookingId) {
 
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new RuntimeException("Chỉ có thể xác nhận đơn đang chờ");
+        }
+
+        boolean hasActiveBooking = bookingRepository.existsByProviderIdAndStatusIn(
+                booking.getProviderId(),
+                List.of(
+                        BookingStatus.CONFIRMED,
+                        BookingStatus.ASSIGNED,
+                        BookingStatus.ON_THE_WAY,
+                        BookingStatus.ARRIVAL_CONFIRMING,
+                        BookingStatus.ARRIVED,
+                        BookingStatus.START_WORK_CONFIRMING,
+                        BookingStatus.IN_PROGRESS,
+                        BookingStatus.COMPLETION_CONFIRMING));
+
+        if (hasActiveBooking) {
+            throw new RuntimeException(
+                    "Bạn đang có đơn đang thực hiện, không thể nhận thêm đơn mới");
         }
 
         booking.setStatus(BookingStatus.CONFIRMED);
@@ -125,10 +152,13 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    /**
+     * Provider từ chối booking
+     * Status: PENDING -> REJECTED
+     **/
     public Booking rejectBooking(Long bookingId) {
 
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Booking not found"));
+        Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.PENDING) {
             throw new RuntimeException("Chỉ có thể từ chối đơn đang chờ");
@@ -139,6 +169,377 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    /**
+     * Khách hàng hủy booking
+     * Status: PENDING -> CANCELLED
+     **/
+    public Booking cancelBooking(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new RuntimeException("Chỉ có thể hủy đơn đang chờ xác nhận");
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Provider phân công nhân viên cho booking
+     * Status: PENDING/CONFIRMED -> ON_THE_WAY
+     **/
+    public Booking assignStaff(
+            Long bookingId,
+            AssignStaffRequestDTO request) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.PENDING
+                && booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new RuntimeException(
+                    "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+        }
+
+        if (!getBusyEmployeeIds(List.of(request.getEmployeeId())).isEmpty()) {
+            throw new RuntimeException("Nhân viên này đang bận");
+        }
+
+        BookingAssignment assignment = BookingAssignment.builder()
+                .booking(booking)
+                .employeeId(request.getEmployeeId())
+                .staffUserId(request.getStaffUserId())
+                .staffName(request.getStaffName())
+                .staffPhone(request.getStaffPhone())
+                .status("ASSIGNED")
+                .build();
+
+        bookingAssignmentRepository.save(assignment);
+
+        booking.setStatus(BookingStatus.ON_THE_WAY);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Kiểm tra nhân viên đang bận trong các đơn chưa kết thúc
+     **/
+    public List<Long> getBusyEmployeeIds(List<Long> employeeIds) {
+
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return List.of();
+        }
+
+        List<BookingStatus> activeStatuses = List.of(
+                BookingStatus.CONFIRMED,
+                BookingStatus.ASSIGNED,
+                BookingStatus.ON_THE_WAY,
+                BookingStatus.ARRIVAL_CONFIRMING,
+                BookingStatus.ARRIVED,
+                BookingStatus.START_WORK_CONFIRMING,
+                BookingStatus.IN_PROGRESS,
+                BookingStatus.COMPLETION_CONFIRMING);
+
+        return bookingAssignmentRepository.findBusyEmployeeIds(
+                employeeIds,
+                activeStatuses);
+    }
+
+    /**
+     * Lấy danh sách booking của nhân viên
+     **/
+    public List<BookingDetailResponse> getStaffBookings(Long staffUserId) {
+
+        List<BookingAssignment> assignments = bookingAssignmentRepository
+                .findByStaffUserIdOrderByAssignedAtDesc(staffUserId);
+
+        return assignments.stream()
+                .map(BookingAssignment::getBooking)
+                .map(this::toResponse)
+                .toList();
+    }
+
+    /**
+     * Provider/Nhân viên báo đang di chuyển
+     * Status: CONFIRMED/ASSIGNED -> ON_THE_WAY
+     **/
+    public Booking markArriving(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.CONFIRMED
+                && booking.getStatus() != BookingStatus.ASSIGNED) {
+            throw new RuntimeException(
+                    "Chỉ có thể chuyển đơn đã xác nhận hoặc đã phân công sang trạng thái đang đến");
+        }
+
+        booking.setStatus(BookingStatus.ON_THE_WAY);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Provider/Nhân viên báo đã đến điểm hẹn
+     * Status: ON_THE_WAY/ARRIVAL_CONFIRMING -> ARRIVED
+     **/
+    public Booking markArrived(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.ON_THE_WAY
+                && booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING) {
+            throw new RuntimeException(
+                    "Chỉ có thể báo đã đến khi đơn đang di chuyển hoặc đang chờ xác nhận đã đến");
+        }
+
+        booking.setStatus(BookingStatus.ARRIVED);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Provider/Nhân viên xác nhận đã đến nơi
+     * Status: CONFIRMED/ASSIGNED/ON_THE_WAY -> ARRIVAL_CONFIRMING
+     **/
+    public Booking confirmArrival(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.CONFIRMED
+                && booking.getStatus() != BookingStatus.ASSIGNED
+                && booking.getStatus() != BookingStatus.ON_THE_WAY) {
+            throw new RuntimeException(
+                    "Chỉ đơn đã xác nhận, đã phân công hoặc đang di chuyển mới được xác nhận đến nơi. Status hiện tại: "
+                            + booking.getStatus());
+        }
+
+        booking.setStatus(BookingStatus.ARRIVAL_CONFIRMING);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Bắt đầu thực hiện dịch vụ
+     * Status: ARRIVED/START_WORK_CONFIRMING/ARRIVAL_CONFIRMING -> IN_PROGRESS
+     **/
+    public Booking startBooking(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.ARRIVED
+                && booking.getStatus() != BookingStatus.START_WORK_CONFIRMING
+                && booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING) {
+            throw new RuntimeException(
+                    "Chỉ có thể bắt đầu khi đã đến điểm hẹn");
+        }
+
+        booking.setStatus(BookingStatus.IN_PROGRESS);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Upload một ảnh hoàn thành
+     * API này giữ để tương thích frontend cũ
+     **/
+    public Booking uploadCompletionImage(
+            Long bookingId,
+            MultipartFile image) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.IN_PROGRESS) {
+            throw new RuntimeException(
+                    "Chỉ có thể upload ảnh khi đơn đang thực hiện");
+        }
+
+        if (image == null || image.isEmpty()) {
+            throw new RuntimeException("Ảnh hoàn thành không được để trống");
+        }
+
+        try {
+            Path uploadDir = Paths.get("uploads/bookings/completions");
+            Files.createDirectories(uploadDir);
+
+            String imageUrl = saveImage(
+                    image,
+                    uploadDir,
+                    "booking_" + bookingId + "_");
+
+            booking.setCompletionImageUrl(imageUrl);
+
+            return bookingRepository.save(booking);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Upload ảnh hoàn thành thất bại", e);
+        }
+    }
+
+    /**
+     * Provider gửi yêu cầu khách xác nhận sau khi upload một ảnh
+     * Status: IN_PROGRESS -> COMPLETION_CONFIRMING
+     **/
+    public Booking requestCompletion(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.IN_PROGRESS) {
+            throw new RuntimeException(
+                    "Chỉ có thể gửi yêu cầu hoàn thành khi đơn đang thực hiện");
+        }
+
+        if (booking.getCompletionImageUrl() == null
+                || booking.getCompletionImageUrl().isBlank()) {
+            throw new RuntimeException("Vui lòng upload ảnh nghiệm thu trước");
+        }
+
+        booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Provider/Nhân viên gửi yêu cầu hoàn thành kèm nhiều ảnh nghiệm thu
+     * Status: ARRIVAL_CONFIRMING/ARRIVED/START_WORK_CONFIRMING/IN_PROGRESS ->
+     * COMPLETION_CONFIRMING
+     **/
+    public Booking requestCompleteBooking(
+            Long bookingId,
+            Long staffId,
+            List<MultipartFile> images) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING
+                && booking.getStatus() != BookingStatus.ARRIVED
+                && booking.getStatus() != BookingStatus.START_WORK_CONFIRMING
+                && booking.getStatus() != BookingStatus.IN_PROGRESS) {
+            throw new RuntimeException(
+                    "Trạng thái hiện tại không thể gửi hoàn thành: "
+                            + booking.getStatus());
+        }
+
+        if (images == null || images.isEmpty()) {
+            throw new RuntimeException("Vui lòng tải ít nhất 1 ảnh nghiệm thu");
+        }
+
+        try {
+            Path uploadDir = Paths.get("uploads/booking-proofs");
+            Files.createDirectories(uploadDir);
+
+            int index = 1;
+            String firstImageUrl = null;
+
+            for (MultipartFile image : images) {
+                if (image == null || image.isEmpty()) {
+                    continue;
+                }
+
+                String imageUrl = saveImage(
+                        image,
+                        uploadDir,
+                        bookingId + "_" + staffId + "_" + index + "_");
+
+                BookingProofImage proof = BookingProofImage.builder()
+                        .booking(booking)
+                        .imageUrl(imageUrl)
+                        .build();
+
+                bookingProofImageRepository.save(proof);
+
+                if (firstImageUrl == null) {
+                    firstImageUrl = imageUrl;
+                }
+
+                index++;
+            }
+
+            if (firstImageUrl == null) {
+                throw new RuntimeException("Vui lòng tải ít nhất 1 ảnh nghiệm thu hợp lệ");
+            }
+
+            booking.setCompletionImageUrl(firstImageUrl);
+            booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
+
+            return bookingRepository.save(booking);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh nghiệm thu", e);
+        }
+    }
+
+    /**
+     * Khách hàng xác nhận hoàn thành dịch vụ
+     * Status: COMPLETION_CONFIRMING -> COMPLETED
+     **/
+    public Booking customerConfirmComplete(Long bookingId) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.COMPLETION_CONFIRMING) {
+            throw new RuntimeException(
+                    "Chỉ đơn đang chờ khách xác nhận mới được hoàn thành");
+        }
+
+        booking.setStatus(BookingStatus.COMPLETED);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Alias cho API cũ confirmCompletion
+     **/
+    public Booking confirmCompletion(Long bookingId) {
+        return customerConfirmComplete(bookingId);
+    }
+
+    /**
+     * API cũ: upload một ảnh và hoàn thành ngay
+     * Không khuyến nghị dùng nếu cần khách xác nhận
+     **/
+    public Booking completeBooking(
+            Long bookingId,
+            MultipartFile image) {
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        if (booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING
+                && booking.getStatus() != BookingStatus.ARRIVED
+                && booking.getStatus() != BookingStatus.START_WORK_CONFIRMING
+                && booking.getStatus() != BookingStatus.IN_PROGRESS
+                && booking.getStatus() != BookingStatus.COMPLETION_CONFIRMING) {
+            throw new RuntimeException(
+                    "Trạng thái hiện tại không thể xác nhận hoàn thành: "
+                            + booking.getStatus());
+        }
+
+        if (image == null || image.isEmpty()) {
+            throw new RuntimeException("Vui lòng tải ảnh nghiệm thu");
+        }
+
+        try {
+            Path uploadDir = Paths.get("uploads/booking-completions");
+            Files.createDirectories(uploadDir);
+
+            String imageUrl = saveImage(
+                    image,
+                    uploadDir,
+                    "booking_" + bookingId + "_");
+
+            booking.setCompletionImageUrl(imageUrl);
+            booking.setStatus(BookingStatus.COMPLETED);
+
+            return bookingRepository.save(booking);
+
+        } catch (IOException e) {
+            throw new RuntimeException("Lỗi khi lưu ảnh nghiệm thu", e);
+        }
+    }
+
+    /**
+     * Convert entity Booking sang DTO trả về frontend
+     **/
     private BookingDetailResponse toResponse(Booking booking) {
 
         ProviderProfileResponseDTO provider = providerClient.getProvider(
@@ -147,8 +548,8 @@ public class BookingService {
         ServiceResponseDTO service = serviceClient.getService(
                 booking.getServiceId());
 
-        BookingAssignment assignment = booking.getAssignments() != null &&
-                !booking.getAssignments().isEmpty()
+        BookingAssignment assignment = booking.getAssignments() != null
+                && !booking.getAssignments().isEmpty()
                         ? booking.getAssignments().get(0)
                         : null;
 
@@ -192,207 +593,43 @@ public class BookingService {
                 .staffUserId(assignment != null ? assignment.getStaffUserId() : null)
                 .staffName(assignment != null ? assignment.getStaffName() : null)
                 .staffPhone(assignment != null ? assignment.getStaffPhone() : null)
+
                 .completionImageUrl(booking.getCompletionImageUrl())
                 .proofImageUrls(proofImageUrls)
                 .build();
     }
 
-    public Booking assignStaff(Long bookingId, AssignStaffRequestDTO request) {
-
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Booking not found"));
-
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new RuntimeException("Chỉ có thể phân công đơn đang chờ");
-        }
-
-        if (!getBusyEmployeeIds(List.of(request.getEmployeeId())).isEmpty()) {
-            throw new RuntimeException("Nhân viên này đang bận");
-        }
-
-        BookingAssignment assignment = BookingAssignment.builder()
-                .booking(booking)
-                .employeeId(request.getEmployeeId())
-                .staffUserId(request.getStaffUserId())
-                .staffName(request.getStaffName())
-                .staffPhone(request.getStaffPhone())
-                .status("ASSIGNED")
-                .build();
-
-        bookingAssignmentRepository.save(assignment);
-
-        booking.setStatus(BookingStatus.ON_THE_WAY);
-
-        return bookingRepository.save(booking);
-    }
-
-    public List<Long> getBusyEmployeeIds(List<Long> employeeIds) {
-        if (employeeIds == null || employeeIds.isEmpty()) {
-            return List.of();
-        }
-
-        List<BookingStatus> activeStatuses = List.of(
-                BookingStatus.CONFIRMED,
-                BookingStatus.ASSIGNED,
-                BookingStatus.ON_THE_WAY,
-                BookingStatus.ARRIVAL_CONFIRMING,
-                BookingStatus.ARRIVED,
-                BookingStatus.START_WORK_CONFIRMING,
-                BookingStatus.IN_PROGRESS,
-                BookingStatus.COMPLETION_CONFIRMING);
-
-        return bookingAssignmentRepository.findBusyEmployeeIds(
-                employeeIds,
-                activeStatuses);
-    }
-
-    public List<BookingDetailResponse> getStaffBookings(Long staffUserId) {
-        List<BookingAssignment> assignments = bookingAssignmentRepository
-                .findByStaffUserIdOrderByAssignedAtDesc(staffUserId);
-
-        return assignments.stream()
-                .map(BookingAssignment::getBooking)
-                .map(this::toResponse)
-                .toList();
-    }
-
-    public Booking confirmArrival(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
+    /**
+     * Tìm booking hoặc báo lỗi
+     **/
+    private Booking getBookingOrThrow(Long bookingId) {
+        return bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy booking"));
-
-        if (booking.getStatus() != BookingStatus.CONFIRMED
-                && booking.getStatus() != BookingStatus.ASSIGNED
-                && booking.getStatus() != BookingStatus.ON_THE_WAY) {
-            throw new RuntimeException(
-                    "Chỉ đơn đã xác nhận, đã phân công hoặc đang di chuyển mới được xác nhận đến nơi. Status hiện tại: "
-                            + booking.getStatus());
-        }
-
-        booking.setStatus(BookingStatus.ARRIVAL_CONFIRMING);
-
-        return bookingRepository.save(booking);
     }
 
-    public Booking completeBooking(Long bookingId, MultipartFile image) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy booking"));
+    /**
+     * Lưu ảnh vào thư mục upload và trả về URL tương đối
+     **/
+    private String saveImage(
+            MultipartFile image,
+            Path uploadDir,
+            String prefix) throws IOException {
 
-        if (booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING
-                && booking.getStatus() != BookingStatus.ARRIVED
-                && booking.getStatus() != BookingStatus.START_WORK_CONFIRMING
-                && booking.getStatus() != BookingStatus.IN_PROGRESS
-                && booking.getStatus() != BookingStatus.COMPLETION_CONFIRMING) {
-            throw new RuntimeException(
-                    "Trạng thái hiện tại không thể xác nhận hoàn thành: " + booking.getStatus());
+        String originalName = image.getOriginalFilename();
+        String extension = ".jpg";
+
+        if (originalName != null && originalName.contains(".")) {
+            extension = originalName.substring(originalName.lastIndexOf("."));
         }
 
-        if (image == null || image.isEmpty()) {
-            throw new RuntimeException("Vui lòng tải ảnh nghiệm thu");
-        }
+        String fileName = prefix + UUID.randomUUID() + extension;
+        Path filePath = uploadDir.resolve(fileName);
 
-        try {
-            Path uploadDir = Paths.get("uploads/booking-completions");
-            Files.createDirectories(uploadDir);
+        Files.copy(
+                image.getInputStream(),
+                filePath,
+                StandardCopyOption.REPLACE_EXISTING);
 
-            String originalName = image.getOriginalFilename();
-            String ext = "";
-
-            if (originalName != null && originalName.contains(".")) {
-                ext = originalName.substring(originalName.lastIndexOf("."));
-            }
-
-            String fileName = UUID.randomUUID() + ext;
-            Path filePath = uploadDir.resolve(fileName);
-
-            Files.copy(
-                    image.getInputStream(),
-                    filePath,
-                    StandardCopyOption.REPLACE_EXISTING);
-
-            String imageUrl = "/uploads/booking-completions/" + fileName;
-
-            booking.setCompletionImageUrl(imageUrl);
-            booking.setStatus(BookingStatus.COMPLETED);
-
-            return bookingRepository.save(booking);
-
-        } catch (IOException e) {
-            throw new RuntimeException("Lỗi khi lưu ảnh nghiệm thu");
-        }
-    }
-
-    public Booking requestCompleteBooking(
-            Long bookingId,
-            Long staffId,
-            List<MultipartFile> images) {
-
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy booking"));
-
-        if (booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING
-                && booking.getStatus() != BookingStatus.ARRIVED
-                && booking.getStatus() != BookingStatus.START_WORK_CONFIRMING
-                && booking.getStatus() != BookingStatus.IN_PROGRESS) {
-            throw new RuntimeException(
-                    "Trạng thái hiện tại không thể gửi hoàn thành: " + booking.getStatus());
-        }
-
-        if (images == null || images.isEmpty()) {
-            throw new RuntimeException("Vui lòng tải ít nhất 1 ảnh nghiệm thu");
-        }
-
-        try {
-            Path uploadDir = Paths.get("uploads/booking-proofs");
-            Files.createDirectories(uploadDir);
-
-            int index = 1;
-
-            for (MultipartFile image : images) {
-                if (image.isEmpty())
-                    continue;
-
-                String originalName = image.getOriginalFilename();
-                String ext = ".jpg";
-
-                if (originalName != null && originalName.contains(".")) {
-                    ext = originalName.substring(originalName.lastIndexOf("."));
-                }
-
-                String fileName = bookingId + "_" + staffId + "_" + index + ext;
-                Path filePath = uploadDir.resolve(fileName);
-
-                Files.copy(
-                        image.getInputStream(),
-                        filePath,
-                        StandardCopyOption.REPLACE_EXISTING);
-
-                BookingProofImage proof = BookingProofImage.builder()
-                        .booking(booking)
-                        .imageUrl("/uploads/booking-proofs/" + fileName)
-                        .build();
-
-                bookingProofImageRepository.save(proof);
-
-                index++;
-            }
-
-            booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
-
-            return bookingRepository.save(booking);
-
-        } catch (IOException e) {
-            throw new RuntimeException("Lỗi khi lưu ảnh nghiệm thu");
-        }
-    }
-
-    public Booking customerConfirmComplete(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy booking"));
-
-        if (booking.getStatus() != BookingStatus.COMPLETION_CONFIRMING) {
-            throw new RuntimeException("Chỉ đơn đang chờ khách xác nhận mới được hoàn thành");
-        }
-        booking.setStatus(BookingStatus.COMPLETED);
-        return bookingRepository.save(booking);
+        return "/" + uploadDir.toString().replace("\\", "/") + "/" + fileName;
     }
 }

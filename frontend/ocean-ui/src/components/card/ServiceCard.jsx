@@ -1,6 +1,14 @@
 import { CalendarCheck, Heart, MapPin, Percent, Star } from "lucide-react";
+import { useEffect, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
+
+
+import {
+    addFavoriteService,
+    getFavoriteServices,
+    removeFavoriteService,
+} from "../../api/favoriteApi";
 
 export default function ServiceCard({
     item,
@@ -8,10 +16,47 @@ export default function ServiceCard({
     onToggleFavorite,
 }) {
     const navigate = useNavigate();
+
+    const serviceId = item.serviceId || item.id;
+
+    const [liked, setLiked] = useState(false);
+
+    useEffect(() => {
+        const loadFavoriteState = async () => {
+            try {
+                const favorites = await getFavoriteServices();
+
+                const found = favorites.some(
+                    (fav) =>
+                        fav.serviceId === serviceId ||
+                        fav.id === serviceId ||
+                        fav.service?.serviceId === serviceId
+                );
+
+                setLiked(found);
+            } catch (err) {
+                console.error("LOAD FAVORITE ERROR", err);
+            }
+        };
+
+        loadFavoriteState();
+    }, [serviceId]);
+
     // Hàm xử lý khi click nút Yêu thích
-    const handleFavorite = (e) => {
+    const handleFavorite = async (e) => {
         e.stopPropagation();
-        onToggleFavorite?.(item.serviceId || item.id);
+
+        try {
+            if (liked) {
+                await removeFavoriteService(serviceId);
+                setLiked(false);
+            } else {
+                await addFavoriteService(serviceId);
+                setLiked(true);
+            }
+        } catch (err) {
+            console.error("FAVORITE ERROR", err);
+        }
     };
 
     // Hàm xử lý khi click nút Đặt ngay
@@ -115,12 +160,12 @@ export default function ServiceCard({
                         <button
                             onClick={handleFavorite}
                             className="p-1.5 transition-transform duration-200 active:scale-95 outline-none group/btn"
-                            title={isFavorite ? "Bỏ yêu thích" : "Yêu thích"}
+                            title={liked ? "Bỏ yêu thích" : "Yêu thích"}
                         >
                             <Heart
                                 size={16}
                                 className={`transition-all duration-200 ${
-                                    isFavorite
+                                    liked
                                         ? "fill-red-500 stroke-red-500 text-red-500"
                                         : "text-gray-500 stroke-current hover:text-red-500 hover:fill-red-500 hover:stroke-red-500 group-hover/btn:fill-red-500 group-hover/btn:stroke-red-500 group-hover/btn:text-red-500"
                                 }`}

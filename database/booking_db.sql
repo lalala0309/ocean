@@ -16,6 +16,7 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
+<<<<<<< HEAD
 -- Table structure for table `booking_assignments`
 --
 
@@ -38,6 +39,8 @@ CREATE TABLE `booking_assignments` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+=======
+>>>>>>> origin/HoangTram
 -- Dumping data for table `booking_assignments`
 --
 
@@ -48,6 +51,7 @@ INSERT INTO `booking_assignments` VALUES (1,6,1,'2026-06-23 10:18:19','ASSIGNED'
 UNLOCK TABLES;
 
 --
+<<<<<<< HEAD
 -- Table structure for table `booking_cancellations`
 --
 
@@ -67,6 +71,8 @@ CREATE TABLE `booking_cancellations` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+=======
+>>>>>>> origin/HoangTram
 -- Dumping data for table `booking_cancellations`
 --
 
@@ -76,6 +82,7 @@ LOCK TABLES `booking_cancellations` WRITE;
 UNLOCK TABLES;
 
 --
+<<<<<<< HEAD
 -- Table structure for table `booking_status_logs`
 --
 
@@ -97,6 +104,8 @@ CREATE TABLE `booking_status_logs` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+=======
+>>>>>>> origin/HoangTram
 -- Dumping data for table `booking_status_logs`
 --
 
@@ -106,6 +115,7 @@ LOCK TABLES `booking_status_logs` WRITE;
 UNLOCK TABLES;
 
 --
+<<<<<<< HEAD
 -- Table structure for table `bookings`
 --
 
@@ -145,6 +155,8 @@ CREATE TABLE `bookings` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+=======
+>>>>>>> origin/HoangTram
 -- Dumping data for table `bookings`
 --
 
@@ -163,4 +175,8 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
+<<<<<<< HEAD
 -- Dump completed on 2026-06-23 18:40:52
+=======
+-- Dump completed on 2026-06-20 23:39:51
+>>>>>>> origin/HoangTram

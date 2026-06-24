@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import com.booking_service.entity.Booking;
+import com.booking_service.entity.BookingStatus;
 
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
@@ -32,4 +33,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByProviderIdOrderByCreatedAtDesc(
             Long providerId);
+
+    boolean existsByProviderIdAndStatusIn(
+            Long providerId,
+            List<BookingStatus> statuses);
 }
