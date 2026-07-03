@@ -113,4 +113,7 @@ public class Booking {
 
     @Column(name = "completion_image_url", columnDefinition = "TEXT")
     private String completionImageUrl;
+
+    @Column(name = "completed_at")
+    private LocalDateTime completedAt;
 }

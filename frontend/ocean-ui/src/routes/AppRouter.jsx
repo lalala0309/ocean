@@ -32,7 +32,6 @@ import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement"
 import UserManagement from "../pages/admin/UserManagement";
 
 import StaffLayout from "../layouts/StaffLayout";
-import CompletedOrders from "../pages/provider/CompletedOrders";
 import Messages from "../pages/provider/Messages";
 import OrderConfirmationIndividual from "../pages/provider/OrderConfirmationIndividual";
 import OrderConfirmationOrganization from "../pages/provider/OrderConfirmationOranization";
@@ -41,12 +40,14 @@ import ProviderProfile from "../pages/provider/ProviderProfile";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
+import ProviderComplaints from "../pages/provider/ProviderComplaints";
 import StaffDashboard from "../pages/staff/StaffDashboard";
 import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
-
+import StaffComplaints from "../pages/staff/StaffComplaints";
+import RouteTestPage from "../pages/RouteTestPage";
 const AppRouter = () => {
     return (
         <BrowserRouter>
@@ -54,6 +55,7 @@ const AppRouter = () => {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="route-test" element={<RouteTestPage />} />
 
                 <Route element={<PublicLayout />}>
                     <Route path="/" element={<Index />} />
@@ -92,8 +94,8 @@ const AppRouter = () => {
                     <Route path="order-organization" element={<OrderConfirmationOrganization />} />
                     <Route path="service-packages" element={<ServicePackages />} />
                     <Route path="revenue" element={<RevenueStatistics />} />
-                    <Route path="completed-orders" element={<CompletedOrders />} />
                     <Route path="messages" element={<Messages />} />
+                    <Route path="complaints" element={<ProviderComplaints />} />
                     <Route path="staffs" element={<ProviderStaffManagement />} />
                     <Route path="profile" element={<ProviderProfile />} />
                 </Route>
@@ -101,6 +103,7 @@ const AppRouter = () => {
                 <Route path="/staff" element={<StaffLayout />}>
                     <Route index element={<StaffDashboard />} />
                     <Route path="orders" element={<StaffOrders />} />
+                    <Route path="complaints" element={<StaffComplaints />} />
                     <Route path="profile" element={<StaffProfile />} />
                     <Route path="reviews" element={<StaffReviews />} />
                     <Route path="packages" element={<StaffPackages />} />

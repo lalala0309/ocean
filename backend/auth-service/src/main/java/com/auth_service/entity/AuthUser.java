@@ -52,6 +52,12 @@ public class AuthUser {
 
     private String status;
 
+    @Column(name = "suspended_until")
+    private LocalDateTime suspendedUntil;
+
+    @Column(name = "ban_reason", columnDefinition = "TEXT")
+    private String banReason;
+
     @Column(name = "email_verified")
     private Boolean emailVerified;
 

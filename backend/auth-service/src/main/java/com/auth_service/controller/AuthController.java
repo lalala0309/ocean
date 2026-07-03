@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 
 import com.auth_service.dto.CreateEmployeeRequestDTO;
 import com.auth_service.dto.CreateProviderOwnerRequestDTO;
@@ -16,6 +18,8 @@ import com.auth_service.dto.GoogleLoginRequestDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
+import com.auth_service.dto.UpdateAccountStatusRequestDTO;
+
 import com.auth_service.service.AuthService;
 import com.auth_service.service.GoogleAuthService;
 
@@ -98,6 +102,22 @@ public class AuthController {
     @GetMapping("/internal/check-phone")
     public ResponseEntity<Boolean> checkPhone(@RequestParam String phone) {
         return ResponseEntity.ok(authService.existsByPhone(phone));
+    }
+
+    @PutMapping("/admin/users/{authId}/status")
+    public ResponseEntity<?> updateAccountStatus(
+            @PathVariable Long authId,
+            @RequestBody UpdateAccountStatusRequestDTO request) {
+
+        try {
+            authService.updateAccountStatus(authId, request);
+
+            return ResponseEntity.ok(
+                    Map.of("message", "Cập nhật trạng thái tài khoản thành công"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", e.getMessage()));
+        }
     }
 
 }

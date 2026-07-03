@@ -19,6 +19,8 @@ export default function ServiceCard({
 
     const serviceId = item.serviceId || item.id;
 
+    const isSuspended = item.providerAccountStatus === "SUSPENDED";
+
     const [liked, setLiked] = useState(false);
 
     useEffect(() => {
@@ -61,7 +63,13 @@ export default function ServiceCard({
 
     // Hàm xử lý khi click nút Đặt ngay
     const handleBookNow = (e) => {
-        e.stopPropagation(); // Ngăn chặn sự kiện click lan ra toàn thẻ card
+        e.stopPropagation();
+
+        if (isSuspended) {
+            alert("Nhà cung cấp đang bị tạm khóa, hiện không thể đặt dịch vụ.");
+            return;
+        }
+
         alert("Chuyển hướng đến trang đặt lịch!");
     };
 
@@ -175,10 +183,17 @@ export default function ServiceCard({
                         {/* Nút đặt lịch ngay */}
                         <button
                             onClick={handleBookNow}
-                            className="flex-1 bg-teal hover:bg-teal-hover text-white text-[11px] sm:text-xs font-bold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 shadow-sm hover:shadow transition-all duration-200"
+                            disabled={isSuspended}
+                            className={`flex-1 text-white text-[11px] sm:text-xs font-bold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 shadow-sm transition-all duration-200 ${
+                                isSuspended
+                                    ? "bg-gray-400 cursor-not-allowed"
+                                    : "bg-teal hover:bg-teal-hover hover:shadow"
+                            }`}
                         >
                             <CalendarCheck size={14} />
-                            <span>Đặt ngay</span>
+                            <span>
+                                {isSuspended ? "Đặt ngay" : "Đặt ngay"}
+                            </span>
                         </button>
                     </div>
                 </div>

@@ -276,6 +276,9 @@ export default function SearchResult() {
             verified: false,
             profileId: service.providerId,
         },
+
+        providerAccountStatus: service.providerAccountStatus,
+        
     });
     const handleClearSearch = () => {
         setSortBy("popular");

@@ -4,9 +4,9 @@ import { useAuth } from "../../../context/AuthContext";
 import { logout } from "../../Logout";
 
 import {
+    AlertTriangle,
     ChartColumn,
     ClipboardCheck,
-    History,
     LayoutDashboard,
     LogOut,
     MessageCircle,
@@ -18,8 +18,8 @@ const BASE_MENUS = [
     { title: "Trang chủ",    path: "/provider",                    icon: LayoutDashboard },
     { title: "Quản lý gói",  path: "/provider/service-packages",   icon: Package },
     { title: "Doanh thu",    path: "/provider/revenue",            icon: ChartColumn },
-    { title: "Lịch sử đơn", path: "/provider/completed-orders",   icon: History },
     { title: "Nhắn tin",     path: "/provider/messages",           icon: MessageCircle },
+    { title: "Khiếu nại",    path: "/provider/complaints",         icon: AlertTriangle },
 ];
 
 const STAFF_MENU = {

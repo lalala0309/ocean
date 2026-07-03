@@ -1,10 +1,11 @@
-import { ClipboardList, LayoutDashboard, LogOut, Package, Star } from "lucide-react";
+import { AlertTriangle, ClipboardList, LayoutDashboard, LogOut, Package, Star } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import logo from "../../../assets/images/logo.png";
 
 const menus = [
     { title: "Trang chủ", path: "/staff", icon: LayoutDashboard },
     { title: "Đơn phân công", path: "/staff/orders", icon: ClipboardList },
+    { title: "Khiếu nại", path: "/staff/complaints", icon: AlertTriangle },
     { title: "Đánh giá", path: "/staff/reviews", icon: Star },
     { title: "Gói dịch vụ", path: "/staff/packages", icon: Package },
 ];

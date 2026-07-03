@@ -31,6 +31,7 @@ public class ProviderProfileResponseDTO {
     private String serviceCategoryName;
 
     private String status;
+    private String accountStatus;
     private Boolean isOpen;
     private BigDecimal ratingAvg;
     private Integer ratingCount;

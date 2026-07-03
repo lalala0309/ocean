@@ -736,9 +736,30 @@ function OrderDetailPane({
                 type="file"
                 accept="image/*"
                 multiple
-                onChange={(e) =>
-                  setCompletionImages(Array.from(e.target.files || []))
-                }
+                onChange={(e) => {
+                  const newFiles = Array.from(e.target.files || []);
+
+                  setCompletionImages((prev) => {
+                    const merged = [...prev];
+
+                    newFiles.forEach((file) => {
+                      const existed = merged.some(
+                        (oldFile) =>
+                          oldFile.name === file.name &&
+                          oldFile.size === file.size &&
+                          oldFile.lastModified === file.lastModified
+                      );
+
+                      if (!existed) {
+                        merged.push(file);
+                      }
+                    });
+
+                    return merged;
+                  });
+
+                  e.target.value = "";
+                }}
                 className="hidden"
               />
             </label>

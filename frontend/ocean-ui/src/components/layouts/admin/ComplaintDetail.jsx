@@ -1,7 +1,18 @@
 import React from "react";
 import {
-  Hash, Store, Calendar, AlertCircle, MessageSquare, Reply,
-  Image as ImageIcon, CheckCircle2, ShieldCheck, ZoomIn, X
+  Hash,
+  Store,
+  Calendar,
+  AlertCircle,
+  MessageSquare,
+  Reply,
+  Image as ImageIcon,
+  CheckCircle2,
+  ShieldCheck,
+  ZoomIn,
+  X,
+  FileText,
+  Ban,
 } from "lucide-react";
 
 const EvidenceThumbs = ({ images, onOpen }) => (
@@ -88,8 +99,38 @@ export const ZoomModal = ({ imageUrl, onClose }) => {
   );
 };
 
-const ComplaintDetail = ({ complaint, onBack, onResolve, onOpenGallery, renderStatusBadge }) => {
-  const { id, orderId, status, avatar, customer, provider, received, level, reason, evidence, providerResponse } = complaint;
+const ComplaintDetail = ({
+  complaint,
+  onBack,
+  onResolve,
+  onOpenGallery,
+  renderStatusBadge,
+
+  decision,
+  setDecision,
+
+  action,
+  setAction,
+
+  adminNote,
+  setAdminNote,
+}) => {
+  const {
+    id,
+    orderId,
+    status,
+    avatar,
+    customer,
+    provider,
+    providerType,
+    received,
+    level,
+    reason,
+    evidence,
+    providerResponse,
+    staffResponse,
+    adminDecision,
+  } = complaint;
 
   return (
     <div className="w-full border border-sky/40 rounded-xl bg-white overflow-hidden shadow-2xs animate-fade-in">
@@ -217,6 +258,66 @@ const ComplaintDetail = ({ complaint, onBack, onResolve, onOpenGallery, renderSt
           </div>
         )}
 
+        {/* BLOCK PHẢN HỒI TỪ NHÂN VIÊN */}
+        {providerType === "ORGANIZATION" && (
+         staffResponse ? (
+          <div className="rounded-xl border-2 border-blue-200 overflow-hidden">
+            <div className="flex items-center gap-2 px-3.5 py-2 bg-blue-50 border-b border-blue-100">
+              <Reply size={13} className="text-blue-700 scale-x-[-1]" />
+              <span className="text-[10px] font-bold text-blue-800 uppercase tracking-wider">
+                Phản hồi từ nhân viên phụ trách
+              </span>
+              <span className="ml-auto text-[9px] font-mono text-blue-600/70">
+                {staffResponse.date}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 bg-white">
+              <div className="col-span-2 p-3 border-r border-blue-100">
+                <div className="text-xs text-navy/90 leading-relaxed font-medium h-[96px] overflow-y-auto">
+                  {staffResponse.content}
+                </div>
+              </div>
+
+              <div className="p-2 flex items-start">
+                <div className="w-full">
+                  <div className="flex items-center gap-1 text-[9px] font-bold text-blue-700/60 uppercase tracking-wider mb-1.5">
+                    <ImageIcon size={10} /> Ảnh ({staffResponse.evidence?.length || 0})
+                  </div>
+
+                  {staffResponse.evidence && staffResponse.evidence.length > 0 ? (
+                    <EvidenceThumbs
+                      images={staffResponse.evidence}
+                      onOpen={() => onOpenGallery(staffResponse.evidence)}
+                    />
+                  ) : (
+                    <div className="h-[76px] rounded border border-dashed border-blue-200 bg-blue-50/40 flex items-center justify-center text-[10px] text-blue-700/30 font-medium">
+                      Không có tệp đính kèm
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+          ) : (
+            <div className="rounded-xl border-2 border-dashed border-sky/30 overflow-hidden">
+              <div className="flex items-center gap-2 px-3.5 py-2 bg-slate-50 border-b border-dashed border-sky/20">
+                <Reply size={13} className="text-teal/40 scale-x-[-1]" />
+                <span className="text-[10px] font-bold text-teal/50 uppercase tracking-wider">
+                  Phản hồi từ nhân viên phụ trách
+                </span>
+              </div>
+
+              <div className="p-4 flex flex-col items-center justify-center gap-1.5 bg-white">
+                <MessageSquare size={16} className="text-teal/25" />
+                <span className="text-[11px] text-teal/50">
+                  Chưa ghi nhận phản hồi từ nhân viên
+                </span>
+              </div>
+            </div>
+          )
+          )}
+
         {/* THANH TÁC VỤ */}
         <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-sky/15">
           <button
@@ -227,26 +328,45 @@ const ComplaintDetail = ({ complaint, onBack, onResolve, onOpenGallery, renderSt
           </button>
 
           <div className="flex items-center gap-1.5">
-            {status !== "Đã giải quyết" ? (
+            {status !== "Đã giải quyết" && status !== "Đã từ chối" ? (
               <>
                 {!providerResponse && (
                   <button className="px-3 py-1.5 rounded-md border border-amber-200 bg-amber-50/50 text-amber-800 text-[11px] font-bold hover:bg-amber-50 transition-all cursor-pointer">
                     Yêu cầu giải trình
                   </button>
                 )}
-                <button className="px-3 py-1.5 rounded-md border border-blue-200 bg-white text-blue-700 text-[11px] font-bold hover:bg-blue-50 transition-all cursor-pointer">
-                  Liên hệ hòa giải
+                <button
+                  onClick={() => onResolve(id, "REJECTED_COMPLAINT")}
+                  className="px-3 py-1.5 rounded-md border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-bold hover:bg-rose-100 transition-all cursor-pointer"
+                >
+                  Từ chối khiếu nại
                 </button>
                 <button
-                  onClick={() => onResolve(id)}
+                  onClick={() => onResolve(id, "APPROVED_COMPLAINT")}
                   className="px-3 py-1.5 rounded-md bg-navy text-white text-[11px] font-bold hover:bg-navy/90 transition-all flex items-center gap-1.5 cursor-pointer shadow-2xs"
                 >
-                  <CheckCircle2 size={12} /> Đóng biên bản
+                  <CheckCircle2 size={12} /> Chấp nhận khiếu nại
                 </button>
               </>
             ) : (
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold">
-                <ShieldCheck size={13} className="text-emerald-600" /> Biên bản hoàn tất.
+              <div
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${
+                  adminDecision?.decision === "REJECTED_COMPLAINT"
+                    ? "bg-rose-50 border-rose-200 text-rose-700"
+                    : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                }`}
+              >
+                {adminDecision?.decision === "REJECTED_COMPLAINT" ? (
+                  <>
+                    <Ban size={13} className="text-rose-600" />
+                    Đã từ chối
+                  </>
+                ) : (
+                  <>
+                    <ShieldCheck size={13} className="text-emerald-600" />
+                    Đã xử lý
+                  </>
+                )}
               </div>
             )}
           </div>

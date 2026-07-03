@@ -35,6 +35,10 @@ public interface ProviderProfileRepository
 
     List<ProviderProfile> findByProfileIdIn(List<Long> profileIds);
 
+    List<ProviderProfile> findByProfileIdInAndStatus(
+            List<Long> profileIds,
+            String status);
+
     List<ProviderProfile> findByStatus(String status);
 
     List<ProviderProfile> findByStatusAndServiceCategoryId(
@@ -68,14 +72,21 @@ public interface ProviderProfileRepository
             SELECT new com.provider_service.dto.ProviderMapInfoDTO(
                     p.profileId,
                     p.userId,
+                    p.providerType,
                     p.shopName,
                     p.avatarUrl,
                     p.ratingAvg,
                     p.isOpen,
-                    p.status
+                    p.status,
+                    CAST(FUNCTION('ST_Y', a.location) AS double),
+                    CAST(FUNCTION('ST_X', a.location) AS double)
             )
             FROM ProviderProfile p
+            LEFT JOIN ProviderAddress a
+            ON a.provider.profileId = p.profileId
+            AND a.isPrimary = true
             WHERE p.profileId IN :profileIds
+            AND p.status = 'ACTIVE'
             """)
     List<ProviderMapInfoDTO> findMapInfoByProfileIds(
             @Param("profileIds") List<Long> profileIds);

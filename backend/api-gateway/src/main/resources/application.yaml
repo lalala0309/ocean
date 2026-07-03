@@ -105,6 +105,16 @@ spring:
           predicates:
             - Path=/uploads/bookings/**
 
+        - id: complaint-service
+          uri: lb://COMPLAINT-SERVICE
+          predicates:
+            - Path=/api/complaints/**,/api/admin/complaints/**
+
+        - id: complaint-upload
+          uri: lb://COMPLAINT-SERVICE
+          predicates:
+            - Path=/uploads/complaints/**
+
 eureka:
   client:
     service-url:

@@ -8,6 +8,8 @@ import java.nio.file.StandardCopyOption;
 import java.util.List;
 import java.util.UUID;
 
+import java.time.LocalDateTime;
+
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
@@ -16,16 +18,21 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.booking_service.client.ProviderClient;
 import com.booking_service.client.ServiceClient;
+import com.booking_service.client.ComplaintClient;
+
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.ServiceResponseDTO;
+import com.booking_service.dto.ComplaintBookingResponse;
+
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingProofImage;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.PaymentStatus;
+
 import com.booking_service.repository.BookingAssignmentRepository;
 import com.booking_service.repository.BookingProofImageRepository;
 import com.booking_service.repository.BookingRepository;
@@ -43,6 +50,7 @@ public class BookingService {
 
     private final ProviderClient providerClient;
     private final ServiceClient serviceClient;
+    private final ComplaintClient complaintClient;
 
     /**
      * Khách hàng tạo booking mới
@@ -368,6 +376,11 @@ public class BookingService {
                     "booking_" + bookingId + "_");
 
             booking.setCompletionImageUrl(imageUrl);
+            booking.setStatus(BookingStatus.COMPLETED);
+
+            if (booking.getCompletedAt() == null) {
+                booking.setCompletedAt(LocalDateTime.now());
+            }
 
             return bookingRepository.save(booking);
 
@@ -484,6 +497,10 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.COMPLETED);
 
+        if (booking.getCompletedAt() == null) {
+            booking.setCompletedAt(LocalDateTime.now());
+        }
+
         return bookingRepository.save(booking);
     }
 
@@ -530,6 +547,10 @@ public class BookingService {
             booking.setCompletionImageUrl(imageUrl);
             booking.setStatus(BookingStatus.COMPLETED);
 
+            if (booking.getCompletedAt() == null) {
+                booking.setCompletedAt(LocalDateTime.now());
+            }
+
             return bookingRepository.save(booking);
 
         } catch (IOException e) {
@@ -559,6 +580,15 @@ public class BookingService {
                 .map(BookingProofImage::getImageUrl)
                 .toList();
 
+        ComplaintBookingResponse complaintInfo;
+
+        try {
+            complaintInfo = complaintClient.getComplaintByBooking(
+                    booking.getBookingId());
+        } catch (Exception e) {
+            complaintInfo = null;
+        }
+
         return BookingDetailResponse.builder()
                 .bookingId(booking.getBookingId())
                 .status(booking.getStatus().name())
@@ -581,9 +611,11 @@ public class BookingService {
                 .packageId(booking.getPackageId())
                 .packageName(booking.getPackageName())
 
+                .customerId(booking.getCustomerId())
                 .customerName(booking.getCustomerName())
                 .customerPhone(booking.getCustomerPhone())
                 .createdAt(booking.getCreatedAt())
+                .completedAt(booking.getCompletedAt())
 
                 .paymentMethod(booking.getPaymentMethod())
                 .serviceCategoryName(booking.getServiceCategoryName())
@@ -596,6 +628,10 @@ public class BookingService {
 
                 .completionImageUrl(booking.getCompletionImageUrl())
                 .proofImageUrls(proofImageUrls)
+                
+                .hasComplaint(complaintInfo != null && Boolean.TRUE.equals(complaintInfo.getHasComplaint()))
+                .complaintId(complaintInfo != null ? complaintInfo.getComplaintId() : null)
+                
                 .build();
     }
 

@@ -18,7 +18,11 @@ import {
     confirmCompletion,
     getCustomerBookings,
 } from "../../api/BookingApi";
+
 import { useAuth } from "../../context/AuthContext";
+
+import ComplaintModal from "../../components/complaint/ComplaintModal";
+import ComplaintDetailModal from "../../components/complaint/ComplaintDetailModal";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
 
@@ -76,6 +80,13 @@ const getStatusConfig = (status) => {
       };
 
     case "inprogress":
+      return {
+        label: "Đang thực hiện",
+        bg: "bg-indigo-50 text-indigo-600 border-indigo-200",
+        dotBg: "bg-indigo-500",
+      };
+
+    case "waiting_confirmation":
       return {
         label: "Đang thực hiện",
         bg: "bg-indigo-50 text-indigo-600 border-indigo-200",
@@ -164,6 +175,21 @@ const formatScheduledTime = (isoString) => {
 const formatVND = (amount) =>
   amount != null ? Number(amount).toLocaleString("vi-VN") + "đ" : "—";
 
+const canComplain = (booking) => {
+  if (booking.status?.toUpperCase() !== "COMPLETED") {
+    return false;
+  }
+
+  if (!booking.completedAt) {
+    return false;
+  }
+
+  const completedTime = new Date(booking.completedAt).getTime();
+  const deadline = completedTime + 48 * 60 * 60 * 1000;
+
+  return Date.now() <= deadline;
+};
+
 const TABS = [
   { id: "all", label: "Tất cả" },
   { id: "pending", label: "Chờ xác nhận" },
@@ -183,6 +209,10 @@ export default function BookingHistory() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showComplaintModal, setShowComplaintModal] = useState(false);
+  const [showComplaintDetailModal, setShowComplaintDetailModal] = useState(false);
+  const [selectedComplaintId, setSelectedComplaintId] = useState(null);
+  const [selectedComplaintBooking, setSelectedComplaintBooking] = useState(null);
 
   useEffect(() => {
     loadBookings();
@@ -485,6 +515,29 @@ export default function BookingHistory() {
                         </button>
                       )}
 
+                      {canComplain(booking) && (
+                        <button
+                          onClick={() => {
+                            if (booking.hasComplaint === true) {
+                              console.log("BOOKING COMPLAINT:", booking);
+                              setSelectedComplaintId(booking.complaintId);
+                              setShowComplaintDetailModal(true);
+                            } else {
+                              setSelectedComplaintBooking(booking);
+                              setShowComplaintModal(true);
+                            }
+                          }}
+                          className={`flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 text-[10px] lg:text-[9px] font-bold rounded transition-colors ${
+                            booking.hasComplaint === true
+                              ? "border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700"
+                              : "border border-red-200 bg-red-50 hover:bg-red-100 text-red-600"
+                          }`}
+                        >
+                          <AlertCircle size={11} />
+                          {booking.hasComplaint === true ? "Xem khiếu nại" : "Khiếu nại"}
+                        </button>
+                      )}
+
                       {(status === "completed" || status === "cancelled") && (
                         <button className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 bg-navy hover:bg-teal text-white text-[10px] lg:text-[9px] font-bold rounded transition-colors shadow-sm">
                           <RefreshCw size={11} />
@@ -537,6 +590,28 @@ export default function BookingHistory() {
           )}
         </div>
       </main>
+
+      {showComplaintModal && (
+        <ComplaintModal
+          booking={selectedComplaintBooking}
+          onSuccess={loadBookings}
+          onClose={() => {
+            setShowComplaintModal(false);
+            setSelectedComplaintBooking(null);
+          }}
+        />
+      )}
+
+      {showComplaintDetailModal && (
+        <ComplaintDetailModal
+          complaintId={selectedComplaintId}
+          onClose={() => {
+            setShowComplaintDetailModal(false);
+            setSelectedComplaintId(null);
+          }}
+        />
+      )}
+
     </div>
   );
 }
@@ -733,3 +808,4 @@ function BookingDetail({ booking, onClose }) {
     </div>
   );
 }
+

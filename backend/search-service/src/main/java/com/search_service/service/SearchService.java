@@ -205,13 +205,15 @@ public class SearchService {
         final Map<Long, BigDecimal> finalMinPriceMap = minPriceMap;
         final Map<Long, ProviderSearchItemDTO> finalProviderSearchItemMap = providerSearchItemMap;
         List<SearchResultDTO> results = services.stream()
-                .map(service -> buildResult(
-                        service,
-                        finalProviderMap,
-                        finalMinPriceMap,
-                        finalProviderSearchItemMap))
-                .filter(Objects::nonNull)
-                .collect(Collectors.toList());
+            .filter(service -> service.getProviderId() != null
+                    && finalProviderMap.containsKey(service.getProviderId()))
+            .map(service -> buildResult(
+                    service,
+                    finalProviderMap,
+                    finalMinPriceMap,
+                    finalProviderSearchItemMap))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toList());
         saveSearchHistoryAsync(request, userId, results.size());
 
         int page = request.getPage();
@@ -255,6 +257,7 @@ public class SearchService {
                 .providerId(provider != null ? provider.getProfileId() : service.getProviderId())
                 .providerName(provider != null ? provider.getShopName() : null)
                 .providerAvatar(provider != null ? provider.getAvatarUrl() : null)
+                .providerAccountStatus(provider != null ? provider.getAccountStatus() : null)
 
                 .adminCategoryId(service.getCategoryId())
                 .adminCategoryName(service.getCategoryName())

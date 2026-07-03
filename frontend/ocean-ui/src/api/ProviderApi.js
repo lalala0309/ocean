@@ -256,3 +256,17 @@ export const changeStaffPasswordByAuthId = async (authId, payload) => {
   );
   return response.data;
 };
+
+
+//Hàm cập nhật location vào provider_addresses cho nhà cung cấp dịch vụ tập thể
+export const updateProviderAddressLocation = (userId) => {
+  const token = localStorage.getItem("token");
+
+  return apiClient.put(
+    `/api/providers/profile/${userId}/address/location`,
+    {},
+    {
+      headers: authHeaders(token),
+    }
+  );
+};
