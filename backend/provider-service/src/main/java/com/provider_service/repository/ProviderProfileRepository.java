@@ -39,6 +39,10 @@ public interface ProviderProfileRepository
             List<Long> profileIds,
             String status);
 
+    List<ProviderProfile> findByProfileIdInAndStatusNot(
+            List<Long> profileIds,
+            String status);
+
     List<ProviderProfile> findByStatus(String status);
 
     List<ProviderProfile> findByStatusAndServiceCategoryId(

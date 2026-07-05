@@ -290,14 +290,25 @@ export default function ProviderStore() {
                                 </span>
 
                                 {/* Status */}
-                              <span className="flex items-center gap-1 font-semibold">
+                                <span className="flex items-center gap-1 font-semibold">
                                     <span
                                         className={`h-2.5 w-2.5 rounded-full ${
-                                            store?.isOpen ? "bg-emerald-500" : "bg-red-500"
+                                            store?.status === "SUSPENDED"
+                                                ? "bg-amber-500"
+                                                : "bg-emerald-500"
                                         }`}
                                     />
-                                    <span className={store?.isOpen ? "text-emerald-600" : "text-red-500"}>
-                                        {store?.isOpen ? "Đang mở cửa" : "Tạm đóng"}
+
+                                    <span
+                                        className={
+                                            store?.status === "SUSPENDED"
+                                                ? "text-amber-600"
+                                                : "text-emerald-600"
+                                        }
+                                    >
+                                        {store?.status === "SUSPENDED"
+                                            ? "Tạm ngưng hoạt động"
+                                            : "Đang hoạt động"}
                                     </span>
                                 </span>
 
@@ -589,11 +600,15 @@ export default function ProviderStore() {
                                         price: item.price || "Liên hệ",
                                         oldPrice: item.oldPrice,
                                         badge: item.tag,
+                                        providerStatus: store?.status,
+                                        isOpen: store?.isOpen,
                                         provider: {
                                             profileId: profileId,
                                             name: store?.shopName || "Cửa hàng",
                                             avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
                                             verified: true,
+                                            status: store?.status,
+                                            isOpen: store?.isOpen,
                                         },
                                     }}
                                     isFavorite={favoriteIds.has(item.serviceId)}

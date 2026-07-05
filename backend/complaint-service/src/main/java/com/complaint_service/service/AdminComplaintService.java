@@ -16,6 +16,7 @@ import com.complaint_service.dto.AdminDecisionResponse;
 import com.complaint_service.dto.ProviderProfileResponse;
 import com.complaint_service.dto.UpdateAccountStatusRequest;
 import com.complaint_service.dto.UserInfoResponse;
+import com.complaint_service.dto.UpdateProviderStatusRequest;
 
 import com.complaint_service.entity.Complaint;
 import com.complaint_service.entity.ComplaintEvidence;
@@ -186,6 +187,10 @@ public class AdminComplaintService {
             authClient.updateAccountStatus(
                         provider.getUserId(),
                         accountRequest);
+
+            providerClient.updateProviderStatus(
+                        provider.getUserId(),
+                        new UpdateProviderStatusRequest(request.getAccountStatus()));
         }
 
         JwtUser admin = getCurrentUser();

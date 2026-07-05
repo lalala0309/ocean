@@ -228,6 +228,18 @@ System.out.println("OWNER USER ID = " + profile.getUserId()
                 "ACTIVE");
     }
 
+    @Transactional
+    public void updateProviderStatus(Long userId, String status) {
+
+        ProviderProfile profile = providerProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
+
+        profile.setStatus(status);
+        profile.setUpdatedAt(LocalDateTime.now());
+
+        providerProfileRepository.save(profile);
+    }
+
     private void validateImageFile(MultipartFile file, String emptyMessage) {
         if (file == null || file.isEmpty()) {
             throw new RuntimeException(emptyMessage);
@@ -354,7 +366,7 @@ System.out.println("OWNER USER ID = " + profile.getUserId()
         System.out.println("SEARCH IDS = " + ids);
 
         List<ProviderProfileResponseDTO> result = providerProfileRepository
-                .findByProfileIdInAndStatus(ids, "ACTIVE")
+                .findByProfileIdInAndStatusNot(ids, "BANNED")
                 .stream()
                 .map(profile -> {
                     AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());

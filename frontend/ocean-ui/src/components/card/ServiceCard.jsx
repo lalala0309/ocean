@@ -19,7 +19,12 @@ export default function ServiceCard({
 
     const serviceId = item.serviceId || item.id;
 
-    const isSuspended = item.providerAccountStatus === "SUSPENDED";
+    const isSuspended =
+        item.providerAccountStatus === "SUSPENDED" ||
+        item.providerStatus === "SUSPENDED" ||
+        item.provider?.status === "SUSPENDED" ||
+        item.isOpen === false ||
+        item.provider?.isOpen === false;
 
     const [liked, setLiked] = useState(false);
 
@@ -66,7 +71,6 @@ export default function ServiceCard({
         e.stopPropagation();
 
         if (isSuspended) {
-            alert("Nhà cung cấp đang bị tạm khóa, hiện không thể đặt dịch vụ.");
             return;
         }
 
@@ -184,15 +188,15 @@ export default function ServiceCard({
                         <button
                             onClick={handleBookNow}
                             disabled={isSuspended}
-                            className={`flex-1 text-white text-[11px] sm:text-xs font-bold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 shadow-sm transition-all duration-200 ${
+                            className={`flex-1 text-[11px] sm:text-xs font-bold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 shadow-sm transition-all duration-200 ${
                                 isSuspended
-                                    ? "bg-gray-400 cursor-not-allowed"
-                                    : "bg-teal hover:bg-teal-hover hover:shadow"
+                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
+                                    : "bg-teal text-white hover:bg-teal-hover hover:shadow"
                             }`}
                         >
                             <CalendarCheck size={14} />
                             <span>
-                                {isSuspended ? "Đặt ngay" : "Đặt ngay"}
+                                {isSuspended ? "Tạm ngừng" : "Đặt ngay"}
                             </span>
                         </button>
                     </div>

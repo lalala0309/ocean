@@ -194,6 +194,9 @@ export default function ServiceDetail() {
         providerId: serviceDetail?.providerId,
         providerName: provider?.shopName,
 
+        providerStatus: provider?.status,
+        isOpen: provider?.isOpen,
+
         packageId: selectedPackage?.packageId,
         packageName: selectedPackage?.name,
         packageDescription: selectedPackage?.description,
@@ -215,6 +218,10 @@ export default function ServiceDetail() {
     console.log("BOOKING DATA", bookingData);
     console.log("SERVICE DETAIL", serviceDetail);
     console.log("SELECTED PACKAGE", selectedPackage);
+
+    const isProviderSuspended =
+        provider?.status === "SUSPENDED" ||
+        provider?.isOpen === false;
 
     const handleToggleFavorite = async () => {
         try {
@@ -422,12 +429,22 @@ export default function ServiceDetail() {
                                         {isLiked ? "Đã yêu thích" : "Thêm yêu thích"}
                                     </button>
                                    <button
-                                        onClick={() => navigate(`/user/booking/${service.id}`, {
-                                           state: bookingData
-                                        })}
-                                        className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98"
+                                        disabled={isProviderSuspended}
+                                        onClick={() => {
+                                            if (isProviderSuspended) return;
+
+                                            navigate(`/user/booking/${service.id}`, {
+                                                state: bookingData
+                                            });
+                                        }}
+                                        className={`flex-1 sm:flex-none px-8 py-3 font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98 ${
+                                            isProviderSuspended
+                                                ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                                                : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white"
+                                        }`}
                                     >
-                                        <CreditCard size={15} /> Đặt Lịch Ngay
+                                        <CreditCard size={15} />
+                                            {isProviderSuspended ? "Tạm ngừng hoạt động" : "Đặt Lịch Ngay"}
                                     </button>
                                 </div>
                             </div>
