@@ -2,20 +2,36 @@
 @import "tailwindcss";
 
 @theme {
-  --color-navy: #2F416D;
-  --color-teal: #587C8D;
-  --color-sky: #CBD9E6;
-  --color-beige: #F5EFEB;
-  --color-white: #FFFFFF;
+    --color-navy: #2F416D;
+    --color-teal: #587C8D;
+    --color-sky: #CBD9E6;
+    --color-beige: #F5EFEB;
+    --color-white: #FFFFFF;
 }
 
 html,
 body,
 #root {
-  width: 100%;
-  min-height: 100vh;
+    width: 100%;
+    min-height: 100vh;
 }
 
 body {
-  font-family: "Inter", sans-serif;
+    font-family: "Inter", sans-serif;
+}
+
+/* Mỗi ô emoji */
+.epr-emoji {
+    transform: scale(0.82);
+}
+
+/* Icon category */
+.epr-category-nav button svg {
+    transform: scale(0.8);
+}
+
+/* Thanh search */
+.epr-search-container input {
+    font-size: 13px;
+    height: 32px;
 }

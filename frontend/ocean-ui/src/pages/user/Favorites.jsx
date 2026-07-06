@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from "react-router-dom";
 import {
-    Trash2,
-    ShoppingBag,
-    Store,
     CalendarCheck,
     ChevronRight,
-    X,
-    Tag
+    ShoppingBag,
+    Store,
+    Tag,
+    Trash2,
+    X
 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useNavigate } from "react-router-dom";
 
 import {
-  getFavoriteServices,
-  removeFavoriteService,
+    getFavoriteServices,
+    removeFavoriteService,
 } from "../../api/favoriteApi";
 
 export default function App() {
@@ -178,7 +178,7 @@ export default function App() {
                                         ? 'bg-[#2F416D] text-white font-bold shadow-xs'
                                         : 'text-[#2F416D] hover:bg-[#F5EFEB]/50 border border-transparent'
                                         }`}
-                                    >
+                                >
                                     <span className="flex items-center gap-2">
                                         <Store className="w-4 h-4" />
                                         <span>Tất cả nhà cung cấp dịch vụ</span>

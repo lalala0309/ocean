@@ -19,17 +19,17 @@ import {
 export default function UserProfile() {
     const navigate = useNavigate();
     const mapGender = (g) => ({
-        "MALE":   "Nam",
+        "MALE": "Nam",
         "FEMALE": "Nữ",
-        "OTHER":  "Khác",
-        "Nam":    "Nam",
-        "Nữ":     "Nữ",
-        "Khác":   "Khác",
+        "OTHER": "Khác",
+        "Nam": "Nam",
+        "Nữ": "Nữ",
+        "Khác": "Khác",
     }[g] || "");
-   /*
-     * Nhận biết tài khoản Google qua avatar URL
-     * googleusercontent.com → ảnh Google → tài khoản Google
-     */
+    /*
+      * Nhận biết tài khoản Google qua avatar URL
+      * googleusercontent.com → ảnh Google → tài khoản Google
+      */
     const isGoogleAccount = localStorage.getItem("userAvatar")
         ?.includes("googleusercontent.com") ?? false;
     const DEFAULT_AVATAR =
@@ -47,112 +47,112 @@ export default function UserProfile() {
     };
 
     const [userData, setUserData] = useState({
-    // ĐỌC từ localStorage thay vì hardcode
-    full_name:  localStorage.getItem("userName")        || "Người dùng",
-    email:      localStorage.getItem("userEmail")       || "",
-    avatar_url: localStorage.getItem("userAvatar") || DEFAULT_AVATAR,
-    cover_url: DEFAULT_COVER,
-    role_id:    localStorage.getItem("userRoleDisplay") || "Khách hàng",
+        // ĐỌC từ localStorage thay vì hardcode
+        full_name: localStorage.getItem("userName") || "Người dùng",
+        email: localStorage.getItem("userEmail") || "",
+        avatar_url: localStorage.getItem("userAvatar") || DEFAULT_AVATAR,
+        cover_url: DEFAULT_COVER,
+        role_id: localStorage.getItem("userRoleDisplay") || "Khách hàng",
 
-    // User tự cập nhật sau
-    phone:         "",
-    gender:        "",
-    date_of_birth: "",
+        // User tự cập nhật sau
+        phone: "",
+        gender: "",
+        date_of_birth: "",
 
-    // Giữ nguyên
-    created_at:     "24/01/2025",
-    status:         "HOẠT ĐỘNG",
-    email_verified: true,
-    phone_verified: false,
-    last_login_at:  "27/05/2026 00:15",
-    stats: {
-        total_bookings:    48,
-        total_spending:    "18.450.000đ",
-        total_reviews:     12,
-        total_favorites:   9,
-        reputation_score:  95,
-        cancellation_rate: "2%"
-    },
-    violations: [
-        {
-            id: 1,
-            severity: "Nhẹ",
-            reason: "Từ chối tiếp nhận dịch vụ Làm nail tại nhà",
-            action: "Cảnh cáo toàn hệ thống & Trừ 5 điểm uy tín",
-            unlock_at: "Không áp dụng",
-            is_active: false
+        // Giữ nguyên
+        created_at: "24/01/2025",
+        status: "HOẠT ĐỘNG",
+        email_verified: true,
+        phone_verified: false,
+        last_login_at: "27/05/2026 00:15",
+        stats: {
+            total_bookings: 48,
+            total_spending: "18.450.000đ",
+            total_reviews: 12,
+            total_favorites: 9,
+            reputation_score: 95,
+            cancellation_rate: "2%"
         },
-        {
-            id: 2,
-            severity: "Vừa",
-            reason: "Sử dụng ngôn từ không phù hợp trong khu vực bình luận của Dịch vụ nấu ăn.",
-            action: "Khóa quyền bình luận và đánh giá dịch vụ trong 7 ngày",
-            unlock_at: "03/06/2026 12:00",
-            is_active: true
-        }
-    ]
-});
+        violations: [
+            {
+                id: 1,
+                severity: "Nhẹ",
+                reason: "Từ chối tiếp nhận dịch vụ Làm nail tại nhà",
+                action: "Cảnh cáo toàn hệ thống & Trừ 5 điểm uy tín",
+                unlock_at: "Không áp dụng",
+                is_active: false
+            },
+            {
+                id: 2,
+                severity: "Vừa",
+                reason: "Sử dụng ngôn từ không phù hợp trong khu vực bình luận của Dịch vụ nấu ăn.",
+                action: "Khóa quyền bình luận và đánh giá dịch vụ trong 7 ngày",
+                unlock_at: "03/06/2026 12:00",
+                is_active: true
+            }
+        ]
+    });
 
     // Các trạng thái quản lý giao diện cá nhân
     const [activeTab, setActiveTab] = useState("account");
     const [isEditingBasic, setIsEditingBasic] = useState(false);
     const [showFullPhone, setShowFullPhone] = useState(false);
     const [basicForm, setBasicForm] = useState({ ...userData });
-    const [loading, setLoading]               = useState(false);
+    const [loading, setLoading] = useState(false);
     const [avatarFile, setAvatarFile] = useState(null);
     const [coverFile, setCoverFile] = useState(null);
 
-        /*
-     * Load profile từ API khi component mount
-     * Ghi đè localStorage bằng data thật từ DB
-     */
-useEffect(() => {
-    const fetchProfile = async () => {
-        try {
-            const token = localStorage.getItem("token");
-            if (!token) {
-                navigate("/login");
-                return;
-            }
+    /*
+ * Load profile từ API khi component mount
+ * Ghi đè localStorage bằng data thật từ DB
+ */
+    useEffect(() => {
+        const fetchProfile = async () => {
+            try {
+                const token = localStorage.getItem("token");
+                if (!token) {
+                    navigate("/login");
+                    return;
+                }
 
-            const d = await getProfile(token);
+                const d = await getProfile(token);
 
-            const updated = {
-                full_name:     d.fullName    || localStorage.getItem("userName") || "",
-                email:         d.email       || localStorage.getItem("userEmail") || "",
-                avatar_url:
-                    d.avatarUrl ||
-                    localStorage.getItem("userAvatar") ||
-                    DEFAULT_AVATAR,
+                const updated = {
+                    full_name: d.fullName || localStorage.getItem("userName") || "",
+                    email: d.email || localStorage.getItem("userEmail") || "",
+                    avatar_url:
+                        d.avatarUrl ||
+                        localStorage.getItem("userAvatar") ||
+                        DEFAULT_AVATAR,
 
-                cover_url:
-                    d.coverUrl ||
-                    DEFAULT_COVER,
-                phone:         d.phone       || "",
-                gender: mapGender(d.gender),
-                date_of_birth: d.dateOfBirth || "",
-                status:        d.status === "ACTIVE" ? "HOẠT ĐỘNG" : (d.status || "HOẠT ĐỘNG"),
-                created_at:    d.createdAt
-                ? new Date(d.createdAt).toLocaleDateString("vi-VN", {
-                    day: "2-digit", month: "2-digit", year: "numeric"
-                })
-                : "Chưa xác định",
-            };
+                    cover_url:
+                        d.coverUrl ||
+                        DEFAULT_COVER,
+                    phone: d.phone || "",
+                    gender: mapGender(d.gender),
+                    date_of_birth: d.dateOfBirth || "",
+                    status: d.status === "ACTIVE" ? "HOẠT ĐỘNG" : (d.status || "HOẠT ĐỘNG"),
+                    created_at: d.createdAt
+                        ? new Date(d.createdAt).toLocaleDateString("vi-VN", {
+                            day: "2-digit", month: "2-digit", year: "numeric"
+                        })
+                        : "Chưa xác định",
+                };
 
-            setUserData(prev => ({ ...prev, ...updated }));
-            setBasicForm(prev => ({ ...prev, ...updated }));
+                setUserData(prev => ({ ...prev, ...updated }));
+                setBasicForm(prev => ({ ...prev, ...updated }));
 
-        } catch (err) {
-            if (err.response?.status === 401 || err.response?.status === 403) {
+            } catch (err) {
+                if (err.response?.status === 401 || err.response?.status === 403) {
                     localStorage.clear();
                     navigate("/login");
                     return;
+                }
+                console.error("Lỗi load profile:", err);
             }
-            console.error("Lỗi load profile:", err);
-        }
-    };
-    fetchProfile();
-}, []);
+        };
+        fetchProfile();
+    }, []);
 
     // Thay đổi Avatar & Ảnh bìa
     const handleFileChange = (e, field) => {
@@ -209,12 +209,12 @@ useEffect(() => {
             const payload = {};
 
             if (!isGoogleAccount) {
-                if (basicForm.full_name)  payload.fullName  = basicForm.full_name;
-                if (basicForm.email)      payload.email     = basicForm.email;
+                if (basicForm.full_name) payload.fullName = basicForm.full_name;
+                if (basicForm.email) payload.email = basicForm.email;
             }
 
-            if (basicForm.phone)         payload.phone       = basicForm.phone;
-            if (basicForm.gender)        payload.gender      = basicForm.gender;
+            if (basicForm.phone) payload.phone = basicForm.phone;
+            if (basicForm.gender) payload.gender = basicForm.gender;
             if (basicForm.date_of_birth) payload.dateOfBirth = basicForm.date_of_birth;
 
             const d = await updateProfile(token, payload);
@@ -230,13 +230,13 @@ useEffect(() => {
             }
             setUserData(prev => ({
                 ...prev,
-                full_name:     d.fullName    || prev.full_name,
-                email:         d.email       || prev.email,
-                phone:         d.phone       || prev.phone,
-                gender:        d.gender      || prev.gender,
+                full_name: d.fullName || prev.full_name,
+                email: d.email || prev.email,
+                phone: d.phone || prev.phone,
+                gender: d.gender || prev.gender,
                 date_of_birth: d.dateOfBirth || prev.date_of_birth,
-                avatar_url:    avatarResult?.avatarUrl || d.avatarUrl || prev.avatar_url,
-                cover_url:     coverResult?.coverUrl   || d.coverUrl  || prev.cover_url,
+                avatar_url: avatarResult?.avatarUrl || d.avatarUrl || prev.avatar_url,
+                cover_url: coverResult?.coverUrl || d.coverUrl || prev.cover_url,
             }));
 
             const finalAvatarUrl =
@@ -249,15 +249,15 @@ useEffect(() => {
             setAvatarFile(null);
             setCoverFile(null);
 
-                        // Thêm vào handleSaveBasicInfo sau khi setUserData:
+            // Thêm vào handleSaveBasicInfo sau khi setUserData:
             if (d.fullName) {
                 localStorage.setItem("fullName", d.fullName);
                 localStorage.setItem("userName", d.fullName);
             }
-           
+
 
             window.dispatchEvent(new Event("storage")); // ← thông báo Topbar cập nhật
-            if (d.email)     localStorage.setItem("userEmail",  d.email);
+            if (d.email) localStorage.setItem("userEmail", d.email);
 
             setIsEditingBasic(false);
 
@@ -301,12 +301,12 @@ useEffect(() => {
 
                         {/* Hình ảnh Avatar lớn nằm trên, gọn gàng */}
                         <div className="relative w-28 h-28 mx-auto -mt-14 mb-3 select-none">
-                        <img
-                            src={getImageUrl(userData.avatar_url, DEFAULT_AVATAR)}
-                            alt="Ảnh đại diện"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
-                        />
+                            <img
+                                src={getImageUrl(userData.avatar_url, DEFAULT_AVATAR)}
+                                alt="Ảnh đại diện"
+                                referrerPolicy="no-referrer"
+                                className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
+                            />
                             {/* ← Chỉ hiện khi đang edit VÀ không phải Google */}
                             {isEditingBasic && !isGoogleAccount && (
                                 <label className="absolute bottom-0 right-0 bg-teal text-white p-2 rounded-full cursor-pointer hover:bg-navy transition-colors shadow-md">

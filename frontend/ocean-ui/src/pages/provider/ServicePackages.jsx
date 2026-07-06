@@ -1,7 +1,25 @@
 import {
-    ArrowLeft, CheckCircle2, ClipboardList, FileText,
-    FolderPlus, Info, Layers, Pencil, Plus, ShieldCheck,
-    Tag, Trash2, UploadCloud, X
+    AlignLeft,
+    ArrowLeft,
+    CheckCircle2,
+    ClipboardList,
+    FileText,
+    Filter,
+    FolderPlus,
+    Image as ImageIcon,
+    Info,
+    Layers,
+    MessageSquare,
+    Pencil,
+    Plus,
+    Reply,
+    ShieldCheck,
+    Star,
+    Tag,
+    ThumbsUp,
+    Trash2,
+    UploadCloud,
+    X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { getProviderProfile } from "../../api/ProviderApi";
@@ -22,6 +40,13 @@ import {
     uploadServiceImages,
     uploadServiceThumbnail
 } from "../../api/ServiceApi";
+
+
+import {
+    getReviewsByServiceId,
+    replyReview
+} from "../../api/ReviewApi";
+
 
 // ─── AUTO RESIZE TEXTAREA ─────────────────────────────────────────────────────
 function AutoResizeTextarea({ value, onChange, placeholder, rows = 2, className = "" }) {
@@ -51,16 +76,514 @@ const emptyPackage = {
 };
 
 const SERVER_URL = "http://localhost:8082";
-const resolveUrl = (url) => url?.startsWith("http") ? url : `${SERVER_URL}${url}`;
+const REVIEW_SERVER_URL = "http://localhost:8088";
+
+const resolveUrl = (url) =>
+    url?.startsWith("http") ? url : `${SERVER_URL}${url}`;
+
+const resolveReviewImageUrl = (url) =>
+    url?.startsWith("http") ? url : `${REVIEW_SERVER_URL}${url}`;
+// ─── STAR DISPLAY ─────────────────────────────────────────────────────────────
+function StarDisplay({ rating, size = 12 }) {
+    return (
+        <div className="flex items-center gap-0.5">
+            {[1, 2, 3, 4, 5].map(i => (
+                <Star key={i} size={size}
+                    className={i <= rating ? "text-amber-400 fill-amber-400" : "text-slate-200 fill-slate-200"} />
+            ))}
+        </div>
+    );
+}
+
+// ─── FAKE REVIEW DATA ─────────────────────────────────────────────────────────
+const FAKE_REVIEWS = [
+    {
+        reviewId: 1,
+        customerName: "Nguyễn Thị Hoa",
+        customerAvatar: null,
+        rating: 5,
+        packageName: "Gói Premium",
+        content: "Dịch vụ rất tuyệt vời! Nhân viên chuyên nghiệp, tận tình. Kết quả vượt ngoài mong đợi của tôi. Tôi rất hài lòng và sẽ quay lại lần sau.",
+        images: [
+            "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=300&h=300&fit=crop",
+            "https://images.unsplash.com/photo-1516975080664-ed2fc6a32937?w=300&h=300&fit=crop",
+        ],
+        likes: 12,
+        createdAt: "2025-06-15T10:30:00",
+        reply: "Cảm ơn chị Hoa đã tin tưởng và sử dụng dịch vụ của chúng tôi! Rất vui khi chị hài lòng. Hẹn gặp lại chị!"
+    },
+    {
+        reviewId: 2,
+        customerName: "Trần Văn Minh",
+        customerAvatar: null,
+        rating: 4,
+        packageName: "Gói Cơ Bản",
+        content: "Dịch vụ ổn, thái độ nhân viên tốt. Thời gian thực hiện hơi lâu so với dự kiến nhưng chất lượng khá tốt.",
+        images: [],
+        likes: 5,
+        createdAt: "2025-06-12T14:00:00",
+        reply: null
+    },
+    {
+        reviewId: 3,
+        customerName: "Lê Thị Mai",
+        customerAvatar: null,
+        rating: 5,
+        packageName: "Gói Nâng Cao",
+        content: "Tuyệt vời! Đây là lần thứ 3 tôi sử dụng dịch vụ ở đây. Luôn hài lòng với kết quả. Đặc biệt gói nâng cao rất xứng đáng với giá tiền.",
+        images: [
+            "https://images.unsplash.com/photo-1560066984-138dadb4c035?w=300&h=300&fit=crop",
+        ],
+        likes: 20,
+        createdAt: "2025-06-10T09:15:00",
+        reply: "Cảm ơn chị Mai! Sự ủng hộ của chị là động lực lớn cho đội ngũ chúng tôi. Hẹn gặp lại!"
+    },
+    {
+        reviewId: 4,
+        customerName: "Phạm Quỳnh Anh",
+        customerAvatar: null,
+        rating: 3,
+        packageName: "Gói Cơ Bản",
+        content: "Dịch vụ bình thường, không có gì đặc biệt. Nhân viên thân thiện nhưng kỹ năng cần cải thiện thêm.",
+        images: [],
+        likes: 2,
+        createdAt: "2025-06-08T16:45:00",
+        reply: null
+    },
+    {
+        reviewId: 5,
+        customerName: "Hoàng Thị Lan",
+        customerAvatar: null,
+        rating: 5,
+        packageName: "Gói Premium",
+        content: "Hoàn toàn hài lòng! Dịch vụ chuyên nghiệp, cơ sở vật chất sạch sẽ, hiện đại. Kết quả như mong đợi.",
+        images: [
+            "https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?w=300&h=300&fit=crop",
+            "https://images.unsplash.com/photo-1596755389378-c31d21fd1273?w=300&h=300&fit=crop",
+            "https://images.unsplash.com/photo-1519415510236-718bdfcd89c8?w=300&h=300&fit=crop",
+        ],
+        likes: 18,
+        createdAt: "2025-06-05T11:00:00",
+        reply: null
+    },
+];
+
+// ─── 4. VIEW: ĐÁNH GIÁ DỊCH VỤ ───────────────────────────────────────────────
+function ReviewView({ service, onBack }) {
+    const [reviews, setReviews] = useState([]);
+    const [loadingReviews, setLoadingReviews] = useState(false);
+    const [filterStar, setFilterStar] = useState("all");
+    const [filterHasImage, setFilterHasImage] = useState(false);
+    const [filterHasContent, setFilterHasContent] = useState(false);
+    const [filterReplied, setFilterReplied] = useState("all"); // all | replied | unreplied
+    const [replyingId, setReplyingId] = useState(null);
+    const [replyText, setReplyText] = useState("");
+    const [lightboxImg, setLightboxImg] = useState(null);
+
+    useEffect(() => {
+        if (service?.serviceId) {
+            loadReviews();
+        }
+    }, [service?.serviceId]);
+
+    const loadReviews = async () => {
+        try {
+            setLoadingReviews(true);
+
+            const token = localStorage.getItem("token");
+            const user = JSON.parse(localStorage.getItem("user"));
+            const userId = user?.authId;
+
+            const data = await getReviewsByServiceId(
+                token,
+                service.serviceId,
+                userId
+            );
+
+            const mapped = data.map((item) => ({
+                reviewId: item.reviewId,
+                customerName: item.displayName || `Khách hàng #${item.userId}`,
+                customerAvatar: null,
+                rating: item.rating,
+                packageName: item.variant || item.packageName || "Gói dịch vụ",
+                content: item.comment,
+                images: item.imageUrls || [],
+                likes: item.helpfulCount || 0,
+                liked: item.helpfulByCurrentUser || false,
+                createdAt: item.createdAt,
+                reply: item.reply,
+            }));
+
+            setReviews(mapped);
+        } catch (err) {
+            console.error("Lỗi tải đánh giá:", err);
+            setReviews([]);
+        } finally {
+            setLoadingReviews(false);
+        }
+    };
+
+    const avgRating = reviews.length
+        ? (reviews.reduce((s, r) => s + r.rating, 0) / reviews.length).toFixed(1)
+        : 0;
+
+    const starCounts = [5, 4, 3, 2, 1].map(s => ({
+        star: s,
+        count: reviews.filter(r => r.rating === s).length,
+    }));
+
+    const filtered = reviews.filter(r => {
+        if (filterStar !== "all" && r.rating !== Number(filterStar)) return false;
+        if (filterHasImage && r.images.length === 0) return false;
+        if (filterHasContent && !r.content?.trim()) return false;
+        if (filterReplied === "replied" && !r.reply) return false;
+        if (filterReplied === "unreplied" && r.reply) return false;
+        return true;
+    });
+
+    const handleReply = async (id) => {
+        if (!replyText.trim()) return;
+
+        try {
+            const token = localStorage.getItem("token");
+            const user = JSON.parse(localStorage.getItem("user"));
+
+            const updated = await replyReview(token, id, {
+                providerId: service.providerId || user?.authId,
+                replyContent: replyText.trim(),
+            });
+
+            setReviews((prev) =>
+                prev.map((r) =>
+                    r.reviewId === id
+                        ? {
+                            ...r,
+                            reply: updated.reply,
+                            replyAt: updated.replyAt,
+                        }
+                        : r
+                )
+            );
+
+            setReplyingId(null);
+            setReplyText("");
+        } catch (err) {
+            console.error("Lỗi gửi phản hồi:", err);
+            alert(err.response?.data?.message || "Không thể gửi phản hồi.");
+        }
+    };
+
+    const handleDeleteReply = (id) => {
+        setReviews(rs => rs.map(r => r.reviewId === id ? { ...r, reply: null } : r));
+    };
+
+    const formatDate = (iso) => {
+        const d = new Date(iso);
+        return `${d.getDate().toString().padStart(2, "0")}/${(d.getMonth() + 1).toString().padStart(2, "0")}/${d.getFullYear()}`;
+    };
+
+    const avatarColor = (name) => {
+        const colors = ["bg-teal-500", "bg-indigo-500", "bg-pink-500", "bg-amber-500", "bg-emerald-500"];
+        return colors[name.charCodeAt(0) % colors.length];
+    };
+
+    return (
+        <div className="space-y-1 max-w-7xl mx-auto p-3 select-none animate-in fade-in duration-300">
+            {/* HEADER */}
+            <div className="flex items-center justify-between border-b border-sky/40 pb-3">
+                <div>
+                    <h1 className="text-xl font-black text-navy uppercase tracking-tight">Đánh giá dịch vụ</h1>
+                    <p className="text-xs text-teal font-bold mt-0.5 truncate max-w-xs">{service?.name || "Dịch vụ"}</p>
+                </div>
+                <button onClick={onBack}
+                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition shadow-sm">
+                    <ArrowLeft size={14} /> Trở lại
+                </button>
+            </div>
+
+            {/* TỔNG QUAN */}
+            <div className="bg-white border border-sky/60 rounded-md p-5 shadow-sm">
+                <div className="grid grid-cols-12 gap-6 items-center">
+                    {/* ĐIỂM TRUNG BÌNH */}
+                    <div className="col-span-12 sm:col-span-3 flex flex-col items-center justify-center border-r border-sky/30 pr-6">
+                        <div className="text-5xl font-black text-navy leading-none">{avgRating}</div>
+                        <StarDisplay rating={Math.round(avgRating)} size={18} />
+                        <p className="text-xs text-slate-400 font-semibold mt-1.5">{reviews.length} đánh giá</p>
+                    </div>
+                    {/* PHÂN BỐ SAO */}
+                    <div className="col-span-12 sm:col-span-5">
+                        {starCounts.map(({ star, count }) => {
+                            const pct = reviews.length ? Math.round((count / reviews.length) * 100) : 0;
+                            return (
+                                <button key={star} onClick={() => setFilterStar(filterStar === String(star) ? "all" : String(star))}
+                                    className={`w-full flex items-center gap-2 rounded-lg px-2 py-1 transition ${filterStar === String(star) ? "bg-amber-50 border border-amber-200" : "hover:bg-beige/50"}`}>
+                                    <span className="text-[11px] font-bold text-slate-500 w-3">{star}</span>
+                                    <Star size={11} className="text-amber-400 fill-amber-400 shrink-0" />
+                                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                        <div className="h-full bg-amber-400 rounded-full transition-all" style={{ width: `${pct}%` }} />
+                                    </div>
+                                    <span className="text-[10px] font-semibold text-slate-400 w-5 text-right">{count}</span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    {/* FILTER TAGS */}
+                    <div className="col-span-12 sm:col-span-4 space-y-2">
+                        <p className="text-[11px] font-bold text-navy uppercase tracking-wide flex items-center gap-1">
+                            <Filter size={11} /> Bộ lọc
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                            <button onClick={() => setFilterHasImage(v => !v)}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${filterHasImage ? "bg-navy text-white border-navy" : "bg-white text-navy border-sky hover:bg-beige"}`}>
+                                <ImageIcon size={10} /> Có hình ảnh
+                            </button>
+                            <button onClick={() => setFilterHasContent(v => !v)}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${filterHasContent ? "bg-navy text-white border-navy" : "bg-white text-navy border-sky hover:bg-beige"}`}>
+                                <AlignLeft size={10} /> Có nội dung
+                            </button>
+                            <button onClick={() => setFilterReplied(v => v === "replied" ? "all" : "replied")}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${filterReplied === "replied" ? "bg-teal text-white border-teal" : "bg-white text-navy border-sky hover:bg-beige"}`}>
+                                <Reply size={10} /> Đã trả lời
+                            </button>
+                            <button onClick={() => setFilterReplied(v => v === "unreplied" ? "all" : "unreplied")}
+                                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border transition ${filterReplied === "unreplied" ? "bg-red-500 text-white border-red-500" : "bg-white text-navy border-sky hover:bg-beige"}`}>
+                                <Reply size={10} /> Chưa trả lời
+                            </button>
+                        </div>
+                        {(filterStar !== "all" || filterHasImage || filterHasContent || filterReplied !== "all") && (
+                            <button onClick={() => { setFilterStar("all"); setFilterHasImage(false); setFilterHasContent(false); setFilterReplied("all"); }}
+                                className="text-[10px] font-semibold text-red-500 hover:underline flex items-center gap-0.5">
+                                <X size={10} /> Xóa bộ lọc ({filtered.length}/{reviews.length})
+                            </button>
+                        )}
+                    </div>
+                </div>
+            </div>
+
+            {/* DANH SÁCH ĐÁNH GIÁ */}
+            <div className="space-y-1">
+                {loadingReviews && (
+                    <>
+                        {[1, 2, 3].map((i) => (
+                            <div key={i} className="bg-white border border-sky/60 rounded-md p-4 shadow-sm animate-pulse">
+                                <div className="grid grid-cols-12 gap-4">
+                                    <div className="col-span-12 md:col-span-7 space-y-3">
+                                        <div className="flex items-start gap-3">
+                                            <div className="w-9 h-9 rounded-full bg-slate-200"></div>
+                                            <div className="flex-1 space-y-2">
+                                                <div className="h-3 w-32 bg-slate-200 rounded"></div>
+                                                <div className="h-3 w-24 bg-slate-100 rounded"></div>
+                                                <div className="h-4 w-28 bg-slate-100 rounded-full"></div>
+                                            </div>
+                                        </div>
+                                        <div className="pl-12 space-y-2">
+                                            <div className="h-3 w-full bg-slate-100 rounded"></div>
+                                            <div className="h-3 w-2/3 bg-slate-100 rounded"></div>
+                                        </div>
+                                    </div>
+
+                                    <div className="col-span-12 md:col-span-5">
+                                        <div className="h-28 rounded-lg bg-slate-100 border border-sky/40"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </>
+                )}
+                {!loadingReviews && filtered.length === 0 && (
+                    <div className="py-12 text-center text-xs text-slate-400 font-semibold bg-white border border-dashed border-sky rounded-md">
+                        Không tìm thấy đánh giá nào phù hợp với bộ lọc.
+                    </div>
+                )}
+                {filtered.map((review) => (
+                    <div key={review.reviewId} className="bg-white border border-sky/60 rounded-md p-4 shadow-sm animate-in fade-in duration-200">
+                        <div className="grid grid-cols-12 gap-4">
+                            {/* NỘI DUNG TRÁI */}
+                            <div className="col-span-12 md:col-span-7 space-y-3">
+                                {/* HEADER REVIEW */}
+                                <div className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="flex items-center gap-2 flex-wrap">
+                                            <span className="text-xs font-bold text-navy">
+                                                {review.customerName}
+                                            </span>
+
+                                            <span className="text-[10px] text-slate-400 font-medium">
+                                                {formatDate(review.createdAt)}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex items-center gap-2 mt-0.5">
+                                            <StarDisplay rating={review.rating} size={11} />
+                                            <span className="text-[10px] font-bold text-amber-500">
+                                                {review.rating}/5
+                                            </span>
+                                        </div>
+
+                                        <div className="mt-1">
+                                            <span className="inline-flex items-center gap-1 bg-sky/50 text-navy text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                                <Tag size={9} />
+                                                {review.packageName}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* Góc phải */}
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <div className="flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border border-sky bg-white text-slate-500">
+                                            <ThumbsUp size={11} />
+                                            {review.likes} Hữu ích
+                                        </div>
+
+                                        <button
+                                            onClick={() => {
+                                                if (replyingId === review.reviewId) {
+                                                    setReplyingId(null);
+                                                    setReplyText("");
+                                                } else {
+                                                    setReplyingId(review.reviewId);
+                                                    setReplyText(review.reply || "");
+                                                }
+                                            }}
+                                            className={`flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full border transition ${replyingId === review.reviewId
+                                                ? "bg-teal text-white border-teal"
+                                                : "bg-white text-slate-500 border-sky hover:bg-beige hover:text-navy"
+                                                }`}
+                                        >
+                                            <MessageSquare size={11} />
+                                            Trả lời
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* NỘI DUNG */}
+                                {review.content && (
+                                    <p className="text-xs text-slate-600 leading-relaxed font-normal pl-12">
+                                        {review.content}
+                                    </p>
+                                )}
+
+
+                                {/* KHUNG TRẢ LỜI */}
+                                {replyingId === review.reviewId && (
+                                    <div className="pl-12 space-y-2 animate-in slide-in-from-bottom duration-150">
+                                        <div className="bg-beige/40 border border-sky/60 rounded-lg p-3 space-y-2">
+                                            <p className="text-[12px] font-bold text-navy">Trả lời đánh giá</p>
+                                            <AutoResizeTextarea
+                                                rows={3}
+                                                placeholder="Nhập nội dung trả lời..."
+                                                value={replyText}
+                                                onChange={(e) => setReplyText(e.target.value)}
+                                            />
+                                            <div className="flex justify-end gap-2">
+                                                <button onClick={() => { setReplyingId(null); setReplyText(""); }}
+                                                    className="px-3 h-7 rounded-lg border border-sky text-xs font-semibold text-teal hover:bg-beige">Hủy</button>
+                                                <button onClick={() => handleReply(review.reviewId)}
+                                                    className="px-4 h-7 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal transition">
+                                                    Gửi
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                {/* PHẦN TRẢ LỜI ĐÃ CÓ */}
+                                {review.reply && replyingId !== review.reviewId && (
+                                    <div className="pl-12 animate-in fade-in duration-200">
+                                        <div className="bg-teal/5 border-l-2 border-teal rounded-r-lg px-3 py-2.5 space-y-1">
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-[11px] font-bold text-teal  flex items-center gap-1">
+                                                    <Reply size={10} /> Phản hồi của bạn
+                                                </span>
+                                                <div className="flex items-center gap-1">
+                                                    <button onClick={() => { setReplyingId(review.reviewId); setReplyText(review.reply); }}
+                                                        className="w-5 h-5 rounded border border-sky flex items-center justify-center text-navy hover:bg-beige">
+                                                        <Pencil size={9} />
+                                                    </button>
+                                                    <button onClick={() => handleDeleteReply(review.reviewId)}
+                                                        className="w-5 h-5 rounded border border-red-100 text-red-400 flex items-center justify-center hover:bg-red-50">
+                                                        <Trash2 size={9} />
+                                                    </button>
+                                                </div>
+                                            </div>
+                                            <p className="text-xs text-slate-600 leading-relaxed font-normal">{review.reply}</p>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* ẢNH PHẢI */}
+                            <div className="col-span-12 md:col-span-5">
+                                {review.images.length === 0 ? (
+                                    <div className="h-24 rounded-lg border border-dashed border-sky/50 bg-slate-50 flex items-center justify-center">
+                                        <span className="text-[10px] text-slate-300 font-semibold">Không có hình ảnh</span>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-5 gap-1.5">
+                                        {review.images.map((src, idx) => (
+                                            <div
+                                                key={idx}
+                                                onClick={() => setLightboxImg(src)}
+                                                className="h-24 rounded-lg overflow-hidden border border-sky/40 cursor-pointer hover:opacity-90 transition bg-slate-50"
+                                            >
+                                                <img
+                                                    src={resolveReviewImageUrl(src)}
+                                                    alt=""
+                                                    className="w-full h-full object-cover"
+                                                />
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* BADGE TRẠNG THÁI */}
+                                <div className="mt-2 flex justify-end">
+                                    {review.reply ? (
+                                        <span className="text-[10px] font-bold text-teal bg-teal/10 px-2 py-0.5 rounded-full flex items-center gap-0.5">
+                                            <CheckCircle2 size={10} /> Đã trả lời
+                                        </span>
+                                    ) : (
+                                        <span className="text-[10px] font-bold text-amber-500 bg-amber-50 px-2 py-0.5 rounded-full">
+                                            Chưa trả lời
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* LIGHTBOX */}
+            {lightboxImg && (
+                <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4"
+                    onClick={() => setLightboxImg(null)}>
+                    <div className="relative max-w-2xl w-full" onClick={e => e.stopPropagation()}>
+                        <img
+                            src={resolveReviewImageUrl(lightboxImg)}
+                            alt=""
+                            className="w-full max-h-[80vh] object-contain rounded-xl shadow-2xl"
+                        />
+                        <button onClick={() => setLightboxImg(null)}
+                            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black/80">
+                            <X size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
 
 // ─── 1. VIEW: CẤU HÌNH LOẠI DỊCH VỤ ─────────────────────────────────────────
 function CategoryView({ providerProfile, onBack, services }) {
     const [categories, setCategories] = useState([]);
-    const [loading, setLoading]       = useState(true);
-    const [saving, setSaving]         = useState(false);
-    const [isEditing, setIsEditing]   = useState(false);
-    const [editingId, setEditingId]   = useState(null);
-    const [form, setForm]             = useState({ name: "", description: "" });
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [isEditing, setIsEditing] = useState(false);
+    const [editingId, setEditingId] = useState(null);
+    const [form, setForm] = useState({ name: "", description: "" });
 
     useEffect(() => {
         if (providerProfile?.profileId) loadCategories();
@@ -105,7 +628,7 @@ function CategoryView({ providerProfile, onBack, services }) {
                     name: form.name,
                     description: form.description,
                     providerId: providerProfile.profileId,
-                    parentId:   providerProfile.serviceCategoryId,
+                    parentId: providerProfile.serviceCategoryId,
                 });
                 setCategories(prev => [...prev, newCat]);
             }
@@ -251,43 +774,36 @@ function CategoryView({ providerProfile, onBack, services }) {
 }
 
 // ─── 2. VIEW: QUẢN LÝ DỊCH VỤ ────────────────────────────────────────────────
-// packages/setPackages được quản lý nội bộ, không nhận từ props
-function MainServiceView({ categories, services, setServices, providerProfile, onGoToCategory }) {
+function MainServiceView({ categories, services, setServices, providerProfile, onGoToCategory, onGoToReview }) {
 
     const [selectedCategoryId, setSelectedCategoryId] = useState("all");
-    const [selectedServiceId, setSelectedServiceId]   = useState(null);
-    const [activeImage, setActiveImage]               = useState("");
+    const [selectedServiceId, setSelectedServiceId] = useState(null);
+    const [activeImage, setActiveImage] = useState("");
 
-    // ── Image states ──────────────────────────────────────────────────────────
-    const [thumbnail, setThumbnail]         = useState({ file: null, preview: "" });
-    const [detailImages, setDetailImages]   = useState([]);
+    const [thumbnail, setThumbnail] = useState({ file: null, preview: "" });
+    const [detailImages, setDetailImages] = useState([]);
     const [deletedImageIds, setDeletedImageIds] = useState([]);
 
-    // ── Service form states ───────────────────────────────────────────────────
     const [serviceFormMode, setServiceFormMode] = useState(null);
-    const [currentService, setCurrentService]   = useState(emptyService);
-    const [savingService, setSavingService]     = useState(false);
+    const [currentService, setCurrentService] = useState(emptyService);
+    const [savingService, setSavingService] = useState(false);
 
-    // ── Package states ────────────────────────────────────────────────────────
-    const [packages, setPackages]               = useState([]);
+    const [packages, setPackages] = useState([]);
     const [packagesLoading, setPackagesLoading] = useState(false);
     const [packageFormMode, setPackageFormMode] = useState(null);
-    const [currentPackage, setCurrentPackage]   = useState(emptyPackage);
-    const [savingPackage, setSavingPackage]     = useState(false);
+    const [currentPackage, setCurrentPackage] = useState(emptyPackage);
+    const [savingPackage, setSavingPackage] = useState(false);
 
-    // ── Derived ───────────────────────────────────────────────────────────────
     const filteredServices = selectedCategoryId === "all"
         ? services
         : services.filter(s => String(s.categoryId) === String(selectedCategoryId));
 
     const activeServiceObj = services.find(s => String(s.serviceId) === String(selectedServiceId));
 
-    // ── Sync activeImage khi đổi service ─────────────────────────────────────
     useEffect(() => {
         setActiveImage(activeServiceObj?.imageUrl ? resolveUrl(activeServiceObj.imageUrl) : "");
     }, [activeServiceObj]);
 
-    // ── Load packages khi chọn service ───────────────────────────────────────
     useEffect(() => {
         if (!selectedServiceId) { setPackages([]); return; }
         const load = async () => {
@@ -304,7 +820,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         load();
     }, [selectedServiceId]);
 
-    // ── Image handlers ────────────────────────────────────────────────────────
     const resetImageState = () => {
         setThumbnail({ file: null, preview: "" });
         setDetailImages([]);
@@ -339,7 +854,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         setDetailImages(prev => prev.filter(img => img.id !== id));
     };
 
-    // ── Service form handlers ─────────────────────────────────────────────────
     const openAddServiceForm = () => {
         resetImageState();
         setCurrentService({
@@ -369,42 +883,38 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         try {
             setSavingService(true);
             const payload = {
-                categoryId:       Number(currentService.categoryId),
-                name:             currentService.name,
+                categoryId: Number(currentService.categoryId),
+                name: currentService.name,
                 shortDescription: currentService.shortDescription,
-                description:      currentService.description,
-                steps:            currentService.steps,
-                notes:            currentService.notes,
-                policy:           currentService.policy,
-                condition:        currentService.condition,
-                isActive:         currentService.isActive !== false,
+                description: currentService.description,
+                steps: currentService.steps,
+                notes: currentService.notes,
+                policy: currentService.policy,
+                condition: currentService.condition,
+                isActive: currentService.isActive !== false,
             };
 
             let serviceResult = serviceFormMode === "add"
                 ? await createService(payload)
                 : await updateService(currentService.serviceId, payload);
 
-            // Xóa ảnh cũ bị remove
             if (deletedImageIds.length > 0) {
                 await Promise.all(
                     deletedImageIds.map(imageId => deleteServiceImage(serviceResult.serviceId, imageId))
                 );
             }
 
-            // Upload thumbnail mới
             if (thumbnail.file) {
                 const user = JSON.parse(localStorage.getItem("user"));
                 await uploadServiceThumbnail(serviceResult.serviceId, thumbnail.file, user.authId);
             }
 
-            // Upload ảnh chi tiết mới
             const newDetailFiles = detailImages.filter(img => img.file).map(img => img.file);
             if (newDetailFiles.length > 0) {
                 const user = JSON.parse(localStorage.getItem("user"));
                 await uploadServiceImages(serviceResult.serviceId, newDetailFiles, user.authId);
             }
 
-            // Fetch lại service để đồng bộ
             const freshService = await getServiceById(serviceResult.serviceId);
 
             if (serviceFormMode === "add") {
@@ -440,7 +950,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         }
     };
 
-    // ── Package handlers ──────────────────────────────────────────────────────
     const resetPackageForm = () => {
         setPackageFormMode(null);
         setCurrentPackage(emptyPackage);
@@ -449,13 +958,13 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     const openEditPackageForm = (pkg, e) => {
         if (e) e.stopPropagation();
         setCurrentPackage({
-            packageId:       pkg.packageId,
-            name:            pkg.name || "",
-            description:     pkg.description || "",
-            basePrice:       pkg.basePrice || "",
+            packageId: pkg.packageId,
+            name: pkg.name || "",
+            description: pkg.description || "",
+            basePrice: pkg.basePrice || "",
             durationMinutes: pkg.durationMinutes || "",
-            unit:            pkg.unit || "",
-            isActive:        pkg.isActive !== false,
+            unit: pkg.unit || "",
+            isActive: pkg.isActive !== false,
         });
         setPackageFormMode("edit");
     };
@@ -466,13 +975,13 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         try {
             setSavingPackage(true);
             const payload = {
-                serviceId:       Number(selectedServiceId),
-                name:            currentPackage.name,
-                description:     currentPackage.description,
-                basePrice:       Number(currentPackage.basePrice),
+                serviceId: Number(selectedServiceId),
+                name: currentPackage.name,
+                description: currentPackage.description,
+                basePrice: Number(currentPackage.basePrice),
                 durationMinutes: currentPackage.durationMinutes ? Number(currentPackage.durationMinutes) : null,
-                unit:            currentPackage.unit,
-                isActive:        currentPackage.isActive !== false,
+                unit: currentPackage.unit,
+                isActive: currentPackage.isActive !== false,
             };
 
             if (packageFormMode === "edit") {
@@ -539,7 +1048,7 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                 )}
             </div>
 
-            {/* ── FORM THÊM / CẬP NHẬT DỊCH VỤ ── */}
+            {/* FORM THÊM / CẬP NHẬT DỊCH VỤ */}
             {serviceFormMode && (
                 <section className="bg-white border border-sky/60 rounded-md p-5 shadow-sm space-y-4 animate-in slide-in-from-bottom duration-200">
                     <div className="flex items-center justify-between border-b border-sky/30 pb-3">
@@ -555,7 +1064,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                         </button>
                     </div>
                     <form onSubmit={handleSaveService} className="grid grid-cols-12 gap-4">
-                        {/* CỘT TRÁI: ẢNH */}
                         <div className="col-span-12 md:col-span-4 space-y-4">
                             <div>
                                 <label className="text-[11px] font-bold text-navy block mb-1.5">Ảnh đại diện dịch vụ</label>
@@ -622,7 +1130,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                             </div>
                         </div>
 
-                        {/* CỘT PHẢI: FIELDS */}
                         <div className="col-span-12 md:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
                                 <label className="text-[11px] font-bold text-navy">Loại danh mục <span className="text-red-500">*</span></label>
@@ -700,7 +1207,7 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                 </section>
             )}
 
-            {/* ── DANH SÁCH / CHI TIẾT ── */}
+            {/* DANH SÁCH / CHI TIẾT */}
             {!serviceFormMode && (
                 <div>
                     {!selectedServiceId ? (
@@ -752,6 +1259,11 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                                 {ser.isActive ? "Hoạt động" : "Tạm dừng"}
                                             </span>
                                             <div className="flex gap-1" onClick={e => e.stopPropagation()}>
+                                                <button onClick={(e) => { e.stopPropagation(); onGoToReview(ser); }}
+                                                    className="w-6 h-6 rounded border border-amber-200 text-amber-500 flex items-center justify-center hover:bg-amber-50"
+                                                    title="Xem đánh giá">
+                                                    <Star size={11} />
+                                                </button>
                                                 <button onClick={(e) => openEditServiceForm(ser, e)}
                                                     className="w-6 h-6 rounded border border-sky flex items-center justify-center text-navy hover:bg-beige">
                                                     <Pencil size={11} />
@@ -776,6 +1288,10 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                         <h2 className="text-xs font-extrabold text-navy uppercase">Thông Tin Chi Tiết Dịch Vụ</h2>
                                     </div>
                                     <div className="flex items-center gap-1.5">
+                                        <button onClick={() => onGoToReview(activeServiceObj)}
+                                            className="px-2.5 py-1 text-[11px] font-semibold border border-amber-200 rounded bg-amber-50 text-amber-600 flex items-center gap-1 hover:bg-amber-100 transition">
+                                            <Star size={11} /> Đánh giá
+                                        </button>
                                         <button onClick={(e) => openEditServiceForm(activeServiceObj, e)}
                                             className="px-2.5 py-1 text-[11px] font-semibold border border-sky rounded bg-white text-navy flex items-center gap-1 hover:bg-beige transition">
                                             <Pencil size={11} /> Chỉnh sửa
@@ -880,7 +1396,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                     <Layers size={13} className="text-teal" /> Phân loại cấu hình gói dịch vụ
                                 </div>
                                 <div className="grid grid-cols-12 gap-3 items-start">
-                                    {/* FORM GÓI */}
                                     <div className="col-span-12 lg:col-span-5 bg-white border border-sky rounded-md p-4 shadow-sm space-y-3">
                                         <div className="flex items-center justify-between border-b border-sky/30 pb-2">
                                             <h3 className="text-xs font-bold text-navy flex items-center gap-1">
@@ -955,7 +1470,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                         </form>
                                     </div>
 
-                                    {/* DANH SÁCH GÓI */}
                                     <div className="col-span-12 lg:col-span-7 bg-white border border-sky rounded-md p-4 shadow-sm">
                                         <div className="text-[11px] font-bold text-slate-400 uppercase tracking-tight mb-2.5">
                                             Danh sách gói ({packages.length})
@@ -1021,18 +1535,19 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
 
 // ─── 3. ROOT COMPONENT ───────────────────────────────────────────────────────
 export default function ServicePackages() {
-    const [categories, setCategories]   = useState([]);
-    const [services, setServices]       = useState([]);
-    const [currentView, setCurrentView] = useState("services");
+    const [categories, setCategories] = useState([]);
+    const [services, setServices] = useState([]);
+    const [currentView, setCurrentView] = useState("services"); // "services" | "categories" | "reviews"
+    const [reviewService, setReviewService] = useState(null);
     const [providerProfile, setProviderProfile] = useState(null);
-    const [loading, setLoading]         = useState(true);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => { loadAll(); }, []);
 
     const loadAll = async () => {
         try {
             setLoading(true);
-            const user    = JSON.parse(localStorage.getItem("user"));
+            const user = JSON.parse(localStorage.getItem("user"));
             const profile = await getProviderProfile(user.authId);
             setProviderProfile(profile);
             if (profile?.profileId) {
@@ -1068,6 +1583,11 @@ export default function ServicePackages() {
         setCurrentView("services");
     };
 
+    const handleGoToReview = (service) => {
+        setReviewService(service);
+        setCurrentView("reviews");
+    };
+
     if (loading) {
         return (
             <div className="flex items-center justify-center py-24 text-xs text-slate-400 font-semibold">
@@ -1086,6 +1606,15 @@ export default function ServicePackages() {
         );
     }
 
+    if (currentView === "reviews") {
+        return (
+            <ReviewView
+                service={reviewService}
+                onBack={() => setCurrentView("services")}
+            />
+        );
+    }
+
     return (
         <MainServiceView
             categories={categories}
@@ -1093,6 +1622,7 @@ export default function ServicePackages() {
             setServices={setServices}
             providerProfile={providerProfile}
             onGoToCategory={() => setCurrentView("categories")}
+            onGoToReview={handleGoToReview}
         />
     );
 }

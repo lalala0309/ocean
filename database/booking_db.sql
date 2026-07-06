@@ -16,7 +16,6 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
-<<<<<<< HEAD
 -- Table structure for table `booking_assignments`
 --
 
@@ -35,23 +34,10 @@ CREATE TABLE `booking_assignments` (
   PRIMARY KEY (`assignment_id`),
   KEY `fk_assignment_booking` (`booking_id`),
   CONSTRAINT `fk_assignment_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
-=======
->>>>>>> origin/HoangTram
--- Dumping data for table `booking_assignments`
---
-
-LOCK TABLES `booking_assignments` WRITE;
-/*!40000 ALTER TABLE `booking_assignments` DISABLE KEYS */;
-INSERT INTO `booking_assignments` VALUES (1,6,1,'2026-06-23 10:18:19','ASSIGNED','hihi','09876543211',16);
-/*!40000 ALTER TABLE `booking_assignments` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
-<<<<<<< HEAD
 -- Table structure for table `booking_cancellations`
 --
 
@@ -71,18 +57,24 @@ CREATE TABLE `booking_cancellations` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
-=======
->>>>>>> origin/HoangTram
--- Dumping data for table `booking_cancellations`
+-- Table structure for table `booking_proof_images`
 --
 
-LOCK TABLES `booking_cancellations` WRITE;
-/*!40000 ALTER TABLE `booking_cancellations` DISABLE KEYS */;
-/*!40000 ALTER TABLE `booking_cancellations` ENABLE KEYS */;
-UNLOCK TABLES;
+DROP TABLE IF EXISTS `booking_proof_images`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `booking_proof_images` (
+  `proof_id` bigint NOT NULL AUTO_INCREMENT,
+  `booking_id` bigint NOT NULL,
+  `image_url` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`proof_id`),
+  KEY `fk_proof_booking` (`booking_id`),
+  CONSTRAINT `fk_proof_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`) ON DELETE CASCADE
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 
 --
-<<<<<<< HEAD
 -- Table structure for table `booking_status_logs`
 --
 
@@ -104,18 +96,6 @@ CREATE TABLE `booking_status_logs` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
-=======
->>>>>>> origin/HoangTram
--- Dumping data for table `booking_status_logs`
---
-
-LOCK TABLES `booking_status_logs` WRITE;
-/*!40000 ALTER TABLE `booking_status_logs` DISABLE KEYS */;
-/*!40000 ALTER TABLE `booking_status_logs` ENABLE KEYS */;
-UNLOCK TABLES;
-
---
-<<<<<<< HEAD
 -- Table structure for table `bookings`
 --
 
@@ -145,26 +125,15 @@ CREATE TABLE `bookings` (
   `duration_minutes` int DEFAULT NULL,
   `customer_name` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `customer_phone` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `completion_image_url` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`booking_id`),
   KEY `idx_customer` (`customer_id`),
   KEY `idx_provider` (`provider_id`),
   KEY `idx_service` (`service_id`),
   KEY `idx_status` (`status`),
   KEY `idx_schedule` (`scheduled_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
-
---
-=======
->>>>>>> origin/HoangTram
--- Dumping data for table `bookings`
---
-
-LOCK TABLES `bookings` WRITE;
-/*!40000 ALTER TABLE `bookings` DISABLE KEYS */;
-INSERT INTO `bookings` VALUES (3,5,4,1,4,'T·∫Øm th√∫ c∆∞ng c∆° b·∫£n','Ph·ªï th√¥ng ','2026-06-22 17:10:57','',40000.00,0.00,40000.00,'PENDING','2026-06-23 00:10:58.949500','2026-06-23 00:10:58.949500','UNPAID',_binary '\Ê\0\0\0\0\0,\ﬂ2uqZ@\Ê\‘:πÑ$@',NULL,NULL,NULL,NULL,NULL),(4,5,5,15,6,'Nail m·∫Øt m√®o ƒë·ªè r·ª±c r·ª°','C∆° b·∫£n','2026-06-22 17:50:14','',150000.00,0.00,150000.00,'PENDING','2026-06-23 00:50:15.785030','2026-06-23 00:50:15.785030','UNPAID',_binary '\Ê\0\0\0\0\0\‚Wt/uqZ@g:1Œá$@','cod','Nail m·∫Øt m√®o ƒë·ªè r·ª±c r·ª°',60,'hihi','035299993'),(5,5,4,12,1,'Nhu·ªôm l√¥ng g·∫•u tr√∫c ','vip','2026-06-22 18:01:03','',1000000.00,0.00,1000000.00,'REJECTED','2026-06-23 01:01:02.734688','2026-06-23 15:09:40.481739','UNPAID',_binary '\Ê\0\0\0\0\0\¬3˚=uqZ@Ü\«>îÑ$@','cod','Nhu·ªôm l√¥ng g·∫•u tr√∫c ',80,'hihi','035299993'),(6,5,4,12,1,'Nhu·ªôm l√¥ng g·∫•u tr√∫c ','vip','2026-06-22 18:07:32','',1000000.00,0.00,1000000.00,'CONFIRMED','2026-06-23 01:07:32.283961','2026-06-23 17:18:19.121503','UNPAID',_binary '\Ê\0\0\0\0\0\¬3˚=uqZ@Ü\«>îÑ$@','cod','Nhu·ªôm l√¥ng g·∫•u tr√∫c ',80,'hihi','035299993');
-/*!40000 ALTER TABLE `bookings` ENABLE KEYS */;
-UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -175,8 +144,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
-<<<<<<< HEAD
--- Dump completed on 2026-06-23 18:40:52
-=======
--- Dump completed on 2026-06-20 23:39:51
->>>>>>> origin/HoangTram
+-- Dump completed on 2026-06-25  3:22:11

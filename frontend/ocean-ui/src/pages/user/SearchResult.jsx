@@ -56,9 +56,8 @@ const ProviderSliderCard = ({ provider, onClick }) => (
             {provider.shopName}
         </h3>
         {provider.isOpen !== undefined && (
-            <span className={`text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-medium mt-1 shrink-0 ${
-                provider.isOpen ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-400"
-            }`}>
+            <span className={`text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full font-medium mt-1 shrink-0 ${provider.isOpen ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-400"
+                }`}>
                 {provider.isOpen ? "Đang mở" : "Đã đóng"}
             </span>
         )}
@@ -91,9 +90,8 @@ const ProviderGridCard = ({ provider, onClick }) => (
                 <span className="text-[10px] text-gray-400">({provider.ratingCount})</span>
             </div>
         )}
-        <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold mt-1.5 sm:mt-2 ${
-            provider.isOpen ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-400"
-        }`}>
+        <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold mt-1.5 sm:mt-2 ${provider.isOpen ? "bg-emerald-50 text-emerald-600" : "bg-gray-100 text-gray-400"
+            }`}>
             {provider.isOpen ? "Đang mở cửa" : "Đã đóng cửa"}
         </span>
     </div>
@@ -110,31 +108,33 @@ export default function SearchResult() {
     const wardParam = searchParams.get("ward") || "";
     const navigate = useNavigate();
 
-    const [services, setServices]               = useState([]);
-    const [providers, setProviders]             = useState([]);
+    const [services, setServices] = useState([]);
+    const [providers, setProviders] = useState([]);
     const [adminCategories, setAdminCategories] = useState([]);
-    const [totalElements, setTotalElements]     = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
 
-    const [sortBy, setSortBy]                         = useState("popular");
+    const [sortBy, setSortBy] = useState("popular");
     const [selectedCategoryId, setSelectedCategoryId] = useState(categoryParam || "");
-    const [showAllProviders, setShowAllProviders]     = useState(false);
+    const [showAllProviders, setShowAllProviders] = useState(false);
 
-    const [loadingServices, setLoadingServices]   = useState(false);
+    const [loadingServices, setLoadingServices] = useState(false);
     const [loadingProviders, setLoadingProviders] = useState(false);
-    const [errorServices, setErrorServices]       = useState(null);
+    const [errorServices, setErrorServices] = useState(null);
 
     useEffect(() => {
         getAdminCategories()
             .then(setAdminCategories)
-            .catch(() => {});
+            .catch(() => { });
     }, []);
 
     const parentCategories = useMemo(() =>
         adminCategories.filter(cat => cat.parentId === null),
-    [adminCategories]);
+        [adminCategories]);
 
     useEffect(() => {
-        if (!selectedCategoryId) { setProviders([]); return; }
+        if (!selectedCategoryId) {
+            setProviders([]); return;
+        }
         setLoadingProviders(true);
         getProvidersByAdminCategory(selectedCategoryId)
             .then(setProviders)
@@ -210,7 +210,8 @@ export default function SearchResult() {
             const content = result.content ?? result ?? [];
             setServices(content);
             setTotalElements(result.totalElements ?? content.length);
-       } catch (error) {``
+        } catch (error) {
+            ``
             console.error("SEARCH ERROR:", error);
 
             console.error("STATUS:", error?.response?.status);
@@ -227,7 +228,7 @@ export default function SearchResult() {
         } finally {
             setLoadingServices(false);
         }
-}, [queryParam, selectedCategoryId, providers, provinceParam, wardParam]);
+    }, [queryParam, selectedCategoryId, providers, provinceParam, wardParam]);
 
     useEffect(() => { fetchServices(); }, [fetchServices]);
 
@@ -263,9 +264,9 @@ export default function SearchResult() {
 
         location: [
             communeMap[service.communeCode || service.ward] ||
-                service.ward,
+            service.ward,
             provinceMap[service.provinceCode || service.province] ||
-                service.province,
+            service.province,
         ]
             .filter(Boolean)
             .join(", ") || "Chưa cập nhật",
@@ -330,11 +331,10 @@ export default function SearchResult() {
                     <div className="flex flex-wrap items-center gap-2 mb-3 pb-1">
                         <button
                             onClick={() => handleCategoryChange("")}
-                            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                                !selectedCategoryId
-                                    ? "bg-teal text-white border-teal shadow-sm"
-                                    : "bg-white text-gray-500 border-sky/30 hover:border-teal/50 hover:text-teal"
-                            }`}
+                            className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${!selectedCategoryId
+                                ? "bg-teal text-white border-teal shadow-sm"
+                                : "bg-white text-gray-500 border-sky/30 hover:border-teal/50 hover:text-teal"
+                                }`}
                         >
                             Tất cả
                         </button>
@@ -342,11 +342,10 @@ export default function SearchResult() {
                             <button
                                 key={cat.categoryId}
                                 onClick={() => handleCategoryChange(cat.categoryId)}
-                                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
-                                    selectedCategoryId === cat.categoryId
-                                        ? "bg-teal text-white border-teal shadow-sm"
-                                        : "bg-white text-gray-500 border-sky/30 hover:border-teal/50 hover:text-teal"
-                                }`}
+                                className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${selectedCategoryId === cat.categoryId
+                                    ? "bg-teal text-white border-teal shadow-sm"
+                                    : "bg-white text-gray-500 border-sky/30 hover:border-teal/50 hover:text-teal"
+                                    }`}
                             >
                                 {cat.name}
                             </button>
@@ -381,7 +380,7 @@ export default function SearchResult() {
 
                         {loadingProviders ? (
                             <div className="flex gap-3 overflow-hidden">
-                                {[1,2,3,4].map(i => (
+                                {[1, 2, 3, 4].map(i => (
                                     <div key={i} className="min-w-[100px] h-28 rounded-xl bg-sky/10 animate-pulse shrink-0" />
                                 ))}
                             </div>

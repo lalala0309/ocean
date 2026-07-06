@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingResponseDTO;
+import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.service.BookingService;
@@ -283,5 +284,12 @@ public class BookingController {
                 .paymentStatus(booking.getPaymentStatus().name())
                 .message(message)
                 .build();
+    }
+
+    @GetMapping("/staff/{staffUserId}/review-info")
+    public List<BookingReviewInfoResponseDTO> getStaffReviewBookings(
+            @PathVariable Long staffUserId) {
+
+        return bookingService.getStaffReviewBookings(staffUserId);
     }
 }

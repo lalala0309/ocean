@@ -85,14 +85,11 @@ public class MapProviderSearchService {
                 .distinct()
                 .toList();
 
-        List<AuthLocationDTO> locations =
-                authClient.getLocationsByAuthIds(authIds);
+        List<AuthLocationDTO> authLocations = authIds.isEmpty()
+                ? List.of()
+                : authClient.getLocationsByAuthIds(authIds);
 
-        if (locations == null || locations.isEmpty()) {
-            return List.of();
-        }
-
-        Map<Long, AuthLocationDTO> locationMap = locations.stream()
+        Map<Long, AuthLocationDTO> authLocationMap = authLocations.stream()
                 .filter(item -> item.getAuthId() != null)
                 .collect(Collectors.toMap(
                         AuthLocationDTO::getAuthId,
@@ -102,19 +99,45 @@ public class MapProviderSearchService {
 
         return providers.stream()
                 .map(provider -> {
-                    AuthLocationDTO location = locationMap.get(provider.getUserId());
+                    Double providerLongitude;
+                    Double providerLatitude;
 
-                    if (location == null ||
-                            location.getLongitude() == null ||
-                            location.getLatitude() == null) {
+                    AuthLocationDTO authLocation =
+                            authLocationMap.get(provider.getUserId());
+
+                    if ("ORGANIZATION".equalsIgnoreCase(provider.getProviderType())) {
+                        if (provider.getLongitude() != null &&
+                                provider.getLatitude() != null) {
+
+                            providerLongitude = provider.getLongitude();
+                            providerLatitude = provider.getLatitude();
+
+                        } else if (authLocation != null) {
+
+                            providerLongitude = authLocation.getLongitude();
+                            providerLatitude = authLocation.getLatitude();
+
+                        } else {
+                            return null;
+                        }
+                    } else {
+                        if (authLocation == null) {
+                            return null;
+                        }
+
+                        providerLongitude = authLocation.getLongitude();
+                        providerLatitude = authLocation.getLatitude();
+                    }
+
+                    if (providerLongitude == null || providerLatitude == null) {
                         return null;
                     }
 
                     double distanceKm = calculateDistanceKm(
                             request.getLatitude(),
                             request.getLongitude(),
-                            location.getLatitude(),
-                            location.getLongitude()
+                            providerLatitude,
+                            providerLongitude
                     );
 
                     if (distanceKm > request.getRadiusKm()) {
@@ -126,8 +149,8 @@ public class MapProviderSearchService {
                             .userId(provider.getUserId())
                             .shopName(provider.getShopName())
                             .avatarUrl(provider.getAvatarUrl())
-                            .longitude(location.getLongitude())
-                            .latitude(location.getLatitude())
+                            .longitude(providerLongitude)
+                            .latitude(providerLatitude)
                             .distanceKm(round(distanceKm))
                             .minPrice(providerMinPriceMap.get(provider.getProfileId()))
                             .ratingAvg(provider.getRatingAvg())

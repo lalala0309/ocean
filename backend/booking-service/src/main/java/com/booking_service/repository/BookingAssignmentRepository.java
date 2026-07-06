@@ -37,4 +37,10 @@ public interface BookingAssignmentRepository
     List<BookingAssignment> findByStaffUserIdOrderByAssignedAtDesc(Long staffUserId);
 
     List<BookingAssignment> findByEmployeeIdOrderByAssignedAtDesc(Long employeeId);
+
+    Optional<BookingAssignment> findTopByBooking_BookingIdOrderByAssignedAtDesc(Long bookingId);
+
+    Optional<BookingAssignment> findTopByBooking_BookingIdAndStaffUserIdOrderByAssignedAtDesc(
+            Long bookingId,
+            Long staffUserId);
 }

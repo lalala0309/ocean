@@ -13,7 +13,7 @@ import { useAuth } from "../../../context/AuthContext";
 
 export default function ProviderTopbar() {
     const navigate = useNavigate();
-const { user } = useAuth();
+    const { user } = useAuth();
     const [userName, setUserName] = useState(
         localStorage.getItem("fullName") || "Nhà cung cấp"
     );
@@ -25,27 +25,37 @@ const { user } = useAuth();
         return `http://localhost:8083${url}`;
     };
 
-  useEffect(() => {
-    if (!user?.authId) return;
+    useEffect(() => {
+        if (!user?.authId) return;
 
-    const loadProfile = async () => {
-        try {
-            const data = await getProviderProfile(user.authId);
+        const loadProfile = async () => {
+            try {
+                const data = await getProviderProfile(user.authId);
 
-            setUserName(
-                data.ownerFullName ||
-                data.shopName ||
-                "Nhà cung cấp"
-            );
+                setUserName(
+                    data.ownerFullName ||
+                    data.shopName ||
+                    "Nhà cung cấp"
+                );
 
-            setAvatarUrl(getImageUrl(data.avatarUrl));
-        } catch (error) {
-            console.error("Lỗi tải thông tin topbar:", error);
+                setAvatarUrl(getImageUrl(data.avatarUrl));
+            } catch (error) {
+                console.error("Lỗi tải thông tin topbar:", error);
+            }
+        };
+
+        loadProfile();
+    }, [user]);
+
+
+    const handleOpenMessages = () => {
+        if (user?.role === "SERVICE_PROVIDER_INDIVIDUAL") {
+            navigate("/provider/messages-individual");
+            return;
         }
-    };
 
-    loadProfile();
-}, [user]);
+        navigate("/provider/messages");
+    };
 
     return (
         <header className="h-16 px-8 bg-[#F5EFEB]/90 border-b border-[#C8D9E6] sticky top-0 z-30 backdrop-blur flex items-center justify-between">
@@ -58,6 +68,7 @@ const { user } = useAuth();
             <div className="flex items-center gap-1">
                 <button
                     type="button"
+                    onClick={handleOpenMessages}
                     className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
                 >
                     <MessageCircle size={20} className="text-[#2F4156]" />

@@ -47,7 +47,11 @@ export default function StaffTopbar() {
             </div>
 
             <div className="flex items-center gap-1">
-                <button className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition">
+                <button
+                    type="button"
+                    onClick={() => navigate("/staff/messages")}
+                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition cursor-pointer"
+                >
                     <MessageCircle size={20} className="text-[#2F4156]" />
                     <span className="absolute top-[6px] right-[6px] min-w-[16px] h-[16px] px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
                         3
@@ -80,7 +84,7 @@ export default function StaffTopbar() {
                             {user.fullName}
                         </div>
                         <div className="text-[11px] text-[#567C8D]">
-                         Nhân viên
+                            Nhân viên
                         </div>
                     </div>
 

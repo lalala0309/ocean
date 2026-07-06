@@ -19,7 +19,12 @@ import {
     customerConfirmComplete,
     getBookingDetail
 } from "../../api/BookingApi";
+import {
+    createReview,
+    getReviewByBookingId,
+} from "../../api/ReviewApi";
 import { getUserInfoById } from "../../api/UserApi";
+import { useAuth } from "../../context/AuthContext";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
 
@@ -118,6 +123,13 @@ export default function BookingDetailPage() {
     const [error, setError] = useState(null);
     const [previewImage, setPreviewImage] = useState(null);
 
+    const { user, token } = useAuth();
+
+    const [reviewImages, setReviewImages] = useState([]);
+    const [submittingReview, setSubmittingReview] = useState(false);
+    const [existingReview, setExistingReview] = useState(null);
+    const [loadingReview, setLoadingReview] = useState(false);
+
     useEffect(() => {
         const loadDetail = async () => {
             try {
@@ -126,6 +138,20 @@ export default function BookingDetailPage() {
 
                 const data = await getBookingDetail(bookingId);
                 setBooking(data);
+
+                if (data.status === "COMPLETED") {
+                    try {
+                        setLoadingReview(true);
+                        const reviewData = await getReviewByBookingId(token, data.bookingId);
+                        setExistingReview(reviewData);
+                        setRating(reviewData.rating || 0);
+                        setReview(reviewData.comment || "");
+                    } catch (reviewErr) {
+                        setExistingReview(null);
+                    } finally {
+                        setLoadingReview(false);
+                    }
+                }
 
                 if (data.staffUserId) {
                     const staff = await getUserInfoById(data.staffUserId);
@@ -205,6 +231,42 @@ const handleConfirmDone = async () => {
     } catch (error) {
         console.error("CUSTOMER CONFIRM COMPLETE ERROR", error);
         alert("Xác nhận hoàn thành thất bại");
+    }
+};
+    const removeReviewImage = (index) => {
+    setReviewImages((prev) => prev.filter((_, i) => i !== index));
+};
+
+    const handleSubmitReview = async () => {
+    try {
+        if (!rating) {
+            alert("Vui lòng chọn số sao đánh giá.");
+            return;
+        }
+
+        if (!user?.authId) {
+            alert("Không tìm thấy thông tin người dùng.");
+            return;
+        }
+
+        setSubmittingReview(true);
+console.log("booking.customerId =", booking.customerId);
+console.log("user.authId =", user.authId);
+        const result = await createReview(token, {
+            userId: booking.customerId || user.authId,
+            bookingId: booking.bookingId,
+            rating,
+            comment: review,
+            images: reviewImages,
+        });
+
+        setExistingReview(result);
+        alert("Gửi đánh giá thành công!");
+    } catch (error) {
+        console.error("CREATE REVIEW ERROR", error);
+        alert(error?.response?.data?.message || "Gửi đánh giá thất bại");
+    } finally {
+        setSubmittingReview(false);
     }
 };
     // For cancelled orders, step is shown separately
@@ -438,13 +500,13 @@ const handleConfirmDone = async () => {
         </div>
 
         {proofImages.length > 0 ? (
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-4 md:grid-cols-8 gap-3 mt-3">
                 {proofImages.map((src, index) => (
                     <button
                         key={index}
                         type="button"
                         onClick={() => setPreviewImage(src)}
-                        className="relative w-16 h-16 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group"
+                        className="relative w-32 h-32 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group"
                     >
                         <img
                             src={src}
@@ -453,7 +515,7 @@ const handleConfirmDone = async () => {
                         />
 
                         <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                            <ZoomIn size={16} className="text-white" />
+                            <ZoomIn size={20} className="text-white" />
                         </div>
 
                         <span className="absolute top-1 left-1 text-[8px] font-bold bg-[#2F416D] text-white rounded-sm px-1">
@@ -517,55 +579,203 @@ const handleConfirmDone = async () => {
                 )}
 
                 {/* ── Rating panel (after confirmed done) ───────────────── */}
-                {done && (
-                    <div className="bg-white rounded-sm border border-green-300 shadow-sm px-6 py-6 text-center space-y-4">
-                        <div className="w-14 h-14 rounded-full bg-green-100 border-2 border-green-400 flex items-center justify-center mx-auto">
-                            <CheckCircle2 size={28} className="text-green-500" />
-                        </div>
+{/* ── Rating panel (when booking completed) ───────────────── */}
+{status === "done" && (
+    <div className="bg-white rounded-sm border border-green-300 shadow-sm px-6 py-6 text-center space-y-2">
+        <div className="w-14 h-14 rounded-full bg-green-100 border-2 border-green-400 flex items-center justify-center mx-auto">
+            <CheckCircle2 size={28} className="text-green-500" />
+        </div>
 
-                        <p className="font-black text-[#2F416D] text-base">Dịch vụ đã hoàn thành!</p>
-                        <p className="text-[11px] text-[#587C8D]">
-                            Cảm ơn bạn đã tin dùng Ocean. Hãy để lại đánh giá cho nhân viên nhé.
+        <p className="font-black text-[#2F416D] text-base">Dịch vụ đã hoàn thành!</p>
+
+        {loadingReview ? (
+            <p className="text-xs text-[#587C8D]">Đang kiểm tra đánh giá...</p>
+        ) : existingReview ? (
+            <>
+                <p className="text-[11px] text-[#587C8D]">
+                    Bạn đã đánh giá đơn hàng này.
+                </p>
+
+                <div className="flex justify-center gap-2">
+                    {[1, 2, 3, 4, 5].map((i) => (
+                        <Star
+                            key={i}
+                            size={28}
+                            fill={existingReview.rating >= i ? "#FBBF24" : "none"}
+                            className={
+                                existingReview.rating >= i
+                                    ? "text-amber-400"
+                                    : "text-[#CBD9E6]"
+                            }
+                        />
+                    ))}
+                </div>
+
+                {existingReview.comment && (
+                    <div className="text-left bg-[#F5EFEB] border border-[#CBD9E6] rounded-sm px-3 py-2">
+                        <p className="text-[11px] font-bold text-[#2F416D] mb-1">
+                            Nội dung đánh giá
                         </p>
+                        <p className="text-sm text-[#587C8D] leading-relaxed">
+                            {existingReview.comment}
+                        </p>
+                    </div>
+                )}
 
-                        <div className="flex justify-center gap-2">
-                            {[1, 2, 3, 4, 5].map((i) => (
-                                <button
-                                    key={i}
-                                    onMouseEnter={() => setHoverRating(i)}
-                                    onMouseLeave={() => setHoverRating(0)}
-                                    onClick={() => setRating(i)}
-                                    className="transition-transform hover:scale-125"
-                                >
-                                    <Star
-                                        size={28}
-                                        fill={(hoverRating || rating) >= i ? "#FBBF24" : "none"}
-                                        className={
-                                            (hoverRating || rating) >= i
-                                                ? "text-amber-400"
-                                                : "text-[#CBD9E6]"
-                                        }
-                                    />
-                                </button>
-                            ))}
+                                {existingReview.imageUrls?.length > 0 && (
+    <div className="text-left space-y-2">
+        <p className="text-[11px] font-bold text-[#2F416D]">
+            Ảnh đã đánh giá
+        </p>
+
+        <div className="grid grid-cols-3 md:grid-cols-8">
+            {existingReview.imageUrls.map((url, index) => {
+                const src = resolveImageUrl(url);
+
+                return (
+                    <button
+                        key={index}
+                        type="button"
+                        onClick={() => setPreviewImage(src)}
+                        className="relative w-32 h-32 rounded-md overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group shadow-sm"
+                    >
+                        <img
+                            src={src}
+                            alt={`Ảnh đánh giá ${index + 1}`}
+                            className="w-full h-full object-cover transition duration-300 group-hover:scale-110"
+                        />
+
+                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                            <ZoomIn size={18} className="text-white" />
                         </div>
 
-                        <textarea
-                            value={review}
-                            onChange={(e) => setReview(e.target.value)}
-                            placeholder="Chia sẻ trải nghiệm của bạn... (không bắt buộc)"
-                            rows={3}
-                            className="w-full px-3 py-2 border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6] resize-none"
+                        <span className="absolute bottom-1 left-1 text-[8px] font-bold bg-white/90 text-[#2F416D] rounded-sm px-1">
+                            {index + 1}
+                        </span>
+                    </button>
+                );
+            })}
+        </div>
+    </div>
+)}
+            </>
+        ) : (
+            <>
+                <p className="text-[11px] text-[#587C8D]">
+                    Cảm ơn bạn đã tin dùng Ocean. Hãy để lại đánh giá cho dịch vụ nhé.
+                </p>
+
+                <div className="flex justify-center gap-2">
+                    {[1, 2, 3, 4, 5].map((i) => (
+                        <button
+                            key={i}
+                            type="button"
+                            onMouseEnter={() => setHoverRating(i)}
+                            onMouseLeave={() => setHoverRating(0)}
+                            onClick={() => setRating(i)}
+                            className="transition-transform hover:scale-125"
+                        >
+                            <Star
+                                size={28}
+                                fill={(hoverRating || rating) >= i ? "#FBBF24" : "none"}
+                                className={
+                                    (hoverRating || rating) >= i
+                                        ? "text-amber-400"
+                                        : "text-[#CBD9E6]"
+                                }
+                            />
+                        </button>
+                    ))}
+                </div>
+
+                <textarea
+                    value={review}
+                    onChange={(e) => setReview(e.target.value)}
+                    placeholder="Chia sẻ trải nghiệm của bạn... (không bắt buộc)"
+                    rows={3}
+                    className="w-full px-3 py-2 border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6] resize-none"
+                />
+
+               <div className="space-y-3">
+    <label className="block text-[11px] font-bold text-[#2F416D]">
+        Ảnh đánh giá
+    </label>
+
+<div className="flex items-center gap-3">
+   <label className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-md cursor-pointer transition-all shadow-sm">
+    <ZoomIn size={14} />
+    Chọn ảnh
+
+        <input
+            type="file"
+            multiple
+            accept="image/*"
+            onChange={(e)=>{
+                const files=Array.from(e.target.files||[]);
+                setReviewImages(prev=>[...prev,...files]);
+                e.target.value="";
+            }}
+            className="hidden"
+        />
+    </label>
+
+    <span className="text-[11px] text-[#587C8D]">
+        Có thể chọn nhiều ảnh
+    </span>
+</div>
+    {reviewImages.length > 0 && (
+        <div className="flex flex-wrap gap-2 pt-1">
+            {reviewImages.map((file, index) => {
+                const src = URL.createObjectURL(file);
+
+                return (
+                    <div
+                        key={`${file.name}-${index}`}
+                        className="relative w-35 h-35 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB]"
+                    >
+                        <img
+                            src={src}
+                            alt={`Ảnh đánh giá ${index + 1}`}
+                            className="w-full h-full object-cover transition duration-300 hover:scale-110"
                         />
 
                         <button
-                            disabled={rating === 0}
-                            className="w-full py-3 bg-[#2F416D] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all hover:bg-[#2F416D]/90"
-                        >
-                            Gửi đánh giá
+                            type="button"
+                            onClick={() => removeReviewImage(index)}
+                           className="
+absolute top-2 right-2
+w-6 h-6
+rounded-full
+bg-red-500 hover:bg-red-600
+text-white
+flex items-center justify-center
+shadow-md
+transition
+"                        >
+                            <X size={12} />
                         </button>
+
+                        <span className="absolute bottom-1 left-1 text-[8px] font-bold bg-white/90 text-[#2F416D] rounded-sm px-1">
+                            {index + 1}
+                        </span>
                     </div>
-                )}
+                );
+            })}
+        </div>
+    )}
+</div>
+
+                <button
+                    onClick={handleSubmitReview}
+                    disabled={rating === 0 || submittingReview}
+                    className="w-full py-3 bg-[#2F416D] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all hover:bg-[#2F416D]/90"
+                >
+                    {submittingReview ? "Đang gửi đánh giá..." : "Gửi đánh giá"}
+                </button>
+            </>
+        )}
+    </div>
+)}
             </main>
 
             {/* ── Confirm modal ──────────────────────────────────────────── */}

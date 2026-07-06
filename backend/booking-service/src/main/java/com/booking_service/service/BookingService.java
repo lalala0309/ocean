@@ -18,6 +18,7 @@ import com.booking_service.client.ProviderClient;
 import com.booking_service.client.ServiceClient;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
+import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.ServiceResponseDTO;
@@ -581,6 +582,7 @@ public class BookingService {
                 .packageId(booking.getPackageId())
                 .packageName(booking.getPackageName())
 
+                .customerId(booking.getCustomerId())
                 .customerName(booking.getCustomerName())
                 .customerPhone(booking.getCustomerPhone())
                 .createdAt(booking.getCreatedAt())
@@ -631,5 +633,49 @@ public class BookingService {
                 StandardCopyOption.REPLACE_EXISTING);
 
         return "/" + uploadDir.toString().replace("\\", "/") + "/" + fileName;
+    }
+
+    public List<BookingReviewInfoResponseDTO> getStaffReviewBookings(Long staffUserId) {
+
+        List<BookingAssignment> assignments = bookingAssignmentRepository
+                .findByStaffUserIdOrderByAssignedAtDesc(staffUserId);
+
+        return assignments.stream()
+                .map(BookingAssignment::getBooking)
+                .filter(booking -> booking.getStatus() == BookingStatus.COMPLETED)
+                .map(booking -> {
+                    ProviderProfileResponseDTO provider = providerClient.getProvider(
+                            booking.getProviderId());
+
+                    ServiceResponseDTO service = serviceClient.getService(
+                            booking.getServiceId());
+
+                    BookingAssignment assignment = booking.getAssignments() != null
+                            && !booking.getAssignments().isEmpty()
+                                    ? booking.getAssignments().get(0)
+                                    : null;
+
+                    return BookingReviewInfoResponseDTO.builder()
+                            .bookingId(booking.getBookingId())
+
+                            .customerId(booking.getCustomerId())
+                            .customerName(booking.getCustomerName())
+
+                            .providerId(booking.getProviderId())
+                            .providerName(provider != null ? provider.getShopName() : null)
+
+                            .staffUserId(assignment != null ? assignment.getStaffUserId() : staffUserId)
+
+                            .serviceId(booking.getServiceId())
+                            .serviceName(service != null ? service.getName() : booking.getServiceName())
+                            .serviceImage(service != null ? service.getImageUrl() : null)
+
+                            .packageId(booking.getPackageId())
+                            .packageName(booking.getPackageName())
+
+                            .status(booking.getStatus().name())
+                            .build();
+                })
+                .toList();
     }
 }

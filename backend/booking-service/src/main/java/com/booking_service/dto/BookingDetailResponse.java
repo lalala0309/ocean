@@ -51,6 +51,7 @@ public class BookingDetailResponse {
     private Integer durationMinutes;
 
     // Customer
+    private Long customerId;
     private String customerName;
     private String customerPhone;
     private LocalDateTime createdAt;

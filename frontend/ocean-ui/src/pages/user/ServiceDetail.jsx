@@ -13,15 +13,22 @@ import {
     ShieldCheck,
     Star,
     Store,
+    ThumbsUp,
     User,
     X
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { createStoreCustomerRoom } from "../../api/ChatApi";
 import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";
-import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
+import {
+    getReviewsByServiceId, markReviewHelpful,
+    unmarkReviewHelpful
+} from "../../api/ReviewApi";
+import { useAuth } from "../../context/AuthContext";
 
+import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
 const BASE_URL = "http://localhost:8080";
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
 const MOCK_PET_SERVICE = {
@@ -70,6 +77,15 @@ const maskName = (name) => {
     return name.split(" ").map(w => w.length === 0 ? "" : w[0] + "*".repeat(w.length - 1)).join(" ");
 };
 
+const formatReviewDate = (date) => {
+    if (!date) return "";
+
+    return new Date(date).toLocaleDateString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+    });
+};
 export default function ServiceDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -83,6 +99,8 @@ export default function ServiceDetail() {
     const [packages, setPackages] = useState([]);
     const [selectedOpt, setSelectedOpt] = useState(null);
     const [provider, setProvider] = useState(null);
+    const [reviews, setReviews] = useState([]);
+    const { user, token } = useAuth();
 
     useEffect(() => {
         window.scrollTo(0, 0);
@@ -101,7 +119,7 @@ export default function ServiceDetail() {
                     setProvider(providerData);
                 }
 
-              if (data.imageUrl) {
+                if (data.imageUrl) {
                     setActiveImg(`${BASE_URL}${data.imageUrl}`);
                 }
 
@@ -145,6 +163,25 @@ export default function ServiceDetail() {
     }, [id]);
 
 
+    useEffect(() => {
+        const loadReviews = async () => {
+            try {
+                const token = localStorage.getItem("token");
+                const userId = localStorage.getItem("authId");
+                const data = await getReviewsByServiceId(token, id, userId);
+                setReviews(data || []);
+            } catch (error) {
+                console.error("Load reviews failed:", error);
+                setReviews([]);
+            }
+        };
+
+        if (id) {
+            loadReviews();
+        }
+    }, [id]);
+
+
     // STATE ĐỂ PHÓNG TO HÌNH ẢNH ĐÁNH GIÁ (LIGHTBOX)
     const [previewImage, setPreviewImage] = useState(null);
 
@@ -153,16 +190,41 @@ export default function ServiceDetail() {
     const [activeFilter, setActiveFilter] = useState("all");
 
     // Xử lý logic lọc dữ liệu đánh giá
-    const filteredReviews = service.reviews.filter(rev => {
+    const filteredReviews = reviews.filter(rev => {
         if (activeFilter === "5star") return rev.rating === 5;
         if (activeFilter === "4star") return rev.rating === 4;
         if (activeFilter === "3star") return rev.rating === 3;
         if (activeFilter === "2star") return rev.rating === 2;
         if (activeFilter === "1star") return rev.rating === 1;
-        if (activeFilter === "hasImage") return rev.images && rev.images.length > 0;
+        if (activeFilter === "hasImage") return (rev.imageUrls || []).length > 0;
         if (activeFilter === "hasContent") return rev.comment && rev.comment.trim().length > 0;
-        return true; // "all"
+        return true;
     });
+
+
+    const handleToggleReviewHelpful = async (review) => {
+        try {
+            const token = localStorage.getItem("token");
+            const userId = localStorage.getItem("authId");
+
+            let updatedReview;
+
+            if (review.helpfulByCurrentUser) {
+                updatedReview = await unmarkReviewHelpful(token, review.reviewId, userId);
+            } else {
+                updatedReview = await markReviewHelpful(token, review.reviewId, userId);
+            }
+
+            setReviews(prev =>
+                prev.map(item =>
+                    item.reviewId === updatedReview.reviewId ? updatedReview : item
+                )
+            );
+        } catch (error) {
+            console.error("Toggle review helpful failed:", error);
+            alert(error.response?.data?.message || "Không thể thao tác đánh giá này");
+        }
+    };
 
     // Xử lý phân trang cho danh sách đã lọc (3 đánh giá trên 1 trang)
     const [currentPage, setCurrentPage] = useState(1);
@@ -184,7 +246,7 @@ export default function ServiceDetail() {
     const finalPrice =
         selectedPackage?.basePrice
             ? Number(selectedPackage.basePrice).toLocaleString("vi-VN") + "đ"
-                : "0đ";
+            : "0đ";
 
     const bookingData = {
         serviceId: serviceDetail?.serviceId,
@@ -230,6 +292,35 @@ export default function ServiceDetail() {
         }
     };
 
+
+    const handleChatNow = async () => {
+        try {
+            if (!user?.authId || !token) {
+                navigate("/login");
+                return;
+            }
+
+            if (!serviceDetail?.providerId) {
+                alert("Không tìm thấy nhà cung cấp.");
+                return;
+            }
+
+            const res = await createStoreCustomerRoom(token, {
+                providerId: serviceDetail.providerId,
+                customerId: user.authId,
+            });
+
+            navigate("/user/chat", {
+                state: {
+                    openedRoomId: res.data.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("Open chat failed:", error);
+            alert("Không thể mở đoạn chat.");
+        }
+    };
+
     return (
         <div className="min-h-screen bg-[#F5EFEB] text-[#2F416D] pb-12px select-none">
 
@@ -262,14 +353,14 @@ export default function ServiceDetail() {
                         {/* Bên trái: Ảnh sản phẩm & Chia sẻ */}
                         <div className="lg:col-span-4 space-y-4">
                             <div className="w-full aspect-square bg-[#F5EFEB] rounded-md overflow-hidden relative border border-[#CBD9E6]">
-                              <img src={activeImg} alt={serviceDetail?.name} className="w-full h-full object-cover" />
+                                <img src={activeImg} alt={serviceDetail?.name} className="w-full h-full object-cover" />
                                 <div className="absolute top-2 left-2 bg-[#2F416D] text-white text-[10px] font-bold px-2 py-0.5 rounded-xs uppercase">
                                     {service.badge}
                                 </div>
                             </div>
                             {/* Hàng ảnh phụ */}
                             <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                               {(serviceDetail?.images || []).map((img) => (
+                                {(serviceDetail?.images || []).map((img) => (
                                     <button
                                         key={img.imageId}
                                         onMouseEnter={() =>
@@ -278,11 +369,10 @@ export default function ServiceDetail() {
                                         onClick={() =>
                                             setActiveImg(`http://localhost:8080${img.imageUrl}`)
                                         }
-                                        className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${
-                                            activeImg === `http://localhost:8080${img.imageUrl}`
-                                                ? "border-[#2F416D]"
-                                                : "border-transparent hover:border-[#587C8D]"
-                                        }`}
+                                        className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${activeImg === `http://localhost:8080${img.imageUrl}`
+                                            ? "border-[#2F416D]"
+                                            : "border-transparent hover:border-[#587C8D]"
+                                            }`}
                                     >
                                         <img
                                             src={`http://localhost:8080${img.imageUrl}`}
@@ -303,7 +393,7 @@ export default function ServiceDetail() {
                         <div className="lg:col-span-8 flex flex-col justify-between space-y-5">
                             <div className="space-y-4">
                                 <h1 className="text-lg sm:text-xl font-bold text-[#2F416D] leading-snug">
-                                 {serviceDetail?.name}
+                                    {serviceDetail?.name}
                                 </h1>
 
                                 {/* Thanh thông số Đánh Giá / Số lượng bán */}
@@ -336,11 +426,7 @@ export default function ServiceDetail() {
                                         <span className="text-[#587C8D]">Khu vực hỗ trợ: </span>
                                         <strong className="text-[#2F416D] font-semibold">{service.location}</strong>
                                     </div>
-                                    <div className="flex items-center gap-2 text-[#2F416D]">
-                                        <ShieldCheck size={15} className="text-[#587C8D]" />
-                                        <span className="text-[#587C8D]">PetCare đảm bảo: </span>
-                                        <span className="font-medium">Uy tín và an toàn tuyệt đối cho thú cưng của bạn</span>
-                                    </div>
+
                                 </div>
 
                                 {/* CHỌN PHÂN LOẠI CƠ CẤU GÓI */}
@@ -352,11 +438,10 @@ export default function ServiceDetail() {
                                                 key={pkg.packageId}
                                                 onClick={() => setSelectedOpt(pkg.packageId)}
                                                 className={`grid grid-cols-12 items-center cursor-pointer border border-[#CBD9E6] rounded transition-all
-                                                ${
-                                                    selectedOpt === pkg.packageId
+                                                ${selectedOpt === pkg.packageId
                                                         ? "bg-[#F5EFEB]"
                                                         : "hover:bg-gray-50"
-                                                }
+                                                    }
                                                 ${index !== packages.length - 1 ? "border border-[#CBD9E6]" : ""}
                                                 `}
                                             >
@@ -384,19 +469,19 @@ export default function ServiceDetail() {
                                     </div>
                                 </div>
 
-{/* GHI CHÚ CHO NHÀ CUNG CẤP */}
-<div className="space-y-1 pt-2">
-    <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
-        <FileText size={13} /> Ghi chú
-    </label>
-    <textarea
-        rows={2}
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-        placeholder="Cún nhát người lạ, yêu cầu đặc biệt..."
-        className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] resize-none placeholder-[#CBD9E6]"
-    />
-</div>
+                                {/* GHI CHÚ CHO NHÀ CUNG CẤP */}
+                                <div className="space-y-1 pt-2">
+                                    <label className="flex items-center gap-1 text-[11px] font-bold text-[#587C8D] uppercase">
+                                        <FileText size={13} /> Ghi chú
+                                    </label>
+                                    <textarea
+                                        rows={2}
+                                        value={note}
+                                        onChange={(e) => setNote(e.target.value)}
+                                        placeholder="Ghi chú của bạn nếu có ..."
+                                        className="w-full px-2.5 py-2 bg-white border border-[#CBD9E6] rounded-md text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] resize-none placeholder-[#CBD9E6]"
+                                    />
+                                </div>
 
                             </div>
 
@@ -409,11 +494,10 @@ export default function ServiceDetail() {
                                 <div className="flex items-center gap-3 w-full sm:w-auto">
                                     <button
                                         onClick={handleToggleFavorite}
-                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${
-                                            isLiked
-                                                ? "bg-red-50 border-red-300 text-red-500"
-                                                : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
-                                        }`}
+                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${isLiked
+                                            ? "bg-red-50 border-red-300 text-red-500"
+                                            : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
+                                            }`}
                                     >
                                         <Heart
                                             size={15}
@@ -421,9 +505,9 @@ export default function ServiceDetail() {
                                         />
                                         {isLiked ? "Đã yêu thích" : "Thêm yêu thích"}
                                     </button>
-                                   <button
+                                    <button
                                         onClick={() => navigate(`/user/booking/${service.id}`, {
-                                           state: bookingData
+                                            state: bookingData
                                         })}
                                         className="flex-1 sm:flex-none px-8 py-3 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98"
                                     >
@@ -441,97 +525,97 @@ export default function ServiceDetail() {
 
                     {/* KHỐI TRÁI (RỘNG 8 CỘT): CHI TIẾT DỊCH VỤ & PHẢN HỒI KHÁCH HÀNG */}
                     <div className="lg:col-span-8 space-y-2">
-{/* Chi tiết mô tả dịch vụ */}
-<div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-4">
-   <h3 className="text-base font-bold bg-[#F5EFEB] p-3 text-[#2F416D] rounded-sm border-l-4 border-[#2F416D]">
-        Mô tả chi tiết dịch vụ
-    </h3>
+                        {/* Chi tiết mô tả dịch vụ */}
+                        <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-4">
+                            <h3 className="text-base font-bold bg-[#F5EFEB] p-3 text-[#2F416D] rounded-sm border-l-4 border-[#2F416D]">
+                                Mô tả chi tiết dịch vụ
+                            </h3>
 
-    {serviceDetail ? (
-        <div className="text-xs sm:text-sm text-[#2F416D] leading-relaxed space-y-6 px-1">
+                            {serviceDetail ? (
+                                <div className="text-xs sm:text-sm text-[#2F416D] leading-relaxed space-y-6 px-1">
 
-            {/* Mô tả */}
-            {serviceDetail.description && (
-                <div>
-                    <p className="text-[#2F416D]/90 whitespace-pre-line">
-                        {serviceDetail.description}
-                    </p>
-                </div>
-            )}
+                                    {/* Mô tả */}
+                                    {serviceDetail.description && (
+                                        <div>
+                                            <p className="text-[#2F416D]/90 whitespace-pre-line">
+                                                {serviceDetail.description}
+                                            </p>
+                                        </div>
+                                    )}
 
-            {/* Quy trình */}
-            {serviceDetail.steps && (
-                <div>
-                    <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
-                    <ListOrdered size={13} className="text-[#587C8D]" />
-                    Quy trình thực hiện
-                </h4>
+                                    {/* Quy trình */}
+                                    {serviceDetail.steps && (
+                                        <div>
+                                            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                                                <ListOrdered size={13} className="text-[#587C8D]" />
+                                                Quy trình thực hiện
+                                            </h4>
 
-                <div className="flex gap-2.5 py-2 items-start text-sm whitespace-pre-line">
-                        {serviceDetail.steps}
-                    </div>
-                </div>
-            )}
+                                            <div className="flex gap-2.5 py-2 items-start text-sm whitespace-pre-line">
+                                                {serviceDetail.steps}
+                                            </div>
+                                        </div>
+                                    )}
 
-            {/* Điều kiện */}
-            {serviceDetail.condition && (
-                <div className="">
-                    <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
-                        <FileText size={13} className="text-[#587C8D]" />
-                        Điều kiện áp dụng
-                    </h4>
+                                    {/* Điều kiện */}
+                                    {serviceDetail.condition && (
+                                        <div className="">
+                                            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                                                <FileText size={13} className="text-[#587C8D]" />
+                                                Điều kiện áp dụng
+                                            </h4>
 
-                    <div className="p-2 text-sm whitespace-pre-line">
-                        {serviceDetail.condition}
-                    </div>
-                </div>
-            )}
+                                            <div className="p-2 text-sm whitespace-pre-line">
+                                                {serviceDetail.condition}
+                                            </div>
+                                        </div>
+                                    )}
 
-            {/* Chính sách */}
-            {serviceDetail.policy && (
-                <div>
-      <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
-                <ShieldCheck size={13} className="text-[#587C8D]" />
-                Chính sách bảo hành dịch vụ
-            </h4>
+                                    {/* Chính sách */}
+                                    {serviceDetail.policy && (
+                                        <div>
+                                            <h4 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
+                                                <ShieldCheck size={13} className="text-[#587C8D]" />
+                                                Chính sách bảo hành dịch vụ
+                                            </h4>
 
-                    <div className="p-2 whitespace-pre-line text-sm">
-                        {serviceDetail.policy}
-                    </div>
-                </div>
-            )}
+                                            <div className="p-2 whitespace-pre-line text-sm">
+                                                {serviceDetail.policy}
+                                            </div>
+                                        </div>
+                                    )}
 
-            {/* Ghi chú */}
-            {serviceDetail.notes && (
-                <div className="bg-[#F5EFEB] border border-[#CBD9E6] p-4 rounded-md space-y-1.5 text-sm text-[#2F416D]">
-                    <h4 className="font-bold text-[#2F416D] mb-1">
-                        Lưu ý sử dụng dịch vụ
-                    </h4>
+                                    {/* Ghi chú */}
+                                    {serviceDetail.notes && (
+                                        <div className="bg-[#F5EFEB] border border-[#CBD9E6] p-4 rounded-md space-y-1.5 text-sm text-[#2F416D]">
+                                            <h4 className="font-bold text-[#2F416D] mb-1">
+                                                Lưu ý sử dụng dịch vụ
+                                            </h4>
 
-                   <div className="space-y-1">
-                        {serviceDetail.notes.split("\n").map((line, index) => (
-                            line.trim() && (
-                                <div key={index} className="flex gap-2">
-                                    <span>•</span>
-                                    <span>{line}</span>
+                                            <div className="space-y-1">
+                                                {serviceDetail.notes.split("\n").map((line, index) => (
+                                                    line.trim() && (
+                                                        <div key={index} className="flex gap-2">
+                                                            <span>•</span>
+                                                            <span>{line}</span>
+                                                        </div>
+                                                    )
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
                                 </div>
-                            )
-                        ))}
-                    </div>
-                </div>
-            )}
-        </div>
-    ) : (
-        <div className="py-10 text-center text-sm text-[#587C8D]">
-            Đang tải thông tin dịch vụ...
-        </div>
-    )}
-</div>
+                            ) : (
+                                <div className="py-10 text-center text-sm text-[#587C8D]">
+                                    Đang tải thông tin dịch vụ...
+                                </div>
+                            )}
+                        </div>
                         {/* ĐÁNH GIÁ & BÌNH LUẬN KHÁCH HÀNG (CẬP NHẬT CHUẨN SHOPEE) */}
                         <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-6">
                             <h3 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
                                 <MessageSquare size={14} className="text-[#587C8D]" />
-                                <span>Đánh giá của khách hàng ({service.reviewCount})</span>
+                                <span>Đánh giá của khách hàng ({reviews.length})</span>
                             </h3>
 
                             {/* BẢNG THỐNG KÊ VÀ BỘ LỌC CHUẨN SHOPEE */}
@@ -552,7 +636,7 @@ export default function ServiceDetail() {
                                         onClick={() => handleFilterChange("all")}
                                         className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === "all" ? "bg-teal/40 border-[#CBD9E6] text-black font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                     >
-                                        Tất Cả ({service.reviews.length})
+                                        Tất Cả ({reviews.length})
                                     </button>
                                     {[5, 4, 3, 2, 1].map((star) => (
                                         <button
@@ -560,20 +644,20 @@ export default function ServiceDetail() {
                                             onClick={() => handleFilterChange(`${star}star`)}
                                             className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === `${star}star` ? "bg-red-500 border-red-500 text-white font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                         >
-                                            {star} Sao ({service.reviews.filter(r => r.rating === star).length})
+                                            {star} Sao ({reviews.filter(r => r.rating === star).length})
                                         </button>
                                     ))}
                                     <button
                                         onClick={() => handleFilterChange("hasImage")}
                                         className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === "hasImage" ? "bg-red-500 border-red-500 text-white font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                     >
-                                        Có Hình Ảnh ({service.reviews.filter(r => r.images?.length > 0).length})
+                                        Có Hình Ảnh ({reviews.filter(r => r.imageUrls?.length > 0).length})
                                     </button>
                                     <button
                                         onClick={() => handleFilterChange("hasContent")}
                                         className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === "hasContent" ? "bg-red-500 border-red-500 text-white font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                     >
-                                        Có Bình Luận ({service.reviews.filter(r => r.comment?.trim().length > 0).length})
+                                        Có Bình Luận ({reviews.filter(r => r.comment?.trim().length > 0).length})
                                     </button>
                                 </div>
                             </div>
@@ -586,7 +670,7 @@ export default function ServiceDetail() {
                                     </div>
                                 ) : (
                                     currentReviews.map((rev) => (
-                                        <div key={rev.id} className="border-b border-[#CBD9E6]/40 pb-6 last:border-0 last:pb-0 text-xs flex flex-col gap-3">
+                                        <div key={rev.reviewId} className="border-b border-[#CBD9E6]/40 pb-6 last:border-0 last:pb-0 text-xs flex flex-col gap-3">
 
                                             {/* Phần thông tin của User */}
                                             <div className="flex gap-3">
@@ -596,8 +680,13 @@ export default function ServiceDetail() {
 
                                                 <div className="flex-1 space-y-1">
                                                     <div className="flex items-center justify-between">
-                                                        <span className="font-bold text-[#2F416D] text-[13px]">{maskName(rev.user)}</span>
-                                                        <span className="text-[10px] text-[#587C8D]">{rev.date}</span>
+                                                        <span className="font-bold text-[#2F416D] text-[13px]">
+                                                            {rev.displayName || "Khách hàng ẩn danh"}
+                                                        </span>
+
+                                                        <span className="text-[10px] text-[#587C8D]">
+                                                            {formatReviewDate(rev.createdAt)}
+                                                        </span>
                                                     </div>
 
                                                     <div className="flex items-center gap-2">
@@ -614,35 +703,66 @@ export default function ServiceDetail() {
                                                     </p>
 
                                                     {/* Hiển thị hình ảnh từ đánh giá khách */}
-                                                    {rev.images && rev.images.length > 0 && (
+                                                    {(rev.images || rev.imageUrls || []).length > 0 && (
                                                         <div className="flex flex-wrap gap-2 pt-2">
-                                                            {rev.images.map((imgUrl, imgIdx) => (
+                                                            {(rev.images || rev.imageUrls || []).map((imgUrl, imgIdx) => (
                                                                 <div
                                                                     key={imgIdx}
-                                                                    onClick={() => setPreviewImage(imgUrl)}
+                                                                    onClick={() => setPreviewImage(imgUrl.startsWith("http") ? imgUrl : `${BASE_URL}${imgUrl}`)}
                                                                     className="w-20 h-20 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] hover:border-red-500 transition-all cursor-zoom-in shrink-0"
                                                                 >
-                                                                    <img src={imgUrl} alt="Review" className="w-full h-full object-cover" />
+                                                                    <img
+                                                                        src={imgUrl.startsWith("http") ? imgUrl : `${BASE_URL}${imgUrl}`}
+                                                                        alt="Review"
+                                                                        className="w-full h-full object-cover"
+                                                                    />
                                                                 </div>
                                                             ))}
                                                         </div>
                                                     )}
+                                                    <button
+                                                        onClick={() => handleToggleReviewHelpful(rev)}
+                                                        disabled={Number(rev.userId) === Number(localStorage.getItem("authId"))}
+                                                        className={`mt-2 flex items-center gap-1 text-[11px] font-semibold transition-colors ${rev.helpfulByCurrentUser
+                                                            ? "text-blue-600"
+                                                            : "text-[#587C8D] hover:text-blue-600"
+                                                            } disabled:opacity-40 disabled:cursor-not-allowed`}
+                                                    >
+                                                        <ThumbsUp
+                                                            size={14}
+                                                            className={rev.helpfulByCurrentUser ? "fill-current" : ""}
+                                                        />
+
+                                                        <span>
+                                                            {rev.helpfulByCurrentUser ? "Hữu ích" : "Hữu ích"}
+                                                        </span>
+
+                                                        <span>({rev.helpfulCount || 0})</span>
+                                                    </button>
                                                 </div>
                                             </div>
 
                                             {/* PHẢN HỒI TỪ NHÀ CUNG CẤP (SHOP PHẢN HỒI) */}
                                             {rev.reply && (
                                                 <div className="ml-12 bg-[#F5EFEB] border-l-2 border-[#2F416D] p-3 rounded-r-md space-y-1">
-                                                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#2F416D]">
-                                                        <CornerDownRight size={14} className="text-[#587C8D]" />
-                                                        Phản hồi của nhà cung cấp
+                                                    <div className="flex items-center justify-between">
+                                                        <div className="flex items-center gap-1.5 text-xs font-bold text-[#2F416D]">
+                                                            <CornerDownRight size={14} className="text-[#587C8D]" />
+                                                            Phản hồi của nhà cung cấp
+                                                        </div>
+
+                                                        {rev.replyAt && (
+                                                            <span className="text-[10px] text-[#587C8D]">
+                                                                {new Date(rev.replyAt).toLocaleDateString("vi-VN")}
+                                                            </span>
+                                                        )}
                                                     </div>
+
                                                     <p className="text-[#587C8D] text-xs leading-relaxed pl-5">
                                                         {rev.reply}
                                                     </p>
                                                 </div>
                                             )}
-
                                         </div>
                                     ))
                                 )}
@@ -679,10 +799,10 @@ export default function ServiceDetail() {
                         <div className="flex items-center gap-3 border-b border-[#F5EFEB] pb-4">
                             <div className="relative shrink-0">
                                 <img src={
-                                            provider?.avatarUrl
-                                                ? `${BASE_URL}${provider.avatarUrl}`
-                                                : "/default-avatar.png"
-                                        }
+                                    provider?.avatarUrl
+                                        ? `${BASE_URL}${provider.avatarUrl}`
+                                        : "/default-avatar.png"
+                                }
                                     alt={provider?.businessName} className="w-12 h-12 rounded-full object-cover border border-[#CBD9E6]" />
                             </div>
                             <div className="flex-1 min-w-0">
@@ -716,11 +836,14 @@ export default function ServiceDetail() {
 
                         {/* KHU VỰC NÚT ĐIỀU HƯỚNG MỚI BỔ SUNG CHO SHOP */}
                         <div className="pt-3 border-t border-dashed border-[#CBD9E6] grid grid-cols-2 gap-2">
-                            <button className="px-3 py-2 border border-[#2F416D] text-[#2F416D] hover:bg-[#F5EFEB] rounded-md font-bold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-98">
+                            <button
+                                onClick={handleChatNow}
+                                className="px-3 py-2 border border-[#2F416D] text-[#2F416D] hover:bg-[#F5EFEB] rounded-md font-bold text-xs flex items-center justify-center gap-1.5 transition-colors active:scale-98"
+                            >
                                 <MessageCircle size={14} />
                                 Chat Ngay
                             </button>
-                           <button
+                            <button
                                 onClick={() => navigate(`/user/provider-store/${serviceDetail.providerId}`)}
                                 className="px-3 py-2 bg-[#2F416D] text-white hover:bg-[#2F416D]/90 rounded-md font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-xs active:scale-98"
                             >

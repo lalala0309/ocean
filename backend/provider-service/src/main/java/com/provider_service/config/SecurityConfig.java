@@ -6,6 +6,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
@@ -42,6 +43,15 @@ public class SecurityConfig {
         return new JwtAuthenticationFilter(jwtService);
     }
 
+    @Bean
+    public WebSecurityCustomizer webSecurityCustomizer() {
+        return web -> web.ignoring()
+                .requestMatchers(
+                        "/api/providers/internal/**",
+                        "/api/providers/internal/chat/**",
+                        "/error");
+    }
+
     /**
      * Configure the security filter chain
      */
@@ -55,6 +65,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                         // API nội bộ cho search-service gọi
+                        .requestMatchers("/api/providers/internal/chat/**").permitAll()
                         .requestMatchers("/api/providers/internal/**").permitAll()
 
                         // Public API

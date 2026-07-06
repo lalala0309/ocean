@@ -139,13 +139,13 @@ export default function ProviderStore() {
                 setSelectedService("all");
 
                 if (providerCategories.length > 0) {
-                const allServices = await Promise.all(
-                    providerCategories.map((category) =>
-                    getStoreServicesByCategory(category.categoryId)
-                    )
-                );
+                    const allServices = await Promise.all(
+                        providerCategories.map((category) =>
+                            getStoreServicesByCategory(category.categoryId)
+                        )
+                    );
 
-                setServices(filterServicesByProvider(allServices.flat()));
+                    setServices(filterServicesByProvider(allServices.flat()));
                 }
 
             } catch (error) {
@@ -272,36 +272,35 @@ export default function ProviderStore() {
                                             {store?.description || "Cửa hàng chưa cập nhật mô tả"}
                                         </p>
 
-                            <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
+                                        <div className="mt-2 flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
 
-                                {/* Rating */}
-                                <span className="flex items-center gap-1">
-                                    <Star size={14} className="text-amber-500 fill-amber-400" />
-                                    {store?.ratingAvg ?? 0}
-                                    <span className="text-slate-500">
-                                        ({store?.ratingCount ?? 0} đánh giá)
-                                    </span>
-                                </span>
+                                            {/* Rating */}
+                                            <span className="flex items-center gap-1">
+                                                <Star size={14} className="text-amber-500 fill-amber-400" />
+                                                {store?.ratingAvg ?? 0}
+                                                <span className="text-slate-500">
+                                                    ({store?.ratingCount ?? 0} đánh giá)
+                                                </span>
+                                            </span>
 
-                                {/* Phone */}
-                                <span className="flex items-center gap-1">
-                                    <Phone size={14} className="text-teal" />
-                                    {store?.shopPhone || "Chưa cập nhật"}
-                                </span>
+                                            {/* Phone */}
+                                            <span className="flex items-center gap-1">
+                                                <Phone size={14} className="text-teal" />
+                                                {store?.shopPhone || "Chưa cập nhật"}
+                                            </span>
 
-                                {/* Status */}
-                              <span className="flex items-center gap-1 font-semibold">
-                                    <span
-                                        className={`h-2.5 w-2.5 rounded-full ${
-                                            store?.isOpen ? "bg-emerald-500" : "bg-red-500"
-                                        }`}
-                                    />
-                                    <span className={store?.isOpen ? "text-emerald-600" : "text-red-500"}>
-                                        {store?.isOpen ? "Đang mở cửa" : "Tạm đóng"}
-                                    </span>
-                                </span>
+                                            {/* Status */}
+                                            <span className="flex items-center gap-1 font-semibold">
+                                                <span
+                                                    className={`h-2.5 w-2.5 rounded-full ${store?.isOpen ? "bg-emerald-500" : "bg-red-500"
+                                                        }`}
+                                                />
+                                                <span className={store?.isOpen ? "text-emerald-600" : "text-red-500"}>
+                                                    {store?.isOpen ? "Đang mở cửa" : "Tạm đóng"}
+                                                </span>
+                                            </span>
 
-                            </div>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -326,11 +325,10 @@ export default function ProviderStore() {
                             (tab, index) => (
                                 <button
                                     key={tab}
-                                    className={`pb-3 ${
-                                        index === 1
+                                    className={`pb-3 ${index === 1
                                             ? "border-b-2 border-navy text-navy"
                                             : "text-navy/45"
-                                    }`}
+                                        }`}
                                 >
                                     {tab}
                                 </button>
@@ -436,11 +434,10 @@ export default function ProviderStore() {
                                                                 : [...prev, item.id]
                                                         );
                                                     }}
-                                                    className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all ${
-                                                        favorites.includes(item.id)
+                                                    className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all ${favorites.includes(item.id)
                                                             ? "border-red-300 bg-red-50 text-red-500"
                                                             : "border-pink-200 text-pink-500 hover:bg-pink-50"
-                                                    }`}
+                                                        }`}
                                                 >
                                                     <Heart size={16} fill="none" />
                                                 </button>
@@ -464,11 +461,10 @@ export default function ProviderStore() {
                                     <button
                                         disabled={!canPrev}
                                         onClick={() => setCategoryPage((prev) => prev - 1)}
-                                        className={`flex h-9 w-9 items-center justify-center rounded-full border ${
-                                            canPrev
+                                        className={`flex h-9 w-9 items-center justify-center rounded-full border ${canPrev
                                                 ? "border-sky/30 bg-white text-navy hover:bg-beige"
                                                 : "border-sky/20 bg-gray-50 text-navy/25"
-                                        }`}
+                                            }`}
                                     >
                                         <ChevronLeft size={17} />
                                     </button>
@@ -476,11 +472,10 @@ export default function ProviderStore() {
                                     <button
                                         disabled={!canNext}
                                         onClick={() => setCategoryPage((prev) => prev + 1)}
-                                        className={`flex h-9 w-9 items-center justify-center rounded-full border ${
-                                            canNext
+                                        className={`flex h-9 w-9 items-center justify-center rounded-full border ${canNext
                                                 ? "border-sky/30 bg-white text-navy hover:bg-beige"
                                                 : "border-sky/20 bg-gray-50 text-navy/25"
-                                        }`}
+                                            }`}
                                     >
                                         <ChevronRight size={17} />
                                     </button>
@@ -511,11 +506,10 @@ export default function ProviderStore() {
                                                 const serviceData = await getStoreServicesByCategory(item.id);
                                                 setServices(filterServicesByProvider(serviceData));
                                             }}
-                                            className={`flex h-[72px] items-center rounded-xl border bg-white px-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${
-                                                selectedService === item.id
+                                            className={`flex h-[72px] items-center rounded-xl border bg-white px-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${selectedService === item.id
                                                     ? "border-blue-500 ring-1 ring-blue-500/40"
                                                     : "border-sky/30"
-                                            }`}
+                                                }`}
                                         >
                                             {isAll ? (
                                                 <div className="flex items-center gap-3">
@@ -556,60 +550,60 @@ export default function ProviderStore() {
                         </section>
 
 
-                    {/* Packages */}
-                    <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
-                        <div className="mb-4 flex items-center justify-between">
-                            <h2 className="text-[18px] font-extrabold text-navy">
-                                Dịch vụ:{" "}
-                                <span className="text-blue-600">
-                                    {selectedService === "all"
-                                        ? "Tất cả dịch vụ"
-                                        : selectedCategory?.name}
-                                </span>
-                            </h2>
+                        {/* Packages */}
+                        <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
+                            <div className="mb-4 flex items-center justify-between">
+                                <h2 className="text-[18px] font-extrabold text-navy">
+                                    Dịch vụ:{" "}
+                                    <span className="text-blue-600">
+                                        {selectedService === "all"
+                                            ? "Tất cả dịch vụ"
+                                            : selectedCategory?.name}
+                                    </span>
+                                </h2>
 
-                            <button className="rounded-xl border border-sky/30 bg-white px-4 py-2 text-[13px] font-semibold text-navy hover:bg-beige">
-                                Mới nhất
-                                <ChevronDown className="ml-1 inline h-4 w-4" />
-                            </button>
-                        </div>
+                                <button className="rounded-xl border border-sky/30 bg-white px-4 py-2 text-[13px] font-semibold text-navy hover:bg-beige">
+                                    Mới nhất
+                                    <ChevronDown className="ml-1 inline h-4 w-4" />
+                                </button>
+                            </div>
 
-                        <div className="grid grid-cols-5 gap-2">
-                            {services.map((item) => (
-                                <ServiceCard
-                                    key={item.serviceId}
-                                    item={{
-                                        id: item.serviceId,
-                                        serviceId: item.serviceId,
-                                        title: item.name,
-                                        image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
-                                        location: store?.shopName || "Cửa hàng",
-                                        rating: item.rating ?? store?.ratingAvg ?? 0,
-                                        reviewCount: item.booked ?? store?.ratingCount ?? 0,
-                                        price: item.price || "Liên hệ",
-                                        oldPrice: item.oldPrice,
-                                        badge: item.tag,
-                                        provider: {
-                                            profileId: profileId,
-                                            name: store?.shopName || "Cửa hàng",
-                                            avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
-                                            verified: true,
-                                        },
-                                    }}
-                                    isFavorite={favoriteIds.has(item.serviceId)}
-                                    onToggleFavorite={handleToggleFavorite}
-                                />
-                            ))}
-                        </div>
+                            <div className="grid grid-cols-5 gap-2">
+                                {services.map((item) => (
+                                    <ServiceCard
+                                        key={item.serviceId}
+                                        item={{
+                                            id: item.serviceId,
+                                            serviceId: item.serviceId,
+                                            title: item.name,
+                                            image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
+                                            location: store?.shopName || "Cửa hàng",
+                                            rating: item.rating ?? store?.ratingAvg ?? 0,
+                                            reviewCount: item.booked ?? store?.ratingCount ?? 0,
+                                            price: item.price || "Liên hệ",
+                                            oldPrice: item.oldPrice,
+                                            badge: item.tag,
+                                            provider: {
+                                                profileId: profileId,
+                                                name: store?.shopName || "Cửa hàng",
+                                                avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
+                                                verified: true,
+                                            },
+                                        }}
+                                        isFavorite={favoriteIds.has(item.serviceId)}
+                                        onToggleFavorite={handleToggleFavorite}
+                                    />
+                                ))}
+                            </div>
 
-                        <div className="mt-4 flex justify-center">
-                            <button className="flex items-center gap-2 rounded-xl border border-sky/30 bg-white px-10 py-2.5 text-[13px] font-bold text-navy shadow-sm hover:bg-beige">
-                                Xem thêm gói dịch vụ
-                                <ChevronDown size={16} />
-                            </button>
-                        </div>
-                    </section>
-                        </>
+                            <div className="mt-4 flex justify-center">
+                                <button className="flex items-center gap-2 rounded-xl border border-sky/30 bg-white px-10 py-2.5 text-[13px] font-bold text-navy shadow-sm hover:bg-beige">
+                                    Xem thêm gói dịch vụ
+                                    <ChevronDown size={16} />
+                                </button>
+                            </div>
+                        </section>
+                    </>
 
 
                     <p className="mt-2 text-[10px] text-navy/30">

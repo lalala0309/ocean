@@ -8,12 +8,14 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import com.provider_service.dto.AuthLocationDTO;
 import com.provider_service.dto.AuthUserInfoDTO;
 import com.provider_service.dto.CreateEmployeeRequestDTO;
 import com.provider_service.dto.CreateEmployeeResponseDTO;
 import com.provider_service.dto.CreateProviderOwnerRequestDTO;
 import com.provider_service.dto.CreateProviderOwnerResponseDTO;
 import com.provider_service.dto.UpdateUserInfoRequestDTO;
+import java.util.List;
 
 @FeignClient(name = "AUTH-SERVICE")
 public interface AuthClient {
@@ -43,4 +45,10 @@ public interface AuthClient {
     AuthUserInfoDTO updateUserStatus(
             @PathVariable("authId") Long authId,
             @RequestParam("status") String status);
+
+        //Lấy vị trí bn auth
+        @GetMapping("/api/auth/internal/locations")
+        List<AuthLocationDTO> getLocationsByAuthIds(
+                @RequestParam("authIds") List<Long> authIds
+        );
 }

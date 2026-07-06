@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="UTF-8" />
+    <title>Ocean Chat Test</title>
+</head>
+
+<body>
+    <h2>Ocean Chat WebSocket Test</h2>
+
+    <button onclick="connect()">Connect</button>
+    <button onclick="sendMessage()">Send Message</button>
+    <button onclick="typingStart()">Typing Start</button>
+    <button onclick="typingStop()">Typing Stop</button>
+    <button onclick="online()">Online</button>
+    <button onclick="offline()">Offline</button>
+    <button onclick="readRoom()">Read Room</button>
+    <button onclick="sendReplyMessage()">Send Reply Message</button>
+
+    <pre id="log"></pre>
+
+    <script src="https://cdn.jsdelivr.net/npm/sockjs-client@1/dist/sockjs.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@stomp/stompjs@7/bundles/stomp.umd.min.js"></script>
+
+    <script>
+        let client;
+        let latestMessageId = null;
+
+        function log(message) {
+            document.getElementById("log").textContent += message + "\n";
+        }
+
+        function connect() {
+            client = new StompJs.Client({
+                webSocketFactory: () => new SockJS("http://localhost:8090/ws-chat"),
+                connectHeaders: {
+                    userId: "14"
+                },
+                reconnectDelay: 5000,
+                debug: (str) => console.log(str),
+                onConnect: () => {
+                    log("Connected");
+
+                    client.subscribe("/topic/chat/presence", (message) => {
+                        log("Presence event: " + message.body);
+                    });
+
+                    client.subscribe("/topic/chat/rooms/1", (message) => {
+                        log("Message event: " + message.body);
+
+                        const event = JSON.parse(message.body);
+
+                        if (event.message?.messageId) {
+                            latestMessageId = event.message.messageId;
+                            log("Latest messageId = " + latestMessageId);
+                        }
+                    });
+
+                    client.subscribe("/topic/chat/rooms/1/read", (message) => {
+                        log("Read event: " + message.body);
+                    });
+
+                    client.subscribe("/topic/chat/rooms/1/typing", (message) => {
+                        log("Typing event: " + message.body);
+                    });
+                }
+            });
+
+            client.activate();
+        }
+
+        function sendMessage() {
+            client.publish({
+                destination: "/app/chat.send",
+                body: JSON.stringify({
+                    roomId: 1,
+                    senderId: 14,
+                    messageType: "TEXT",
+                    content: "Xin chào 👋🐶😄❤️🔥"
+                })
+            });
+
+            log("Sent emoji message");
+        }
+
+        function typingStart() {
+            client.publish({
+                destination: "/app/chat.typing",
+                body: JSON.stringify({
+                    roomId: 1,
+                    userId: 14,
+                    displayName: "hihi",
+                    typing: true
+                })
+            });
+            log("Sent typing start");
+        }
+
+        function typingStop() {
+            client.publish({
+                destination: "/app/chat.typing",
+                body: JSON.stringify({
+                    roomId: 1,
+                    userId: 14,
+                    displayName: "hihi",
+                    typing: false
+                })
+            });
+            log("Sent typing stop");
+        }
+
+        function online() {
+            client.publish({
+                destination: "/app/chat.online",
+                body: JSON.stringify({
+                    userId: 14
+                })
+            });
+
+            log("Sent online");
+        }
+
+        function offline() {
+            client.publish({
+                destination: "/app/chat.offline",
+                body: JSON.stringify({
+                    userId: 14
+                })
+            });
+
+            log("Sent offline");
+        }
+
+        function readRoom() {
+            client.publish({
+                destination: "/app/chat.read",
+                body: JSON.stringify({
+                    roomId: 1,
+                    userId: 14
+                })
+            });
+
+            log("Sent read room");
+        }
+
+        function sendReplyMessage() {
+            if (!latestMessageId) {
+                log("Chưa có tin nhắn mới nhất để reply");
+                return;
+            }
+
+            client.publish({
+                destination: "/app/chat.send",
+                body: JSON.stringify({
+                    roomId: 1,
+                    senderId: 14,
+                    messageType: "TEXT",
+                    content: "Mình đang trả lời tin nhắn mới nhất nè",
+                    replyToMessageId: latestMessageId
+                })
+            });
+
+            log("Sent reply message to messageId = " + latestMessageId);
+        }
+    </script>
+</body>
+
+</html>

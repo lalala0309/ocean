@@ -6,89 +6,44 @@ import {
     Star,
     Store
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getStaffReviews } from "../../api/ReviewApi";
+import { useAuth } from "../../context/AuthContext";
 
-// Dữ liệu giả lập các đánh giá kèm hình ảnh gốc của gói dịch vụ & hình ảnh thực tế nghiệm thu
-const initialReviews = [
-    {
-        id: "RV-001",
-        customer: "Phạm Thị Mai",
-        customerAvatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=100&auto=format&fit=crop&q=60",
-        service: "Dọn dẹp văn phòng",
-        packageDetail: "Gói vệ sinh chuyên sâu & Khử khuẩn định kỳ (Phòng 60m²)",
-        serviceImage: "https://images.unsplash.com/photo-1563453392212-326f5e854473?w=300&auto=format&fit=crop&q=60",
-        rating: 5,
-        comment: "Nhanh nhẹn, sạch sẽ và chu đáo. Nhân viên đến đúng giờ và dọn dẹp rất kỹ các góc khuất. Căn phòng thơm tho sạch mát rực rỡ luôn!",
-        time: "2 giờ trước",
-        serviceImages: [
-            "https://images.unsplash.com/photo-1497366216548-37526070297c?w=400&auto=format&fit=crop&q=60",
-            "https://images.unsplash.com/photo-1513694203232-719a280e022f?w=400&auto=format&fit=crop&q=60"
-        ],
-        reply: "Dạ cảm ơn chị Mai đã tin tưởng và ủng hộ dịch vụ của bọn em ạ!",
-        repliedBy: "CleanHome Ninh Kiều"
-    },
-    {
-        id: "RV-002",
-        customer: "Lê Văn Tuấn",
-        customerAvatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=100&auto=format&fit=crop&q=60",
-        service: "Vệ sinh máy lạnh",
-        packageDetail: "Vệ sinh máy lạnh treo tường Daikin 9000 BTU & Đo sạc gas",
-        serviceImage: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=300&auto=format&fit=crop&q=60",
-        rating: 4,
-        comment: "Phục vụ tốt, thợ kỹ thuật tay nghề cao, dọn dẹp máng nước kỹ càng. Điểm trừ nhẹ là thợ quên chưa tư vấn thời gian bảo dưỡng định kỳ tiếp theo cho tôi.",
-        time: "1 ngày trước",
-        serviceImages: [
-            "https://images.unsplash.com/photo-1517646287270-a5a9ca602e5c?w=400&auto=format&fit=crop&q=60"
-        ],
-        reply: null,
-        repliedBy: null
-    },
-    {
-        id: "RV-003",
-        customer: "Trần Minh Hoàng",
-        customerAvatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=100&auto=format&fit=crop&q=60",
-        service: "Spa Thú Cưng",
-        packageDetail: "Combo Tắm sấy & cắt móng tạo kiểu cho thú cưng (Mèo dưới 4kg)",
-        serviceImage: "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?w=300&auto=format&fit=crop&q=60",
-        rating: 3,
-        comment: "Cắt móng và tắm sấy ổn nhưng thời gian chờ đợi nhận lại pet hơi lâu so với lịch hẹn dự kiến.",
-        time: "3 ngày trước",
-        serviceImages: [],
-        reply: null,
-        repliedBy: null
-    },
-    {
-        id: "RV-004",
-        customer: "Nguyễn Trung Đức",
-        customerAvatar: "https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?w=100&auto=format&fit=crop&q=60",
-        service: "Sửa thiết bị",
-        packageDetail: "Sửa chữa lò vi sóng không nóng & thay tấm chắn sóng",
-        serviceImage: "https://images.unsplash.com/photo-1581092921461-eab62e97a780?w=300&auto=format&fit=crop&q=60",
-        rating: 2,
-        comment: "Nhân viên sửa xong nhưng không dọn dẹp mặt bàn bếp sạch sẽ cho tôi, còn vương lại bụi ốc vít.",
-        time: "5 ngày trước",
-        serviceImages: [],
-        reply: null,
-        repliedBy: null
-    },
-    {
-        id: "RV-005",
-        customer: "Hoàng Kim Liên",
-        customerAvatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=60",
-        service: "Dọn dẹp nhà cửa",
-        packageDetail: "Dọn dẹp căn hộ chung cư 2 phòng ngủ theo giờ",
-        serviceImage: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=300&auto=format&fit=crop&q=60",
-        rating: 1,
-        comment: "Dọn dẹp hời hợt, sàn nhà vẫn còn dính và dọn trễ giờ hẹn 30 phút mà không có một lời báo trước.",
-        time: "1 tuần trước",
-        serviceImages: [],
-        reply: "Ocean Services chân thành xin lỗi chị Liên về sự cố ca trực này. Chi nhánh đã đình chỉ công tác nhân viên trên và xin gửi tặng chị mã giảm giá 100% cho lần đặt tiếp theo ạ!",
-        repliedBy: "CleanHome Ninh Kiều"
-    }
-];
 
 export default function StaffReviews() {
-    const [reviews] = useState(initialReviews);
+const { user } = useAuth();
+    const [reviews, setReviews] = useState([]);
+    const totalReviews = reviews.length;
+
+
+    const formatReviewDate = (date) => {
+    if (!date) return "";
+
+    return new Date(date).toLocaleDateString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+    });
+};
+useEffect(() => {
+  const loadStaffReviews = async () => {
+    try {
+      const token = localStorage.getItem("token");
+      const staffUserId = user?.authId || localStorage.getItem("authId");
+
+      if (!staffUserId) return;
+
+      const data = await getStaffReviews(token, staffUserId);
+      setReviews(data || []);
+    } catch (error) {
+      console.error("LOAD STAFF REVIEWS ERROR", error);
+      setReviews([]);
+    }
+  };
+
+  loadStaffReviews();
+}, [user?.authId]);
 
     // Quản lý trạng thái bộ lọc sao và trạng thái phản hồi
     const [selectedStars, setSelectedStars] = useState("all"); // "all", "5", "4", "3", "2", "1"
@@ -104,6 +59,14 @@ export default function StaffReviews() {
         return matchesStars && matchesStatus;
     });
 
+    const averageRating =
+    reviews.length === 0
+        ? 0
+        : (
+              reviews.reduce((sum, review) => sum + review.rating, 0) /
+              reviews.length
+          ).toFixed(1);
+
     return (
         <div className="space-y-2 max-w-7xl mx-auto px-4 bg-[#F5EFEB]/30 rounded-2xl select-none animate-in fade-in duration-300">
 
@@ -111,7 +74,7 @@ export default function StaffReviews() {
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between pb-2 border-b border-[#CBD9E6]/40">
                 <div>
                     <div className="flex items-center gap-2">
-                        <h1 className="text-xl font-black text-[#2F416D] uppercase tracking-tight">Đánh giá phục vụ</h1>
+                        <h1 className="text-base font-black text-[#2F416D] uppercase tracking-tight">Đánh giá phục vụ</h1>
                     </div>
                     <p className="text-xs text-[#587C8D] font-bold mt-0.5">Danh sách phản hồi thực tế từ khách hàng kèm hình ảnh nghiệm thu dịch vụ.</p>
                 </div>
@@ -119,10 +82,12 @@ export default function StaffReviews() {
                 {/* Thanh trạng thái tổng điểm */}
                 <div className="flex items-center gap-3 bg-white border border-[#CBD9E6]/60 rounded-xl px-3 py-1.5 shadow-sm shrink-0">
                     <div className="text-right">
-                        <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#587C8D] block">Điểm trung bình</span>
-                        <span className="text-sm font-black text-[#2F416D]">4.8 / 5.0</span>
+                        <span className="text-[9px] font-extrabold uppercase text-[#587C8D] block">Điểm trung bình</span>
+                      <span className="text-sm font-black text-[#2F416D]">
+    {averageRating} / 5.0
+</span>
                     </div>
-                    <div className="rounded-lg p-2 bg-amber-50 text-amber-600">
+                    <div className="rounded-lg p-2 text-amber-600">
                         <Star size={16} fill="currentColor" className="stroke-amber-600" />
                     </div>
                 </div>
@@ -229,30 +194,27 @@ export default function StaffReviews() {
                     </div>
                 ) : (
                     filteredReviews.map((review) => (
-                        <div key={review.id} className="rounded-2xl border border-[#CBD9E6]/60 bg-white p-4.5 shadow-sm hover:shadow-md transition-shadow">
+                        <div key={review.reviewId} className="rounded-2xl border border-[#CBD9E6]/60 bg-white p-4.5 shadow-sm hover:shadow-md transition-shadow">
 
                             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
                                 {/* CỘT TRÁI (LG: 7 PHẦN): THÔNG TIN KHÁCH HÀNG & NỘI DUNG ĐÁNH GIÁ */}
-                                <div className="lg:col-span-7 flex flex-col justify-between space-y-3">
+                                <div className="lg:col-span-6 flex flex-col justify-between space-y-3">
                                     <div className="space-y-3">
                                         {/* 1. Người gửi & số sao */}
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="flex items-center gap-2.5">
-                                                <img
-                                                    src={review.customerAvatar}
-                                                    alt={review.customer}
-                                                    className="w-9 h-9 rounded-full object-cover border border-[#CBD9E6] shrink-0"
-                                                />
+<div className="w-9 h-9 rounded-full bg-[#2F416D] text-white flex items-center justify-center font-black text-sm shrink-0">
+    {(review.customerName || "K").charAt(0).toUpperCase()}
+</div>
                                                 <div>
                                                     <div className="flex items-center gap-1.5">
-                                                        <h3 className="font-extrabold text-xs sm:text-sm text-[#2F416D]">{review.customer}</h3>
+                                                        <h3 className="font-extrabold text-xs sm:text-sm text-[#2F416D]">{review.customerName}</h3>
                                                         <span className="text-[9px] font-bold uppercase text-[#587C8D] bg-[#F5EFEB] px-1.5 py-0.5 rounded">
-                                                            Mã đơn: {review.id}
+                                                            Mã đơn: SO-{review.bookingId}
                                                         </span>
                                                     </div>
-                                                    <span className="text-[10px] text-gray-400 font-bold block mt-0.5">{review.service}</span>
-                                                </div>
+                                                                                                   </div>
                                             </div>
 
                                             {/* Số sao nhận được */}
@@ -276,7 +238,6 @@ export default function StaffReviews() {
                                                     </div>
                                                 </div>
                                                 <p className="text-slate-600 font-bold leading-relaxed">{review.reply}</p>
-                                                <span className="text-[9px] text-[#587C8D] font-extrabold block text-right pt-0.5">— {review.repliedBy}</span>
                                             </div>
                                         ) : (
                                             <div className="text-[10px] font-semibold text-slate-400 flex items-center gap-1 bg-[#F5EFEB]/20 border border-dashed border-[#CBD9E6]/40 p-2.5 rounded-lg">
@@ -288,12 +249,12 @@ export default function StaffReviews() {
 
                                     {/* Mốc thời gian đặt bên dưới cùng cột trái */}
                                     <div className="flex items-center gap-1 text-[10px] font-bold text-slate-400 pt-1.5 border-t border-slate-100/60">
-                                       {review.time}
+                                       {formatReviewDate(review.createdAt)}
                                     </div>
                                 </div>
 
                                 {/* CỘT PHẢI (LG: 5 PHẦN): HÌNH ẢNH ĐỐI XỨNG (GÓI DỊCH VỤ & NGHIỆM THU THỰC TẾ) */}
-                                <div className="lg:col-span-5 flex flex-col gap-3 justify-between border-t lg:border-t-0 lg:border-l border-slate-100 pt-3 lg:pt-0 lg:pl-4">
+                                <div className="lg:col-span-6 flex flex-col gap-3 justify-between border-t lg:border-t-0 lg:border-l border-slate-100 pt-3 lg:pt-0 lg:pl-4">
 
                                     {/* A. THÔNG TIN GÓI DỊCH VỤ GỐC (Ảnh minh họa chi tiết) */}
                                     <div className="space-y-1.5">
@@ -303,18 +264,23 @@ export default function StaffReviews() {
                                         </div>
                                         <div className="flex items-center gap-2.5 bg-[#F5EFEB]/50 border border-[#CBD9E6]/40 p-2 rounded-xl">
                                             <div className="w-14 h-14 rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-100 shrink-0">
-                                                <img
-                                                    src={review.serviceImage}
-                                                    alt="Gói dịch vụ"
-                                                    className="w-full h-full object-cover"
-                                                />
+                                              <img
+  src={review.serviceImage?.startsWith("http") ? review.serviceImage : `http://localhost:8080${review.serviceImage}`}
+  alt="Gói dịch vụ"
+  className="w-full h-full object-cover"
+/>
                                             </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-[10px] font-extrabold text-[#2F416D] leading-tight line-clamp-2">
-                                                    {review.packageDetail}
-                                                </p>
-                                                <span className="text-[8px] text-gray-400 font-extrabold mt-0.5 block uppercase">CleanHome</span>
-                                            </div>
+                                          <div className="min-w-0 flex-1">
+
+    <p className="text-[11px] font-extrabold text-[#2F416D] leading-tight">
+        {review.serviceName}
+    </p>
+
+    <p className="text-[10px] text-[#587C8D] font-bold mt-0.5">
+        {review.packageName}
+    </p>
+
+</div>
                                         </div>
                                     </div>
 
@@ -325,23 +291,23 @@ export default function StaffReviews() {
                                             <span>Ảnh nghiệm thu của khách:</span>
                                         </div>
 
-                                        {review.serviceImages && review.serviceImages.length > 0 ? (
-                                            <div className="grid grid-cols-3 gap-2">
-                                                {review.serviceImages.map((imgUrl, idx) => (
-                                                    <div key={idx} className="aspect-square rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-50 relative group">
-                                                        <img
-                                                            src={imgUrl}
-                                                            alt={`Nghiệm thu ${idx + 1}`}
-                                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                        />
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        ) : (
-                                            <div className="text-[10px] font-extrabold text-slate-400 bg-slate-50 border border-dashed border-[#CBD9E6] rounded-xl py-3 text-center">
-                                                Khách hàng không đính kèm hình ảnh
-                                            </div>
-                                        )}
+{review.reviewImages && review.reviewImages.length > 0 ? (
+  <div className="grid grid-cols-5 gap-2">
+    {review.reviewImages.map((imgUrl, idx) => (
+      <div key={idx} className="aspect-square rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-50 relative group">
+        <img
+          src={imgUrl.startsWith("http") ? imgUrl : `http://localhost:8080${imgUrl}`}
+          alt={`Ảnh đánh giá ${idx + 1}`}
+          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        />
+      </div>
+    ))}
+  </div>
+) : (
+  <div className="text-[10px] font-extrabold text-slate-400 bg-slate-50 border border-dashed border-[#CBD9E6] rounded-xl py-3 text-center">
+    Khách hàng không đính kèm hình ảnh
+  </div>
+)}
                                     </div>
 
                                 </div>

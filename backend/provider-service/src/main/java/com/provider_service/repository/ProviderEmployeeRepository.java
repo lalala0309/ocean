@@ -16,16 +16,19 @@ public interface ProviderEmployeeRepository
 
     boolean existsByProvider_ProfileIdAndUserId(
             Long profileId,
-            Long userId
-    );
+            Long userId);
 
     @Query("""
-        SELECT e
-        FROM ProviderEmployee e
-        JOIN FETCH e.provider
-        WHERE e.userId = :userId
-        AND e.isActive = true
-        AND e.workStatus <> 'DELETED'
-    """)
+                SELECT e
+                FROM ProviderEmployee e
+                JOIN FETCH e.provider
+                WHERE e.userId = :userId
+                AND e.isActive = true
+                AND e.workStatus <> 'DELETED'
+            """)
     Optional<ProviderEmployee> findMyActiveEmployeeWithProvider(@Param("userId") Long userId);
+
+    Optional<ProviderEmployee> findByProvider_ProfileIdAndUserId(
+            Long providerId,
+            Long userId);
 }

@@ -21,8 +21,8 @@ spring:
           "[/**]":
             allowed-origins:
               - "http://localhost:5173"
-            allowed-origin-patterns:
-              - "http://localhost:5173"
+            # allowed-origin-patterns:
+            #   - "http://localhost:5173"
             allowed-methods:
               - GET
               - POST
@@ -104,6 +104,31 @@ spring:
           uri: lb://BOOKING-SERVICE
           predicates:
             - Path=/uploads/bookings/**
+
+        - id: review-service
+          uri: lb://REVIEW-SERVICE
+          predicates:
+            - Path=/api/reviews/**
+
+        - id: review-upload
+          uri: lb://REVIEW-SERVICE
+          predicates:
+            - Path=/uploads/reviews/**
+
+        - id: chat-service
+          uri: lb://CHAT-SERVICE
+          predicates:
+            - Path=/api/chat/**
+
+        - id: chat-upload
+          uri: lb://CHAT-SERVICE
+          predicates:
+            - Path=/uploads/chat/**
+
+        - id: chat-websocket
+          uri: lb://CHAT-SERVICE
+          predicates:
+            - Path=/ws-chat/**
 
 eureka:
   client:

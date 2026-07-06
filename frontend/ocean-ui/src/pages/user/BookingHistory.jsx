@@ -173,6 +173,37 @@ const TABS = [
   { id: "cancelled", label: "Đã hủy" },
 ];
 
+function BookingCardSkeleton() {
+  return (
+    <div className="bg-white border border-sky rounded-xl p-3 lg:p-2.5 shadow-sm animate-pulse">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+        <div className="h-4 w-20 bg-slate-200 rounded" />
+        <div className="h-4 w-24 bg-slate-200 rounded-full" />
+      </div>
+
+      <div className="flex gap-3 lg:gap-2 py-2.5 lg:py-2">
+        <div className="w-12 h-12 lg:w-11 lg:h-11 rounded-full bg-slate-200 shrink-0" />
+
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="h-4 w-32 bg-slate-200 rounded" />
+          <div className="h-4 w-48 bg-slate-200 rounded" />
+          <div className="h-4 w-24 bg-slate-200 rounded-full" />
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
+        <div className="h-4 w-24 bg-slate-200 rounded" />
+
+        <div className="flex items-center gap-1.5">
+          <div className="h-6 w-16 bg-slate-200 rounded" />
+          <div className="h-6 w-16 bg-slate-200 rounded" />
+          <div className="h-6 w-14 bg-slate-200 rounded" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function BookingHistory() {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -184,26 +215,34 @@ export default function BookingHistory() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    loadBookings();
-  }, []);
+useEffect(() => {
+  if (!user?.authId) {
+    setLoading(false);
+    return;
+  }
 
-  const loadBookings = async () => {
-    if (!user?.authId) return;
+  loadBookings();
+}, [user?.authId]);
 
-    setLoading(true);
-    setError("");
+const loadBookings = async () => {
+  if (!user?.authId) {
+    setLoading(false);
+    return;
+  }
 
-    try {
-      const data = await getCustomerBookings(user.authId);
-      setBookings(data || []);
-    } catch (err) {
-      console.error("Load bookings error:", err);
-      setError("Không thể tải dữ liệu. Vui lòng thử lại.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  setLoading(true);
+  setError("");
+
+  try {
+    const data = await getCustomerBookings(user.authId);
+    setBookings(data || []);
+  } catch (err) {
+    console.error("Load bookings error:", err);
+    setError("Không thể tải dữ liệu. Vui lòng thử lại.");
+  } finally {
+    setLoading(false);
+  }
+};
 
   const handleConfirmCompletion = async (bookingId) => {
     try {
@@ -322,17 +361,13 @@ export default function BookingHistory() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto p-3 lg:py-3 flex flex-col lg:flex-row gap-3 overflow-hidden">
         <div className="flex-1 overflow-y-auto pr-0 lg:pr-1 space-y-2.5 h-full pb-24 lg:pb-4 scrollbar-thin">
-          {loading ? (
-            <div className="bg-white rounded-xl border border-sky p-8 text-center text-teal shadow-sm">
-              <RefreshCw
-                size={20}
-                className="animate-spin mx-auto mb-2 text-navy"
-              />
-              <p className="text-[11px] font-semibold text-navy">
-                Đang tải dữ liệu...
-              </p>
-            </div>
-          ) : error ? (
+{loading ? (
+  <>
+    {Array.from({ length: 5 }).map((_, index) => (
+      <BookingCardSkeleton key={index} />
+    ))}
+  </>
+) : error ? (
             <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-sm">
               <AlertCircle size={20} className="mx-auto mb-2 text-rose-500" />
               <p className="text-[11px] font-bold text-rose-600">{error}</p>
