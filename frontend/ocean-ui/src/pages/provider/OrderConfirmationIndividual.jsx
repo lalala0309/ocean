@@ -15,6 +15,7 @@ import {
     UserRound,
     X,
     XCircle,
+    User,
 } from "lucide-react";
 
 import { useEffect, useState } from "react";
@@ -29,6 +30,7 @@ import {
 } from "../../api/BookingApi";
 import { getProviderProfile } from "../../api/ProviderApi";
 import { useAuth } from "../../context/AuthContext";
+import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 
 const STATUS_MAP = {
   PENDING: {
@@ -455,7 +457,10 @@ const getCount = (key) => {
               onStart={() => handleStart(selectedOrder.booking_id)}
               onComplete={() => handleComplete(selectedOrder.booking_id)}
               onOpenRoute={async () => {
-                await handleArriving(selectedOrder.booking_id);
+                if (selectedOrder.status !== "ON_THE_WAY") {
+                  await handleArriving(selectedOrder.booking_id);
+                }
+
                 setRouteOrder({
                   ...selectedOrder,
                   status: "ON_THE_WAY",
@@ -706,12 +711,21 @@ function OrderDetailPane({
         )}
 
         {order.status === "ON_THE_WAY" && (
-          <button
-            onClick={onArrived}
-            className="w-full h-7 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
-          >
-            <MapPin size={12} /> Đã tới nơi
-          </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              onClick={onOpenRoute}
+              className="h-7 rounded-lg border border-sky bg-white text-navy font-semibold hover:bg-beige transition flex items-center justify-center gap-1 text-xs"
+            >
+              <Map size={12} /> Mở Map Live
+            </button>
+
+            <button
+              onClick={onArrived}
+              className="h-7 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
+            >
+              <MapPin size={12} /> Đã tới nơi
+            </button>
+          </div>
         )}
 
         {(order.status === "ARRIVED" ||
@@ -830,78 +844,61 @@ function StatusBadge({ status }) {
 }
 
 function RouteModal({ order, onClose, onArrived }) {
+  if (!order) return null;
+
   return (
-    <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center px-4">
-      <div className="w-full max-w-[760px] bg-white rounded-2xl shadow-lg border border-sky overflow-hidden">
-        <div className="px-5 py-3 border-b border-sky bg-[#EEF5FB] flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-bold text-navy">
-              Chỉ đường tới khách hàng
-            </h2>
-            <p className="text-xs text-teal">
-              Đơn #{order.booking_id} • {order.customer_name}
-            </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm animate-fade-in">
+      <div className="flex h-[90vh] w-[94vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        
+        {/* Header Panel */}
+        <div className="flex shrink-0 items-center justify-between bg-[#2F416D] px-5 py-3.5 text-white shadow-md">
+          <div className="flex flex-col gap-1.5">
+
+            {/* Tên dịch vụ + Mã đơn */}
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold tracking-tight text-white">
+                {order.service?.name || "Dịch vụ"}
+              </h3>
+
+              <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-blue-100">
+                <Tag size={10} />
+                #{order.booking_id}
+              </span>
+            </div>
+
+            {/* Thông tin khách hàng */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/80">
+
+              <div className="flex items-center gap-1 font-medium">
+                <User size={12} className="text-white/60" />
+                <span>{order.customer_name}</span>
+              </div>
+
+              <span className="hidden h-2.5 w-px bg-white/20 sm:inline" />
+
+              <div className="flex items-center gap-1 font-mono">
+                <Phone size={12} className="text-white/60" />
+                <span>{order.customer_phone}</span>
+              </div>
+
+            </div>
           </div>
 
           <button
             onClick={onClose}
-            className="text-navy opacity-70 hover:opacity-100"
+            className="rounded-xl p-2 text-white/70 transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-95"
           >
-            <XCircle size={16} />
+            <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <div className="lg:col-span-4 space-y-3">
-            <div className="border border-sky rounded-xl p-4 bg-white text-xs">
-              <h3 className="font-bold text-navy mb-2">Lộ trình</h3>
-
-              <div className="space-y-3">
-                <RouteInfo
-                  icon={Navigation}
-                  label="Vị trí của bạn"
-                  value="Đường 3/2, Cần Thơ"
-                  color="text-green-600"
-                />
-                <RouteInfo
-                  icon={MapPin}
-                  label="Khách hàng"
-                  value={order.customer_name}
-                  color="text-red-500"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-8">
-            <div className="h-[240px] rounded-xl border border-sky overflow-hidden bg-[#EEF5FB] relative">
-              <svg
-                className="absolute inset-0 w-full h-full"
-                viewBox="0 0 600 330"
-                fill="none"
-              >
-                <path
-                  d="M110 250 C180 220, 200 160, 290 175 C390 190, 420 110, 500 85"
-                  stroke="#4F8EF7"
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray="14 12"
-                />
-              </svg>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 mt-3">
-              <button className="h-9 rounded-lg border border-sky text-xs font-semibold text-navy hover:bg-beige transition flex items-center justify-center gap-1">
-                <ExternalLink size={13} /> Bản đồ lớn
-              </button>
-
-              <button
-                onClick={onArrived}
-                className="h-9 rounded-lg bg-navy text-xs font-semibold text-white hover:bg-teal transition"
-              >
-                Đã tới nơi
-              </button>
-            </div>
+        {/* Map Content - Vùng hiển thị bản đồ */}
+        <div className="min-h-0 flex-1 overflow-hidden p-3 bg-slate-50/30">
+          <div className="h-full min-h-0 rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+            <LiveTrackingMap
+              bookingId={order.booking_id}
+              role="PROVIDER"
+            />
           </div>
         </div>
       </div>

@@ -52,15 +52,31 @@ const ProviderApproval = () => {
       shopPhone: detail.shopPhone || "",
       providerType:
         detail.providerType === "INDIVIDUAL" ? "individual" : "collective",
+
       serviceCategoryId: detail.serviceCategoryId,
       serviceCategoryName: foundCategory
         ? foundCategory.name
         : `Mã lĩnh vực: ${detail.serviceCategoryId}`,
+
       createdAt: detail.createdAt || "",
       reviewedAt: detail.reviewedAt || "",
       date: detail.createdAt || "",
       status: mapStatus(detail.status),
       rejectReason: detail.rejectReason || "",
+
+      // ===== CCCD =====
+      identityNumber: detail.identityNumber || "",
+      identityFrontUrl: detail.identityFrontUrl || "",
+      identityBackUrl: detail.identityBackUrl || "",
+
+      // ===== Cá nhân =====
+      experienceYears: detail.experienceYears,
+      experienceDescription: detail.experienceDescription || "",
+      certificateUrl: detail.certificateUrl || "",
+
+      // ===== Tổ chức =====
+      businessLicenseUrl: detail.businessLicenseUrl || "",
+      taxCode: detail.taxCode || "",
     };
   };
 

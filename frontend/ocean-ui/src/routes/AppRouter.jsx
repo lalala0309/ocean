@@ -46,7 +46,11 @@ import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
-
+import RouteTestPage from "../pages/RouteTestPage";
+import ProviderLiveTracking from "../pages/provider/ProviderLiveTracking";
+import CustomerLiveMapTest from "../pages/user/CustomerLiveMapTest";
+import CustomerLiveMapPage from "../pages/user/CustomerLiveMapPage";
+import ProviderLiveMapPage from "../pages/provider/ProviderLiveMapPage";
 const AppRouter = () => {
     return (
         <BrowserRouter>
@@ -54,6 +58,16 @@ const AppRouter = () => {
                 <Route path="/login" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="route-test" element={<RouteTestPage />} />
+                {/* <Route
+                    path="/user/live-map-real-test"
+                    element={<CustomerLiveMapPage />}
+                />
+
+                <Route
+                    path="/provider/live-map-real-test"
+                    element={<ProviderLiveMapPage />}
+                /> */}
 
                 <Route element={<PublicLayout />}>
                     <Route path="/" element={<Index />} />

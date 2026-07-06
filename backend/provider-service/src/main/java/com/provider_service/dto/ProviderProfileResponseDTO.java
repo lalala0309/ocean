@@ -47,4 +47,6 @@ public class ProviderProfileResponseDTO {
     private String provinceCode;
     private String communeCode;
     private String fullAddress;
+    private Integer experienceYears;
+    private String experienceDescription;
 }

@@ -11,15 +11,17 @@ import {
     Star,
     Wallet,
     X,
-    ZoomIn
+    ZoomIn,
+    MapPinned,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     customerConfirmComplete,
     getBookingDetail
 } from "../../api/BookingApi";
 import { getUserInfoById } from "../../api/UserApi";
+import CustomerTrackingMap from "../../components/map/CustomerTrackingMap";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
 
@@ -117,7 +119,10 @@ export default function BookingDetailPage() {
     const [done, setDone] = useState(false);
     const [error, setError] = useState(null);
     const [previewImage, setPreviewImage] = useState(null);
-
+    const [showTrackingMap, setShowTrackingMap] = useState(false);
+    const [searchParams] = useSearchParams();
+    const canTrack =
+    booking?.status?.trim().toUpperCase() === "ON_THE_WAY";
     useEffect(() => {
         const loadDetail = async () => {
             try {
@@ -142,6 +147,12 @@ export default function BookingDetailPage() {
         if (bookingId) loadDetail();
     }, [bookingId]);
 
+    useEffect(() => {
+        if (searchParams.get("openTracking") === "true") {
+            setShowTrackingMap(true);
+        }
+    }, [searchParams]);
+    
     if (loading) {
         return (
             <div className="min-h-screen bg-[#F5EFEB] p-6 text-sm text-[#2F416D]">
@@ -163,7 +174,7 @@ export default function BookingDetailPage() {
             </div>
         );
     }
-
+    
     const status = done ? "done" : normalizeStatus(booking.status);
     const cfg = STATUS_CONFIG[status] || STATUS_CONFIG.pending;
 
@@ -180,6 +191,7 @@ export default function BookingDetailPage() {
     const proofImages = booking.proofImageUrls?.length > 0
     ? booking.proofImageUrls.map(resolveImageUrl)
     : [];
+
 
 const isWaitingCustomerConfirm =
     booking.status === "COMPLETION_CONFIRMING";
@@ -470,6 +482,29 @@ const handleConfirmDone = async () => {
         )}
     </div>
 )}
+                {canTrack && (
+                    <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-4">
+                        <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <p className="text-xs font-bold uppercase text-[#2F416D]">
+                                    Theo dõi đơn
+                                </p>
+
+                                <p className="text-[11px] text-[#587C8D] mt-1">
+                                    Xem vị trí hiện tại của nhân vin thực hiện đơn.
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setShowTrackingMap(true)}
+                                className="flex items-center gap-2 rounded-sm bg-[#2F416D] px-4 py-2 text-xs font-bold text-white hover:bg-[#24365c]"
+                            >
+                                <MapPinned size={14} />
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {/* ── Payment ────────────────────────────────────────────── */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-5">
@@ -641,6 +676,12 @@ const handleConfirmDone = async () => {
             />
         </div>
     </div>
+)}
+{showTrackingMap && (
+    <CustomerTrackingMap
+        booking={booking}
+        onClose={() => setShowTrackingMap(false)}
+    />
 )}
         </div>
     );

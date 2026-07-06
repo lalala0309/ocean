@@ -36,7 +36,7 @@ public interface AuthUserRepository
 
         boolean existsByPhone(String phone);
 
-
+        //Tìm vị trí, authId
         @Query(value = """
                 SELECT 
                 auth_id,
@@ -47,4 +47,8 @@ public interface AuthUserRepository
                 AND location IS NOT NULL
         """, nativeQuery = true)
         List<Object[]> findLocationsByAuthIds(@Param("authIds") List<Long> authIds);
+
+
+
+
 }

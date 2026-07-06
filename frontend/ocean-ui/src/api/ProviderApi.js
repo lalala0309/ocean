@@ -2,8 +2,13 @@ import apiClient, { authHeaders } from "./apiClient";
 
 const PROVIDER_BASE = "/api/providers";
 
-export const registerProvider = async (payload) => {
-  const response = await apiClient.post(`${PROVIDER_BASE}/register`, payload);
+export const registerProvider = async (formData) => {
+  const response = await apiClient.post(`${PROVIDER_BASE}/register`, formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
+
   return response.data;
 };
 
@@ -255,4 +260,18 @@ export const changeStaffPasswordByAuthId = async (authId, payload) => {
     payload
   );
   return response.data;
+};
+
+
+//Hàm cập nhật location vào provider_addresses cho nhà cung cấp dịch vụ tập thể
+export const updateProviderAddressLocation = (userId) => {
+  const token = localStorage.getItem("token");
+
+  return apiClient.put(
+    `/api/providers/profile/${userId}/address/location`,
+    {},
+    {
+      headers: authHeaders(token),
+    }
+  );
 };

@@ -105,6 +105,16 @@ spring:
           predicates:
             - Path=/uploads/bookings/**
 
+        - id: map-service
+          uri: lb://MAP-SERVICE
+          predicates:
+            - Path=/api/map/**,/ws-map/**
+
+        - id: chatbot-service
+          uri: lb://CHATBOT-SERVICE
+          predicates:
+            - Path=/api/chatbot/**
+
 eureka:
   client:
     service-url:

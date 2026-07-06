@@ -1,0 +1,39 @@
+server:
+  port: 8088
+
+jwt:
+  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
+  expiration-ms: 86400000
+
+spring:
+  application:
+    name: MAP-SERVICE
+
+  data:
+    redis:
+      host: localhost
+      port: 6379
+
+  devtools:
+    restart:
+      enabled: false
+
+app:
+  tracking:
+    redis-ttl-minutes: 60
+
+services:
+  booking-service:
+    url: http://localhost:8087
+  provider-service:
+    url: http://localhost:8083
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}

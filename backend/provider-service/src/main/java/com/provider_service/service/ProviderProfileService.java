@@ -339,6 +339,8 @@ public class ProviderProfileService {
                 .provinceCode(provinceCode)
                 .communeCode(communeCode)
                 .fullAddress(fullAddress)
+                .experienceYears(profile.getExperienceYears())
+                .experienceDescription(profile.getExperienceDescription())
 
                 .build();
     }

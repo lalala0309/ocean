@@ -63,4 +63,28 @@ public class ProviderRegistrationRequest {
 
     @Column(name = "reviewed_at")
     private LocalDateTime reviewedAt;
+
+    @Column(name = "identity_number")
+    private String identityNumber;
+
+    @Column(name = "identity_front_url")
+    private String identityFrontUrl;
+
+    @Column(name = "identity_back_url")
+    private String identityBackUrl;
+
+    @Column(name = "experience_years")
+    private Integer experienceYears;
+
+    @Column(name = "experience_description", columnDefinition = "TEXT")
+    private String experienceDescription;
+
+    @Column(name = "certificate_url")
+    private String certificateUrl;
+
+    @Column(name = "business_license_url")
+    private String businessLicenseUrl;
+
+    @Column(name = "tax_code")
+    private String taxCode;
 }

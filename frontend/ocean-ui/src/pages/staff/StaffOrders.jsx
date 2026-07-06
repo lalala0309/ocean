@@ -11,7 +11,8 @@ import {
     Play,
     User,
     X,
-    ZoomIn
+    ZoomIn,
+    Tag
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
@@ -20,6 +21,7 @@ import {
     requestCompleteBooking
 } from "../../api/BookingApi";
 import { useAuth } from "../../context/AuthContext";
+import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 // ─── Dữ liệu mẫu ───────────────────────────────────────────────────────────
 const initialOrders = [
   {
@@ -128,105 +130,57 @@ const fmtDate = (iso) => {
 };
 
 // ─── MapModal ───────────────────────────────────────────────────────────────
+
+
 function MapModal({ order, onClose, onArrive }) {
+  if (!order) return null;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl bg-white overflow-hidden shadow-2xl border border-[#CBD9E6]">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between px-4 py-3 bg-[#2F416D] text-white">
-          <div>
-            <p className="text-[9px] uppercase tracking-widest font-bold opacity-70">Chỉ đường GPS</p>
-            <h3 className="text-sm font-extrabold">{order.serviceName}</h3>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm animate-fade-in">
+      <div className="flex h-[90vh] w-[94vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+        
+        {/* Header Panel - Tone xanh đậm được tối ưu hiện đại */}
+        <div className="flex shrink-0 items-center justify-between bg-[#2F416D] px-5 py-3.5 text-white shadow-md">
+          <div className="flex flex-col gap-1.5">
+            {/* Tên dịch vụ & Mã đơn */}
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-semibold tracking-tight text-white">
+                {order.serviceName}
+              </h3>
+              <span className="inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-blue-100 border border-white/10 font-mono">
+                <Tag size={10} />
+                #{order.bookingId}
+              </span>
+            </div>
+
+            {/* Thông tin khách hàng dạng Tag mờ sang trọng */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/80">
+              <div className="flex items-center gap-1 font-medium">
+                <User size={12} className="text-white/60" />
+                <span>{order.customerName}</span>
+              </div>
+              <span className="h-2.5 w-px bg-white/20 hidden sm:inline" /> {/* Vạch chia mờ */}
+              <div className="flex items-center gap-1 font-mono">
+                <Phone size={12} className="text-white/60" />
+                <span>{order.customerPhone}</span>
+              </div>
+            </div>
           </div>
+
+          {/* Nút Đóng (X) góc trên */}
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-white/20 transition"
+            className="rounded-xl p-2 text-white/70 transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-95"
           >
-            <X size={16} />
+            <X size={18} strokeWidth={2.5} />
           </button>
         </div>
 
-        {/* Info Strip */}
-        <div className="px-4 py-2.5 bg-[#F5EFEB] border-b border-[#CBD9E6] grid grid-cols-3 gap-2 text-[10px]">
-          <div>
-            <p className="text-[#587C8D] font-medium">Đơn hàng</p>
-            <p className="font-extrabold text-[#2F416D]">{order.id}</p>
+        {/* Map Content - Vùng hiển thị bản đồ */}
+        <div className="min-h-0 flex-1 overflow-hidden p-3 bg-slate-50/30">
+          <div className="h-full min-h-0 rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+            <LiveTrackingMap bookingId={order.bookingId} role="STAFF" />
           </div>
-          <div>
-            <p className="text-[#587C8D] font-medium">Khách hàng</p>
-            <p className="font-extrabold text-[#2F416D]">{order.customerName}</p>
-          </div>
-          <div>
-            <p className="text-[#587C8D] font-medium">Điện thoại</p>
-            <p className="font-extrabold text-[#2F416D]">{order.customerPhone}</p>
-          </div>
-        </div>
-
-        {/* SVG Map */}
-        <div className="relative bg-[#E8EFF5] h-60 overflow-hidden">
-          <svg width="100%" height="100%" viewBox="0 0 300 240" xmlns="http://www.w3.org/2000/svg">
-            {/* Grid roads */}
-            <rect width="300" height="240" fill="#EEF3F8" />
-            <line x1="0" y1="80" x2="300" y2="80" stroke="#CBD9E6" strokeWidth="8" />
-            <line x1="0" y1="160" x2="300" y2="160" stroke="#CBD9E6" strokeWidth="12" />
-            <line x1="60" y1="0" x2="60" y2="240" stroke="#CBD9E6" strokeWidth="6" />
-            <line x1="180" y1="0" x2="180" y2="240" stroke="#CBD9E6" strokeWidth="10" />
-            {/* Blocks */}
-            <rect x="70" y="90" width="100" height="60" rx="4" fill="#DAE4EE" />
-            <rect x="190" y="90" width="100" height="60" rx="4" fill="#DAE4EE" />
-            <rect x="70" y="10" width="100" height="60" rx="4" fill="#DAE4EE" />
-            {/* Route */}
-            <path
-              d="M 60,160 L 180,160"
-              stroke="#2F416D"
-              strokeWidth="3"
-              strokeLinecap="round"
-              strokeDasharray="8,5"
-            />
-            <circle cx="60" cy="160" r="5" fill="#587C8D" />
-            <circle cx="60" cy="160" r="12" fill="#587C8D" fillOpacity="0.15" />
-            <circle cx="180" cy="160" r="7" fill="#2F416D" />
-            <circle cx="180" cy="160" r="16" fill="#2F416D" fillOpacity="0.12" />
-          </svg>
-          {/* Labels */}
-          <div className="absolute bottom-[56px] left-[30px] bg-[#587C8D] text-white text-[8px] px-1.5 py-0.5 rounded font-semibold shadow">
-            Vị trí bạn
-          </div>
-          <div className="absolute bottom-[56px] right-[80px] bg-[#2F416D] text-white text-[8px] px-1.5 py-0.5 rounded font-semibold shadow">
-            {order.id}
-          </div>
-          {/* Footer overlay */}
-          <div className="absolute bottom-0 left-0 right-0 bg-white/95 backdrop-blur-sm px-3 py-1.5 flex items-center justify-between border-t border-[#CBD9E6]">
-            <p className="text-[10px] text-[#587C8D] truncate max-w-[200px]">
-              📍 {order.address}
-            </p>
-            <a
-              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.address)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[9px] font-bold text-[#2F416D] underline underline-offset-2 whitespace-nowrap"
-            >
-              Mở Maps ↗
-            </a>
-          </div>
-        </div>
-
-        {/* Actions */}
-        <div className="px-4 py-3 flex gap-2 justify-end border-t border-[#CBD9E6]">
-          <button
-            onClick={onClose}
-            className="px-3 py-1.5 rounded-lg border border-[#CBD9E6] text-xs font-bold text-[#587C8D] hover:bg-[#F5EFEB] transition"
-          >
-            Đóng
-          </button>
-          {order.status === "assigned" && (
-            <button
-              onClick={() => { onArrive(order.id); onClose(); }}
-              className="px-3 py-1.5 rounded-lg bg-[#2F416D] text-white text-xs font-bold hover:bg-[#2F416D]/90 transition shadow-sm"
-            >
-              Xác nhận đến nơi
-            </button>
-          )}
         </div>
       </div>
     </div>
