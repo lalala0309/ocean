@@ -255,6 +255,20 @@ public class UserService {
                 .orElseThrow(() -> new RuntimeException(
                         "Không tìm thấy người dùng"));
 
+        LocalDateTime now = LocalDateTime.now();
+
+        if ("SUSPENDED".equalsIgnoreCase(user.getStatus())
+                && user.getSuspendedUntil() != null
+                && !user.getSuspendedUntil().isAfter(now)) {
+
+            user.setStatus("ACTIVE");
+            user.setSuspendedUntil(null);
+            user.setBanReason(null);
+            user.setUpdatedAt(now);
+
+            user = authUserRepository.save(user);
+        }
+
         return UserInfoResponseDTO.builder()
                 .authId(user.getAuthId())
                 .fullName(user.getFullName())
@@ -264,6 +278,7 @@ public class UserService {
                 .coverUrl(user.getCoverUrl())
                 .dateOfBirth(user.getDateOfBirth())
                 .gender(user.getGender())
+                .status(user.getStatus())
                 .build();
     }
 

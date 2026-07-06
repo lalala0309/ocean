@@ -20,6 +20,7 @@ public class SearchResultDTO {
     private Long providerId;
     private String providerName;
     private String providerAvatar;
+    private String providerAccountStatus;
 
     private Long adminCategoryId;
     private String adminCategoryName;

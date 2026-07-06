@@ -55,6 +55,7 @@ public class BookingDetailResponse {
     private String customerName;
     private String customerPhone;
     private LocalDateTime createdAt;
+    private LocalDateTime completedAt;
 
     private Long employeeId;
     private Long staffUserId;
@@ -64,4 +65,8 @@ public class BookingDetailResponse {
     private String completionImageUrl;
 
     private List<String> proofImageUrls;
+
+    // Complaint
+    private Boolean hasComplaint;
+    private Long complaintId;
 }

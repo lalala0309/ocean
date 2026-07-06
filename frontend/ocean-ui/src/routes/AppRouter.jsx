@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AdminLayout from "../layouts/AdminLayout";
 import ProviderLayout from "../layouts/ProviderLayout";
 import PublicLayout from "../layouts/PublicLayout";
+import StaffLayout from "../layouts/StaffLayout";
 import UserLayout from "../layouts/UserLayout";
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
@@ -32,25 +33,24 @@ import ProviderApproval from "../pages/admin/ProviderApproval";
 import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
 import UserManagement from "../pages/admin/UserManagement";
 
-import StaffLayout from "../layouts/StaffLayout";
-import CompletedOrders from "../pages/provider/CompletedOrders";
 import IndividualMessages from "../pages/provider/IndividualMessages";
 import OrderConfirmationIndividual from "../pages/provider/OrderConfirmationIndividual";
 import OrderConfirmationOrganization from "../pages/provider/OrderConfirmationOranization";
 import OrganizationMessages from "../pages/provider/OrganizationMessages";
+import ProviderComplaints from "../pages/provider/ProviderComplaints";
 import ProviderDashboard from "../pages/provider/ProviderDashboard";
 import ProviderProfile from "../pages/provider/ProviderProfile";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
 import RouteTestPage from "../pages/RouteTestPage";
+import StaffComplaints from "../pages/staff/StaffComplaints";
 import StaffDashboard from "../pages/staff/StaffDashboard";
 import StaffMessages from "../pages/staff/StaffMessages";
 import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
-
 const AppRouter = () => {
     return (
         <BrowserRouter>
@@ -98,9 +98,10 @@ const AppRouter = () => {
                     <Route path="order-organization" element={<OrderConfirmationOrganization />} />
                     <Route path="service-packages" element={<ServicePackages />} />
                     <Route path="revenue" element={<RevenueStatistics />} />
-                    <Route path="completed-orders" element={<CompletedOrders />} />
+                    {/* <Route path="completed-orders" element={<CompletedOrders />} /> */}
                     <Route path="messages" element={<OrganizationMessages />} />
                     <Route path="messages-individual" element={<IndividualMessages />} />
+                    <Route path="complaints" element={<ProviderComplaints />} />
                     <Route path="staffs" element={<ProviderStaffManagement />} />
                     <Route path="profile" element={<ProviderProfile />} />
                 </Route>
@@ -108,6 +109,7 @@ const AppRouter = () => {
                 <Route path="/staff" element={<StaffLayout />}>
                     <Route index element={<StaffDashboard />} />
                     <Route path="orders" element={<StaffOrders />} />
+                    <Route path="complaints" element={<StaffComplaints />} />
                     <Route path="profile" element={<StaffProfile />} />
                     <Route path="reviews" element={<StaffReviews />} />
                     <Route path="packages" element={<StaffPackages />} />

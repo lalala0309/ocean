@@ -1,6 +1,7 @@
 package com.auth_service.service;
 
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -17,8 +18,11 @@ import com.auth_service.dto.CreateProviderOwnerResponseDTO;
 import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
+import com.auth_service.dto.UpdateAccountStatusRequestDTO;
+
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
+
 import com.auth_service.repository.AuthUserRepository;
 import com.auth_service.repository.RoleRepository;
 import com.auth_service.security.jwt.JwtService;
@@ -91,8 +95,40 @@ public class AuthService {
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
                 .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
-        if (!"ACTIVE".equalsIgnoreCase(user.getStatus())) {
-            throw new RuntimeException("Tài khoản của bạn đã bị khóa.");
+        
+        String status = user.getStatus();
+
+        if ("BANNED".equalsIgnoreCase(status)) {
+            throw new RuntimeException("⛔ Tài khoản của bạn đã bị khóa vĩnh viễn.");
+        }
+
+        if ("SUSPENDED".equalsIgnoreCase(status)) {
+
+            LocalDateTime now = LocalDateTime.now();
+
+            // Chưa hết thời gian khóa
+            if (user.getSuspendedUntil() != null &&
+                    user.getSuspendedUntil().isAfter(now)) {
+
+                DateTimeFormatter formatter =
+                        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+
+                String suspendedTime =
+                        user.getSuspendedUntil().format(formatter);
+
+                throw new RuntimeException(
+                        "🔒 Tài khoản của bạn đang bị tạm khóa.\n"
+                        + "\n Vui lòng đăng nhập lại vào: "
+                        + suspendedTime);
+            }
+
+            // Đã hết thời gian khóa -> tự mở khóa
+            user.setStatus("ACTIVE");
+            user.setSuspendedUntil(null);
+            user.setBanReason(null);
+            user.setUpdatedAt(now);
+
+            authUserRepository.save(user);
         }
 
         boolean isMatch = passwordEncoder.matches(
@@ -221,6 +257,32 @@ public class AuthService {
         return new CreateEmployeeResponseDTO(
                 savedUser.getAuthId(),
                 "Tạo tài khoản nhân viên thành công");
+    }
+
+    public void updateAccountStatus(Long authId, UpdateAccountStatusRequestDTO request) {
+
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() ->
+                        new RuntimeException("Không tìm thấy tài khoản"));
+
+        user.setStatus(request.getStatus());
+        user.setBanReason(request.getReason());
+
+        if ("SUSPENDED".equalsIgnoreCase(request.getStatus())) {
+            
+            if (request.getSuspendDays() == null || request.getSuspendDays() <= 0) {
+                throw new RuntimeException("Số ngày khóa phải lớn hơn 0.");
+            }
+
+            user.setSuspendedUntil(LocalDateTime.now().plusDays(request.getSuspendDays()));
+
+        } else {
+            user.setSuspendedUntil(null);
+        }
+
+        user.setUpdatedAt(LocalDateTime.now());
+
+        authUserRepository.save(user);
     }
 
 }

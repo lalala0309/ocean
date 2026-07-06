@@ -292,11 +292,22 @@ export default function ProviderStore() {
                                             {/* Status */}
                                             <span className="flex items-center gap-1 font-semibold">
                                                 <span
-                                                    className={`h-2.5 w-2.5 rounded-full ${store?.isOpen ? "bg-emerald-500" : "bg-red-500"
+                                                    className={`h-2.5 w-2.5 rounded-full ${store?.status === "SUSPENDED"
+                                                        ? "bg-amber-500"
+                                                        : "bg-emerald-500"
                                                         }`}
                                                 />
-                                                <span className={store?.isOpen ? "text-emerald-600" : "text-red-500"}>
-                                                    {store?.isOpen ? "Đang mở cửa" : "Tạm đóng"}
+
+                                                <span
+                                                    className={
+                                                        store?.status === "SUSPENDED"
+                                                            ? "text-amber-600"
+                                                            : "text-emerald-600"
+                                                    }
+                                                >
+                                                    {store?.status === "SUSPENDED"
+                                                        ? "Tạm ngưng hoạt động"
+                                                        : "Đang hoạt động"}
                                                 </span>
                                             </span>
 
@@ -326,8 +337,8 @@ export default function ProviderStore() {
                                 <button
                                     key={tab}
                                     className={`pb-3 ${index === 1
-                                            ? "border-b-2 border-navy text-navy"
-                                            : "text-navy/45"
+                                        ? "border-b-2 border-navy text-navy"
+                                        : "text-navy/45"
                                         }`}
                                 >
                                     {tab}
@@ -435,8 +446,8 @@ export default function ProviderStore() {
                                                         );
                                                     }}
                                                     className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all ${favorites.includes(item.id)
-                                                            ? "border-red-300 bg-red-50 text-red-500"
-                                                            : "border-pink-200 text-pink-500 hover:bg-pink-50"
+                                                        ? "border-red-300 bg-red-50 text-red-500"
+                                                        : "border-pink-200 text-pink-500 hover:bg-pink-50"
                                                         }`}
                                                 >
                                                     <Heart size={16} fill="none" />
@@ -462,8 +473,8 @@ export default function ProviderStore() {
                                         disabled={!canPrev}
                                         onClick={() => setCategoryPage((prev) => prev - 1)}
                                         className={`flex h-9 w-9 items-center justify-center rounded-full border ${canPrev
-                                                ? "border-sky/30 bg-white text-navy hover:bg-beige"
-                                                : "border-sky/20 bg-gray-50 text-navy/25"
+                                            ? "border-sky/30 bg-white text-navy hover:bg-beige"
+                                            : "border-sky/20 bg-gray-50 text-navy/25"
                                             }`}
                                     >
                                         <ChevronLeft size={17} />
@@ -473,8 +484,8 @@ export default function ProviderStore() {
                                         disabled={!canNext}
                                         onClick={() => setCategoryPage((prev) => prev + 1)}
                                         className={`flex h-9 w-9 items-center justify-center rounded-full border ${canNext
-                                                ? "border-sky/30 bg-white text-navy hover:bg-beige"
-                                                : "border-sky/20 bg-gray-50 text-navy/25"
+                                            ? "border-sky/30 bg-white text-navy hover:bg-beige"
+                                            : "border-sky/20 bg-gray-50 text-navy/25"
                                             }`}
                                     >
                                         <ChevronRight size={17} />
@@ -507,8 +518,8 @@ export default function ProviderStore() {
                                                 setServices(filterServicesByProvider(serviceData));
                                             }}
                                             className={`flex h-[72px] items-center rounded-xl border bg-white px-3 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md ${selectedService === item.id
-                                                    ? "border-blue-500 ring-1 ring-blue-500/40"
-                                                    : "border-sky/30"
+                                                ? "border-blue-500 ring-1 ring-blue-500/40"
+                                                : "border-sky/30"
                                                 }`}
                                         >
                                             {isAll ? (
@@ -583,11 +594,15 @@ export default function ProviderStore() {
                                             price: item.price || "Liên hệ",
                                             oldPrice: item.oldPrice,
                                             badge: item.tag,
+                                            providerStatus: store?.status,
+                                            isOpen: store?.isOpen,
                                             provider: {
                                                 profileId: profileId,
                                                 name: store?.shopName || "Cửa hàng",
                                                 avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
                                                 verified: true,
+                                                status: store?.status,
+                                                isOpen: store?.isOpen,
                                             },
                                         }}
                                         isFavorite={favoriteIds.has(item.serviceId)}

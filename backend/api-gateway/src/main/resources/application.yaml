@@ -129,6 +129,15 @@ spring:
           uri: lb://CHAT-SERVICE
           predicates:
             - Path=/ws-chat/**
+        - id: complaint-service
+          uri: lb://COMPLAINT-SERVICE
+          predicates:
+            - Path=/api/complaints/**,/api/admin/complaints/**
+
+        - id: complaint-upload
+          uri: lb://COMPLAINT-SERVICE
+          predicates:
+            - Path=/uploads/complaints/**
 
 eureka:
   client:

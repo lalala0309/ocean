@@ -7,6 +7,7 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,10 @@ public class ProviderProfileService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy cửa hàng"));
 
         AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
+
+System.out.println("OWNER USER ID = " + profile.getUserId()
+        + " | STATUS = " + owner.getStatus()
+        + " | SHOP = " + profile.getShopName());
 
         return toResponseDTO(profile, owner);
     }
@@ -223,6 +228,18 @@ public class ProviderProfileService {
                 "ACTIVE");
     }
 
+    @Transactional
+    public void updateProviderStatus(Long userId, String status) {
+
+        ProviderProfile profile = providerProfileRepository.findByUserId(userId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
+
+        profile.setStatus(status);
+        profile.setUpdatedAt(LocalDateTime.now());
+
+        providerProfileRepository.save(profile);
+    }
+
     private void validateImageFile(MultipartFile file, String emptyMessage) {
         if (file == null || file.isEmpty()) {
             throw new RuntimeException(emptyMessage);
@@ -323,6 +340,7 @@ public class ProviderProfileService {
                 .serviceCategoryName(serviceCategoryName)
 
                 .status(profile.getStatus())
+                .accountStatus(owner.getStatus())
                 .isOpen(profile.getIsOpen())
                 .ratingAvg(profile.getRatingAvg())
                 .ratingCount(profile.getRatingCount())
@@ -347,16 +365,22 @@ public class ProviderProfileService {
 
         System.out.println("SEARCH IDS = " + ids);
 
-        List<ProviderProfileResponseDTO> result = providerProfileRepository.findByProfileIdIn(ids)
+        List<ProviderProfileResponseDTO> result = providerProfileRepository
+                .findByProfileIdInAndStatusNot(ids, "BANNED")
                 .stream()
                 .map(profile -> {
                     AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
 
+                    if (owner == null || "BANNED".equals(owner.getStatus())) {
+                        return null;
+                    }
+
                     return toResponseDTO(profile, owner);
                 })
+                .filter(Objects::nonNull)
                 .toList();
 
-        System.out.println("FOUND PROVIDERS = " + result.size());
+        System.out.println("FOUND ACTIVE PROVIDERS = " + result.size());
 
         return result;
     }

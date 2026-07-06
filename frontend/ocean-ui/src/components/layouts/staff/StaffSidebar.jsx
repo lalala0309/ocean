@@ -1,10 +1,11 @@
-import { ClipboardList, LayoutDashboard, LogOut, Package, Star } from "lucide-react";
+import { AlertTriangle, ClipboardList, LayoutDashboard, LogOut, Package, Star } from "lucide-react";
 import { Link, NavLink } from "react-router-dom";
 import logo from "../../../assets/images/logo.png";
 
 const menus = [
     { title: "Trang chủ", path: "/staff", icon: LayoutDashboard },
     { title: "Đơn phân công", path: "/staff/orders", icon: ClipboardList },
+    { title: "Khiếu nại", path: "/staff/complaints", icon: AlertTriangle },
     { title: "Đánh giá", path: "/staff/reviews", icon: Star },
     { title: "Gói dịch vụ", path: "/staff/packages", icon: Package },
 ];
@@ -30,10 +31,9 @@ export default function StaffSidebar() {
                             to={item.path}
                             end={item.path === "/staff"}
                             className={({ isActive }) =>
-                                `flex items-center gap-3 rounded-xl px-4 py-[13px] text-[14px] font-semibold transition-all ${
-                                    isActive
-                                        ? "bg-[#F5EFEB] text-[#44598A] shadow-sm"
-                                        : "text-[#C8D9E6] hover:bg-white/10 hover:text-white"
+                                `flex items-center gap-3 rounded-xl px-4 py-[13px] text-[14px] font-semibold transition-all ${isActive
+                                    ? "bg-[#F5EFEB] text-[#44598A] shadow-sm"
+                                    : "text-[#C8D9E6] hover:bg-white/10 hover:text-white"
                                 }`
                             }
                         >

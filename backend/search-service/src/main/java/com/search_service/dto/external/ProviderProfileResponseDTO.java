@@ -15,6 +15,7 @@ public class ProviderProfileResponseDTO {
     private String coverUrl;
     private String shopPhone;
     private String status;
+    private String accountStatus;
     private Boolean isOpen;
     private BigDecimal ratingAvg;
     private Integer ratingCount;

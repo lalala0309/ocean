@@ -16,6 +16,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.provider_service.dto.ProviderProfileResponseDTO;
 import com.provider_service.dto.UpdateProviderProfileRequestDTO;
+import com.provider_service.dto.UpdateProviderStatusRequestDTO;
 import com.provider_service.service.ProviderProfileService;
 
 import lombok.RequiredArgsConstructor;
@@ -97,4 +98,13 @@ public class ProviderProfileController {
         return ResponseEntity.ok(
                 providerProfileService.getProvidersByIds(ids));
     }
+
+    @PutMapping("/internal/{userId}/status")
+    public ResponseEntity<Void> updateProviderStatus(
+            @PathVariable Long userId,
+            @RequestBody UpdateProviderStatusRequestDTO request) {
+
+        providerProfileService.updateProviderStatus(userId, request.getStatus());
+        return ResponseEntity.ok().build();
+        }
 }
