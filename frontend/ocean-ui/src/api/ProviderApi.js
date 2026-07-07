@@ -2,8 +2,13 @@ import apiClient, { authHeaders } from "./apiClient";
 
 const PROVIDER_BASE = "/api/providers";
 
-export const registerProvider = async (payload) => {
-  const response = await apiClient.post(`${PROVIDER_BASE}/register`, payload);
+export const registerProvider = async (formData) => {
+  const response = await apiClient.post(`${PROVIDER_BASE}/register`, formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
+
   return response.data;
 };
 

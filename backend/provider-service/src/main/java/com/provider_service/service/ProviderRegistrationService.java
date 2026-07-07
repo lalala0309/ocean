@@ -4,8 +4,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.provider_service.client.AuthClient;
 import com.provider_service.dto.CreateProviderOwnerRequestDTO;
@@ -29,13 +31,31 @@ public class ProviderRegistrationService {
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderRegistrationRequestRepository requestRepository;
     private final EmailService emailService;
+    private final FileStorageService fileStorageService;
+
+    /*
+     * Dùng để mã hóa password trước khi lưu vào bảng
+     * provider_registration_requests.
+     *
+     * Lưu ý:
+     * - Không lưu password gốc / plaintext.
+     * - Password trong bảng này sẽ là chuỗi BCrypt.
+     */
+    private final PasswordEncoder passwordEncoder;
 
     @Transactional
-    public ProviderRegisterResponseDTO registerProvider(ProviderRegisterRequestDTO request) {
+    public ProviderRegisterResponseDTO registerProvider(
+            ProviderRegisterRequestDTO request,
+            MultipartFile identityFront,
+            MultipartFile identityBack,
+            MultipartFile certificate,
+            MultipartFile businessLicense
+    ) {
 
         if (!request.getPassword().equals(request.getConfirmPassword())) {
             throw new RuntimeException("Mật khẩu xác nhận không khớp");
         }
+
         Boolean emailExistsInAuth = authClient.existsByEmail(request.getEmail());
         if (Boolean.TRUE.equals(emailExistsInAuth)) {
             throw new RuntimeException("Email đã tồn tại trong hệ thống");
@@ -76,25 +96,78 @@ public class ProviderRegistrationService {
 
         String providerTypeForDb = convertProviderTypeForDb(request.getProviderType());
 
+        if (identityFront == null || identityFront.isEmpty()) {
+            throw new RuntimeException("Vui lòng upload ảnh CCCD mặt trước");
+        }
+
+        if (identityBack == null || identityBack.isEmpty()) {
+            throw new RuntimeException("Vui lòng upload ảnh CCCD mặt sau");
+        }
+
+        if ("INDIVIDUAL".equals(providerTypeForDb)) {
+            if (request.getExperienceYears() == null || request.getExperienceYears() < 0) {
+                throw new RuntimeException("Vui lòng nhập số năm kinh nghiệm hợp lệ");
+            }
+        }
+
+        if ("ORGANIZATION".equals(providerTypeForDb)) {
+            if (request.getTaxCode() == null || request.getTaxCode().isBlank()) {
+                throw new RuntimeException("Mã số thuế không được để trống");
+            }
+
+            if (businessLicense == null || businessLicense.isEmpty()) {
+                throw new RuntimeException("Vui lòng upload giấy chứng nhận đăng ký kinh doanh");
+            }
+        }
+
+        String encodedPassword = passwordEncoder.encode(request.getPassword());
+
+        String identityFrontUrl = fileStorageService.saveFile(identityFront, "identity-front");
+        String identityBackUrl = fileStorageService.saveFile(identityBack, "identity-back");
+        String certificateUrl = fileStorageService.saveFile(certificate, "certificates");
+        String businessLicenseUrl = fileStorageService.saveFile(businessLicense, "business-licenses");
+
         ProviderRegistrationRequest savedRequest = requestRepository.save(
-                ProviderRegistrationRequest.builder()
-                        .ownerAuthId(null)
+            ProviderRegistrationRequest.builder()
+                .ownerAuthId(null)
 
-                        .fullName(request.getFullName())
-                        .email(request.getEmail())
-                        .phone(request.getPhone())
-                        .password(request.getPassword())
-                        .dateOfBirth(request.getDateOfBirth())
-                        .gender(request.getGender())
+                .fullName(request.getFullName())
+                .email(request.getEmail())
+                .phone(request.getPhone())
+                .password(encodedPassword)
+                .dateOfBirth(request.getDateOfBirth())
+                .gender(request.getGender())
 
-                        .providerType(providerTypeForDb)
-                        .shopName(request.getProviderName())
-                        .shopPhone(request.getShopPhone())
-                        .serviceCategoryId(request.getServiceCategoryId())
+                .providerType(providerTypeForDb)
+                .shopName(request.getProviderName())
+                .shopPhone(request.getShopPhone())
+                .serviceCategoryId(request.getServiceCategoryId())
 
-                        .status("PENDING")
-                        .createdAt(LocalDateTime.now())
-                        .build());
+                .identityNumber(request.getIdentityNumber())
+                .identityFrontUrl(identityFrontUrl)
+                .identityBackUrl(identityBackUrl)
+
+                .experienceYears(request.getExperienceYears())
+                .experienceDescription(request.getExperienceDescription())
+                .certificateUrl(certificateUrl)
+
+                .businessLicenseUrl(businessLicenseUrl)
+                .taxCode(request.getTaxCode())
+
+                .status("PENDING")
+                .createdAt(LocalDateTime.now())
+                .build());
+
+        /*
+        * Gửi email xác nhận Ocean đã nhận hồ sơ.
+        * Email chạy bất đồng bộ (@Async), nên không làm chậm API.
+        */
+        emailService.sendRegistrationReceivedEmail(
+                savedRequest.getEmail(),
+                savedRequest.getFullName(),
+                savedRequest.getShopName(),
+                savedRequest.getProviderType(),
+                savedRequest.getShopPhone());
 
         return new ProviderRegisterResponseDTO(
                 savedRequest.getRequestId(),
@@ -124,7 +197,18 @@ public class ProviderRegistrationService {
         ownerRequest.setFullName(request.getFullName());
         ownerRequest.setEmail(request.getEmail());
         ownerRequest.setPhone(request.getPhone());
+
+        /*
+         * Password lấy từ provider_registration_requests lúc này đã là BCrypt.
+         */
         ownerRequest.setPassword(request.getPassword());
+
+        /*
+         * Báo cho auth-service biết:
+         * password này đã mã hóa rồi, không được encode lại.
+         */
+        ownerRequest.setPasswordEncoded(true);
+
         ownerRequest.setDateOfBirth(request.getDateOfBirth());
         ownerRequest.setGender(request.getGender());
         ownerRequest.setProviderType(request.getProviderType());
@@ -163,6 +247,20 @@ public class ProviderRegistrationService {
                 .isOpen(true)
                 .ratingAvg(BigDecimal.ZERO)
                 .ratingCount(0)
+
+                // Chỉ copy kinh nghiệm sang profile nếu là cá nhân.
+                // Giấy tờ nhạy cảm vẫn nằm ở provider_registration_requests.
+                .experienceYears(
+                        "INDIVIDUAL".equals(request.getProviderType())
+                                ? request.getExperienceYears()
+                                : null
+                )
+                .experienceDescription(
+                        "INDIVIDUAL".equals(request.getProviderType())
+                                ? request.getExperienceDescription()
+                                : null
+                )
+
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -180,9 +278,6 @@ public class ProviderRegistrationService {
 
         return savedProfile;
     }
-
-
-
 
     @Transactional
     public ProviderRegistrationRequest rejectRequest(Long requestId, String reason) {
@@ -208,9 +303,6 @@ public class ProviderRegistrationService {
         return savedRequest;
     }
 
-
-
-
     public ProviderRegistrationDetailDTO getRequestDetail(Long requestId) {
 
         ProviderRegistrationRequest request = requestRepository.findById(requestId)
@@ -235,6 +327,14 @@ public class ProviderRegistrationService {
                 .rejectReason(request.getRejectReason())
                 .createdAt(request.getCreatedAt())
                 .reviewedAt(request.getReviewedAt())
+                .identityNumber(request.getIdentityNumber())
+                .identityFrontUrl(request.getIdentityFrontUrl())
+                .identityBackUrl(request.getIdentityBackUrl())
+                .experienceYears(request.getExperienceYears())
+                .experienceDescription(request.getExperienceDescription())
+                .certificateUrl(request.getCertificateUrl())
+                .businessLicenseUrl(request.getBusinessLicenseUrl())
+                .taxCode(request.getTaxCode())
                 .build();
     }
 

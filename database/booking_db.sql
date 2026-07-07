@@ -38,6 +38,21 @@ CREATE TABLE `booking_assignments` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> origin/HoangTram
+-- Dumping data for table `booking_assignments`
+--
+
+LOCK TABLES `booking_assignments` WRITE;
+/*!40000 ALTER TABLE `booking_assignments` DISABLE KEYS */;
+INSERT INTO `booking_assignments` VALUES (1,6,1,'2026-06-23 10:18:19','ASSIGNED','hihi','09876543211',16);
+/*!40000 ALTER TABLE `booking_assignments` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+>>>>>>> origin/ThaoVy
 -- Table structure for table `booking_cancellations`
 --
 
@@ -96,6 +111,20 @@ CREATE TABLE `booking_status_logs` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+<<<<<<< HEAD
+=======
+=======
+>>>>>>> origin/HoangTram
+-- Dumping data for table `booking_status_logs`
+--
+
+LOCK TABLES `booking_status_logs` WRITE;
+/*!40000 ALTER TABLE `booking_status_logs` DISABLE KEYS */;
+/*!40000 ALTER TABLE `booking_status_logs` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
+>>>>>>> origin/ThaoVy
 -- Table structure for table `bookings`
 --
 
@@ -134,6 +163,21 @@ CREATE TABLE `bookings` (
   KEY `idx_schedule` (`scheduled_time`)
 ) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+<<<<<<< HEAD
+=======
+
+--
+=======
+>>>>>>> origin/HoangTram
+-- Dumping data for table `bookings`
+--
+
+LOCK TABLES `bookings` WRITE;
+/*!40000 ALTER TABLE `bookings` DISABLE KEYS */;
+INSERT INTO `bookings` VALUES (3,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-06-22 17:10:57','',40000.00,0.00,40000.00,'PENDING','2026-06-23 00:10:58.949500','2026-06-23 00:10:58.949500','UNPAID',_binary '\�\0\0\0\0\0,\�2uqZ@\�\�:��$@',NULL,NULL,NULL,NULL,NULL),(4,5,5,15,6,'Nail mắt mèo đỏ rực rỡ','Cơ bản','2026-06-22 17:50:14','',150000.00,0.00,150000.00,'PENDING','2026-06-23 00:50:15.785030','2026-06-23 00:50:15.785030','UNPAID',_binary '\�\0\0\0\0\0\�Wt/uqZ@g:1·$@','cod','Nail mắt mèo đỏ rực rỡ',60,'hihi','035299993'),(5,5,4,12,1,'Nhuộm lông gấu trúc ','vip','2026-06-22 18:01:03','',1000000.00,0.00,1000000.00,'REJECTED','2026-06-23 01:01:02.734688','2026-06-23 15:09:40.481739','UNPAID',_binary '\�\0\0\0\0\0\�3�=uqZ@�\�>��$@','cod','Nhuộm lông gấu trúc ',80,'hihi','035299993'),(6,5,4,12,1,'Nhuộm lông gấu trúc ','vip','2026-06-22 18:07:32','',1000000.00,0.00,1000000.00,'CONFIRMED','2026-06-23 01:07:32.283961','2026-06-23 17:18:19.121503','UNPAID',_binary '\�\0\0\0\0\0\�3�=uqZ@�\�>��$@','cod','Nhuộm lông gấu trúc ',80,'hihi','035299993');
+/*!40000 ALTER TABLE `bookings` ENABLE KEYS */;
+UNLOCK TABLES;
+>>>>>>> origin/ThaoVy
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -144,4 +188,8 @@ CREATE TABLE `bookings` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
+<<<<<<< HEAD
 -- Dump completed on 2026-06-25  3:22:11
+=======
+
+>>>>>>> origin/ThaoVy

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useNavigate } from "react-router-dom";
+import AiChatWidget from "../../components/ai/AiChatWidget";
 
 import IndexImage from "../../assets/images/index/index.png"
 import ForCustomer from "../../assets/images/index/forCustomer.png"
@@ -540,6 +541,8 @@ export default function App() {
                     </div>
                 )}
             </AnimatePresence>
+            
+             <AiChatWidget mode="guest" />
 
         </div>
     );

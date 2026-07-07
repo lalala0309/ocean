@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { registerProvider } from "../../api/ProviderApi";
 import { getServiceCategories } from "../../api/ServiceApi";
 
@@ -15,10 +15,21 @@ export default function OwnerShopSetup() {
     gender: "",
     password: "",
     confirmPassword: "",
+
     providerName: "",
     shopPhone: "",
     providerType: "individual",
     serviceCategoryId: "",
+
+    identityNumber: "",
+    experienceYears: "",
+    experienceDescription: "",
+    taxCode: "",
+
+    identityFrontFile: null,
+    identityBackFile: null,
+    certificateFile: null,
+    businessLicenseFile: null,
   });
 
   useEffect(() => {
@@ -37,14 +48,52 @@ export default function OwnerShopSetup() {
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    setShopData({ ...shopData, [name]: value });
+    setShopData((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleFileChange = (e) => {
+    const { name, files } = e.target;
+    setShopData((prev) => ({ ...prev, [name]: files?.[0] || null }));
+  };
+
+  const validateStepOne = () => {
+    if (!shopData.fullName || !shopData.email || !shopData.phone) {
+      setMessage("Vui lòng nhập đầy đủ họ tên, email và số điện thoại.");
+      return false;
+    }
+
+    if (!shopData.dateOfBirth || !shopData.gender) {
+      setMessage("Vui lòng nhập ngày sinh và giới tính.");
+      return false;
+    }
+
+    if (!shopData.password || !shopData.confirmPassword) {
+      setMessage("Vui lòng nhập mật khẩu và xác nhận mật khẩu.");
+      return false;
+    }
+
+    if (shopData.password !== shopData.confirmPassword) {
+      setMessage("Mật khẩu xác nhận không khớp.");
+      return false;
+    }
+
+    setMessage("");
+    return true;
+  };
+
+  const goToStepTwo = (e) => {
+    e.preventDefault();
+    if (validateStepOne()) {
+      setCurrentStep(2);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   const handleSubmitInfo = async (e) => {
     e.preventDefault();
 
-    if (shopData.password !== shopData.confirmPassword) {
-      setMessage("Mật khẩu xác nhận không khớp. Vui lòng kiểm tra lại.");
+    if (!shopData.providerName || !shopData.shopPhone) {
+      setMessage("Vui lòng nhập tên cửa hàng và số điện thoại cơ sở.");
       return;
     }
 
@@ -53,338 +102,282 @@ export default function OwnerShopSetup() {
       return;
     }
 
+    if (!shopData.identityNumber) {
+      setMessage("Vui lòng nhập số CCCD.");
+      return;
+    }
+
+    if (!shopData.identityFrontFile || !shopData.identityBackFile) {
+      setMessage("Vui lòng upload ảnh CCCD mặt trước và mặt sau.");
+      return;
+    }
+
+    if (shopData.providerType === "individual") {
+      if (shopData.experienceYears === "" || Number(shopData.experienceYears) < 0) {
+        setMessage("Vui lòng nhập số năm kinh nghiệm hợp lệ.");
+        return;
+      }
+    }
+
+    if (shopData.providerType === "collective") {
+      if (!shopData.taxCode) {
+        setMessage("Vui lòng nhập mã số thuế.");
+        return;
+      }
+
+      if (!shopData.businessLicenseFile) {
+        setMessage("Vui lòng upload giấy chứng nhận đăng ký kinh doanh.");
+        return;
+      }
+    }
+
     try {
       setMessage("");
 
-      const payload = {
-        ...shopData,
-        serviceCategoryId: Number(shopData.serviceCategoryId),
-      };
+      const formData = new FormData();
 
-      const result = await registerProvider(payload);
+      formData.append("fullName", shopData.fullName);
+      formData.append("email", shopData.email);
+      formData.append("phone", shopData.phone);
+      formData.append("dateOfBirth", shopData.dateOfBirth);
+      formData.append("gender", shopData.gender);
+      formData.append("password", shopData.password);
+      formData.append("confirmPassword", shopData.confirmPassword);
 
-      setMessage(
-        result.message || "Gửi hồ sơ thành công. Hồ sơ đang chờ xét duyệt."
-      );
-      setCurrentStep(2);
+      formData.append("providerName", shopData.providerName);
+      formData.append("shopPhone", shopData.shopPhone);
+      formData.append("providerType", shopData.providerType);
+      formData.append("serviceCategoryId", Number(shopData.serviceCategoryId));
+
+      formData.append("identityNumber", shopData.identityNumber);
+      formData.append("identityFront", shopData.identityFrontFile);
+      formData.append("identityBack", shopData.identityBackFile);
+
+      if (shopData.providerType === "individual") {
+        formData.append("experienceYears", Number(shopData.experienceYears));
+        formData.append("experienceDescription", shopData.experienceDescription || "");
+
+        if (shopData.certificateFile) {
+          formData.append("certificate", shopData.certificateFile);
+        }
+      }
+
+      if (shopData.providerType === "collective") {
+        formData.append("taxCode", shopData.taxCode);
+        formData.append("businessLicense", shopData.businessLicenseFile);
+      }
+
+      await registerProvider(formData);
+      setMessage("");
+      setCurrentStep(3);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (error) {
       console.error("Provider Register Error:", error);
-
       setMessage(
         error.response?.data?.message ||
+          error.response?.data?.error ||
           "Không thể gửi hồ sơ đăng ký. Vui lòng thử lại."
       );
     }
   };
 
+  const StepBadge = ({ step, label }) => {
+    const active = currentStep === step;
+    const done = currentStep > step;
+
+    return (
+      <div className="flex items-center gap-2 bg-white z-10 px-2">
+        <span
+          className={`w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold transition-all ${
+            active || done
+              ? "bg-[#17338B] text-white shadow-md shadow-blue-900/10"
+              : "border border-gray-200 bg-white text-gray-400"
+          }`}
+        >
+          {done ? "✓" : step}
+        </span>
+        <span
+          className={`text-[12px] font-bold ${
+            active ? "text-[#111827]" : done ? "text-[#17338B]" : "text-gray-400"
+          }`}
+        >
+          {label}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div className="w-full min-h-screen bg-[#F3F4F6] text-[#1F2937] font-sans antialiased pb-24 pt-12 px-4">
       <div className="max-w-4xl mx-auto">
-        {/* ================= THANH TIẾN TRÌNH 2 BƯỚC ================= */}
-        <div className="max-w-md mx-auto bg-white rounded-2xl p-4 mb-8 flex items-center justify-between shadow-sm border border-gray-100">
-          <div className="flex items-center w-full justify-between px-2 relative text-[12px] font-semibold text-gray-400">
-            <div className="flex items-center gap-2 bg-white z-10 pr-2">
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] transition-all ${
-                  currentStep >= 1
-                    ? "bg-[#17338B] text-white shadow-md shadow-blue-900/10"
-                    : "border border-gray-200"
-                }`}
-              >
-                {currentStep > 1 ? "✓" : "1"}
-              </span>
-              <span
-                className={
-                  currentStep === 1 ? "text-[#111827] font-bold" : ""
-                }
-              >
-                Thông tin
-              </span>
-            </div>
-
-            <div
-              className={`flex-1 h-[2px] transition-all ${
-                currentStep >= 2 ? "bg-[#17338B]" : "bg-gray-100"
-              }`}
-            />
-
-            <div className="flex items-center gap-2 bg-white z-10 pl-2">
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] transition-all ${
-                  currentStep >= 2
-                    ? "bg-[#17338B] text-white shadow-md shadow-blue-900/20"
-                    : "border border-gray-200 bg-white text-gray-400"
-                }`}
-              >
-                {currentStep >= 2 ? "✓" : "2"}
-              </span>
-              <span
-                className={
-                  currentStep === 2 ? "text-[#111827] font-bold" : ""
-                }
-              >
-                Chờ xét duyệt
-              </span>
-            </div>
+        <div className="max-w-2xl mx-auto bg-white rounded-2xl p-4 mb-8 shadow-sm border border-gray-100">
+          <div className="flex items-center w-full justify-between">
+            <StepBadge step={1} label="Thông tin cá nhân" />
+            <div className={`flex-1 h-[2px] ${currentStep >= 2 ? "bg-[#17338B]" : "bg-gray-100"}`} />
+            <StepBadge step={2} label="Thông tin shop" />
+            <div className={`flex-1 h-[2px] ${currentStep >= 3 ? "bg-[#17338B]" : "bg-gray-100"}`} />
+            <StepBadge step={3} label="Chờ xét duyệt" />
           </div>
         </div>
 
-        {/* ================= GIAI ĐOẠN 1: ĐIỀN THÔNG TIN ================= */}
+        {message && currentStep !== 3 && (
+          <div className="max-w-3xl mx-auto mb-5 text-[13px] text-red-600 font-medium bg-red-50/70 px-4 py-2.5 rounded-xl border border-red-100 text-center">
+            {message}
+          </div>
+        )}
+
         {currentStep === 1 && (
           <form
-            onSubmit={handleSubmitInfo}
+            onSubmit={goToStepTwo}
             className="bg-white rounded-3xl p-6 md:p-8 shadow-xl shadow-gray-200/50 border border-gray-100 space-y-6"
           >
-            <div className="text-center md:text-left border-b border-gray-100 pb-4">
+            <div className="border-b border-gray-100 pb-4">
               <h2 className="text-xl font-bold text-[#111827]">
-                Thiết lập tài khoản đối tác
+                Thông tin cá nhân
               </h2>
               <p className="text-xs text-gray-400 mt-1">
-                Cung cấp thông tin chủ sở hữu và cửa hàng để kích hoạt kinh
-                doanh trên hệ thống Ocean.
+                Nhập thông tin chủ sở hữu tài khoản đối tác Ocean.
               </p>
             </div>
 
-            {message && (
-              <div className="text-[13px] text-red-600 font-medium bg-red-50/70 px-4 py-2.5 rounded-xl border border-red-100 animate-pulse text-center">
-                {message}
-              </div>
-            )}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Input label="Họ và tên chủ sở hữu" name="fullName" value={shopData.fullName} onChange={handleInputChange} required />
+              <Input label="Email liên hệ" name="email" type="email" value={shopData.email} onChange={handleInputChange} required />
+              <Input label="SĐT cá nhân" name="phone" type="tel" value={shopData.phone} onChange={handleInputChange} required />
+              <Input label="Ngày sinh" name="dateOfBirth" type="date" value={shopData.dateOfBirth} onChange={handleInputChange} required />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-8 md:gap-10">
-              <div className="space-y-4">
-                <div className="border-l-4 border-[#17338B] pl-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                    Phần 01
-                  </h3>
-                  <h4 className="text-sm font-bold text-[#111827]">
-                    Thông tin chủ sở hữu
-                  </h4>
-                </div>
-
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                      Họ và tên chủ sở hữu{" "}
-                      <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      name="fullName"
-                      value={shopData.fullName}
-                      onChange={handleInputChange}
-                      placeholder="Nhập họ tên đầy đủ"
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                        Email liên hệ <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="email"
-                        required
-                        name="email"
-                        value={shopData.email}
-                        onChange={handleInputChange}
-                        placeholder="example@gmail.com"
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                        SĐT cá nhân <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="tel"
-                        required
-                        name="phone"
-                        value={shopData.phone}
-                        onChange={handleInputChange}
-                        placeholder="090xxxxxxx"
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                        Ngày sinh <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        name="dateOfBirth"
-                        value={shopData.dateOfBirth}
-                        onChange={handleInputChange}
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 text-gray-500 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                        Giới tính <span className="text-red-500">*</span>
-                      </label>
-                      <div className="h-[34px] rounded-xl border border-gray-200 flex items-center px-4 gap-6 bg-gray-50/50">
-                        <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-700">
-                          <input
-                            type="radio"
-                            required
-                            name="gender"
-                            value="Nam"
-                            checked={shopData.gender === "Nam"}
-                            onChange={handleInputChange}
-                            className="accent-[#17338B] w-3.5 h-3.5"
-                          />
-                          Nam
-                        </label>
-                        <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-700">
-                          <input
-                            type="radio"
-                            name="gender"
-                            value="Nữ"
-                            checked={shopData.gender === "Nữ"}
-                            onChange={handleInputChange}
-                            className="accent-[#17338B] w-3.5 h-3.5"
-                          />
-                          Nữ
-                        </label>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 pt-1">
-                    <div>
-                      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                        Mật khẩu <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        name="password"
-                        value={shopData.password}
-                        onChange={handleInputChange}
-                        placeholder="Nhập mật khẩu"
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                        Xác nhận mật khẩu{" "}
-                        <span className="text-red-500">*</span>
-                      </label>
-                      <input
-                        type="password"
-                        required
-                        name="confirmPassword"
-                        value={shopData.confirmPassword}
-                        onChange={handleInputChange}
-                        placeholder="Nhập lại mật khẩu"
-                        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                      />
-                    </div>
-                  </div>
+              <div>
+                <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
+                  Giới tính <span className="text-red-500">*</span>
+                </label>
+                <div className="h-[38px] rounded-xl border border-gray-200 flex items-center px-4 gap-6 bg-gray-50/50">
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-700">
+                    <input type="radio" name="gender" value="Nam" checked={shopData.gender === "Nam"} onChange={handleInputChange} className="accent-[#17338B]" />
+                    Nam
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-xs text-gray-700">
+                    <input type="radio" name="gender" value="Nữ" checked={shopData.gender === "Nữ"} onChange={handleInputChange} className="accent-[#17338B]" />
+                    Nữ
+                  </label>
                 </div>
               </div>
 
-              <div className="space-y-4">
-                <div className="border-l-4 border-[#17338B] pl-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400">
-                    Phần 02
-                  </h3>
-                  <h4 className="text-sm font-bold text-[#111827]">
-                    Thông tin nhà cung cấp
-                  </h4>
-                </div>
+              <div />
 
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                      Tên thương hiệu / Cửa hàng{" "}
-                      <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      name="providerName"
-                      value={shopData.providerName}
-                      onChange={handleInputChange}
-                      placeholder="Ví dụ: Ocean Beauty & Spa"
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                      Số điện thoại cơ sở kinh doanh{" "}
-                      <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      name="shopPhone"
-                      value={shopData.shopPhone}
-                      onChange={handleInputChange}
-                      placeholder="Hotline cửa hàng"
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                      Hình thức tổ chức vận hành{" "}
-                      <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      name="providerType"
-                      value={shopData.providerType}
-                      onChange={handleInputChange}
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 text-gray-800 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                    >
-                      <option value="individual">
-                        Hộ kinh doanh cá thể / Cá nhân tự do
-                      </option>
-                      <option value="collective">
-                        Công ty / Doanh nghiệp / Tổ chức
-                      </option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
-                      Lĩnh vực / Dịch vụ kinh doanh chính{" "}
-                      <span className="text-red-500">*</span>
-                    </label>
-                    <select
-                      name="serviceCategoryId"
-                      value={shopData.serviceCategoryId}
-                      onChange={handleInputChange}
-                      required
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 text-gray-800 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
-                    >
-                      <option value="">-- Chọn lĩnh vực kinh doanh --</option>
-
-                      {serviceCategories.map((item) => (
-                        <option key={item.categoryId} value={item.categoryId}>
-                          {item.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
+              <Input label="Mật khẩu" name="password" type="password" value={shopData.password} onChange={handleInputChange} required />
+              <Input label="Xác nhận mật khẩu" name="confirmPassword" type="password" value={shopData.confirmPassword} onChange={handleInputChange} required />
             </div>
 
             <div className="pt-4 border-t border-gray-100 flex justify-end">
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-gradient-to-r from-[#17338B] to-[#0F2466] hover:from-[#2143A4] hover:to-[#17338B] text-white font-semibold text-xs uppercase tracking-wider rounded-xl transition-all duration-300 shadow-lg shadow-blue-900/10 hover:shadow-xl hover:shadow-blue-900/20 transform hover:-translate-y-0.5"
+                className="px-6 py-2.5 bg-gradient-to-r from-[#17338B] to-[#0F2466] text-white font-semibold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-blue-900/10"
+              >
+                Tiếp tục →
+              </button>
+            </div>
+          </form>
+        )}
+
+        {currentStep === 2 && (
+          <form
+            onSubmit={handleSubmitInfo}
+            className="bg-white rounded-3xl p-6 md:p-8 shadow-xl shadow-gray-200/50 border border-gray-100 space-y-6"
+          >
+            <div className="border-b border-gray-100 pb-4">
+              <h2 className="text-xl font-bold text-[#111827]">
+                Thông tin nhà cung cấp dịch vụ
+              </h2>
+              <p className="text-xs text-gray-400 mt-1">
+                Nhập thông tin kinh doanh và hồ sơ xác minh để admin xét duyệt.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Input label="Tên thương hiệu / Cửa hàng" name="providerName" value={shopData.providerName} onChange={handleInputChange} required />
+              <Input label="Số điện thoại cơ sở kinh doanh" name="shopPhone" type="tel" value={shopData.shopPhone} onChange={handleInputChange} required />
+
+              <div>
+                <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
+                  Hình thức tổ chức vận hành <span className="text-red-500">*</span>
+                </label>
+                <select
+                  name="providerType"
+                  value={shopData.providerType}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50"
+                >
+                  <option value="individual">Cá nhân tự do</option>
+                  <option value="collective">Cửa tiệm / Công ty / Tổ chức</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
+                  Lĩnh vực kinh doanh chính <span className="text-red-500">*</span>
+                </label>
+                <select
+                  name="serviceCategoryId"
+                  value={shopData.serviceCategoryId}
+                  onChange={handleInputChange}
+                  required
+                  className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50"
+                >
+                  <option value="">-- Chọn lĩnh vực --</option>
+                  {serviceCategories.map((item) => (
+                    <option key={item.categoryId} value={item.categoryId}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <Input label={shopData.providerType === "collective" ? "CCCD người đại diện" : "Số CCCD"} name="identityNumber" value={shopData.identityNumber} onChange={handleInputChange} required />
+
+              <FileInput label="Ảnh CCCD mặt trước" name="identityFrontFile" onChange={handleFileChange} required />
+              <FileInput label="Ảnh CCCD mặt sau" name="identityBackFile" onChange={handleFileChange} required />
+
+              {shopData.providerType === "individual" && (
+                <>
+                  <Input label="Số năm kinh nghiệm" name="experienceYears" type="number" value={shopData.experienceYears} onChange={handleInputChange} required />
+
+                  <div className="md:col-span-2">
+                    <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
+                      Mô tả kinh nghiệm
+                    </label>
+                    <textarea
+                      name="experienceDescription"
+                      value={shopData.experienceDescription}
+                      onChange={handleInputChange}
+                      placeholder="Ví dụ: Có 5 năm kinh nghiệm làm nail, chăm sóc móng..."
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 min-h-[90px]"
+                    />
+                  </div>
+
+                  <FileInput label="Chứng chỉ / Bằng cấp nếu có" name="certificateFile" onChange={handleFileChange} />
+                </>
+              )}
+
+              {shopData.providerType === "collective" && (
+                <>
+                  <Input label="Mã số thuế" name="taxCode" value={shopData.taxCode} onChange={handleInputChange} required />
+                  <FileInput label="Giấy chứng nhận đăng ký kinh doanh" name="businessLicenseFile" onChange={handleFileChange} required />
+                </>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-gray-100 flex justify-between">
+              <button
+                type="button"
+                onClick={() => setCurrentStep(1)}
+                className="px-5 py-2.5 bg-gray-100 text-gray-700 font-semibold text-xs uppercase tracking-wider rounded-xl"
+              >
+                ← Quay lại
+              </button>
+
+              <button
+                type="submit"
+                className="px-6 py-2.5 bg-gradient-to-r from-[#17338B] to-[#0F2466] text-white font-semibold text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-blue-900/10"
               >
                 Gửi hồ sơ xét duyệt →
               </button>
@@ -392,9 +385,8 @@ export default function OwnerShopSetup() {
           </form>
         )}
 
-        {/* ================= GIAI ĐOẠN 2: CHỜ XÉT DUYỆT ================= */}
-        {currentStep === 2 && (
-          <div className="max-w-md mx-auto bg-white rounded-3xl p-8 text-center shadow-xl border border-gray-100 space-y-5 animate-fadeIn">
+        {currentStep === 3 && (
+          <div className="max-w-md mx-auto bg-white rounded-3xl p-8 text-center shadow-xl border border-gray-100 space-y-5">
             <div className="w-20 h-20 rounded-full bg-blue-50 flex items-center justify-center mx-auto">
               <div className="w-14 h-14 rounded-full bg-[#2563EB] text-white flex items-center justify-center shadow-lg shadow-blue-500/20">
                 <span className="text-3xl font-bold">✓</span>
@@ -411,15 +403,45 @@ export default function OwnerShopSetup() {
                 email đã đăng ký.
               </p>
             </div>
-
-            {/* {message && (
-              <div className="text-[12px] text-green-700 font-medium bg-green-50 px-4 py-2.5 rounded-xl border border-green-100">
-                {message}
-              </div>
-            )} */}
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function Input({ label, name, value, onChange, type = "text", required = false }) {
+  return (
+    <div>
+      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      <input
+        type={type}
+        required={required}
+        name={name}
+        value={value}
+        onChange={onChange}
+        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
+      />
+    </div>
+  );
+}
+
+function FileInput({ label, name, onChange, required = false }) {
+  return (
+    <div>
+      <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      <input
+        type="file"
+        required={required}
+        name={name}
+        accept="image/*,.pdf"
+        onChange={onChange}
+        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-gray-50/50"
+      />
     </div>
   );
 }

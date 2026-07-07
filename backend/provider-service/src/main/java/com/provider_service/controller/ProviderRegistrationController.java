@@ -1,14 +1,10 @@
 package com.provider_service.controller;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.provider_service.dto.ApiResponseDTO;
 import com.provider_service.dto.ProviderRegisterRequestDTO;
@@ -25,12 +21,27 @@ public class ProviderRegistrationController {
 
     private final ProviderRegistrationService providerRegistrationService;
 
-    @PostMapping("/register")
+    @PostMapping(
+            value = "/register",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
     public ResponseEntity<?> registerProvider(
-            @Valid @RequestBody ProviderRegisterRequestDTO request) {
+            @Valid @ModelAttribute ProviderRegisterRequestDTO request,
+            @RequestParam("identityFront") MultipartFile identityFront,
+            @RequestParam("identityBack") MultipartFile identityBack,
+            @RequestParam(value = "certificate", required = false) MultipartFile certificate,
+            @RequestParam(value = "businessLicense", required = false) MultipartFile businessLicense
+    ) {
         try {
             return ResponseEntity.ok(
-                    providerRegistrationService.registerProvider(request));
+                    providerRegistrationService.registerProvider(
+                            request,
+                            identityFront,
+                            identityBack,
+                            certificate,
+                            businessLicense
+                    )
+            );
         } catch (RuntimeException e) {
             return ResponseEntity
                     .status(HttpStatus.BAD_REQUEST)
@@ -40,15 +51,12 @@ public class ProviderRegistrationController {
 
     @GetMapping("/registration-requests/pending")
     public ResponseEntity<?> getPendingRequests() {
-        return ResponseEntity.ok(
-                providerRegistrationService.getPendingRequests());
+        return ResponseEntity.ok(providerRegistrationService.getPendingRequests());
     }
 
     @PutMapping("/registration-requests/{requestId}/approve")
-    public ResponseEntity<?> approveRequest(
-            @PathVariable Long requestId) {
-        return ResponseEntity.ok(
-                providerRegistrationService.approveRequest(requestId));
+    public ResponseEntity<?> approveRequest(@PathVariable Long requestId) {
+        return ResponseEntity.ok(providerRegistrationService.approveRequest(requestId));
     }
 
     @PutMapping("/registration-requests/{requestId}/reject")
@@ -63,16 +71,12 @@ public class ProviderRegistrationController {
     }
 
     @GetMapping("/registration-requests/{requestId}")
-    public ResponseEntity<?> getRequestDetail(
-            @PathVariable Long requestId) {
-
-        return ResponseEntity.ok(
-                providerRegistrationService.getRequestDetail(requestId));
+    public ResponseEntity<?> getRequestDetail(@PathVariable Long requestId) {
+        return ResponseEntity.ok(providerRegistrationService.getRequestDetail(requestId));
     }
 
     @GetMapping("/registration-requests")
     public ResponseEntity<?> getAllRequests() {
-        return ResponseEntity.ok(
-                providerRegistrationService.getAllRequests());
+        return ResponseEntity.ok(providerRegistrationService.getAllRequests());
     }
 }

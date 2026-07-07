@@ -173,6 +173,7 @@ public class AuthService {
                 .build();
     }
 
+    //Tạo tài khoản nccdv
     public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
 
         if (authUserRepository.existsByEmail(request.getEmail())) {
@@ -196,7 +197,20 @@ public class AuthService {
         user.setFullName(request.getFullName());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
-        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+
+        /*
+        * Nếu provider-service gửi password đã BCrypt,
+        * auth-service lưu thẳng, không encode thêm lần nữa.
+        *
+        * Nếu passwordEncoded = false hoặc null,
+        * nghĩa là password gốc, auth-service sẽ BCrypt như bình thường.
+        */
+        if (Boolean.TRUE.equals(request.getPasswordEncoded())) {
+            user.setPasswordHash(request.getPassword());
+        } else {
+            user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        }
+
         user.setDateOfBirth(request.getDateOfBirth());
         user.setGender(request.getGender());
         user.setRole(role);

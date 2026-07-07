@@ -1,6 +1,7 @@
 import { ChevronDown, Compass, Flame, MapPin, Percent, Sparkles } from "lucide-react";
 import { useState } from "react";
 import ServiceCard from "../../components/card/ServiceCard";
+import AiChatWidget from "../../components/ai/AiChatWidget";
 
 // Dữ liệu mẫu gốc cho các gói dịch vụ TẠI NHÀ kèm thông tin chi tiết nhà cung cấp (Provider)
 const MOCK_SERVICES = [
@@ -219,61 +220,64 @@ export default function Home() {
     };
 
     return (
-        <div className="min-h-screen bg-beige/50 pb-12 select-none">
-            {/* Nội dung danh mục dịch vụ tại nhà */}
-            <main className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20 pt-6">
+        <>
+            <div className="min-h-screen bg-beige/50 pb-12 select-none">
+                {/* Nội dung danh mục dịch vụ tại nhà */}
+                <main className="max-w-8xl mx-auto px-4 sm:px-6 xl:px-20 pt-6">
 
-                {/* 1. DANH MỤC: CÓ THỂ BẠN SẼ THÍCH */}
-                <ServiceSection
-                    title="Có thể bạn sẽ thích"
-                    icon={Sparkles}
-                    services={[...MOCK_SERVICES].reverse()}
-                    categoryKey="recommended"
-                    currentLimit={visibleLimits.recommended}
-                    onLoadMore={handleLoadMore}
-                />
+                    {/* 1. DANH MỤC: CÓ THỂ BẠN SẼ THÍCH */}
+                    <ServiceSection
+                        title="Có thể bạn sẽ thích"
+                        icon={Sparkles}
+                        services={[...MOCK_SERVICES].reverse()}
+                        categoryKey="recommended"
+                        currentLimit={visibleLimits.recommended}
+                        onLoadMore={handleLoadMore}
+                    />
 
-                {/* 2. DANH MỤC: GẦN VỊ TRÍ CỦA BẠN */}
-                <ServiceSection
-                    title="Gần vị trí của bạn"
-                    icon={MapPin}
-                    services={[MOCK_SERVICES[2], MOCK_SERVICES[0], MOCK_SERVICES[4], MOCK_SERVICES[5], MOCK_SERVICES[7]]}
-                    categoryKey="nearby"
-                    currentLimit={visibleLimits.nearby}
-                    onLoadMore={handleLoadMore}
-                />
+                    {/* 2. DANH MỤC: GẦN VỊ TRÍ CỦA BẠN */}
+                    <ServiceSection
+                        title="Gần vị trí của bạn"
+                        icon={MapPin}
+                        services={[MOCK_SERVICES[2], MOCK_SERVICES[0], MOCK_SERVICES[4], MOCK_SERVICES[5], MOCK_SERVICES[7]]}
+                        categoryKey="nearby"
+                        currentLimit={visibleLimits.nearby}
+                        onLoadMore={handleLoadMore}
+                    />
 
-                {/* 3. DANH MỤC: ĐANG GIẢM GIÁ SỐC */}
-                <ServiceSection
-                    title="Đang giảm giá"
-                    icon={Percent}
-                    services={MOCK_SERVICES.filter(s => s.isDiscount)}
-                    categoryKey="flashSale"
-                    currentLimit={visibleLimits.flashSale}
-                    onLoadMore={handleLoadMore}
-                />
+                    {/* 3. DANH MỤC: ĐANG GIẢM GIÁ SỐC */}
+                    <ServiceSection
+                        title="Đang giảm giá"
+                        icon={Percent}
+                        services={MOCK_SERVICES.filter(s => s.isDiscount)}
+                        categoryKey="flashSale"
+                        currentLimit={visibleLimits.flashSale}
+                        onLoadMore={handleLoadMore}
+                    />
 
-                {/* 4. DANH MỤC: DỊCH VỤ HOT */}
-                <ServiceSection
-                    title="Các dịch vụ HOT"
-                    icon={Flame}
-                    services={[MOCK_SERVICES[0], MOCK_SERVICES[1], MOCK_SERVICES[3], MOCK_SERVICES[5]]}
-                    categoryKey="trending"
-                    currentLimit={visibleLimits.trending}
-                    onLoadMore={handleLoadMore}
-                />
+                    {/* 4. DANH MỤC: DỊCH VỤ HOT */}
+                    <ServiceSection
+                        title="Các dịch vụ HOT"
+                        icon={Flame}
+                        services={[MOCK_SERVICES[0], MOCK_SERVICES[1], MOCK_SERVICES[3], MOCK_SERVICES[5]]}
+                        categoryKey="trending"
+                        currentLimit={visibleLimits.trending}
+                        onLoadMore={handleLoadMore}
+                    />
 
-                {/* 5. DANH MỤC: CÁC DỊCH VỤ KHÁC */}
-                <ServiceSection
-                    title="Các dịch vụ khác"
-                    icon={Compass}
-                    services={MOCK_SERVICES}
-                    categoryKey="explore"
-                    currentLimit={visibleLimits.explore}
-                    onLoadMore={handleLoadMore}
-                />
+                    {/* 5. DANH MỤC: CÁC DỊCH VỤ KHÁC */}
+                    <ServiceSection
+                        title="Các dịch vụ khác"
+                        icon={Compass}
+                        services={MOCK_SERVICES}
+                        categoryKey="explore"
+                        currentLimit={visibleLimits.explore}
+                        onLoadMore={handleLoadMore}
+                    />
 
-            </main>
-        </div>
+                </main>
+            </div>
+            <AiChatWidget mode="customer" />
+        </>
     );
 }

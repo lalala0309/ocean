@@ -72,4 +72,10 @@ public class ProviderProfile {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @Column(name = "experience_years")
+    private Integer experienceYears;
+
+    @Column(name = "experience_description", columnDefinition = "TEXT")
+    private String experienceDescription;
 }

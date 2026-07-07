@@ -42,4 +42,12 @@ public class ProviderRegisterRequestDTO {
 
     @NotNull(message = "Lĩnh vực kinh doanh không được để trống")
     private Long serviceCategoryId;
+
+    @NotBlank(message = "CCCD không được để trống")
+    private String identityNumber;
+
+    private Integer experienceYears;
+    private String experienceDescription;
+
+    private String taxCode;
 }

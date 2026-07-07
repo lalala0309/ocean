@@ -5,16 +5,17 @@ import {
     Clock,
     CreditCard,
     ImageOff,
+    MapPinned,
     MessageCircle,
     Phone,
     Smartphone,
     Star,
     Wallet,
     X,
-    ZoomIn
+    ZoomIn,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
     customerConfirmComplete,
     getBookingDetail
@@ -24,6 +25,7 @@ import {
     getReviewByBookingId,
 } from "../../api/ReviewApi";
 import { getUserInfoById } from "../../api/UserApi";
+import CustomerTrackingMap from "../../components/map/CustomerTrackingMap";
 import { useAuth } from "../../context/AuthContext";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
@@ -87,23 +89,23 @@ const normalizeStatus = (rawStatus = "") => {
 };
 
 const STATUS_CONFIG = {
-    pending:   { label: "Chờ xác nhận", color: "amber",  step: 0 },
-    confirmed: { label: "Đang thực hiện", color: "blue",  step: 1 },
-    done:      { label: "Hoàn thành",    color: "green",  step: 2 },
-    cancelled: { label: "Đã hủy",        color: "rose",   step: 0 },
+    pending: { label: "Chờ xác nhận", color: "amber", step: 0 },
+    confirmed: { label: "Đang thực hiện", color: "blue", step: 1 },
+    done: { label: "Hoàn thành", color: "green", step: 2 },
+    cancelled: { label: "Đã hủy", color: "rose", step: 0 },
 };
 
 // 3-step progress bar
 const STEPS = ["Chờ xác nhận", "Đang thực hiện", "Hoàn thành"];
 
 const PAY_LABEL = {
-    cod:  "Thanh toán khi hoàn thành",
+    cod: "Thanh toán khi hoàn thành",
     momo: "Ví MoMo",
     bank: "Chuyển khoản ngân hàng",
 };
 
 const PAY_ICON = {
-    cod:  Wallet,
+    cod: Wallet,
     momo: Smartphone,
     bank: CreditCard,
 };
@@ -130,6 +132,10 @@ export default function BookingDetailPage() {
     const [existingReview, setExistingReview] = useState(null);
     const [loadingReview, setLoadingReview] = useState(false);
 
+    const [showTrackingMap, setShowTrackingMap] = useState(false);
+    const [searchParams] = useSearchParams();
+    const canTrack =
+        booking?.status?.trim().toUpperCase() === "ON_THE_WAY";
     useEffect(() => {
         const loadDetail = async () => {
             try {
@@ -168,6 +174,12 @@ export default function BookingDetailPage() {
         if (bookingId) loadDetail();
     }, [bookingId]);
 
+    useEffect(() => {
+        if (searchParams.get("openTracking") === "true") {
+            setShowTrackingMap(true);
+        }
+    }, [searchParams]);
+
     if (loading) {
         return (
             <div className="min-h-screen bg-[#F5EFEB] p-6 text-sm text-[#2F416D]">
@@ -198,77 +210,78 @@ export default function BookingDetailPage() {
 
     const colorMap = {
         amber: { ring: "ring-amber-400" },
-        blue:  { ring: "ring-blue-400"  },
+        blue: { ring: "ring-blue-400" },
         green: { ring: "ring-green-400" },
-        rose:  { ring: "ring-rose-400"  },
+        rose: { ring: "ring-rose-400" },
     };
     const c = colorMap[cfg.color] || colorMap.amber;
     const proofImages = booking.proofImageUrls?.length > 0
-    ? booking.proofImageUrls.map(resolveImageUrl)
-    : [];
+        ? booking.proofImageUrls.map(resolveImageUrl)
+        : [];
 
-const isWaitingCustomerConfirm =
-    booking.status === "COMPLETION_CONFIRMING";
 
-const canConfirmComplete =
-    isWaitingCustomerConfirm && proofImages.length > 0;
-const handleConfirmDone = async () => {
-    try {
-        if (!canConfirmComplete) {
-            alert("Chỉ có thể xác nhận khi nhân viên đã gửi ảnh nghiệm thu.");
-            return;
+    const isWaitingCustomerConfirm =
+        booking.status === "COMPLETION_CONFIRMING";
+
+    const canConfirmComplete =
+        isWaitingCustomerConfirm && proofImages.length > 0;
+    const handleConfirmDone = async () => {
+        try {
+            if (!canConfirmComplete) {
+                alert("Chỉ có thể xác nhận khi nhân viên đã gửi ảnh nghiệm thu.");
+                return;
+            }
+
+            await customerConfirmComplete(booking.bookingId);
+
+            setBooking((prev) => ({
+                ...prev,
+                status: "COMPLETED",
+            }));
+
+            setShowConfirmModal(false);
+            setDone(true);
+        } catch (error) {
+            console.error("CUSTOMER CONFIRM COMPLETE ERROR", error);
+            alert("Xác nhận hoàn thành thất bại");
         }
-
-        await customerConfirmComplete(booking.bookingId);
-
-        setBooking((prev) => ({
-            ...prev,
-            status: "COMPLETED",
-        }));
-
-        setShowConfirmModal(false);
-        setDone(true);
-    } catch (error) {
-        console.error("CUSTOMER CONFIRM COMPLETE ERROR", error);
-        alert("Xác nhận hoàn thành thất bại");
-    }
-};
+    };
     const removeReviewImage = (index) => {
-    setReviewImages((prev) => prev.filter((_, i) => i !== index));
-};
+        setReviewImages((prev) => prev.filter((_, i) => i !== index));
+    };
 
     const handleSubmitReview = async () => {
-    try {
-        if (!rating) {
-            alert("Vui lòng chọn số sao đánh giá.");
-            return;
+        try {
+            if (!rating) {
+                alert("Vui lòng chọn số sao đánh giá.");
+                return;
+            }
+
+            if (!user?.authId) {
+                alert("Không tìm thấy thông tin người dùng.");
+                return;
+            }
+
+            setSubmittingReview(true);
+            console.log("booking.customerId =", booking.customerId);
+            console.log("user.authId =", user.authId);
+            const result = await createReview(token, {
+                userId: booking.customerId || user.authId,
+                bookingId: booking.bookingId,
+                rating,
+                comment: review,
+                images: reviewImages,
+            });
+
+            setExistingReview(result);
+            alert("Gửi đánh giá thành công!");
+        } catch (error) {
+            console.error("CREATE REVIEW ERROR", error);
+            alert(error?.response?.data?.message || "Gửi đánh giá thất bại");
+        } finally {
+            setSubmittingReview(false);
         }
-
-        if (!user?.authId) {
-            alert("Không tìm thấy thông tin người dùng.");
-            return;
-        }
-
-        setSubmittingReview(true);
-console.log("booking.customerId =", booking.customerId);
-console.log("user.authId =", user.authId);
-        const result = await createReview(token, {
-            userId: booking.customerId || user.authId,
-            bookingId: booking.bookingId,
-            rating,
-            comment: review,
-            images: reviewImages,
-        });
-
-        setExistingReview(result);
-        alert("Gửi đánh giá thành công!");
-    } catch (error) {
-        console.error("CREATE REVIEW ERROR", error);
-        alert(error?.response?.data?.message || "Gửi đánh giá thất bại");
-    } finally {
-        setSubmittingReview(false);
-    }
-};
+    };
     // For cancelled orders, step is shown separately
     const isCancelled = status === "cancelled";
 
@@ -309,7 +322,7 @@ console.log("user.authId =", user.authId);
                             />
 
                             {STEPS.map((s, i) => {
-                                const past    = i < cfg.step;
+                                const past = i < cfg.step;
                                 const current = i === cfg.step;
 
                                 return (
@@ -321,19 +334,18 @@ console.log("user.authId =", user.authId);
                                         <div
                                             className={`w-7 h-7 rounded-full border-2 flex items-center justify-center text-[10px] font-black transition-all
                                             ${past
-                                                ? "bg-[#2F416D] border-[#2F416D] text-white"
-                                                : current
-                                                    ? `bg-white border-[#2F416D] text-[#2F416D] ring-2 ring-offset-1 ${c.ring}`
-                                                    : "bg-white border-[#CBD9E6] text-[#CBD9E6]"
-                                            }`}
+                                                    ? "bg-[#2F416D] border-[#2F416D] text-white"
+                                                    : current
+                                                        ? `bg-white border-[#2F416D] text-[#2F416D] ring-2 ring-offset-1 ${c.ring}`
+                                                        : "bg-white border-[#CBD9E6] text-[#CBD9E6]"
+                                                }`}
                                         >
                                             {past ? <Check size={11} strokeWidth={3} /> : i + 1}
                                         </div>
 
                                         <span
-                                            className={`text-[9px] text-center leading-tight font-semibold ${
-                                                past || current ? "text-[#2F416D]" : "text-[#CBD9E6]"
-                                            }`}
+                                            className={`text-[9px] text-center leading-tight font-semibold ${past || current ? "text-[#2F416D]" : "text-[#CBD9E6]"
+                                                }`}
                                         >
                                             {s}
                                         </span>
@@ -421,8 +433,8 @@ console.log("user.authId =", user.authId);
                             </p>
                             {[
                                 ["Họ và tên:", booking.customerName || "—"],
-                                ["SĐT:",       booking.customerPhone || "—"],
-                                ["Email:",      "—"],
+                                ["SĐT:", booking.customerPhone || "—"],
+                                ["Email:", "—"],
                             ].map(([k, v]) => (
                                 <div
                                     key={k}
@@ -482,56 +494,79 @@ console.log("user.authId =", user.authId);
                 </div>
 
                 {/* ── Proof images ───────────────────────────────────────── */}
-{proofImages.length > 0 && (
-    <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-5">
-        <div className="flex items-center justify-between mb-3">
-            <div>
-                <p className="text-xs font-bold text-[#2F416D] uppercase">
-                    Ảnh nghiệm thu
-                </p>
-                <p className="text-[10px] text-[#587C8D] mt-0.5">
-                    Nhân viên đã gửi ảnh nghiệm thu. Vui lòng kiểm tra trước khi xác nhận hoàn thành.
-                </p>
-            </div>
+                {proofImages.length > 0 && (
+                    <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-5">
+                        <div className="flex items-center justify-between mb-3">
+                            <div>
+                                <p className="text-xs font-bold text-[#2F416D] uppercase">
+                                    Ảnh nghiệm thu
+                                </p>
+                                <p className="text-[10px] text-[#587C8D] mt-0.5">
+                                    Nhân viên đã gửi ảnh nghiệm thu. Vui lòng kiểm tra trước khi xác nhận hoàn thành.
+                                </p>
+                            </div>
 
-            <span className="text-[10px] font-bold text-[#2F416D] bg-[#F5EFEB] border border-[#CBD9E6] rounded-sm px-2 py-1">
-                Chờ bạn xác nhận
-            </span>
-        </div>
-
-        {proofImages.length > 0 ? (
-            <div className="grid grid-cols-4 md:grid-cols-8 gap-3 mt-3">
-                {proofImages.map((src, index) => (
-                    <button
-                        key={index}
-                        type="button"
-                        onClick={() => setPreviewImage(src)}
-                        className="relative w-32 h-32 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group"
-                    >
-                        <img
-                            src={src}
-                            alt={`Ảnh nghiệm thu ${index + 1}`}
-                            className="w-full h-full object-cover"
-                        />
-
-                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                            <ZoomIn size={20} className="text-white" />
+                            <span className="text-[10px] font-bold text-[#2F416D] bg-[#F5EFEB] border border-[#CBD9E6] rounded-sm px-2 py-1">
+                                Chờ bạn xác nhận
+                            </span>
                         </div>
 
-                        <span className="absolute top-1 left-1 text-[8px] font-bold bg-[#2F416D] text-white rounded-sm px-1">
-                            {index + 1}
-                        </span>
-                    </button>
-                ))}
-            </div>
-        ) : (
-            <div className="flex items-center gap-2 text-[11px] text-[#587C8D] bg-[#F5EFEB] rounded-sm p-3 border border-dashed border-[#CBD9E6]">
-                <ImageOff size={15} />
-                Chưa có ảnh nghiệm thu. Bạn chưa thể xác nhận hoàn thành.
-            </div>
-        )}
-    </div>
-)}
+                        {proofImages.length > 0 ? (
+                            <div className="grid grid-cols-4 md:grid-cols-8 gap-3 mt-3">
+                                {proofImages.map((src, index) => (
+                                    <button
+                                        key={index}
+                                        type="button"
+                                        onClick={() => setPreviewImage(src)}
+                                        className="relative w-32 h-32 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group"
+                                    >
+                                        <img
+                                            src={src}
+                                            alt={`Ảnh nghiệm thu ${index + 1}`}
+                                            className="w-full h-full object-cover"
+                                        />
+
+                                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                            <ZoomIn size={20} className="text-white" />
+                                        </div>
+
+                                        <span className="absolute top-1 left-1 text-[8px] font-bold bg-[#2F416D] text-white rounded-sm px-1">
+                                            {index + 1}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2 text-[11px] text-[#587C8D] bg-[#F5EFEB] rounded-sm p-3 border border-dashed border-[#CBD9E6]">
+                                <ImageOff size={15} />
+                                Chưa có ảnh nghiệm thu. Bạn chưa thể xác nhận hoàn thành.
+                            </div>
+                        )}
+                    </div>
+                )}
+                {canTrack && (
+                    <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-4">
+                        <div className="flex items-center justify-between gap-3">
+                            <div>
+                                <p className="text-xs font-bold uppercase text-[#2F416D]">
+                                    Theo dõi đơn
+                                </p>
+
+                                <p className="text-[11px] text-[#587C8D] mt-1">
+                                    Xem vị trí hiện tại của nhân vin thực hiện đơn.
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => setShowTrackingMap(true)}
+                                className="flex items-center gap-2 rounded-sm bg-[#2F416D] px-4 py-2 text-xs font-bold text-white hover:bg-[#24365c]"
+                            >
+                                <MapPinned size={14} />
+                            </button>
+                        </div>
+                    </div>
+                )}
 
                 {/* ── Payment ────────────────────────────────────────────── */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-5">
@@ -563,186 +598,186 @@ console.log("user.authId =", user.authId);
                 {/* ── CTA: confirm done (only when status = confirmed & not done yet) */}
                 {status === "confirmed" && !done && (
                     <button
-    onClick={() => {
-        if (!canConfirmComplete) {
-            alert("Chỉ xác nhận hoàn thành khi nhân viên đã gửi ảnh nghiệm thu.");
-            return;
-        }
-        setShowConfirmModal(true);
-    }}
-    disabled={!canConfirmComplete}
-    className="w-full py-3.5 bg-[#2F416D] hover:bg-[#24365c] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all border border-[#2F416D] shadow-sm flex items-center justify-center gap-2"
->
-    <CheckCircle2 size={16} />
-    Xác nhận hoàn thành dịch vụ
-</button>
+                        onClick={() => {
+                            if (!canConfirmComplete) {
+                                alert("Chỉ xác nhận hoàn thành khi nhân viên đã gửi ảnh nghiệm thu.");
+                                return;
+                            }
+                            setShowConfirmModal(true);
+                        }}
+                        disabled={!canConfirmComplete}
+                        className="w-full py-3.5 bg-[#2F416D] hover:bg-[#24365c] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all border border-[#2F416D] shadow-sm flex items-center justify-center gap-2"
+                    >
+                        <CheckCircle2 size={16} />
+                        Xác nhận hoàn thành dịch vụ
+                    </button>
                 )}
 
                 {/* ── Rating panel (after confirmed done) ───────────────── */}
-{/* ── Rating panel (when booking completed) ───────────────── */}
-{status === "done" && (
-    <div className="bg-white rounded-sm border border-green-300 shadow-sm px-6 py-6 text-center space-y-2">
-        <div className="w-14 h-14 rounded-full bg-green-100 border-2 border-green-400 flex items-center justify-center mx-auto">
-            <CheckCircle2 size={28} className="text-green-500" />
-        </div>
-
-        <p className="font-black text-[#2F416D] text-base">Dịch vụ đã hoàn thành!</p>
-
-        {loadingReview ? (
-            <p className="text-xs text-[#587C8D]">Đang kiểm tra đánh giá...</p>
-        ) : existingReview ? (
-            <>
-                <p className="text-[11px] text-[#587C8D]">
-                    Bạn đã đánh giá đơn hàng này.
-                </p>
-
-                <div className="flex justify-center gap-2">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                        <Star
-                            key={i}
-                            size={28}
-                            fill={existingReview.rating >= i ? "#FBBF24" : "none"}
-                            className={
-                                existingReview.rating >= i
-                                    ? "text-amber-400"
-                                    : "text-[#CBD9E6]"
-                            }
-                        />
-                    ))}
-                </div>
-
-                {existingReview.comment && (
-                    <div className="text-left bg-[#F5EFEB] border border-[#CBD9E6] rounded-sm px-3 py-2">
-                        <p className="text-[11px] font-bold text-[#2F416D] mb-1">
-                            Nội dung đánh giá
-                        </p>
-                        <p className="text-sm text-[#587C8D] leading-relaxed">
-                            {existingReview.comment}
-                        </p>
-                    </div>
-                )}
-
-                                {existingReview.imageUrls?.length > 0 && (
-    <div className="text-left space-y-2">
-        <p className="text-[11px] font-bold text-[#2F416D]">
-            Ảnh đã đánh giá
-        </p>
-
-        <div className="grid grid-cols-3 md:grid-cols-8">
-            {existingReview.imageUrls.map((url, index) => {
-                const src = resolveImageUrl(url);
-
-                return (
-                    <button
-                        key={index}
-                        type="button"
-                        onClick={() => setPreviewImage(src)}
-                        className="relative w-32 h-32 rounded-md overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group shadow-sm"
-                    >
-                        <img
-                            src={src}
-                            alt={`Ảnh đánh giá ${index + 1}`}
-                            className="w-full h-full object-cover transition duration-300 group-hover:scale-110"
-                        />
-
-                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                            <ZoomIn size={18} className="text-white" />
+                {/* ── Rating panel (when booking completed) ───────────────── */}
+                {status === "done" && (
+                    <div className="bg-white rounded-sm border border-green-300 shadow-sm px-6 py-6 text-center space-y-2">
+                        <div className="w-14 h-14 rounded-full bg-green-100 border-2 border-green-400 flex items-center justify-center mx-auto">
+                            <CheckCircle2 size={28} className="text-green-500" />
                         </div>
 
-                        <span className="absolute bottom-1 left-1 text-[8px] font-bold bg-white/90 text-[#2F416D] rounded-sm px-1">
-                            {index + 1}
-                        </span>
-                    </button>
-                );
-            })}
-        </div>
-    </div>
-)}
-            </>
-        ) : (
-            <>
-                <p className="text-[11px] text-[#587C8D]">
-                    Cảm ơn bạn đã tin dùng Ocean. Hãy để lại đánh giá cho dịch vụ nhé.
-                </p>
+                        <p className="font-black text-[#2F416D] text-base">Dịch vụ đã hoàn thành!</p>
 
-                <div className="flex justify-center gap-2">
-                    {[1, 2, 3, 4, 5].map((i) => (
-                        <button
-                            key={i}
-                            type="button"
-                            onMouseEnter={() => setHoverRating(i)}
-                            onMouseLeave={() => setHoverRating(0)}
-                            onClick={() => setRating(i)}
-                            className="transition-transform hover:scale-125"
-                        >
-                            <Star
-                                size={28}
-                                fill={(hoverRating || rating) >= i ? "#FBBF24" : "none"}
-                                className={
-                                    (hoverRating || rating) >= i
-                                        ? "text-amber-400"
-                                        : "text-[#CBD9E6]"
-                                }
-                            />
-                        </button>
-                    ))}
-                </div>
+                        {loadingReview ? (
+                            <p className="text-xs text-[#587C8D]">Đang kiểm tra đánh giá...</p>
+                        ) : existingReview ? (
+                            <>
+                                <p className="text-[11px] text-[#587C8D]">
+                                    Bạn đã đánh giá đơn hàng này.
+                                </p>
 
-                <textarea
-                    value={review}
-                    onChange={(e) => setReview(e.target.value)}
-                    placeholder="Chia sẻ trải nghiệm của bạn... (không bắt buộc)"
-                    rows={3}
-                    className="w-full px-3 py-2 border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6] resize-none"
-                />
+                                <div className="flex justify-center gap-2">
+                                    {[1, 2, 3, 4, 5].map((i) => (
+                                        <Star
+                                            key={i}
+                                            size={28}
+                                            fill={existingReview.rating >= i ? "#FBBF24" : "none"}
+                                            className={
+                                                existingReview.rating >= i
+                                                    ? "text-amber-400"
+                                                    : "text-[#CBD9E6]"
+                                            }
+                                        />
+                                    ))}
+                                </div>
 
-               <div className="space-y-3">
-    <label className="block text-[11px] font-bold text-[#2F416D]">
-        Ảnh đánh giá
-    </label>
+                                {existingReview.comment && (
+                                    <div className="text-left bg-[#F5EFEB] border border-[#CBD9E6] rounded-sm px-3 py-2">
+                                        <p className="text-[11px] font-bold text-[#2F416D] mb-1">
+                                            Nội dung đánh giá
+                                        </p>
+                                        <p className="text-sm text-[#587C8D] leading-relaxed">
+                                            {existingReview.comment}
+                                        </p>
+                                    </div>
+                                )}
 
-<div className="flex items-center gap-3">
-   <label className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-md cursor-pointer transition-all shadow-sm">
-    <ZoomIn size={14} />
-    Chọn ảnh
+                                {existingReview.imageUrls?.length > 0 && (
+                                    <div className="text-left space-y-2">
+                                        <p className="text-[11px] font-bold text-[#2F416D]">
+                                            Ảnh đã đánh giá
+                                        </p>
 
-        <input
-            type="file"
-            multiple
-            accept="image/*"
-            onChange={(e)=>{
-                const files=Array.from(e.target.files||[]);
-                setReviewImages(prev=>[...prev,...files]);
-                e.target.value="";
-            }}
-            className="hidden"
-        />
-    </label>
+                                        <div className="grid grid-cols-3 md:grid-cols-8">
+                                            {existingReview.imageUrls.map((url, index) => {
+                                                const src = resolveImageUrl(url);
 
-    <span className="text-[11px] text-[#587C8D]">
-        Có thể chọn nhiều ảnh
-    </span>
-</div>
-    {reviewImages.length > 0 && (
-        <div className="flex flex-wrap gap-2 pt-1">
-            {reviewImages.map((file, index) => {
-                const src = URL.createObjectURL(file);
+                                                return (
+                                                    <button
+                                                        key={index}
+                                                        type="button"
+                                                        onClick={() => setPreviewImage(src)}
+                                                        className="relative w-32 h-32 rounded-md overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] group shadow-sm"
+                                                    >
+                                                        <img
+                                                            src={src}
+                                                            alt={`Ảnh đánh giá ${index + 1}`}
+                                                            className="w-full h-full object-cover transition duration-300 group-hover:scale-110"
+                                                        />
 
-                return (
-                    <div
-                        key={`${file.name}-${index}`}
-                        className="relative w-35 h-35 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB]"
-                    >
-                        <img
-                            src={src}
-                            alt={`Ảnh đánh giá ${index + 1}`}
-                            className="w-full h-full object-cover transition duration-300 hover:scale-110"
-                        />
+                                                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                                            <ZoomIn size={18} className="text-white" />
+                                                        </div>
 
-                        <button
-                            type="button"
-                            onClick={() => removeReviewImage(index)}
-                           className="
+                                                        <span className="absolute bottom-1 left-1 text-[8px] font-bold bg-white/90 text-[#2F416D] rounded-sm px-1">
+                                                            {index + 1}
+                                                        </span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-[11px] text-[#587C8D]">
+                                    Cảm ơn bạn đã tin dùng Ocean. Hãy để lại đánh giá cho dịch vụ nhé.
+                                </p>
+
+                                <div className="flex justify-center gap-2">
+                                    {[1, 2, 3, 4, 5].map((i) => (
+                                        <button
+                                            key={i}
+                                            type="button"
+                                            onMouseEnter={() => setHoverRating(i)}
+                                            onMouseLeave={() => setHoverRating(0)}
+                                            onClick={() => setRating(i)}
+                                            className="transition-transform hover:scale-125"
+                                        >
+                                            <Star
+                                                size={28}
+                                                fill={(hoverRating || rating) >= i ? "#FBBF24" : "none"}
+                                                className={
+                                                    (hoverRating || rating) >= i
+                                                        ? "text-amber-400"
+                                                        : "text-[#CBD9E6]"
+                                                }
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+
+                                <textarea
+                                    value={review}
+                                    onChange={(e) => setReview(e.target.value)}
+                                    placeholder="Chia sẻ trải nghiệm của bạn... (không bắt buộc)"
+                                    rows={3}
+                                    className="w-full px-3 py-2 border border-[#CBD9E6] rounded-sm text-xs focus:outline-none focus:border-[#2F416D] text-[#2F416D] placeholder-[#CBD9E6] resize-none"
+                                />
+
+                                <div className="space-y-3">
+                                    <label className="block text-[11px] font-bold text-[#2F416D]">
+                                        Ảnh đánh giá
+                                    </label>
+
+                                    <div className="flex items-center gap-3">
+                                        <label className="inline-flex items-center gap-2 px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold rounded-md cursor-pointer transition-all shadow-sm">
+                                            <ZoomIn size={14} />
+                                            Chọn ảnh
+
+                                            <input
+                                                type="file"
+                                                multiple
+                                                accept="image/*"
+                                                onChange={(e) => {
+                                                    const files = Array.from(e.target.files || []);
+                                                    setReviewImages(prev => [...prev, ...files]);
+                                                    e.target.value = "";
+                                                }}
+                                                className="hidden"
+                                            />
+                                        </label>
+
+                                        <span className="text-[11px] text-[#587C8D]">
+                                            Có thể chọn nhiều ảnh
+                                        </span>
+                                    </div>
+                                    {reviewImages.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 pt-1">
+                                            {reviewImages.map((file, index) => {
+                                                const src = URL.createObjectURL(file);
+
+                                                return (
+                                                    <div
+                                                        key={`${file.name}-${index}`}
+                                                        className="relative w-35 h-35 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB]"
+                                                    >
+                                                        <img
+                                                            src={src}
+                                                            alt={`Ảnh đánh giá ${index + 1}`}
+                                                            className="w-full h-full object-cover transition duration-300 hover:scale-110"
+                                                        />
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeReviewImage(index)}
+                                                            className="
 absolute top-2 right-2
 w-6 h-6
 rounded-full
@@ -752,30 +787,30 @@ flex items-center justify-center
 shadow-md
 transition
 "                        >
-                            <X size={12} />
-                        </button>
+                                                            <X size={12} />
+                                                        </button>
 
-                        <span className="absolute bottom-1 left-1 text-[8px] font-bold bg-white/90 text-[#2F416D] rounded-sm px-1">
-                            {index + 1}
-                        </span>
+                                                        <span className="absolute bottom-1 left-1 text-[8px] font-bold bg-white/90 text-[#2F416D] rounded-sm px-1">
+                                                            {index + 1}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    )}
+                                </div>
+
+                                <button
+                                    onClick={handleSubmitReview}
+                                    disabled={rating === 0 || submittingReview}
+                                    className="w-full py-3 bg-[#2F416D] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all hover:bg-[#2F416D]/90"
+                                >
+                                    {submittingReview ? "Đang gửi đánh giá..." : "Gửi đánh giá"}
+                                </button>
+                            </>
+                        )}
                     </div>
-                );
-            })}
-        </div>
-    )}
-</div>
-
-                <button
-                    onClick={handleSubmitReview}
-                    disabled={rating === 0 || submittingReview}
-                    className="w-full py-3 bg-[#2F416D] disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all hover:bg-[#2F416D]/90"
-                >
-                    {submittingReview ? "Đang gửi đánh giá..." : "Gửi đánh giá"}
-                </button>
-            </>
-        )}
-    </div>
-)}
+                )}
             </main>
 
             {/* ── Confirm modal ──────────────────────────────────────────── */}
@@ -829,29 +864,35 @@ transition
                 </div>
             )}
             {previewImage && (
-    <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-        onClick={() => setPreviewImage(null)}
-    >
-        <div
-            className="relative max-w-3xl w-full"
-            onClick={(e) => e.stopPropagation()}
-        >
-            <button
-                onClick={() => setPreviewImage(null)}
-                className="absolute -top-3 -right-3 bg-white rounded-full p-1.5 shadow-lg text-[#2F416D]"
-            >
-                <X size={16} />
-            </button>
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+                    onClick={() => setPreviewImage(null)}
+                >
+                    <div
+                        className="relative max-w-3xl w-full"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <button
+                            onClick={() => setPreviewImage(null)}
+                            className="absolute -top-3 -right-3 bg-white rounded-full p-1.5 shadow-lg text-[#2F416D]"
+                        >
+                            <X size={16} />
+                        </button>
 
-            <img
-                src={previewImage}
-                alt="Ảnh nghiệm thu"
-                className="max-h-[85vh] w-auto max-w-full rounded-xl object-contain shadow-2xl mx-auto"
-            />
-        </div>
-    </div>
-)}
+                        <img
+                            src={previewImage}
+                            alt="Ảnh nghiệm thu"
+                            className="max-h-[85vh] w-auto max-w-full rounded-xl object-contain shadow-2xl mx-auto"
+                        />
+                    </div>
+                </div>
+            )}
+            {showTrackingMap && (
+                <CustomerTrackingMap
+                    booking={booking}
+                    onClose={() => setShowTrackingMap(false)}
+                />
+            )}
         </div>
     );
 }

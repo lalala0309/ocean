@@ -23,6 +23,17 @@ public class ProviderRegistrationDetailDTO {
     private String shopPhone;
     private Long serviceCategoryId;
 
+    private String identityNumber;
+    private String identityFrontUrl;
+    private String identityBackUrl;
+
+    private Integer experienceYears;
+    private String experienceDescription;
+    private String certificateUrl;
+
+    private String businessLicenseUrl;
+    private String taxCode;
+
     private String status;
     private String rejectReason;
     private LocalDateTime createdAt;

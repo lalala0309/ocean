@@ -59,6 +59,15 @@ const AppRouter = () => {
                 <Route path="/register" element={<Register />} />
                 <Route path="/forgot-password" element={<ForgotPassword />} />
                 <Route path="route-test" element={<RouteTestPage />} />
+                {/* <Route
+                    path="/user/live-map-real-test"
+                    element={<CustomerLiveMapPage />}
+                />
+
+                <Route
+                    path="/provider/live-map-real-test"
+                    element={<ProviderLiveMapPage />}
+                /> */}
 
                 <Route element={<PublicLayout />}>
                     <Route path="/" element={<Index />} />

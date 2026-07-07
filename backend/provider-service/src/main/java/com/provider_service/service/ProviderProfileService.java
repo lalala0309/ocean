@@ -357,6 +357,8 @@ System.out.println("OWNER USER ID = " + profile.getUserId()
                 .provinceCode(provinceCode)
                 .communeCode(communeCode)
                 .fullAddress(fullAddress)
+                .experienceYears(profile.getExperienceYears())
+                .experienceDescription(profile.getExperienceDescription())
 
                 .build();
     }
