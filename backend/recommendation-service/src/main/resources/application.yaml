@@ -1,0 +1,38 @@
+server:
+  port: 8094
+
+jwt:
+  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
+  expiration-ms: 86400000
+
+spring:
+  application:
+    name: RECOMMENDATION-SERVICE
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+ai:
+  recommendation:
+    base-url: http://localhost:8001
+
+ocean:
+  service-service:
+    base-url: http://localhost:8082
+
+  provider-service:
+    base-url: http://localhost:8083
+
+  booking-service:
+    base-url: http://localhost:8087
+
+  favorite-service:
+    base-url: http://localhost:8085
+
+  search-service:
+    base-url: http://localhost:8084

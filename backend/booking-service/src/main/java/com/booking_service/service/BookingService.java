@@ -7,7 +7,10 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -20,6 +23,7 @@ import com.booking_service.client.ProviderClient;
 import com.booking_service.client.ServiceClient;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
+import com.booking_service.dto.BookingRecommendationDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.ComplaintBookingResponse;
 import com.booking_service.dto.CreateBookingRequestDTO;
@@ -108,6 +112,32 @@ public class BookingService {
 
         return bookings.stream()
                 .map(this::toResponse)
+                .toList();
+    }
+
+    /**
+     * Lấy dữ liệu booking đã hoàn thành để phục vụ recommendation.
+     * Mỗi serviceId được nhóm lại và đếm số lần hoàn thành.
+     */
+    public List<BookingRecommendationDTO> getCompletedBookingsForRecommendation(Long customerId) {
+
+        List<Booking> completedBookings = bookingRepository.findByCustomerIdAndStatus(
+                customerId,
+                BookingStatus.COMPLETED);
+
+        Map<Long, Long> completedCountByService = completedBookings.stream()
+                .map(Booking::getServiceId)
+                .collect(
+                        Collectors.groupingBy(
+                                Function.identity(),
+                                Collectors.counting()));
+
+        return completedCountByService.entrySet()
+                .stream()
+                .map(entry -> BookingRecommendationDTO.builder()
+                        .serviceId(entry.getKey())
+                        .completedCount(entry.getValue())
+                        .build())
                 .toList();
     }
 

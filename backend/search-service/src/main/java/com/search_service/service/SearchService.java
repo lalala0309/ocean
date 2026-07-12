@@ -31,6 +31,7 @@ import com.search_service.dto.external.ProviderProfileResponseDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 import com.search_service.entity.PopularSearch;
+import com.search_service.dto.SearchRecommendationDTO;
 import com.search_service.entity.SearchHistory;
 import com.search_service.entity.SearchHistoryFilter;
 import com.search_service.repository.PopularSearchRepository;
@@ -251,6 +252,25 @@ public class SearchService {
                 total);
     }
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /**
+     * Lấy lịch sử tìm kiếm phục vụ Personalized Recommendation.
+     */
+    public List<SearchRecommendationDTO>
+            getSearchHistoryForRecommendation(Long userId) {
+
+        return searchHistoryRepository
+                .findByUserIdOrderBySearchedAtDesc(userId)
+                .stream()
+                .filter(history ->
+                        StringUtils.hasText(history.getKeyword()))
+                .map(history ->
+                        SearchRecommendationDTO.builder()
+                                .keyword(history.getKeyword())
+                                .build()
+                )
+                .toList();
+    }
 
     private boolean matchesKeyword(ServiceResponseDTO s, String key) {
         return (s.getName() != null && s.getName().toLowerCase().contains(key))

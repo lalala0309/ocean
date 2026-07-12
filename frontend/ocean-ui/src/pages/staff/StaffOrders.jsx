@@ -702,8 +702,15 @@ export default function StaffOrders() {
 
     const handleSelectProofImages = (e) => {
         const files = Array.from(e.target.files || []);
-        setCompletionFiles(files);
-        setCompletionPreviews(files.map((file) => URL.createObjectURL(file)));
+
+        setCompletionFiles((prev) => [...prev, ...files]);
+
+        setCompletionPreviews((prev) => [
+            ...prev,
+            ...files.map((file) => URL.createObjectURL(file)),
+        ]);
+
+        e.target.value = "";
     };
 
     const handleViewRoute = (order) => setMapOrder(order);

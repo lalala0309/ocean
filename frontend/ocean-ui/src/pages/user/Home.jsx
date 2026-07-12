@@ -1,7 +1,18 @@
-import { ChevronDown, Compass, Flame, MapPin, Percent, Sparkles } from "lucide-react";
-import { useState } from "react";
+import {
+    ChevronDown,
+    Compass,
+    Flame,
+    MapPin,
+    Percent,
+    Sparkles
+} from "lucide-react";
+
+import { useEffect, useState } from "react";
+
 import ServiceCard from "../../components/card/ServiceCard";
 import AiChatWidget from "../../components/ai/AiChatWidget";
+
+import { getPersonalizedRecommendations } from "../../api/RecommendationApi";
 
 // Dữ liệu mẫu gốc cho các gói dịch vụ TẠI NHÀ kèm thông tin chi tiết nhà cung cấp (Provider)
 const MOCK_SERVICES = [
@@ -159,10 +170,19 @@ const getInfiniteServices = (baseServices, limit) => {
     return result;
 };
 
-// Khung bố cục dọc hiển thị 5 cột và hỗ trợ tải thêm liên tục tại chỗ (Khai báo bên ngoài Home)
-const ServiceSection = ({ title, icon: Icon, services, categoryKey, currentLimit, onLoadMore }) => {
-    // Sử dụng hàm sinh dữ liệu lặp vô tận dựa trên lượng giới hạn hiển thị hiện tại
-    const visibleServices = getInfiniteServices(services, currentLimit);
+const ServiceSection = ({
+    title,
+    icon: Icon,
+    services,
+    categoryKey,
+    currentLimit,
+    onLoadMore,
+    useInfinite = true,
+    showLoadMore = true
+}) => {
+    const visibleServices = useInfinite
+        ? getInfiniteServices(services, currentLimit)
+        : services;
 
     return (
         <section className="w-full bg-white rounded-2xl shadow-sm border border-sky/20 p-4 sm:p-5 mb-6">
@@ -184,25 +204,27 @@ const ServiceSection = ({ title, icon: Icon, services, categoryKey, currentLimit
             </div>
 
             {/* Nút Xem Thêm nằm ở phía dưới cùng - Đặt type="button" và xử lý click an toàn */}
-            <div className="flex justify-center mt-6 pt-2">
-                <button
-                    type="button"
-                    onClick={(e) => {
-                        e.preventDefault();
-                        onLoadMore(categoryKey);
-                    }}
-                    className="flex items-center gap-1.5 px-6 py-2.5 bg-beige text-navy font-bold text-xs sm:text-sm rounded-xl border border-sky/30 hover:bg-sky/20 hover:text-teal shadow-sm hover:shadow-md transition-all duration-300"
-                >
-                    Xem thêm
-                    <ChevronDown size={16} className="animate-bounce" />
-                </button>
-            </div>
+            {showLoadMore && (
+                <div className="flex justify-center mt-6 pt-2">
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.preventDefault();
+                            onLoadMore(categoryKey);
+                        }}
+                        className="flex items-center gap-1.5 px-6 py-2.5 bg-beige text-navy font-bold text-xs sm:text-sm rounded-xl border border-sky/30 hover:bg-sky/20 hover:text-teal shadow-sm hover:shadow-md transition-all duration-300"
+                    >
+                        Xem thêm
+                        <ChevronDown size={16} className="animate-bounce" />
+                    </button>
+                </div>
+            )}
         </section>
     );
 };
 
 export default function Home() {
-    // Quản lý số lượng hiển thị ban đầu (5 mục ứng với 1 hàng ngang trên máy tính)
+    // Quản lý số lượng hiển thị ban đầu
     const [visibleLimits, setVisibleLimits] = useState({
         recommended: 6,
         nearby: 6,
@@ -211,7 +233,83 @@ export default function Home() {
         explore: 6
     });
 
-    // Hàm tăng số lượng hiển thị thêm đúng 5 dịch vụ (tương đương thêm một hàng ngang hoàn chỉnh mới)
+    // Dữ liệu AI Personalized
+    const [personalizedServices, setPersonalizedServices] = useState([]);
+    const [loadingPersonalized, setLoadingPersonalized] = useState(true);
+
+    useEffect(() => {
+        loadPersonalizedServices();
+    }, []);
+
+    const loadPersonalizedServices = async () => {
+        try {
+            const userId = localStorage.getItem("authId");
+
+            if (!userId) {
+                setLoadingPersonalized(false);
+                return;
+            }
+
+            const result = await getPersonalizedRecommendations(
+                userId,
+                0,
+                6
+            );
+
+            console.log("Personalized =", result);
+
+            const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+
+            const mappedServices = (result.content || []).map((service) => ({
+                id: service.serviceId,
+                serviceId: service.serviceId,
+
+                title: service.serviceName,
+                image: service.imageUrl
+                    ? `${API_BASE_URL}${service.imageUrl}`
+                    : "/service/default-service.png",
+                badge: service.categoryName,
+
+                // API Recommendation hiện chưa trả địa chỉ
+                location: "Đang cập nhật vị trí",
+
+                // API hiện chưa trả rating và số lượt đặt
+                rating: 0,
+                reviewCount: 0,
+
+                price:
+                    service.lowestPrice != null
+                        ? `${Number(service.lowestPrice).toLocaleString("vi-VN")}đ`
+                        : "Liên hệ",
+
+                providerStatus: service.providerStatus,
+                isOpen: service.providerOpen,
+
+                provider: {
+                    profileId: service.providerId,
+                    name: service.providerName || "Nhà cung cấp",
+                    avatar: service.providerAvatarUrl
+                        ? `${API_BASE_URL}${service.providerAvatarUrl}`
+                        : "/avata-provider/default-avatar.png",
+                    status: service.providerStatus,
+                    isOpen: service.providerOpen,
+                },
+
+                score: service.score,
+                reasonType: service.reasonType,
+
+                isDiscount: false,
+            }));
+
+            setPersonalizedServices(mappedServices);
+        } catch (error) {
+            console.error("Load personalized failed", error);
+        } finally {
+            setLoadingPersonalized(false);
+        }
+    };
+
+    // Hàm tăng số lượng hiển thị
     const handleLoadMore = (category) => {
         setVisibleLimits((prev) => ({
             ...prev,
@@ -227,12 +325,14 @@ export default function Home() {
 
                     {/* 1. DANH MỤC: CÓ THỂ BẠN SẼ THÍCH */}
                     <ServiceSection
-                        title="Có thể bạn sẽ thích"
+                        title="Dành riêng cho bạn"
                         icon={Sparkles}
-                        services={[...MOCK_SERVICES].reverse()}
+                        services={personalizedServices}
                         categoryKey="recommended"
                         currentLimit={visibleLimits.recommended}
                         onLoadMore={handleLoadMore}
+                        useInfinite={false}
+                        showLoadMore={false}
                     />
 
                     {/* 2. DANH MỤC: GẦN VỊ TRÍ CỦA BẠN */}

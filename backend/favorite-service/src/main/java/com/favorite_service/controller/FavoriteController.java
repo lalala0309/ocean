@@ -8,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import com.favorite_service.dto.FavoriteResponseDTO;
+import com.favorite_service.dto.FavoriteRecommendationDTO;
 import com.favorite_service.service.FavoriteService;
 
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,21 @@ public class FavoriteController {
 
         return ResponseEntity.ok(
                 favoriteService.getFavoriteServices(authId)
+        );
+    }
+
+        /**
+         * API nội bộ cung cấp danh sách dịch vụ yêu thích
+         * cho Recommendation Service.
+         */
+    @GetMapping("/internal/recommendation/{authId}")
+        public ResponseEntity<List<FavoriteRecommendationDTO>>
+                getFavoriteServicesForRecommendation(
+                        @PathVariable Long authId) {
+
+        return ResponseEntity.ok(
+                favoriteService
+                        .getFavoriteServicesForRecommendation(authId)
         );
     }
 }

@@ -18,6 +18,9 @@ public interface SearchHistoryRepository extends JpaRepository<SearchHistory, Lo
 
     List<SearchHistory> findByCategory(String category);
 
+    /**
+     * Lấy lịch sử mới nhất của user
+     */
     List<SearchHistory> findByUserIdOrderBySearchedAtDesc(Long userId);
 
     List<SearchHistory> findByKeywordIgnoreCaseOrderBySearchedAtDesc(String keyword);

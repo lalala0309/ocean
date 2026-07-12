@@ -4,6 +4,7 @@ import com.common_security.jwt.JwtUser;
 
 import com.complaint_service.client.ProviderClient;
 import com.complaint_service.client.AuthClient;
+import com.complaint_service.client.BookingClient;
 
 import com.complaint_service.dto.ComplaintResponse;
 import com.complaint_service.dto.AdminComplaintDetailResponse;
@@ -17,17 +18,20 @@ import com.complaint_service.dto.ProviderProfileResponse;
 import com.complaint_service.dto.UpdateAccountStatusRequest;
 import com.complaint_service.dto.UserInfoResponse;
 import com.complaint_service.dto.UpdateProviderStatusRequest;
+import com.complaint_service.dto.BookingInfoResponse;
 
 import com.complaint_service.entity.Complaint;
 import com.complaint_service.entity.ComplaintEvidence;
 import com.complaint_service.entity.ComplaintReplyEvidence;
 import com.complaint_service.entity.ComplaintStatusHistory;
 import com.complaint_service.entity.AdminDecision;
+import com.complaint_service.entity.ComplaintPenalty;
 
 import com.complaint_service.enums.ComplaintPriority;
 import com.complaint_service.enums.ComplaintStatus;
 import com.complaint_service.enums.ComplaintType;
 import com.complaint_service.enums.DecisionType;
+import com.complaint_service.enums.PenaltyType;
 
 import com.complaint_service.repository.ComplaintRepository;
 import com.complaint_service.repository.ComplaintEvidenceRepository;
@@ -35,6 +39,7 @@ import com.complaint_service.repository.ComplaintResponseRepository;
 import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
 import com.complaint_service.repository.ComplaintStatusHistoryRepository;
 import com.complaint_service.repository.AdminDecisionRepository;
+import com.complaint_service.repository.ComplaintPenaltyRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -55,8 +60,10 @@ public class AdminComplaintService {
     private final ComplaintReplyEvidenceRepository complaintReplyEvidenceRepository;
     private final ComplaintStatusHistoryRepository complaintStatusHistoryRepository;
     private final AdminDecisionRepository adminDecisionRepository;
+    private final ComplaintPenaltyRepository complaintPenaltyRepository;
     private final ProviderClient providerClient;
     private final AuthClient authClient;
+    private final BookingClient bookingClient;
         
     @Transactional(readOnly = true)
     public List<ComplaintResponse> getAllComplaints(ComplaintStatus status) {
@@ -79,6 +86,13 @@ public class AdminComplaintService {
 
         Complaint complaint = complaintRepository.findById(complaintId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy khiếu nại"));
+
+        BookingInfoResponse booking = null;
+                try {
+                booking = bookingClient.getBookingById(complaint.getBookingId());
+                } catch (Exception e) {
+                e.printStackTrace();
+                }
 
         List<ComplaintEvidenceResponse> evidences =
                 complaintEvidenceRepository.findByComplaintId(complaintId)
@@ -122,9 +136,17 @@ public class AdminComplaintService {
                                 .map(this::toAdminDecisionResponse)
                                 .orElse(null);
 
+                PenaltyType penaltyType =
+                        complaintPenaltyRepository.findTopByComplaintIdOrderByCreatedAtDesc(complaintId)
+                                .map(ComplaintPenalty::getPenaltyType)
+                                .orElse(null);
+
+        System.out.println("Penalty Type = " + penaltyType);
+
         return AdminComplaintDetailResponse.builder()
                 .complaintId(complaint.getComplaintId())
                 .bookingId(complaint.getBookingId())
+                .booking(booking)
                 .customerId(complaint.getCustomerId())
                 .providerId(complaint.getProviderId())
                 .employeeId(complaint.getEmployeeId())
@@ -138,6 +160,7 @@ public class AdminComplaintService {
                 .updatedAt(complaint.getUpdatedAt())
                 .resolvedAt(complaint.getResolvedAt())
                 .adminDecision(adminDecision)
+                .penaltyType(penaltyType)
                 .evidences(evidences)
                 .replies(replies)
                 .histories(histories)
@@ -202,8 +225,50 @@ public class AdminComplaintService {
                 .decisionNote(request.getDecisionNote())
                 .build();
 
+System.out.println("============== ADMIN REQUEST ==============");
+System.out.println("Decision = " + request.getDecision());
+System.out.println("PenaltyType = " + request.getPenaltyType());
+System.out.println("AccountStatus = " + request.getAccountStatus());
+System.out.println("SuspendDays = " + request.getSuspendDays());
+System.out.println("DecisionNote = " + request.getDecisionNote());
+System.out.println("===========================================");
+
         AdminDecision savedDecision =
                 adminDecisionRepository.save(adminDecision);
+
+
+System.out.println("==============");
+System.out.println("PenaltyType = " + request.getPenaltyType());
+System.out.println("Decision = " + request.getDecision());
+System.out.println("==============");
+
+        System.out.println("Decision = " + request.getDecision());
+        System.out.println("PenaltyType = " + request.getPenaltyType());
+
+        if (request.getDecision() == DecisionType.APPROVED_COMPLAINT
+                && request.getPenaltyType() != null) {
+
+        System.out.println(">>> SAVE PENALTY <<<");
+
+        ComplaintPenalty penalty = ComplaintPenalty.builder()
+                .complaintId(complaintId)
+                .providerId(complaint.getProviderId())
+                .penaltyType(request.getPenaltyType())
+                .penaltyReason(request.getDecisionNote())
+                .penaltyScore(0)
+                .startDate(LocalDateTime.now())
+                .endDate(
+                        request.getSuspendDays() != null
+                                ? LocalDateTime.now().plusDays(request.getSuspendDays())
+                                : null
+                )
+                .createdBy(admin.authId())
+                .build();
+
+        complaintPenaltyRepository.save(penalty);
+
+        System.out.println(">>> SAVED <<<");
+        }
 
         ComplaintStatus oldStatus = complaint.getStatus();
 
@@ -296,6 +361,12 @@ public class AdminComplaintService {
         } catch (Exception e) {
                 e.printStackTrace();
         }
+
+        PenaltyType penaltyType =
+                complaintPenaltyRepository.findTopByComplaintIdOrderByCreatedAtDesc(complaint.getComplaintId())
+                        .map(ComplaintPenalty::getPenaltyType)
+                        .orElse(null);
+
         return ComplaintResponse.builder()
                 .complaintId(complaint.getComplaintId())
                 .bookingId(complaint.getBookingId())
@@ -311,6 +382,7 @@ public class AdminComplaintService {
                 .status(complaint.getStatus())
                 .priority(complaint.getPriority())
                 .createdAt(complaint.getCreatedAt())
+                .penaltyType(penaltyType)
                 .build();
     }
 
