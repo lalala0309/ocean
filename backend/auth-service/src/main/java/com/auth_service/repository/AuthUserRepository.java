@@ -12,43 +12,41 @@ import com.auth_service.entity.AuthUser;
 
 @Repository
 public interface AuthUserRepository
-                extends JpaRepository<AuthUser, Long> {
-        /**
-         * Tìm user theo email
-         * SELECT * FROM auth_user WHERE email = ?
-         * Trả về Optional:
-         * - Có user: trả về AuthUser
-         * - Không có: trả về Optional.empty()
-         */
-        Optional<AuthUser> findByEmail(String email);
+        extends JpaRepository<AuthUser, Long> {
+    /**
+     * Tìm user theo email
+     * SELECT * FROM auth_user WHERE email = ?
+     * Trả về Optional:
+     * - Có user: trả về AuthUser
+     * - Không có: trả về Optional.empty()
+     */
+    Optional<AuthUser> findByEmail(String email);
 
-        /**
-         * Kiểm tra email đã tồn tại chưa
-         */
-        boolean existsByEmail(String email);
-        // Kiểm tra email trùng với user khác (trừ chính mình)
-        boolean existsByEmailAndAuthIdNot(String email, Long authId);
+    /**
+     * Kiểm tra email đã tồn tại chưa
+     */
+    boolean existsByEmail(String email);
 
-        // Kiểm tra phone trùng với user khác (trừ chính mình)
-        boolean existsByPhoneAndAuthIdNot(String phone, Long authId);
-        @Query("SELECT u FROM AuthUser u JOIN FETCH u.role WHERE u.email = :email")
-        Optional<AuthUser> findByEmailWithRole(@Param("email") String email);
+    // Kiểm tra email trùng với user khác (trừ chính mình)
+    boolean existsByEmailAndAuthIdNot(String email, Long authId);
 
-        boolean existsByPhone(String phone);
+    // Kiểm tra phone trùng với user khác (trừ chính mình)
+    boolean existsByPhoneAndAuthIdNot(String phone, Long authId);
 
-        //Tìm vị trí, authId
-        @Query(value = """
-                SELECT 
-                auth_id,
-                ST_Y(location),
-                ST_X(location)
-                FROM auth_users
-                WHERE auth_id IN (:authIds)
-                AND location IS NOT NULL
-        """, nativeQuery = true)
-        List<Object[]> findLocationsByAuthIds(@Param("authIds") List<Long> authIds);
+    @Query("SELECT u FROM AuthUser u JOIN FETCH u.role WHERE u.email = :email")
+    Optional<AuthUser> findByEmailWithRole(@Param("email") String email);
 
+    boolean existsByPhone(String phone);
 
-
-
+    // Tìm vị trí, authId
+    @Query(value = """
+                    SELECT
+                    auth_id,
+                    ST_Y(location),
+                    ST_X(location)
+                    FROM auth_users
+                    WHERE auth_id IN (:authIds)
+                    AND location IS NOT NULL
+            """, nativeQuery = true)
+    List<Object[]> findLocationsByAuthIds(@Param("authIds") List<Long> authIds);
 }

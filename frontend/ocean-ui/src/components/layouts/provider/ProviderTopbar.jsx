@@ -7,13 +7,18 @@ import {
     MessageCircle,
     UserRound,
 } from "lucide-react";
+import { useRef } from "react";
+import { getMyChatRooms } from "../../../api/ChatApi";
 import { getProviderProfile } from "../../../api/ProviderApi";
 import { useAuth } from "../../../context/AuthContext";
+import { createChatClient } from "../../../websocket/chatSocket";
 
 
 export default function ProviderTopbar() {
     const navigate = useNavigate();
     const { user } = useAuth();
+    const [unreadChatCount, setUnreadChatCount] = useState(0);
+    const chatClientRef = useRef(null);
     const [userName, setUserName] = useState(
         localStorage.getItem("fullName") || "Nhà cung cấp"
     );
@@ -47,6 +52,62 @@ export default function ProviderTopbar() {
         loadProfile();
     }, [user]);
 
+    useEffect(() => {
+        const authId = localStorage.getItem("authId");
+        if (!authId) return;
+
+        loadUnreadChatCount();
+
+        const client = createChatClient(authId);
+
+        client.onConnect = () => {
+            client.subscribe(`/topic/chat/users/${authId}/rooms`, async (frame) => {
+                const event = JSON.parse(frame.body);
+
+                if (String(event.senderId) === String(authId)) {
+                    await loadUnreadChatCount();
+                    return;
+                }
+
+                const rooms = await loadUnreadChatCount();
+                const room = rooms.find(
+                    (r) => String(r.roomId) === String(event.roomId)
+                );
+
+                window.dispatchEvent(
+                    new CustomEvent("ocean-chat-toast", {
+                        detail: {
+                            ...room,
+                            ...event,
+                            roomId: event.roomId || room?.roomId,
+                            roomType: room?.roomType,
+                            lastMessage: event.lastMessage || room?.lastMessage,
+                            lastMessageAt: event.lastMessageAt || room?.lastMessageAt,
+                            senderName:
+                                event.senderName ||
+                                room?.targetDisplayName ||
+                                room?.providerName ||
+                                room?.roomName,
+                            senderAvatar:
+                                event.senderAvatar ||
+                                room?.targetAvatarUrl ||
+                                room?.providerAvatarUrl ||
+                                room?.roomAvatar ||
+                                room?.avatarUrl,
+                        },
+                    })
+                );
+            });
+        };
+
+        client.activate();
+        chatClientRef.current = client;
+
+        return () => {
+            chatClientRef.current?.deactivate();
+        };
+    }, []);
+
 
     const handleOpenMessages = () => {
         if (user?.role === "SERVICE_PROVIDER_INDIVIDUAL") {
@@ -56,6 +117,41 @@ export default function ProviderTopbar() {
 
         navigate("/provider/messages");
     };
+
+    const loadUnreadChatCount = async () => {
+        try {
+            const token = localStorage.getItem("token");
+            const authId = localStorage.getItem("authId");
+
+            if (!token || !authId) return [];
+
+            const res = await getMyChatRooms(token, authId);
+            const rooms = res.data || [];
+
+            const totalUnread = rooms.reduce(
+                (sum, room) => sum + (room.unreadCount || 0),
+                0
+            );
+
+            setUnreadChatCount(totalUnread);
+            return rooms;
+        } catch (error) {
+            console.error("LOAD UNREAD CHAT COUNT ERROR:", error);
+            return [];
+        }
+    };
+
+    useEffect(() => {
+        const handleChatRead = () => {
+            loadUnreadChatCount();
+        };
+
+        window.addEventListener("ocean-chat-read", handleChatRead);
+
+        return () => {
+            window.removeEventListener("ocean-chat-read", handleChatRead);
+        };
+    }, []);
 
     return (
         <header className="h-16 px-8 bg-[#F5EFEB]/90 border-b border-[#C8D9E6] sticky top-0 z-30 backdrop-blur flex items-center justify-between">
@@ -73,9 +169,11 @@ export default function ProviderTopbar() {
                 >
                     <MessageCircle size={20} className="text-[#2F4156]" />
 
-                    <span className="absolute top-[6px] right-[6px] min-w-[16px] h-[16px] px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
-                        2
-                    </span>
+                    {unreadChatCount > 0 && (
+                        <span className="absolute top-[6px] right-[6px] min-w-[16px] h-[16px] px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
+                            {unreadChatCount > 99 ? "99+" : unreadChatCount}
+                        </span>
+                    )}
                 </button>
 
                 <button

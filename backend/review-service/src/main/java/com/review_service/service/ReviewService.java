@@ -18,8 +18,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.review_service.client.BookingClient;
 import com.review_service.client.ModerationClient;
+import com.review_service.client.ServiceClient;
 import com.review_service.dto.booking.BookingInfoResponseDTO;
 import com.review_service.dto.booking.BookingReviewInfoResponseDTO;
+import com.review_service.dto.client.ReviewCreatedStatisticsRequest;
 import com.review_service.dto.moderation.ReviewModerationRequestDTO;
 import com.review_service.dto.moderation.ReviewModerationResponseDTO;
 import com.review_service.dto.reply.ReviewReplyModerationRequestDTO;
@@ -53,6 +55,7 @@ public class ReviewService {
 
     private final BookingClient bookingClient;
     private final ModerationClient moderationClient;
+    private final ServiceClient serviceClient;
 
     private final String uploadDir = "uploads/reviews";
 
@@ -90,6 +93,7 @@ public class ReviewService {
                 .userId(userId)
                 .providerId(booking.getProviderId())
                 .serviceId(booking.getServiceId())
+                .packageId(booking.getPackageId())
                 .rating(rating)
                 .comment(comment)
                 .status(ReviewStatus.PENDING)
@@ -143,10 +147,74 @@ public class ReviewService {
             throw new RuntimeException(
                     "Nội dung đánh giá không phù hợp, vui lòng chỉnh sửa lại.");
         }
-
         applyModerationResult(review, moderationResult);
 
+        /*
+         * Chỉ review SAFE và VISIBLE mới được tính vào thống kê.
+         */
+        if (review.getStatus() == ReviewStatus.VISIBLE
+                && review.getModerationStatus() == ModerationStatus.SAFE) {
+
+            syncReviewStatistics(review);
+        }
+
         return toResponse(review, imageUrls);
+    }
+
+    /**
+     * Đồng bộ review hợp lệ sang Service Service.
+     *
+     * Service Service chống cộng trùng bằng:
+     * REVIEW_CREATED + reviewId.
+     */
+    private void syncReviewStatistics(Review review) {
+
+        if (review.getReviewId() == null) {
+            throw new RuntimeException(
+                    "Không thể đồng bộ thống kê khi reviewId chưa tồn tại");
+        }
+
+        if (review.getServiceId() == null) {
+            throw new RuntimeException(
+                    "Không thể đồng bộ thống kê khi thiếu serviceId");
+        }
+
+        if (review.getRating() == null
+                || review.getRating() < 1
+                || review.getRating() > 5) {
+            throw new RuntimeException(
+                    "Số sao đánh giá phải từ 1 đến 5");
+        }
+
+        try {
+            serviceClient.recordReviewCreated(
+                    ReviewCreatedStatisticsRequest.builder()
+                            .reviewId(review.getReviewId())
+                            .serviceId(review.getServiceId())
+                            .packageId(review.getPackageId())
+                            .rating(review.getRating())
+                            .build());
+
+            System.out.println(
+                    "Đồng bộ thống kê review thành công. reviewId="
+                            + review.getReviewId());
+
+        } catch (Exception e) {
+            System.err.println(
+                    "Đồng bộ thống kê review thất bại. reviewId="
+                            + review.getReviewId()
+                            + ", lỗi="
+                            + e.getMessage());
+
+            /*
+             * Không throw lại exception để tránh làm thất bại việc tạo review.
+             *
+             * Sau này có thể thay bằng:
+             * - RabbitMQ
+             * - Outbox Pattern
+             * - Scheduled retry
+             */
+        }
     }
 
     private List<String> saveReviewImages(Review review, List<MultipartFile> images) {
@@ -307,6 +375,7 @@ public class ReviewService {
                 .userId(review.getUserId())
                 .providerId(review.getProviderId())
                 .serviceId(review.getServiceId())
+                .packageId(review.getPackageId())
                 .rating(review.getRating())
                 .comment(review.getComment())
                 .status(review.getStatus().name())
@@ -317,6 +386,10 @@ public class ReviewService {
                 .createdAt(review.getCreatedAt())
                 .displayName(maskUser(review.getUserId()))
                 .variant(variant)
+
+                // Frontend mới dùng trường đúng nghĩa
+                .packageName(variant)
+
                 .helpfulCount(review.getHelpfulCount() == null ? 0 : review.getHelpfulCount())
                 .helpfulByCurrentUser(helpfulByCurrentUser)
                 .build();

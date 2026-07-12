@@ -86,6 +86,35 @@ const formatReviewDate = (date) => {
         year: "numeric",
     });
 };
+
+const formatCount = (value) => {
+    const count = Number(value ?? 0);
+
+    if (count >= 1_000_000) {
+        const result = count / 1_000_000;
+        return `${result.toFixed(Number.isInteger(result) ? 0 : 1)}tr`;
+    }
+
+    if (count >= 1_000) {
+        const result = count / 1_000;
+        return `${result.toFixed(Number.isInteger(result) ? 0 : 1)}k`;
+    }
+
+    return count.toLocaleString("vi-VN");
+};
+
+const getStarClassName = (star, rating) => {
+    if (rating >= star) {
+        return "fill-amber-500 text-amber-500";
+    }
+
+    if (rating >= star - 0.5) {
+        return "fill-amber-300 text-amber-400";
+    }
+
+    return "text-[#CBD9E6]";
+};
+
 export default function ServiceDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
@@ -111,6 +140,17 @@ export default function ServiceDetail() {
         const fetchService = async () => {
             try {
                 const data = await getServiceById(id);
+                console.log("SERVICE STATISTICS", {
+                    bookingCount: data.bookingCount,
+                    ratingCount: data.ratingCount,
+                    ratingSum: data.ratingSum,
+                    ratingAvg: data.ratingAvg,
+                    rating1Count: data.rating1Count,
+                    rating2Count: data.rating2Count,
+                    rating3Count: data.rating3Count,
+                    rating4Count: data.rating4Count,
+                    rating5Count: data.rating5Count,
+                });
 
                 setServiceDetail(data);
 
@@ -190,16 +230,50 @@ export default function ServiceDetail() {
     const [activeFilter, setActiveFilter] = useState("all");
 
     // Xử lý logic lọc dữ liệu đánh giá
-    const filteredReviews = reviews.filter(rev => {
-        if (activeFilter === "5star") return rev.rating === 5;
-        if (activeFilter === "4star") return rev.rating === 4;
-        if (activeFilter === "3star") return rev.rating === 3;
-        if (activeFilter === "2star") return rev.rating === 2;
-        if (activeFilter === "1star") return rev.rating === 1;
-        if (activeFilter === "hasImage") return (rev.imageUrls || []).length > 0;
-        if (activeFilter === "hasContent") return rev.comment && rev.comment.trim().length > 0;
+    const filteredReviews = reviews.filter((rev) => {
+        const reviewRating = Number(rev.rating ?? 0);
+
+        if (activeFilter.endsWith("star")) {
+            const selectedRating = Number(
+                activeFilter.replace("star", "")
+            );
+
+            return reviewRating === selectedRating;
+        }
+
+        if (activeFilter === "hasImage") {
+            return Array.isArray(rev.imageUrls)
+                && rev.imageUrls.length > 0;
+        }
+
+        if (activeFilter === "hasContent") {
+            return Boolean(
+                rev.comment && rev.comment.trim().length > 0
+            );
+        }
+
         return true;
     });
+
+    const reviewRatingCounts = {
+        1: reviews.filter((review) => Number(review.rating) === 1).length,
+        2: reviews.filter((review) => Number(review.rating) === 2).length,
+        3: reviews.filter((review) => Number(review.rating) === 3).length,
+        4: reviews.filter((review) => Number(review.rating) === 4).length,
+        5: reviews.filter((review) => Number(review.rating) === 5).length,
+    };
+
+    const reviewsWithImageCount = reviews.filter(
+        (review) =>
+            Array.isArray(review.imageUrls)
+            && review.imageUrls.length > 0
+    ).length;
+
+    const reviewsWithContentCount = reviews.filter(
+        (review) =>
+            typeof review.comment === "string"
+            && review.comment.trim().length > 0
+    ).length;
 
 
     const handleToggleReviewHelpful = async (review) => {
@@ -242,6 +316,10 @@ export default function ServiceDetail() {
 
     const selectedPackage =
         packages.find(p => p.packageId === selectedOpt);
+
+    const ratingAvg = Number(serviceDetail?.ratingAvg ?? 0);
+    const ratingCount = Number(serviceDetail?.ratingCount ?? 0);
+    const bookingCount = Number(serviceDetail?.bookingCount ?? 0);
 
     const finalPrice =
         selectedPackage?.basePrice
@@ -389,11 +467,7 @@ export default function ServiceDetail() {
                                     </button>
                                 ))}
                             </div>
-                            {/* Thống kê thích/chia sẻ */}
-                            <div className="flex items-center justify-center gap-6 pt-2 text-xs font-medium text-[#587C8D]">
-                                <Heart size={15} />
-                                <span>Đã thích ({isLiked ? service.reviewCount + 1 : service.reviewCount})</span>
-                            </div>
+
                         </div>
 
                         {/* Bên phải: Tên, Đánh giá, Giá & Cấu hình dịch vụ */}
@@ -404,18 +478,35 @@ export default function ServiceDetail() {
                                 </h1>
 
                                 {/* Thanh thông số Đánh Giá / Số lượng bán */}
-                                <div className="flex items-center gap-4 text-xs text-[#587C8D] pb-1">
+                                <div className="flex flex-wrap items-center gap-4 text-xs text-[#587C8D] pb-1">
                                     <div className="flex items-center gap-1 border-r border-[#CBD9E6] pr-4">
-                                        <span className="text-amber-500 font-bold text-sm underline">{service.rating.toFixed(1)}</span>
-                                        <div className="flex text-amber-500">
-                                            {[...Array(5)].map((_, i) => <Star key={i} size={13} className="fill-amber-500 text-amber-500" />)}
+                                        <span className="text-amber-500 font-bold text-sm underline">
+                                            {ratingAvg.toFixed(1)}
+                                        </span>
+
+                                        <div className="flex">
+                                            {[1, 2, 3, 4, 5].map((star) => (
+                                                <Star
+                                                    key={star}
+                                                    size={13}
+                                                    className={getStarClassName(star, ratingAvg)}
+                                                />
+                                            ))}
                                         </div>
                                     </div>
+
                                     <div className="border-r border-[#CBD9E6] pr-4">
-                                        <span className="text-black font-semibold underline">{service.reviewCount}</span> Đánh Giá
+                                        <span className="text-black font-semibold underline">
+                                            {formatCount(ratingCount)}
+                                        </span>{" "}
+                                        Đánh Giá
                                     </div>
+
                                     <div>
-                                        <span className="text-black font-semibold">{service.soldCount}</span> Lượt Đã Đặt
+                                        <span className="text-black font-semibold">
+                                            {formatCount(bookingCount)}
+                                        </span>{" "}
+                                        Lượt Đã Đặt
                                     </div>
                                 </div>
 
@@ -462,6 +553,24 @@ export default function ServiceDetail() {
                                                             {pkg.description}
                                                         </div>
                                                     )}
+
+                                                    <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[10px] text-[#587C8D]">
+                                                        <span className="flex items-center gap-1">
+                                                            <Star
+                                                                size={11}
+                                                                className="fill-amber-400 text-amber-400"
+                                                            />
+                                                            {Number(pkg.ratingAvg ?? 0).toFixed(1)}
+                                                        </span>
+
+                                                        <span>
+                                                            {formatCount(pkg.ratingCount)} đánh giá
+                                                        </span>
+
+                                                        <span>
+                                                            {formatCount(pkg.bookingCount)} lượt đặt
+                                                        </span>
+                                                    </div>
                                                 </div>
 
                                                 <div className="col-span-2 text-center text-xs text-[#587C8D]">
@@ -517,13 +626,18 @@ export default function ServiceDetail() {
                                         onClick={() => {
                                             if (isProviderSuspended) return;
 
-                                            navigate(`/user/booking/${service.id}`, {
-                                                state: bookingData
+                                            if (!serviceDetail?.serviceId) {
+                                                alert("Không tìm thấy thông tin dịch vụ.");
+                                                return;
+                                            }
+
+                                            navigate(`/user/booking/${serviceDetail.serviceId}`, {
+                                                state: bookingData,
                                             });
                                         }}
                                         className={`flex-1 sm:flex-none px-8 py-3 font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98 ${isProviderSuspended
-                                                ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                                                : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white"
+                                            ? "bg-gray-300 text-gray-500 cursor-not-allowed"
+                                            : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white"
                                             }`}
                                     >
                                         <CreditCard size={15} />
@@ -631,7 +745,9 @@ export default function ServiceDetail() {
                         <div className="bg-white rounded-md p-6 border border-[#CBD9E6] shadow-xs space-y-6">
                             <h3 className="text-xs font-bold text-[#2F416D] uppercase flex items-center gap-1.5">
                                 <MessageSquare size={14} className="text-[#587C8D]" />
-                                <span>Đánh giá của khách hàng ({reviews.length})</span>
+                                <span>
+                                    Đánh giá của khách hàng ({formatCount(ratingCount)})
+                                </span>
                             </h3>
 
                             {/* BẢNG THỐNG KÊ VÀ BỘ LỌC CHUẨN SHOPEE */}
@@ -639,11 +755,22 @@ export default function ServiceDetail() {
                                 {/* Tổng sao điểm số bên trái */}
                                 <div className="md:col-span-3 text-center md:border-r border-[#FCDAD1] md:pr-4">
                                     <div className="text-3xl font-black text-red-500">
-                                        {service.rating.toFixed(1)} <span className="text-sm font-medium text-[#587C8D]">trên 5</span>
+                                        {ratingAvg.toFixed(1)}
+                                        <span className="text-sm font-medium text-[#587C8D]">
+                                            {" "}trên 5
+                                        </span>
                                     </div>
-                                    <div className="flex justify-center text-amber-500 mt-1">
-                                        {[...Array(5)].map((_, i) => <Star key={i} size={15} className="fill-amber-500 text-amber-500" />)}
+
+                                    <div className="flex justify-center mt-1">
+                                        {[1, 2, 3, 4, 5].map((star) => (
+                                            <Star
+                                                key={star}
+                                                size={15}
+                                                className={getStarClassName(star, ratingAvg)}
+                                            />
+                                        ))}
                                     </div>
+
                                 </div>
 
                                 {/* Các tab bộ lọc linh hoạt chuẩn */}
@@ -660,20 +787,20 @@ export default function ServiceDetail() {
                                             onClick={() => handleFilterChange(`${star}star`)}
                                             className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === `${star}star` ? "bg-red-500 border-red-500 text-white font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                         >
-                                            {star} Sao ({reviews.filter(r => r.rating === star).length})
+                                            {star} Sao ({reviewRatingCounts[star]})
                                         </button>
                                     ))}
                                     <button
                                         onClick={() => handleFilterChange("hasImage")}
                                         className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === "hasImage" ? "bg-red-500 border-red-500 text-white font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                     >
-                                        Có Hình Ảnh ({reviews.filter(r => r.imageUrls?.length > 0).length})
+                                        Có Hình Ảnh ({reviewsWithImageCount})
                                     </button>
                                     <button
                                         onClick={() => handleFilterChange("hasContent")}
                                         className={`px-3 py-1.5 rounded-sm border text-xs transition-all ${activeFilter === "hasContent" ? "bg-red-500 border-red-500 text-white font-semibold" : "bg-white border-[#CBD9E6] text-[#2F416D] hover:border-red-500"}`}
                                     >
-                                        Có Bình Luận ({reviews.filter(r => r.comment?.trim().length > 0).length})
+                                        Có Bình Luận ({reviewsWithContentCount})
                                     </button>
                                 </div>
                             </div>

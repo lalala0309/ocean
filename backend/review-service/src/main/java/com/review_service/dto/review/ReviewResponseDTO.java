@@ -15,11 +15,15 @@ import lombok.Setter;
 @AllArgsConstructor
 @Builder
 public class ReviewResponseDTO {
+
     private Long reviewId;
     private Long bookingId;
     private Long userId;
     private Long providerId;
+
     private Long serviceId;
+    private Long packageId;
+
     private Integer rating;
     private String comment;
     private String status;

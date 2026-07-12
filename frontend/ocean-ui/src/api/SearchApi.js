@@ -1,31 +1,49 @@
 import apiClient from "./apiClient";
 
+const getSearchAuthHeaders = () => {
+    const token = localStorage.getItem("token");
+    const authId = localStorage.getItem("authId");
+
+    return {
+        ...(token
+            ? { Authorization: `Bearer ${token}` }
+            : {}),
+
+        ...(authId
+            ? { "X-Auth-Id": authId }
+            : {}),
+    };
+};
+
 // ======================
 // SEARCH SERVICES (ADMIN)
 // ======================
 export const searchServicesFull = async ({
-  keyword,
-  adminCategoryId,
-  providerIds,
-  provinceCode = null,
-  communeCode = null,
-  page = 0,
-  size = 20,
+    keyword,
+    adminCategoryId,
+    providerIds,
+    provinceCode = null,
+    communeCode = null,
+    page = 0,
+    size = 20,
 }) => {
-  const response = await apiClient.post(
-    "/api/search/full",
-    {
-      keyword,
-      adminCategoryId,
-      providerIds,
-      provinceCode,
-      communeCode,
-      page,
-      size,
-    }
-  );
+    const response = await apiClient.post(
+        "/api/search/full",
+        {
+            keyword,
+            adminCategoryId,
+            providerIds,
+            provinceCode,
+            communeCode,
+            page,
+            size,
+        },
+        {
+            headers: getSearchAuthHeaders(),
+        }
+    );
 
-  return response.data;
+    return response.data;
 };
 
 // ======================
@@ -34,14 +52,14 @@ export const searchServicesFull = async ({
 const GUEST_SEARCH_BASE = "/api/search";
 
 export const searchGuestServices = async ({ keyword, categoryId } = {}) => {
-  const response = await apiClient.get(`${GUEST_SEARCH_BASE}/guest`, {
-    params: {
-      keyword: keyword || "",
-      categoryId: categoryId || null,
-    },
-  });
+    const response = await apiClient.get(`${GUEST_SEARCH_BASE}/guest`, {
+        params: {
+            keyword: keyword || "",
+            categoryId: categoryId || null,
+        },
+    });
 
-  return response.data;
+    return response.data;
 };
 
 // ======================
@@ -50,40 +68,40 @@ export const searchGuestServices = async ({ keyword, categoryId } = {}) => {
 
 // Lấy providers theo admin category
 export const getProvidersByAdminCategory = async (categoryId) => {
-  const response = await apiClient.get(
-    `/api/providers/profile/by-service-category/${categoryId}`
-  );
-  return response.data;
+    const response = await apiClient.get(
+        `/api/providers/profile/by-service-category/${categoryId}`
+    );
+    return response.data;
 };
 
 // Lấy nhiều providers theo IDs
 export const getProvidersByIds = async (ids) => {
-  if (!ids || ids.length === 0) return [];
+    if (!ids || ids.length === 0) return [];
 
-  const response = await apiClient.post("/api/search/by-ids", ids);
+    const response = await apiClient.post("/api/search/by-ids", ids);
 
-  return response.data;
+    return response.data;
 };
 
 // ======================
 // ADMIN CATEGORIES
 // ======================
 export const getAdminCategories = async () => {
-  const response = await apiClient.get("/api/service-categories");
-  return response.data;
+    const response = await apiClient.get("/api/service-categories");
+    return response.data;
 };
 
 // ======================
 // IMAGE HELPER
 // ======================
 export const buildImageUrl = (url) => {
-  if (!url) return null;
+    if (!url) return null;
 
-  if (url.startsWith("http") || url.startsWith("blob:")) {
-    return url;
-  }
+    if (url.startsWith("http") || url.startsWith("blob:")) {
+        return url;
+    }
 
-  return `http://localhost:8080${url}`;
+    return `http://localhost:8080${url}`;
 };
 
 
@@ -93,25 +111,66 @@ export const buildImageUrl = (url) => {
 
 // Lấy danh mục dịch vụ tự động cho dropdown bản đồ
 export const getMapSearchCategories = async () => {
-  const response = await apiClient.get(
-    "/api/services/public-search/categories"
-  );
+    const response = await apiClient.get(
+        "/api/services/public-search/categories"
+    );
 
-  return response.data;
+    return response.data;
 };
 
 // Quét nhà cung cấp gần vị trí khách hàng
 export const searchProvidersForMap = async (payload) => {
-  const token = localStorage.getItem("token");
-  const response = await apiClient.post(
-    "/api/search/map-providers",
-    payload,
-    {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    }
-  );
+    const token = localStorage.getItem("token");
+    const response = await apiClient.post(
+        "/api/search/map-providers",
+        payload,
+        {
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        }
+    );
 
-  return response.data;
+    return response.data;
+};
+
+// ======================
+// SEARCH HISTORY
+// ======================
+export const getMySearchHistory = async ({
+    page = 0,
+    size = 10,
+} = {}) => {
+    const response = await apiClient.get(
+        "/api/search/history",
+        {
+            params: {
+                page,
+                size,
+            },
+            headers: getSearchAuthHeaders(),
+        }
+    );
+
+    return response.data;
+};
+
+export const deleteSearchHistory = async (
+    historyId
+) => {
+    await apiClient.delete(
+        `/api/search/history/${historyId}`,
+        {
+            headers: getSearchAuthHeaders(),
+        }
+    );
+};
+
+export const clearSearchHistory = async () => {
+    await apiClient.delete(
+        "/api/search/history",
+        {
+            headers: getSearchAuthHeaders(),
+        }
+    );
 };

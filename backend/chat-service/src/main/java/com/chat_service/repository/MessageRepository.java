@@ -39,4 +39,10 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
             Long roomId,
             Long beforeMessageId,
             Pageable pageable);
+
+    List<Message> findTop30ByRoomIdAndMessageTypeAndIsDeletedFalseAndModerationStatusInAndContentContainingIgnoreCaseOrderByCreatedAtDesc(
+            Long roomId,
+            MessageType messageType,
+            List<ModerationStatus> moderationStatuses,
+            String content);
 }

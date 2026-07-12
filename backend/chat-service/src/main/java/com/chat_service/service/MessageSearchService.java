@@ -8,6 +8,7 @@ import com.chat_service.dto.message.MessageResponse;
 import com.chat_service.entity.ChatRoomMember;
 import com.chat_service.entity.Message;
 import com.chat_service.enums.MessageType;
+import com.chat_service.enums.ModerationStatus;
 import com.chat_service.repository.ChatRoomMemberRepository;
 import com.chat_service.repository.MessageRepository;
 
@@ -35,9 +36,10 @@ public class MessageSearchService {
         }
 
         List<Message> messages = messageRepository
-                .findTop30ByRoomIdAndMessageTypeAndIsDeletedFalseAndContentContainingIgnoreCaseOrderByCreatedAtDesc(
+                .findTop30ByRoomIdAndMessageTypeAndIsDeletedFalseAndModerationStatusInAndContentContainingIgnoreCaseOrderByCreatedAtDesc(
                         roomId,
                         MessageType.TEXT,
+                        List.of(ModerationStatus.APPROVED, ModerationStatus.FLAGGED),
                         keyword.trim());
 
         return messages.stream()

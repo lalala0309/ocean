@@ -1,12 +1,27 @@
 package com.review_service.entity;
 
-import com.review_service.enums.ModerationStatus;
-import com.review_service.enums.ReviewStatus;
-import jakarta.persistence.*;
-import lombok.*;
-
 import java.time.LocalDateTime;
 import java.util.List;
+
+import com.review_service.enums.ModerationStatus;
+import com.review_service.enums.ReviewStatus;
+
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Entity
 @Table(name = "reviews")
@@ -22,6 +37,9 @@ public class Review {
     @Column(name = "review_id")
     private Long reviewId;
 
+    /**
+     * Mỗi booking chỉ được đánh giá một lần.
+     */
     @Column(name = "booking_id", nullable = false, unique = true)
     private Long bookingId;
 
@@ -31,8 +49,22 @@ public class Review {
     @Column(name = "provider_id", nullable = false)
     private Long providerId;
 
-    @Column(name = "service_id")
+    /**
+     * Dịch vụ được đánh giá.
+     */
+    @Column(name = "service_id", nullable = false)
     private Long serviceId;
+
+    /**
+     * Gói dịch vụ được sử dụng trong booking.
+     *
+     * Trường này cần thiết để:
+     * - tính rating riêng cho package;
+     * - tổng hợp rating của các package lên service;
+     * - không phải gọi lại Booking Service khi thống kê.
+     */
+    @Column(name = "package_id")
+    private Long packageId;
 
     @Column(name = "rating", nullable = false)
     private Integer rating;
@@ -40,15 +72,18 @@ public class Review {
     @Column(name = "comment", columnDefinition = "TEXT")
     private String comment;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(name = "status")
+    @Column(name = "status", nullable = false)
     private ReviewStatus status = ReviewStatus.PENDING;
 
+    @Builder.Default
     @Enumerated(EnumType.STRING)
-    @Column(name = "moderation_status")
+    @Column(name = "moderation_status", nullable = false)
     private ModerationStatus moderationStatus = ModerationStatus.NOT_SCANNED;
 
-    @Column(name = "helpful_count")
+    @Builder.Default
+    @Column(name = "helpful_count", nullable = false)
     private Integer helpfulCount = 0;
 
     @Column(name = "created_at", insertable = false, updatable = false)

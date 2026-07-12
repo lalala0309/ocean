@@ -2,15 +2,19 @@ package com.service_service.repository;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.service_service.dto.MapPackageSearchDTO;
 import com.service_service.dto.ServiceMinPriceDTO;
 import com.service_service.entity.ServicePackage;
+
+import jakarta.persistence.LockModeType;
 
 public interface ServicePackageRepository extends JpaRepository<ServicePackage, Long> {
 
@@ -100,4 +104,14 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
                 GROUP BY p.service.serviceId
             """)
     List<ServiceMinPriceDTO> findMinPriceByServiceIds(@Param("serviceIds") List<Long> serviceIds);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT p
+            FROM ServicePackage p
+            LEFT JOIN FETCH p.service
+            WHERE p.packageId = :packageId
+            """)
+    Optional<ServicePackage> findByIdForUpdate(
+            @Param("packageId") Long packageId);
 }

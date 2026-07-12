@@ -16,13 +16,14 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import com.search_service.client.ProviderClient;
 import com.search_service.client.ServiceClient;
 import com.search_service.dto.ProviderSearchItemDTO;
+import com.search_service.dto.SearchHistoryResponseDTO;
 import com.search_service.dto.SearchRequestDTO;
 import com.search_service.dto.SearchResultDTO;
 import com.search_service.dto.ServiceMinPriceDTO;
@@ -205,16 +206,38 @@ public class SearchService {
         final Map<Long, BigDecimal> finalMinPriceMap = minPriceMap;
         final Map<Long, ProviderSearchItemDTO> finalProviderSearchItemMap = providerSearchItemMap;
         List<SearchResultDTO> results = services.stream()
-            .filter(service -> service.getProviderId() != null
-                    && finalProviderMap.containsKey(service.getProviderId()))
-            .map(service -> buildResult(
-                    service,
-                    finalProviderMap,
-                    finalMinPriceMap,
-                    finalProviderSearchItemMap))
-            .filter(Objects::nonNull)
-            .collect(Collectors.toList());
-        saveSearchHistoryAsync(request, userId, results.size());
+                .filter(service -> service.getProviderId() != null
+                        && finalProviderMap.containsKey(service.getProviderId()))
+                .map(service -> buildResult(
+                        service,
+                        finalProviderMap,
+                        finalMinPriceMap,
+                        finalProviderSearchItemMap))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        boolean shouldSaveHistory = userId != null
+                && request.getPage() == 0
+                && (StringUtils.hasText(request.getKeyword())
+                        || request.getAdminCategoryId() != null
+                        || StringUtils.hasText(request.getProvinceCode())
+                        || StringUtils.hasText(request.getCommuneCode())
+                        || StringUtils.hasText(request.getPriceRange()));
+
+        log.info(
+                "CHECK SAVE HISTORY: userId={}, page={}, keyword={}, categoryId={}, province={}, commune={}, shouldSave={}",
+                userId,
+                request.getPage(),
+                request.getKeyword(),
+                request.getAdminCategoryId(),
+                request.getProvinceCode(),
+                request.getCommuneCode(),
+                shouldSaveHistory);
+        if (shouldSaveHistory) {
+            saveSearchHistory(
+                    request,
+                    userId,
+                    results.size());
+        }
 
         int page = request.getPage();
         int size = request.getSize();
@@ -305,52 +328,102 @@ public class SearchService {
     }
 
     // ── Ghi lịch sử async ────────────────────────────────────────────────────
+    public void saveSearchHistory(
+            SearchRequestDTO request,
+            Long userId,
+            int resultCount) {
 
-    @Async
-    public void saveSearchHistoryAsync(SearchRequestDTO request, Long userId, int resultCount) {
         try {
-            // 1. Lưu search_histories
+            String keyword = StringUtils.hasText(request.getKeyword())
+                    ? request.getKeyword().trim()
+                    : null;
+
             SearchHistory history = new SearchHistory();
+
             history.setUserId(userId);
-            history.setKeyword(request.getKeyword());
+            history.setKeyword(keyword);
             history.setRadiusKm(request.getRadiusKm());
-            history.setCategory(request.getAdminCategoryId() != null
-                    ? request.getAdminCategoryId().toString()
-                    : null);
+            history.setCategory(
+                    request.getAdminCategoryId() != null
+                            ? request.getAdminCategoryId().toString()
+                            : null);
             history.setResultCount(resultCount);
             history.setSearchedAt(LocalDateTime.now());
-            history = searchHistoryRepository.save(history);
 
-            // 2. Lưu search_history_filters nếu có
+            history = searchHistoryRepository.saveAndFlush(history);
+
             List<SearchHistoryFilter> filters = new ArrayList<>();
-            if (StringUtils.hasText(request.getPriceRange())) {
-                SearchHistoryFilter f = new SearchHistoryFilter();
-                f.setSearchId(history.getHistoryId());
-                f.setFilterKey("priceRange");
-                f.setFilterValue(request.getPriceRange());
-                filters.add(f);
-            }
+
+            addFilter(
+                    filters,
+                    history.getHistoryId(),
+                    "provinceCode",
+                    request.getProvinceCode());
+
+            addFilter(
+                    filters,
+                    history.getHistoryId(),
+                    "communeCode",
+                    request.getCommuneCode());
+
+            addFilter(
+                    filters,
+                    history.getHistoryId(),
+                    "priceRange",
+                    request.getPriceRange());
+
             if (request.getRadiusKm() != null) {
-                SearchHistoryFilter f = new SearchHistoryFilter();
-                f.setSearchId(history.getHistoryId());
-                f.setFilterKey("radiusKm");
-                f.setFilterValue(request.getRadiusKm().toString());
-                filters.add(f);
+                addFilter(
+                        filters,
+                        history.getHistoryId(),
+                        "radiusKm",
+                        request.getRadiusKm().toString());
             }
+
             if (!filters.isEmpty()) {
                 searchHistoryFilterRepository.saveAll(filters);
             }
 
-            // 3. Cập nhật popular_search
-            if (StringUtils.hasText(request.getKeyword())) {
-                updatePopularSearch(request.getKeyword(),
+            if (StringUtils.hasText(keyword)) {
+                updatePopularSearch(
+                        keyword,
                         request.getAdminCategoryId() != null
                                 ? request.getAdminCategoryId().toString()
                                 : "general");
             }
+
+            log.info(
+                    "Đã lưu lịch sử search. historyId={}, userId={}, keyword={}",
+                    history.getHistoryId(),
+                    userId,
+                    keyword);
+
         } catch (Exception e) {
-            log.error("Lỗi khi lưu search history: {}", e.getMessage());
+            log.error(
+                    "Lỗi khi lưu search history. userId={}, keyword={}",
+                    userId,
+                    request != null ? request.getKeyword() : null,
+                    e);
         }
+    }
+
+    private void addFilter(
+            List<SearchHistoryFilter> filters,
+            Long searchId,
+            String key,
+            String value) {
+
+        if (!StringUtils.hasText(value)) {
+            return;
+        }
+
+        SearchHistoryFilter filter = new SearchHistoryFilter();
+
+        filter.setSearchId(searchId);
+        filter.setFilterKey(key);
+        filter.setFilterValue(value);
+
+        filters.add(filter);
     }
 
     private void updatePopularSearch(String keyword, String category) {
@@ -369,5 +442,103 @@ public class SearchService {
             ps.setUpdatedAt(LocalDateTime.now());
             popularSearchRepository.save(ps);
         }
+    }
+
+    public Page<SearchHistoryResponseDTO> getSearchHistory(
+            Long userId,
+            int page,
+            int size) {
+
+        if (userId == null) {
+            return Page.empty(
+                    PageRequest.of(
+                            Math.max(page, 0),
+                            Math.max(size, 1)));
+        }
+
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(
+                Math.max(size, 1),
+                30);
+
+        return searchHistoryRepository
+                .findByUserIdOrderBySearchedAtDesc(
+                        userId,
+                        PageRequest.of(
+                                safePage,
+                                safeSize))
+                .map(this::toHistoryResponse);
+    }
+
+    private SearchHistoryResponseDTO toHistoryResponse(
+            SearchHistory history) {
+
+        List<SearchHistoryFilter> filters = searchHistoryFilterRepository
+                .findBySearchId(
+                        history.getHistoryId());
+
+        Map<String, String> filterMap = filters.stream()
+                .collect(Collectors.toMap(
+                        SearchHistoryFilter::getFilterKey,
+                        SearchHistoryFilter::getFilterValue,
+                        (first, second) -> second));
+
+        Long adminCategoryId = null;
+
+        if (StringUtils.hasText(history.getCategory())) {
+            try {
+                adminCategoryId = Long.valueOf(history.getCategory());
+            } catch (NumberFormatException ignored) {
+                adminCategoryId = null;
+            }
+        }
+
+        return SearchHistoryResponseDTO.builder()
+                .historyId(history.getHistoryId())
+                .keyword(history.getKeyword())
+                .adminCategoryId(adminCategoryId)
+                .provinceCode(
+                        filterMap.get("provinceCode"))
+                .communeCode(
+                        filterMap.get("communeCode"))
+                .radiusKm(history.getRadiusKm())
+                .priceRange(
+                        filterMap.get("priceRange"))
+                .resultCount(history.getResultCount())
+                .searchedAt(history.getSearchedAt())
+                .build();
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteSearchHistory(
+            Long historyId,
+            Long userId) {
+
+        SearchHistory history = searchHistoryRepository
+                .findByHistoryIdAndUserId(
+                        historyId,
+                        userId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy lịch sử tìm kiếm"));
+
+        searchHistoryFilterRepository
+                .deleteBySearchId(historyId);
+
+        searchHistoryRepository.delete(history);
+    }
+
+    @Transactional
+    public void clearSearchHistory(Long userId) {
+
+        List<SearchHistory> histories = searchHistoryRepository
+                .findByUserId(userId);
+
+        for (SearchHistory history : histories) {
+            searchHistoryFilterRepository
+                    .deleteBySearchId(
+                            history.getHistoryId());
+        }
+
+        searchHistoryRepository.deleteByUserId(userId);
     }
 }

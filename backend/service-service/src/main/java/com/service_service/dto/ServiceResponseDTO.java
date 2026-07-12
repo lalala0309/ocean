@@ -1,5 +1,6 @@
 package com.service_service.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -13,20 +14,18 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @Builder
 public class ServiceResponseDTO {
+
     private Long serviceId;
     private Long categoryId;
     private Long providerId;
-
 
     private Long parentCategoryId;
     private String parentCategoryName;
 
     private String categoryName;
-
     private String name;
 
     private String imageUrl;
-
     private List<ServiceImageDTO> images;
 
     private String shortDescription;
@@ -35,6 +34,34 @@ public class ServiceResponseDTO {
     private String notes;
     private String policy;
     private String condition;
+
+    // ===== THỐNG KÊ DỊCH VỤ =====
+
+    /**
+     * Tổng số booking COMPLETED của tất cả package thuộc dịch vụ.
+     */
+    private Long bookingCount;
+
+    /**
+     * Tổng số đánh giá SAFE + VISIBLE.
+     */
+    private Long ratingCount;
+
+    /**
+     * Tổng điểm sao.
+     */
+    private Long ratingSum;
+
+    /**
+     * Điểm trung bình của toàn bộ đánh giá.
+     */
+    private BigDecimal ratingAvg;
+
+    private Long rating1Count;
+    private Long rating2Count;
+    private Long rating3Count;
+    private Long rating4Count;
+    private Long rating5Count;
 
     private Boolean isActive;
 

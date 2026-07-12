@@ -135,28 +135,32 @@ public class ServiceManagementService {
                         + ", providerId=" + providerId);
         return ServiceResponseDTO.builder()
                 .serviceId(s.getServiceId())
+
                 .providerId(
                         s.getCategory() != null
                                 ? s.getCategory().getProvider()
                                 : null)
+
                 .categoryId(
                         s.getCategory() != null
                                 ? s.getCategory().getCategoryId()
                                 : null)
 
-
                 .parentCategoryId(
-                    s.getCategory() != null
-                            && s.getCategory().getParent() != null
-                        ? s.getCategory().getParent().getCategoryId()
-                        : null)
+                        s.getCategory() != null
+                                && s.getCategory().getParent() != null
+                                        ? s.getCategory()
+                                                .getParent()
+                                                .getCategoryId()
+                                        : null)
 
                 .parentCategoryName(
-                    s.getCategory() != null
-                            && s.getCategory().getParent() != null
-                        ? s.getCategory().getParent().getName()
-                        : null)
-
+                        s.getCategory() != null
+                                && s.getCategory().getParent() != null
+                                        ? s.getCategory()
+                                                .getParent()
+                                                .getName()
+                                        : null)
 
                 .categoryName(
                         s.getCategory() != null
@@ -164,9 +168,7 @@ public class ServiceManagementService {
                                 : null)
 
                 .name(s.getName())
-
                 .imageUrl(s.getImageUrl())
-
                 .images(images)
 
                 .shortDescription(s.getShortDescription())
@@ -175,6 +177,52 @@ public class ServiceManagementService {
                 .notes(s.getNotes())
                 .policy(s.getPolicy())
                 .condition(s.getCondition())
+
+                .bookingCount(
+                        s.getBookingCount() != null
+                                ? s.getBookingCount()
+                                : 0L)
+
+                .ratingCount(
+                        s.getRatingCount() != null
+                                ? s.getRatingCount()
+                                : 0L)
+
+                .ratingSum(
+                        s.getRatingSum() != null
+                                ? s.getRatingSum()
+                                : 0L)
+
+                .ratingAvg(
+                        s.getRatingAvg() != null
+                                ? s.getRatingAvg()
+                                : java.math.BigDecimal.ZERO)
+
+                .rating1Count(
+                        s.getRating1Count() != null
+                                ? s.getRating1Count()
+                                : 0L)
+
+                .rating2Count(
+                        s.getRating2Count() != null
+                                ? s.getRating2Count()
+                                : 0L)
+
+                .rating3Count(
+                        s.getRating3Count() != null
+                                ? s.getRating3Count()
+                                : 0L)
+
+                .rating4Count(
+                        s.getRating4Count() != null
+                                ? s.getRating4Count()
+                                : 0L)
+
+                .rating5Count(
+                        s.getRating5Count() != null
+                                ? s.getRating5Count()
+                                : 0L)
+
                 .isActive(s.getIsActive())
                 .createdAt(s.getCreatedAt())
                 .updatedAt(s.getUpdatedAt())

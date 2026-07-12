@@ -51,10 +51,6 @@ const STATUS_MAP = {
         label: "Đã tới nơi",
         style: "bg-blue-50 text-blue-600 border border-blue-100",
     },
-    START_WORK_CONFIRMING: {
-        label: "Chờ bắt đầu",
-        style: "bg-indigo-50 text-indigo-600 border border-indigo-100",
-    },
     IN_PROGRESS: {
         label: "Đang thực hiện",
         style: "bg-indigo-50 text-indigo-600 border border-indigo-100",
@@ -82,7 +78,6 @@ const PROCESSING_STATUSES = [
     "ON_THE_WAY",
     "ARRIVAL_CONFIRMING",
     "ARRIVED",
-    "START_WORK_CONFIRMING",
     "IN_PROGRESS",
     "COMPLETION_CONFIRMING",
 ];
@@ -722,16 +717,23 @@ function OrderDetailPane({
                     </div>
                 )}
 
-                {(order.status === "ARRIVED" ||
-                    order.status === "ARRIVAL_CONFIRMING" ||
-                    order.status === "START_WORK_CONFIRMING") && (
-                        <button
-                            onClick={onStart}
-                            className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
-                        >
-                            <Check size={12} /> Bắt đầu thực hiện
-                        </button>
-                    )}
+                {order.status === "ARRIVED" && (
+                    <button
+                        onClick={onStart}
+                        className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
+                    >
+                        <Check size={12} /> Bắt đầu thực hiện
+                    </button>
+                )}
+
+                {order.status === "ARRIVAL_CONFIRMING" && (
+                    <button
+                        onClick={onArrived}
+                        className="w-full h-7 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
+                    >
+                        <MapPin size={12} /> Xác nhận đã tới nơi
+                    </button>
+                )}
 
                 {order.status === "IN_PROGRESS" && (
                     <div className="space-y-2">

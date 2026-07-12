@@ -10,7 +10,6 @@ import {
     Trash2,
     X,
 } from "lucide-react";
-
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
@@ -18,6 +17,11 @@ import {
     confirmCompletion,
     getCustomerBookings,
 } from "../../api/BookingApi";
+
+import {
+    createBookingStaffCustomerRoom,
+    createStoreCustomerRoom,
+} from "../../api/ChatApi";
 
 import { useAuth } from "../../context/AuthContext";
 
@@ -232,7 +236,7 @@ function BookingCardSkeleton() {
 
 export default function BookingHistory() {
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { user, token } = useAuth();
 
     const [activeTab, setActiveTab] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
@@ -292,6 +296,68 @@ export default function BookingHistory() {
         } catch (error) {
             console.error(error);
             alert(error.response?.data?.message || "Xác nhận hoàn thành thất bại");
+        }
+    };
+
+    const handleOpenStoreChat = async (booking) => {
+        try {
+            const res = await createStoreCustomerRoom(token, {
+                providerId: booking.providerId,
+                customerId: user.authId,
+            });
+
+            navigate("/user/chat", {
+                state: {
+                    openedRoomId: res.data.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("OPEN STORE CHAT ERROR:", error);
+            alert("Không thể mở cuộc trò chuyện với cửa hàng.");
+        }
+    };
+
+    const handleOpenStaffChat = async (booking) => {
+        try {
+            const res = await createBookingStaffCustomerRoom(token, {
+                bookingId: booking.bookingId,
+            });
+
+            navigate("/user/chat", {
+                state: {
+                    openedRoomId: res.data.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("OPEN STAFF CHAT ERROR:", error);
+            alert(
+                error.response?.data?.message ||
+                "Không thể mở cuộc trò chuyện với nhân viên."
+            );
+        }
+    };
+
+    const handleOpenBookingChat = async (booking) => {
+        try {
+            if (!booking?.bookingId) return;
+
+            const res = await createBookingStaffCustomerRoom(token, {
+                bookingId: booking.bookingId,
+            });
+
+            const room = res.data;
+
+            navigate("/user/chat", {
+                state: {
+                    openedRoomId: room.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("OPEN BOOKING CHAT ERROR:", error);
+            alert(
+                error.response?.data?.message ||
+                "Không thể mở cuộc trò chuyện với nhân viên."
+            );
         }
     };
 
@@ -504,10 +570,23 @@ export default function BookingHistory() {
                                         </div>
 
                                         <div className="flex items-center gap-1.5 lg:gap-1">
-                                            <button className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-sky hover:bg-beige text-navy text-[10px] lg:text-[9px] font-bold rounded transition-colors">
+                                            <button
+                                                onClick={() => handleOpenStoreChat(booking)}
+                                                className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-sky hover:bg-beige text-navy text-[10px] lg:text-[9px] font-bold rounded transition-colors"
+                                            >
                                                 <MessageSquare size={11} />
                                                 Liên hệ
                                             </button>
+
+                                            {booking.staffUserId !== null && booking.staffUserId !== undefined && (
+                                                <button
+                                                    onClick={() => handleOpenStaffChat(booking)}
+                                                    className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
+                                                >
+                                                    <MessageSquare size={11} />
+                                                    Nhắn nhân viên
+                                                </button>
+                                            )}
 
                                             <button
                                                 onClick={() =>

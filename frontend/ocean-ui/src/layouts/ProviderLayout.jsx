@@ -1,4 +1,5 @@
 import { Navigate, Outlet } from "react-router-dom";
+import ChatToastContainer from "../components/chat/ChatToastContainer";
 import ProviderSidebar from "../components/layouts/provider/ProviderSidebar";
 import ProviderTopbar from "../components/layouts/provider/ProviderTopbar";
 
@@ -25,6 +26,8 @@ export default function ProviderLayout() {
                     <Outlet />
                 </main>
             </div>
+
+            <ChatToastContainer />
         </div>
     );
 }

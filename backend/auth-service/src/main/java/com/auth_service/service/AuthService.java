@@ -19,10 +19,8 @@ import com.auth_service.dto.LoginUserRequestDTO;
 import com.auth_service.dto.LoginUserResponseDTO;
 import com.auth_service.dto.RegisterRequestDTO;
 import com.auth_service.dto.UpdateAccountStatusRequestDTO;
-
 import com.auth_service.entity.AuthUser;
 import com.auth_service.entity.Role;
-
 import com.auth_service.repository.AuthUserRepository;
 import com.auth_service.repository.RoleRepository;
 import com.auth_service.security.jwt.JwtService;
@@ -95,7 +93,7 @@ public class AuthService {
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
                 .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
-        
+
         String status = user.getStatus();
 
         if ("BANNED".equalsIgnoreCase(status)) {
@@ -110,16 +108,14 @@ public class AuthService {
             if (user.getSuspendedUntil() != null &&
                     user.getSuspendedUntil().isAfter(now)) {
 
-                DateTimeFormatter formatter =
-                        DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
-                String suspendedTime =
-                        user.getSuspendedUntil().format(formatter);
+                String suspendedTime = user.getSuspendedUntil().format(formatter);
 
                 throw new RuntimeException(
                         "🔒 Tài khoản của bạn đang bị tạm khóa.\n"
-                        + "\n Vui lòng đăng nhập lại vào: "
-                        + suspendedTime);
+                                + "\n Vui lòng đăng nhập lại vào: "
+                                + suspendedTime);
             }
 
             // Đã hết thời gian khóa -> tự mở khóa
@@ -142,15 +138,37 @@ public class AuthService {
         /*
          * Lưu vị trí hiện tại của người dùng khi đăng nhập
          */
-        if (request.getLatitude() != null && request.getLongitude() != null) {
-            GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+        if (request.getLatitude() != null
+                && request.getLongitude() != null) {
+
+            double latitude = request.getLatitude();
+            double longitude = request.getLongitude();
+
+            if (latitude < -90 || latitude > 90) {
+                throw new IllegalArgumentException(
+                        "Vĩ độ không hợp lệ: " + latitude);
+            }
+
+            if (longitude < -180 || longitude > 180) {
+                throw new IllegalArgumentException(
+                        "Kinh độ không hợp lệ: " + longitude);
+            }
+
+            GeometryFactory geometryFactory = new GeometryFactory(
+                    new PrecisionModel(),
+                    4326);
+
             Point point = geometryFactory.createPoint(
                     new Coordinate(
-                            request.getLongitude(),
-                            request.getLatitude()));
+                            longitude, // X = kinh độ
+                            latitude // Y = vĩ độ
+                    ));
+
             point.setSRID(4326);
+
             user.setLocation(point);
             user.setLocationUpdatedAt(LocalDateTime.now());
+
             authUserRepository.save(user);
         }
 
@@ -173,7 +191,7 @@ public class AuthService {
                 .build();
     }
 
-    //Tạo tài khoản nccdv
+    // Tạo tài khoản nccdv
     public CreateProviderOwnerResponseDTO createProviderOwner(CreateProviderOwnerRequestDTO request) {
 
         if (authUserRepository.existsByEmail(request.getEmail())) {
@@ -199,12 +217,12 @@ public class AuthService {
         user.setPhone(request.getPhone());
 
         /*
-        * Nếu provider-service gửi password đã BCrypt,
-        * auth-service lưu thẳng, không encode thêm lần nữa.
-        *
-        * Nếu passwordEncoded = false hoặc null,
-        * nghĩa là password gốc, auth-service sẽ BCrypt như bình thường.
-        */
+         * Nếu provider-service gửi password đã BCrypt,
+         * auth-service lưu thẳng, không encode thêm lần nữa.
+         *
+         * Nếu passwordEncoded = false hoặc null,
+         * nghĩa là password gốc, auth-service sẽ BCrypt như bình thường.
+         */
         if (Boolean.TRUE.equals(request.getPasswordEncoded())) {
             user.setPasswordHash(request.getPassword());
         } else {
@@ -276,14 +294,13 @@ public class AuthService {
     public void updateAccountStatus(Long authId, UpdateAccountStatusRequestDTO request) {
 
         AuthUser user = authUserRepository.findById(authId)
-                .orElseThrow(() ->
-                        new RuntimeException("Không tìm thấy tài khoản"));
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy tài khoản"));
 
         user.setStatus(request.getStatus());
         user.setBanReason(request.getReason());
 
         if ("SUSPENDED".equalsIgnoreCase(request.getStatus())) {
-            
+
             if (request.getSuspendDays() == null || request.getSuspendDays() <= 0) {
                 throw new RuntimeException("Số ngày khóa phải lớn hơn 0.");
             }

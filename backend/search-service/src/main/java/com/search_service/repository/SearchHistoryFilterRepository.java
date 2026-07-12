@@ -16,4 +16,5 @@ public interface SearchHistoryFilterRepository extends JpaRepository<SearchHisto
     List<SearchHistoryFilter> findBySearchIdAndFilterKey(Long searchId, String filterKey);
 
     void deleteBySearchId(Long searchId);
+
 }

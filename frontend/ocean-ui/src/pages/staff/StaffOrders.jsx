@@ -6,6 +6,7 @@ import {
     History,
     ImageOff,
     Info,
+    MessageSquare,
     Phone,
     Play,
     Star,
@@ -14,97 +15,20 @@ import {
     X,
     ZoomIn
 } from "lucide-react";
+
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     confirmArrival,
     getStaffBookings,
-    requestCompleteBooking
+    markArrived,
+    requestCompleteBooking,
+    startBooking
 } from "../../api/BookingApi";
+import { createBookingStaffCustomerRoom } from "../../api/ChatApi";
 import { getReviewByBookingId } from "../../api/ReviewApi";
 import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 import { useAuth } from "../../context/AuthContext";
-// ─── Dữ liệu mẫu ───────────────────────────────────────────────────────────
-const initialOrders = [
-    {
-        id: "SO-101",
-        status: "assigned",
-        customerName: "Nguyễn Thị Lan",
-        customerPhone: "0901 234 567",
-        serviceName: "Dọn nhà căn hộ",
-        serviceImage: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=200&q=80",
-        packageName: "Gói Tiêu Chuẩn – 2 phòng ngủ",
-        packagePrice: 280000,
-        totalPrice: 308000,
-        durationMinutes: 120,
-        providerName: "Ocean HomeCare",
-        scheduledAt: "2025-06-23T14:20",
-        completedAt: null,
-        address: "123 Lê Lợi, Quận 1, TP.HCM",
-        notes: "Nhà có nuôi mèo, vui lòng mang theo dụng cụ hút lông.",
-        proofImages: [],
-    },
-    {
-        id: "SO-104",
-        status: "arrived",
-        customerName: "Trần Văn Minh",
-        customerPhone: "0912 345 678",
-        serviceName: "Sửa chữa đường ống nước",
-        serviceImage: "https://images.unsplash.com/photo-1504328345606-18bbc8c9d7d1?w=200&q=80",
-        packageName: "Gói Sửa Nhanh – Ống bồn rửa",
-        packagePrice: 350000,
-        totalPrice: 385000,
-        durationMinutes: 60,
-        providerName: "Sửa Nhanh 247",
-        scheduledAt: "2025-06-23T15:10",
-        completedAt: null,
-        address: "45 Nguyễn Du, Quận 3, TP.HCM",
-        notes: "Ống nước bồn rửa chén bị rò rỉ mạnh.",
-        proofImages: [],
-    },
-    {
-        id: "SO-099",
-        status: "completed",
-        customerName: "Phạm Minh Hoàng",
-        customerPhone: "0987 654 321",
-        serviceName: "Vệ sinh máy lạnh",
-        serviceImage: "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=200&q=80",
-        packageName: "Gói Inverter – 1 cục nóng 1 cục lạnh",
-        packagePrice: 220000,
-        totalPrice: 242000,
-        durationMinutes: 90,
-        providerName: "Điện Lạnh Xanh",
-        scheduledAt: "2025-06-23T09:00",
-        completedAt: "2025-06-23T10:35",
-        address: "789 Điện Biên Phủ, Bình Thạnh, TP.HCM",
-        notes: "Đã hoàn thành xuất sắc, khách hàng đánh giá 5 sao.",
-        proofImages: [
-            "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80",
-            "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=400&q=80",
-        ],
-    },
-    {
-        id: "SO-096",
-        status: "completed",
-        customerName: "Lê Thị Thu Hà",
-        customerPhone: "0903 111 222",
-        serviceName: "Dọn nhà tổng",
-        serviceImage: "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=200&q=80",
-        packageName: "Gói Toàn Diện – 3 phòng",
-        packagePrice: 550000,
-        totalPrice: 605000,
-        durationMinutes: 180,
-        providerName: "Ocean HomeCare",
-        scheduledAt: "2025-06-22T08:00",
-        completedAt: "2025-06-22T11:15",
-        address: "12 Bùi Thị Xuân, Quận Tân Bình, TP.HCM",
-        notes: "Khách yêu cầu lau kỹ cửa sổ và ban công.",
-        proofImages: [
-            "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=400&q=80",
-            "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=400&q=80",
-            "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80",
-        ],
-    },
-];
 
 const IMAGE_BASE_URL = "http://localhost:8080";
 
@@ -219,13 +143,25 @@ function MiniStat({ label, value, highlight }) {
 }
 
 // ─── ActiveOrderCard (KHÔNG THAY ĐỔI GÌ) ────────────────────────────────────
-function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute }) {
+function ActiveOrderCard({
+    order,
+    isActive,
+    onArrive,
+    onConfirmArrived,
+    onStart,
+    onComplete,
+    onViewRoute,
+    onOpenChat
+}) {
     const [previewSrc, setPreviewSrc] = useState(null);
+
     const statusLabel = {
-        assigned: "Đã phân công",
-        arrived: "Đã đến nơi",
-        completion_confirming: "Chờ khách xác nhận",
-    }[order.status];
+        ON_THE_WAY: "Đang di chuyển",
+        ARRIVAL_CONFIRMING: "Đang xác nhận đến nơi",
+        ARRIVED: "Đã đến nơi",
+        IN_PROGRESS: "Đang thực hiện",
+        COMPLETION_CONFIRMING: "Chờ khách xác nhận hoàn thành",
+    }[order.status] || order.status;
 
     return (
         <>
@@ -252,8 +188,19 @@ function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute })
                             </div>
                         )}
                         <div className="pt-0.5">
-                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold border ${order.status === "assigned" ? "bg-white text-[#2F416D] border-[#CBD9E6]" : "bg-[#2F416D]/10 text-[#2F416D] border-[#2F416D]/30"}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${order.status === "assigned" ? "bg-[#587C8D]" : "bg-[#2F416D]"}`} />
+                            <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold border ${order.status === "ON_THE_WAY"
+                                    ? "bg-white text-[#2F416D] border-[#CBD9E6]"
+                                    : "bg-[#2F416D]/10 text-[#2F416D] border-[#2F416D]/30"
+                                    }`}
+                            >
+                                <span
+                                    className={`w-1.5 h-1.5 rounded-full ${order.status === "ON_THE_WAY"
+                                        ? "bg-[#587C8D]"
+                                        : "bg-[#2F416D]"
+                                        }`}
+                                />
+
                                 {statusLabel}
                             </span>
                         </div>
@@ -275,7 +222,7 @@ function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute })
                         </div>
                     </div>
                 </div>
-                {order.status === "completion_confirming" && (
+                {order.status === "COMPLETION_CONFIRMING" && (
                     <div className="px-3.5 pb-3">
                         <div className="rounded border border-[#CBD9E6]/70 bg-[#F5EFEB]/50 p-2.5">
                             <div className="flex items-center justify-between mb-2">
@@ -300,11 +247,66 @@ function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute })
                 )}
                 {isActive && (
                     <div className="px-3.5 pb-3.5 flex flex-wrap gap-2 justify-end border-t border-[#CBD9E6]/50 pt-3">
-                        <button onClick={() => onViewRoute(order)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#F5EFEB] transition">
-                            <Compass size={12} className="text-[#587C8D]" /> Chỉ đường
+
+                        {order.status === "ON_THE_WAY" && (
+                            <>
+                                <button
+                                    onClick={() => onViewRoute(order)}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#F5EFEB] transition"
+                                >
+                                    <Compass size={12} className="text-[#587C8D]" />
+                                    Chỉ đường
+                                </button>
+
+                                <button
+                                    onClick={() => onArrive(order.id)}
+                                    className="rounded-lg bg-[#2F416D] hover:bg-[#2F416D]/90 px-3 py-1.5 text-xs font-bold text-white transition shadow-sm"
+                                >
+                                    Báo đã đến nơi
+                                </button>
+                            </>
+                        )}
+
+                        {order.status === "ARRIVAL_CONFIRMING" && (
+                            <button
+                                onClick={() => onConfirmArrived(order.id)}
+                                className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-blue-700"
+                            >
+                                Xác nhận đã tới nơi
+                            </button>
+                        )}
+
+                        {order.status === "ARRIVED" && (
+                            <button
+                                onClick={() => onStart(order.id)}
+                                className="rounded-lg bg-[#2F416D] hover:bg-[#2F416D]/90 px-3 py-1.5 text-xs font-bold text-white transition shadow-sm"
+                            >
+                                Bắt đầu thực hiện
+                            </button>
+                        )}
+
+                        {order.status === "IN_PROGRESS" && (
+                            <button
+                                onClick={() => onComplete(order.id)}
+                                className="rounded-lg border border-[#2F416D] px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#2F416D]/5 transition"
+                            >
+                                Gửi yêu cầu hoàn thành
+                            </button>
+                        )}
+
+                        {order.status === "COMPLETION_CONFIRMING" && (
+                            <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-xs font-bold text-yellow-600">
+                                Đang chờ khách xác nhận hoàn thành
+                            </div>
+                        )}
+
+                        <button
+                            onClick={() => onOpenChat(order)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#F5EFEB] transition"
+                        >
+                            <MessageSquare size={12} />
+                            Chat khách
                         </button>
-                        <button onClick={() => onArrive(order.id)} disabled={order.status !== "assigned"} className="rounded-lg bg-[#2F416D] hover:bg-[#2F416D]/90 px-3 py-1.5 text-xs font-bold text-white transition disabled:opacity-35 disabled:cursor-not-allowed shadow-sm">Xác nhận đến nơi</button>
-                        <button onClick={() => onComplete(order.id)} disabled={order.status !== "arrived"} className="rounded-lg border border-[#2F416D] px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#2F416D]/5 transition disabled:opacity-30 disabled:cursor-not-allowed">Xác nhận hoàn thành</button>
                     </div>
                 )}
             </div>
@@ -528,7 +530,8 @@ function EmptyCompletedDetail() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function StaffOrders() {
     const [orders, setOrders] = useState([]);
-    const { user } = useAuth();
+    const navigate = useNavigate();
+    const { user, token } = useAuth();
     const [activeTab, setActiveTab] = useState("current");
     const [mapOrder, setMapOrder] = useState(null);
     const [completionOrder, setCompletionOrder] = useState(null);
@@ -536,10 +539,21 @@ export default function StaffOrders() {
     const [completionPreviews, setCompletionPreviews] = useState([]);
     const [selectedCompletedId, setSelectedCompletedId] = useState(null);
 
-    const activeOrders = orders.filter(
-        (o) => o.status === "assigned" || o.status === "arrived" || o.status === "completion_confirming"
+    const ACTIVE_STATUSES = [
+        "ON_THE_WAY",
+        "ARRIVAL_CONFIRMING",
+        "ARRIVED",
+        "IN_PROGRESS",
+        "COMPLETION_CONFIRMING",
+    ];
+
+    const activeOrders = orders.filter((order) =>
+        ACTIVE_STATUSES.includes(order.status)
     );
-    const completedOrders = orders.filter((o) => o.status === "completed");
+
+    const completedOrders = orders.filter(
+        (order) => order.status === "COMPLETED"
+    );
     const selectedCompleted = completedOrders.find((o) => o.id === selectedCompletedId);
 
     useEffect(() => {
@@ -553,7 +567,14 @@ export default function StaffOrders() {
             const order = orders.find((o) => o.id === id);
             if (!order?.bookingId) return;
             await confirmArrival(order.bookingId);
-            setOrders((prev) => prev.map((o) => o.id === id ? { ...o, status: "arrived" } : o));
+
+            setOrders((prev) =>
+                prev.map((o) =>
+                    o.id === id
+                        ? { ...o, status: "ARRIVAL_CONFIRMING" }
+                        : o
+                )
+            );
         } catch (error) {
             console.error("CONFIRM ARRIVAL ERROR", error);
             alert("Xác nhận đến nơi thất bại");
@@ -562,11 +583,75 @@ export default function StaffOrders() {
 
     const handleComplete = (id) => {
         const order = orders.find((o) => o.id === id);
-        if (!order) return;
+
+        if (!order) {
+            return;
+        }
+
+        if (order.status !== "IN_PROGRESS") {
+            alert("Chỉ đơn đang thực hiện mới được gửi nghiệm thu");
+            return;
+        }
+
         setCompletionOrder(order);
         setCompletionFiles([]);
         setCompletionPreviews([]);
     };
+
+    const handleStart = async (id) => {
+        try {
+            const order = orders.find((o) => o.id === id);
+
+            if (!order?.bookingId) {
+                return;
+            }
+
+            await startBooking(order.bookingId);
+
+            setOrders((prev) =>
+                prev.map((o) =>
+                    o.id === id
+                        ? { ...o, status: "IN_PROGRESS" }
+                        : o
+                )
+            );
+        } catch (error) {
+            console.error("START BOOKING ERROR", error);
+            alert(
+                error.response?.data?.message ||
+                "Bắt đầu thực hiện dịch vụ thất bại"
+            );
+        }
+    };
+
+    const handleConfirmArrived = async (id) => {
+        try {
+            const order = orders.find((o) => o.id === id);
+
+            if (!order?.bookingId) {
+                return;
+            }
+
+            await markArrived(order.bookingId);
+
+            setOrders((prev) =>
+                prev.map((o) =>
+                    o.id === id
+                        ? { ...o, status: "ARRIVED" }
+                        : o
+                )
+            );
+        } catch (error) {
+            console.error("MARK ARRIVED ERROR", error);
+
+            alert(
+                error.response?.data?.message ||
+                "Xác nhận đã đến nơi thất bại"
+            );
+        }
+    };
+
+
 
     const handleSubmitCompletion = async () => {
         try {
@@ -577,7 +662,7 @@ export default function StaffOrders() {
             setOrders((prev) =>
                 prev.map((o) =>
                     o.bookingId === completionOrder.bookingId
-                        ? { ...o, status: "completion_confirming", proofImages: completionPreviews }
+                        ? { ...o, status: "COMPLETION_CONFIRMING", proofImages: completionPreviews }
                         : o
                 )
             );
@@ -591,6 +676,30 @@ export default function StaffOrders() {
         }
     };
 
+    const handleOpenCustomerChat = async (order) => {
+        try {
+            if (!order?.bookingId) return;
+
+            const res = await createBookingStaffCustomerRoom(token, {
+                bookingId: order.bookingId,
+            });
+
+            const room = res.data;
+
+            navigate("/staff/messages", {
+                state: {
+                    openedRoomId: room.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("OPEN CUSTOMER CHAT ERROR:", error);
+            alert(
+                error.response?.data?.message ||
+                "Không thể mở cuộc trò chuyện với khách hàng."
+            );
+        }
+    };
+
     const handleSelectProofImages = (e) => {
         const files = Array.from(e.target.files || []);
         setCompletionFiles(files);
@@ -599,15 +708,6 @@ export default function StaffOrders() {
 
     const handleViewRoute = (order) => setMapOrder(order);
 
-    const mapStatus = (status = "") => {
-        switch (status.toUpperCase()) {
-            case "ON_THE_WAY": case "ASSIGNED": case "CONFIRMED": return "assigned";
-            case "ARRIVAL_CONFIRMING": case "ARRIVED": case "START_WORK_CONFIRMING": case "IN_PROGRESS": return "arrived";
-            case "COMPLETION_CONFIRMING": return "completion_confirming";
-            case "COMPLETED": return "completed";
-            default: return "assigned";
-        }
-    };
 
     const loadStaffBookings = async () => {
         try {
@@ -620,7 +720,7 @@ export default function StaffOrders() {
             const mapped = data.map((booking) => ({
                 id: `SO-${booking.bookingId}`,
                 bookingId: booking.bookingId,
-                status: mapStatus(booking.status),
+                status: booking.status,
 
                 customerName: booking.customerName || "Chưa có tên khách",
                 customerPhone: booking.customerPhone || "Chưa có SĐT",
@@ -634,7 +734,7 @@ export default function StaffOrders() {
                 providerName: booking.providerName,
 
                 scheduledAt: booking.scheduledTime,
-                completedAt: booking.status === "COMPLETED" ? booking.updatedAt : null,
+                completedAt: booking.completedAt || null,
                 notes: booking.note,
 
                 proofImages: booking.proofImageUrls?.length > 0
@@ -746,6 +846,7 @@ export default function StaffOrders() {
                             <button onClick={() => setCompletionOrder(null)} className="rounded-lg border border-[#CBD9E6] px-3 py-1.5 text-xs font-bold text-[#587C8D] hover:bg-[#F5EFEB]">Hủy</button>
                             <button onClick={handleSubmitCompletion} className="rounded-lg bg-[#2F416D] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2F416D]/90">Xác nhận gửi nghiệm thu</button>
                         </div>
+
                     </div>
                 </div>
             )}
@@ -806,7 +907,17 @@ export default function StaffOrders() {
                                     ))}
                                 </div>
                                 {activeOrders.map((order, idx) => (
-                                    <ActiveOrderCard key={order.id} order={order} isActive={idx === 0} onArrive={handleArrive} onComplete={handleComplete} onViewRoute={handleViewRoute} />
+                                    <ActiveOrderCard
+                                        key={order.id}
+                                        order={order}
+                                        isActive={idx === 0}
+                                        onArrive={handleArrive}
+                                        onConfirmArrived={handleConfirmArrived}
+                                        onStart={handleStart}
+                                        onComplete={handleComplete}
+                                        onViewRoute={setMapOrder}
+                                        onOpenChat={handleOpenCustomerChat}
+                                    />
                                 ))}
                             </div>
                         )

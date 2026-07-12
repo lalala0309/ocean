@@ -1,9 +1,9 @@
 import { Outlet, useLocation } from "react-router-dom";
 
 
-import Topbar from "../components/layouts/user/Topbar";
+import ChatToastContainer from "../components/chat/ChatToastContainer";
 import Footer from "../components/layouts/public/Footer";
-import FloatingChatButton from "../components/chat/FloatingChatButton"; // Import component vừa tách vào đây
+import Topbar from "../components/layouts/user/Topbar";
 
 const UserLayout = () => {
     const location = useLocation();
@@ -19,11 +19,12 @@ const UserLayout = () => {
 
             < Topbar />
 
+            <ChatToastContainer />
             <main>
                 <Outlet />
             </main>
 
-            {!isChatPage && <FloatingChatButton />}
+            {/* {!isChatPage && <FloatingChatButton />} */}
             {!hideFooter && <Footer />}
 
 

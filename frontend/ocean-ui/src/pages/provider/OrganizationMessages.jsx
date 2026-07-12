@@ -12,6 +12,7 @@ import {
     Send,
     Smile,
     Sparkles,
+    TriangleAlert,
     Undo2,
     User,
     Users,
@@ -44,6 +45,8 @@ export default function Messages() {
     const [showEmoji, setShowEmoji] = useState(false);
     const pickerRef = useRef(null);
     const inputRef = useRef(null);
+
+    const [moderationNotice, setModerationNotice] = useState(null);
 
     const clientRef = useRef(null);
     const bottomRef = useRef(null);
@@ -116,6 +119,31 @@ export default function Messages() {
         return () =>
             document.removeEventListener("mousedown", handleClickOutside);
     }, []);
+
+    useEffect(() => {
+        if (!wsConnected || !clientRef.current || !user?.authId) return;
+
+        const moderationSub = clientRef.current.subscribe(
+            `/topic/chat/users/${user.authId}/moderation-errors`,
+            (frame) => {
+                const event = JSON.parse(frame.body);
+
+                setModerationNotice({
+                    type: event.decision,
+                    message:
+                        event.decision === "BLOCKED"
+                            ? "Tin nhắn vi phạm tiêu chuẩn cộng đồng."
+                            : "Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng.",
+                });
+
+                setTimeout(() => {
+                    setModerationNotice(null);
+                }, 4000);
+            }
+        );
+
+        return () => moderationSub.unsubscribe();
+    }, [wsConnected, user?.authId]);
 
 
     useEffect(() => {
@@ -707,6 +735,10 @@ export default function Messages() {
     const handleSelectChat = (room) => {
         setSelectedChat(room);
         clearUnreadRoom(room.roomId);
+
+        markRoomAsRead(token, room.roomId, user.authId).then(() => {
+            window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+        });
     };
 
     const sendTypingStatus = (typing) => {
@@ -841,7 +873,14 @@ export default function Messages() {
             sendTypingStatus(false);
         } catch (error) {
             console.error(error);
-            alert("Không thể gửi tin nhắn.");
+            setModerationNotice({
+                type: "BLOCKED",
+                message: "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
+            });
+
+            setTimeout(() => {
+                setModerationNotice(null);
+            }, 4000);
         }
     };
 
@@ -1349,6 +1388,17 @@ export default function Messages() {
                                 ))}
                             </div>
                         )}
+
+                        {moderationNotice && (
+                            <div
+                                className={`mx-4 mb-2 px-4 py-2 rounded-xl text-xs font-semibold border ${moderationNotice.type === "BLOCKED"
+                                    ? "bg-red-50 text-red-600 border-red-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                    }`}
+                            >
+                                {moderationNotice.message}
+                            </div>
+                        )}
                         <div className="p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
                             <label
                                 htmlFor="message-image-upload"
@@ -1550,7 +1600,7 @@ function MessageBubble({
     };
 
     return (
-        <div className="flex flex-col items-start max-w-full">
+        <div className={`flex flex-col max-w-full ${isMine ? "items-end" : "items-start"}`}>
             {showSenderName && (
                 <div className="mb-1 ml-1 max-w-fit">
                     <span className="text-xs font-bold text-teal whitespace-nowrap">
@@ -1626,7 +1676,18 @@ function MessageBubble({
                         {showSeen && "Đã xem"}
                     </div>
                 )}
+
+
             </div>
+            {msg.moderationStatus === "FLAGGED" && !isRevoked && (
+                <div
+                    className={`mt-0.5 flex max-w-[320px] items-center gap-1 text-[11px] font-medium text-amber-600 ${isMine ? "justify-end text-right" : "justify-start text-left"
+                        }`}
+                >
+                    <TriangleAlert size={13} className="shrink-0" />
+                    <span>Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng</span>
+                </div>
+            )}
         </div>
     );
 }

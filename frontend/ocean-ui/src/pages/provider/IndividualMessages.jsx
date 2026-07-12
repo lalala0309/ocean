@@ -11,6 +11,7 @@ import {
     Search,
     Send,
     Smile,
+    TriangleAlert,
     Undo2,
     X
 } from "lucide-react";
@@ -35,6 +36,8 @@ export default function MessagesIndividual() {
     const [messages, setMessages] = useState([]);
     const [messageInput, setMessageInput] = useState("");
     const [wsConnected, setWsConnected] = useState(false);
+
+    const [moderationNotice, setModerationNotice] = useState(null);
 
     const [showEmoji, setShowEmoji] = useState(false);
     const pickerRef = useRef(null);
@@ -146,6 +149,32 @@ export default function MessagesIndividual() {
 
         return () => roomListSubscriptionRef.current?.unsubscribe();
     }, [wsConnected, user?.authId, selectedChat?.roomId]);
+
+
+    useEffect(() => {
+        if (!wsConnected || !clientRef.current || !user?.authId) return;
+
+        const moderationSub = clientRef.current.subscribe(
+            `/topic/chat/users/${user.authId}/moderation-errors`,
+            (frame) => {
+                const event = JSON.parse(frame.body);
+
+                setModerationNotice({
+                    type: event.decision,
+                    message:
+                        event.decision === "BLOCKED"
+                            ? "Tin nhắn vi phạm tiêu chuẩn cộng đồng."
+                            : "Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng.",
+                });
+
+                setTimeout(() => {
+                    setModerationNotice(null);
+                }, 4000);
+            }
+        );
+
+        return () => moderationSub.unsubscribe();
+    }, [wsConnected, user?.authId]);
 
     useEffect(() => {
         if (!selectedChat?.roomId || !token || !user?.authId) return;
@@ -536,6 +565,9 @@ export default function MessagesIndividual() {
     const handleSelectChat = (room) => {
         setSelectedChat(room);
         clearUnreadRoom(room.roomId);
+        markRoomAsRead(token, room.roomId, user.authId).then(() => {
+            window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+        });
         setShowMessageSearch(false);
         setMessageSearchKeyword("");
         setMessageSearchResults([]);
@@ -776,7 +808,14 @@ export default function MessagesIndividual() {
             sendTypingStatus(false);
         } catch (error) {
             console.error(error);
-            alert("Không thể gửi tin nhắn.");
+            setModerationNotice({
+                type: "BLOCKED",
+                message: "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
+            });
+
+            setTimeout(() => {
+                setModerationNotice(null);
+            }, 4000);
         }
     };
 
@@ -1212,6 +1251,17 @@ export default function MessagesIndividual() {
                             </div>
                         )}
 
+                        {moderationNotice && (
+                            <div
+                                className={`mx-4 mb-2 px-4 py-2 rounded-xl text-xs font-semibold border ${moderationNotice.type === "BLOCKED"
+                                    ? "bg-red-50 text-red-600 border-red-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                    }`}
+                            >
+                                {moderationNotice.message}
+                            </div>
+                        )}
+
                         <div className="p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
                             <label
                                 htmlFor="message-image-upload"
@@ -1414,74 +1464,88 @@ function MessageBubble({
     };
 
     return (
-        <div
-            className={
-                `w-fit max-w-[320px] ${highlightMessageId === msg.messageId ? "ring-4 ring-amber-300" : ""} ` +
-                `${getBubbleRadius()} ` +
-                (isRevoked
-                    ? "bg-slate-100 text-slate-500 px-3 py-2 border border-dashed border-slate-300 italic shadow-sm"
-                    : isMine
-                        ? "bg-teal text-white px-3 py-2 shadow-sm"
-                        : "bg-white border border-sky/20 px-3 py-2 shadow-sm")
+        <div className={`flex flex-col max-w-full ${isMine ? "items-end" : "items-start"}`}>
+            <div
+                className={
+                    `w-fit max-w-[320px] ${highlightMessageId === msg.messageId ? "ring-4 ring-amber-300" : ""} ` +
+                    `${getBubbleRadius()} ` +
+                    (isRevoked
+                        ? "bg-slate-100 text-slate-500 px-3 py-2 border border-dashed border-slate-300 italic shadow-sm"
+                        : isMine
+                            ? "bg-teal text-white px-3 py-2 shadow-sm"
+                            : "bg-white border border-sky/20 px-3 py-2 shadow-sm")
+                }
+            >
+                {msg.replyToMessageId && !isRevoked && (
+                    <div
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            scrollToSearchResult(msg.replyToMessageId);
+                        }}
+                        className={`mb-2 rounded-lg border-l-4 px-3 py-2 text-xs cursor-pointer hover:opacity-80 ${isMine
+                            ? "border-white/70 bg-white/15 text-white"
+                            : "border-teal bg-beige/40 text-navy"
+                            }`}
+                    >
+                        <div className="font-semibold truncate">
+                            {msg.replyToSenderName || "Người dùng"}
+                        </div>
+                        <div className={isMine ? "text-white/80 truncate" : "text-teal/80 truncate"}>
+                            {msg.replyToRevoked
+                                ? "Tin nhắn đã được thu hồi"
+                                : msg.replyToType === "IMAGE"
+                                    ? "Hình ảnh"
+                                    : msg.replyToContent || "Tin nhắn"}
+                        </div>
+                    </div>
+                )}
+
+                {isRevoked ? (
+                    <div className="flex items-center gap-2 text-sm">
+                        <AlertCircle size={14} />
+                        <span>Tin nhắn đã được thu hồi</span>
+                    </div>
+                ) : msg.messageType === "IMAGE" ? (
+                    <div className={msg.attachments?.length >= 2 ? "grid grid-cols-2 gap-1 max-w-64" : "max-w-64"}>
+                        {msg.attachments?.map((att) => (
+                            <img
+                                key={att.attachmentId}
+                                src={getImageUrl(att.fileUrl)}
+                                alt="chat"
+                                className={
+                                    msg.attachments?.length >= 2
+                                        ? "w-32 h-32 rounded-lg object-cover"
+                                        : "max-w-64 max-h-80 rounded-xl object-cover"
+                                }
+                            />
+                        ))}
+                    </div>
+                ) : (
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                        {msg.content}
+                    </p>
+                )}
+
+                {(showInlineTime || showSeen) && (
+                    <div className={`text-[10px] mt-1 text-right ${isMine ? "text-sky/70" : "text-teal/50"}`}>
+                        {showInlineTime && formatMessageTime(msg.createdAt)}
+                        {showInlineTime && showSeen && " · "}
+                        {showSeen && "Đã xem"}
+                    </div>
+                )}
+            </div>
+
+            {
+                msg.moderationStatus === "FLAGGED" && !isRevoked && (
+                    <div
+                        className={`mt-0.5 flex max-w-[320px] items-center gap-1 text-[11px] font-medium text-amber-600 ${isMine ? "justify-end text-right" : "justify-start text-left"
+                            }`}
+                    >
+                        <TriangleAlert size={13} className="shrink-0" />
+                        <span>Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng</span>
+                    </div>
+                )
             }
-        >
-            {msg.replyToMessageId && !isRevoked && (
-                <div
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        scrollToSearchResult(msg.replyToMessageId);
-                    }}
-                    className={`mb-2 rounded-lg border-l-4 px-3 py-2 text-xs cursor-pointer hover:opacity-80 ${isMine
-                        ? "border-white/70 bg-white/15 text-white"
-                        : "border-teal bg-beige/40 text-navy"
-                        }`}
-                >
-                    <div className="font-semibold truncate">
-                        {msg.replyToSenderName || "Người dùng"}
-                    </div>
-                    <div className={isMine ? "text-white/80 truncate" : "text-teal/80 truncate"}>
-                        {msg.replyToRevoked
-                            ? "Tin nhắn đã được thu hồi"
-                            : msg.replyToType === "IMAGE"
-                                ? "Hình ảnh"
-                                : msg.replyToContent || "Tin nhắn"}
-                    </div>
-                </div>
-            )}
-
-            {isRevoked ? (
-                <div className="flex items-center gap-2 text-sm">
-                    <AlertCircle size={14} />
-                    <span>Tin nhắn đã được thu hồi</span>
-                </div>
-            ) : msg.messageType === "IMAGE" ? (
-                <div className={msg.attachments?.length >= 2 ? "grid grid-cols-2 gap-1 max-w-64" : "max-w-64"}>
-                    {msg.attachments?.map((att) => (
-                        <img
-                            key={att.attachmentId}
-                            src={getImageUrl(att.fileUrl)}
-                            alt="chat"
-                            className={
-                                msg.attachments?.length >= 2
-                                    ? "w-32 h-32 rounded-lg object-cover"
-                                    : "max-w-64 max-h-80 rounded-xl object-cover"
-                            }
-                        />
-                    ))}
-                </div>
-            ) : (
-                <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
-                    {msg.content}
-                </p>
-            )}
-
-            {(showInlineTime || showSeen) && (
-                <div className={`text-[10px] mt-1 text-right ${isMine ? "text-sky/70" : "text-teal/50"}`}>
-                    {showInlineTime && formatMessageTime(msg.createdAt)}
-                    {showInlineTime && showSeen && " · "}
-                    {showSeen && "Đã xem"}
-                </div>
-            )}
         </div>
     );
 }

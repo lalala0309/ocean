@@ -1,5 +1,6 @@
 package com.service_service.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -39,7 +40,7 @@ public class ServicePackageService {
         ServicePackage pkg = ServicePackage.builder()
                 .service(service)
                 .providerId(service.getCategory() != null
-                        ? service.getCategory().getCategoryId()
+                        ? service.getCategory().getProvider()
                         : null)
                 .name(req.getName())
                 .description(req.getDescription())
@@ -88,15 +89,71 @@ public class ServicePackageService {
     }
 
     private ServicePackageResponseDTO toDTO(ServicePackage p) {
+
         return ServicePackageResponseDTO.builder()
                 .packageId(p.getPackageId())
-                .serviceId(p.getService() != null ? p.getService().getServiceId() : null)
-                .serviceName(p.getService() != null ? p.getService().getName() : null)
+
+                .serviceId(
+                        p.getService() != null
+                                ? p.getService().getServiceId()
+                                : null)
+
+                .serviceName(
+                        p.getService() != null
+                                ? p.getService().getName()
+                                : null)
+
                 .name(p.getName())
                 .description(p.getDescription())
                 .basePrice(p.getBasePrice())
                 .durationMinutes(p.getDurationMinutes())
                 .unit(p.getUnit())
+
+                .bookingCount(
+                        p.getBookingCount() != null
+                                ? p.getBookingCount()
+                                : 0L)
+
+                .ratingCount(
+                        p.getRatingCount() != null
+                                ? p.getRatingCount()
+                                : 0L)
+
+                .ratingSum(
+                        p.getRatingSum() != null
+                                ? p.getRatingSum()
+                                : 0L)
+
+                .ratingAvg(
+                        p.getRatingAvg() != null
+                                ? p.getRatingAvg()
+                                : BigDecimal.ZERO)
+
+                .rating1Count(
+                        p.getRating1Count() != null
+                                ? p.getRating1Count()
+                                : 0L)
+
+                .rating2Count(
+                        p.getRating2Count() != null
+                                ? p.getRating2Count()
+                                : 0L)
+
+                .rating3Count(
+                        p.getRating3Count() != null
+                                ? p.getRating3Count()
+                                : 0L)
+
+                .rating4Count(
+                        p.getRating4Count() != null
+                                ? p.getRating4Count()
+                                : 0L)
+
+                .rating5Count(
+                        p.getRating5Count() != null
+                                ? p.getRating5Count()
+                                : 0L)
+
                 .isActive(p.getIsActive())
                 .createdAt(p.getCreatedAt())
                 .updatedAt(p.getUpdatedAt())

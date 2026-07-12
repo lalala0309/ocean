@@ -1,4 +1,5 @@
 import { Navigate, Outlet } from "react-router-dom";
+import ChatToastContainer from "../components/chat/ChatToastContainer";
 import StaffSidebar from "../components/layouts/staff/StaffSidebar";
 import StaffTopbar from "../components/layouts/staff/StaffTopbar";
 
@@ -21,6 +22,8 @@ export default function StaffLayout() {
                     <Outlet />
                 </main>
             </div>
+
+            <ChatToastContainer />
         </div>
     );
 }

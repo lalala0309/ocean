@@ -6,6 +6,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -18,7 +19,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.chat_service.client.BookingClient;
+import com.chat_service.client.ModerationClient;
 import com.chat_service.dto.client.booking.BookingChatPermissionResponse;
+import com.chat_service.dto.client.moderation.ChatModerationRequest;
+import com.chat_service.dto.client.moderation.ChatModerationResponse;
 import com.chat_service.dto.message.MessageAttachmentResponse;
 import com.chat_service.dto.message.MessagePageResponse;
 import com.chat_service.dto.message.MessageResponse;
@@ -54,6 +58,7 @@ public class MessageService {
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final MessageReadRepository messageReadRepository;
     private final BookingClient bookingClient;
+    private final ModerationClient moderationClient;
 
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -68,13 +73,22 @@ public class MessageService {
 
         ChatRoomMember sender = validateCanSendMessage(room, request.getSenderId());
         Message replyToMessage = resolveReplyMessage(room.getRoomId(), request.getReplyToMessageId());
+
+        ChatModerationResponse moderation = moderationClient.moderateChat(
+                ChatModerationRequest.builder()
+                        .roomId(room.getRoomId())
+                        .senderId(request.getSenderId())
+                        .content(request.getContent())
+                        .build());
+
+        ModerationStatus moderationStatus = resolveModerationStatus(moderation);
         Message message = Message.builder()
                 .roomId(room.getRoomId())
                 .senderId(request.getSenderId())
                 .senderRole(sender.getMemberRole())
                 .messageType(request.getMessageType())
                 .content(request.getContent())
-                .moderationStatus(ModerationStatus.APPROVED)
+                .moderationStatus(moderationStatus)
                 .replyToMessage(replyToMessage)
                 .isDeleted(false)
                 .build();
@@ -232,19 +246,11 @@ public class MessageService {
         if (files == null || files.isEmpty()) {
             throw new RuntimeException("Vui lòng chọn ít nhất một ảnh");
         }
-        Message replyToMessage = resolveReplyMessage(room.getRoomId(), replyToMessageId);
-        Message message = Message.builder()
-                .roomId(room.getRoomId())
-                .senderId(senderId)
-                .senderRole(sender.getMemberRole())
-                .messageType(MessageType.IMAGE)
-                .content(null)
-                .replyToMessage(replyToMessage)
-                .moderationStatus(ModerationStatus.APPROVED)
-                .isDeleted(false)
-                .build();
 
-        Message savedMessage = messageRepository.save(message);
+        Message replyToMessage = resolveReplyMessage(room.getRoomId(), replyToMessageId);
+
+        List<String> uploadedImageUrls = new ArrayList<>();
+        List<MultipartFile> validFiles = new ArrayList<>();
 
         for (MultipartFile file : files) {
             if (file.isEmpty()) {
@@ -256,6 +262,8 @@ public class MessageService {
             if (fileType == null || !fileType.startsWith("image/")) {
                 throw new RuntimeException("Chỉ cho phép upload ảnh");
             }
+
+            validFiles.add(file);
 
             String originalName = file.getOriginalFilename();
             String safeName = originalName == null ? "image" : originalName.replaceAll("[^a-zA-Z0-9._-]", "_");
@@ -269,20 +277,67 @@ public class MessageService {
                 Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
 
                 String fileUrl = "/" + uploadDir.replace("\\", "/") + "/" + storedName;
-
-                MessageAttachment attachment = MessageAttachment.builder()
-                        .messageId(savedMessage.getMessageId())
-                        .fileUrl(fileUrl)
-                        .fileType(fileType)
-                        .fileName(originalName)
-                        .fileSize(file.getSize())
-                        .build();
-
-                messageAttachmentRepository.save(attachment);
+                uploadedImageUrls.add(fileUrl);
 
             } catch (IOException e) {
+                deleteUploadedFiles(uploadedImageUrls);
                 throw new RuntimeException("Upload ảnh thất bại");
             }
+        }
+
+        if (uploadedImageUrls.isEmpty()) {
+            throw new RuntimeException("Vui lòng chọn ít nhất một ảnh hợp lệ");
+        }
+
+        ChatModerationResponse moderation;
+
+        try {
+            moderation = moderationClient.moderateChat(
+                    ChatModerationRequest.builder()
+                            .roomId(room.getRoomId())
+                            .senderId(senderId)
+                            .imageUrls(uploadedImageUrls)
+                            .build());
+        } catch (Exception e) {
+            deleteUploadedFiles(uploadedImageUrls);
+            throw new RuntimeException("Không thể kiểm duyệt ảnh chat");
+        }
+
+        ModerationStatus moderationStatus;
+
+        try {
+            moderationStatus = resolveModerationStatus(moderation);
+        } catch (RuntimeException e) {
+            deleteUploadedFiles(uploadedImageUrls);
+            throw e;
+        }
+
+        Message message = Message.builder()
+                .roomId(room.getRoomId())
+                .senderId(senderId)
+                .senderRole(sender.getMemberRole())
+                .messageType(MessageType.IMAGE)
+                .content(null)
+                .replyToMessage(replyToMessage)
+                .moderationStatus(moderationStatus)
+                .isDeleted(false)
+                .build();
+
+        Message savedMessage = messageRepository.save(message);
+
+        for (int i = 0; i < uploadedImageUrls.size(); i++) {
+            MultipartFile file = validFiles.get(i);
+            String fileUrl = uploadedImageUrls.get(i);
+
+            MessageAttachment attachment = MessageAttachment.builder()
+                    .messageId(savedMessage.getMessageId())
+                    .fileUrl(fileUrl)
+                    .fileType(file.getContentType())
+                    .fileName(file.getOriginalFilename())
+                    .fileSize(file.getSize())
+                    .build();
+
+            messageAttachmentRepository.save(attachment);
         }
 
         room.setLastMessageAt(LocalDateTime.now());
@@ -457,5 +512,31 @@ public class MessageService {
                 .hasMore(hasMore)
                 .nextBeforeMessageId(nextBeforeMessageId)
                 .build();
+    }
+
+    private ModerationStatus resolveModerationStatus(ChatModerationResponse moderation) {
+        if (moderation == null || moderation.getAllowed() == null || !moderation.getAllowed()) {
+            throw new RuntimeException("Nội dung chat vi phạm tiêu chuẩn cộng đồng");
+        }
+
+        if ("FLAGGED".equalsIgnoreCase(moderation.getDecision())) {
+            return ModerationStatus.FLAGGED;
+        }
+
+        return ModerationStatus.APPROVED;
+    }
+
+    private void deleteUploadedFiles(List<String> fileUrls) {
+        if (fileUrls == null || fileUrls.isEmpty()) {
+            return;
+        }
+
+        for (String fileUrl : fileUrls) {
+            try {
+                String relativePath = fileUrl.startsWith("/") ? fileUrl.substring(1) : fileUrl;
+                Files.deleteIfExists(Paths.get(relativePath));
+            } catch (IOException ignored) {
+            }
+        }
     }
 }

@@ -13,10 +13,12 @@ import {
     Smile,
     Sparkles,
     Store,
+    TriangleAlert,
     Undo2,
     X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
     getMyChatRooms,
     getRoomMessagesPage,
@@ -37,7 +39,7 @@ export default function StaffMessages() {
     const [messages, setMessages] = useState([]);
     const [messageInput, setMessageInput] = useState("");
     const [wsConnected, setWsConnected] = useState(false);
-
+    const [moderationNotice, setModerationNotice] = useState(null);
     const [selectedImages, setSelectedImages] = useState([]);
     const [replyingTo, setReplyingTo] = useState(null);
     const [menuMessageId, setMenuMessageId] = useState(null);
@@ -71,6 +73,14 @@ export default function StaffMessages() {
     const [searchingMessages, setSearchingMessages] = useState(false);
     const [hasSearchedMessages, setHasSearchedMessages] = useState(false);
     const [highlightMessageId, setHighlightMessageId] = useState(null);
+
+    const location = useLocation();
+    const navigate = useNavigate();
+    const openedRoomIdRef = useRef(location.state?.openedRoomId || null);
+    const openedRoomId = openedRoomIdRef.current;
+    const isBookingChatClosed =
+        selectedChat?.roomType === "BOOKING_STAFF_CUSTOMER" &&
+        selectedChat?.bookingChatClosed === true;
 
     useEffect(() => {
         if (!token || !user?.authId) return;
@@ -108,6 +118,31 @@ export default function StaffMessages() {
         document.addEventListener("click", handleClickOutsideMenu);
         return () => document.removeEventListener("click", handleClickOutsideMenu);
     }, []);
+
+    useEffect(() => {
+        if (!wsConnected || !clientRef.current || !user?.authId) return;
+
+        const moderationSub = clientRef.current.subscribe(
+            `/topic/chat/users/${user.authId}/moderation-errors`,
+            (frame) => {
+                const event = JSON.parse(frame.body);
+
+                setModerationNotice({
+                    type: event.decision,
+                    message:
+                        event.decision === "BLOCKED"
+                            ? "Tin nhắn vi phạm tiêu chuẩn cộng đồng."
+                            : "Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng.",
+                });
+
+                setTimeout(() => {
+                    setModerationNotice(null);
+                }, 4000);
+            }
+        );
+
+        return () => moderationSub.unsubscribe();
+    }, [wsConnected, user?.authId]);
 
     useEffect(() => {
         if (!wsConnected || !clientRef.current || !user?.authId) return;
@@ -360,7 +395,11 @@ export default function StaffMessages() {
     };
 
     const isStaffAllowedRoom = (room) => {
-        return room.roomType === "INTERNAL_STORE" || room.roomType === "OWNER_STAFF";
+        return (
+            room.roomType === "INTERNAL_STORE" ||
+            room.roomType === "OWNER_STAFF" ||
+            room.roomType === "BOOKING_STAFF_CUSTOMER"
+        );
     };
 
     const loadRooms = async ({ keepSelected = true } = {}) => {
@@ -373,6 +412,27 @@ export default function StaffMessages() {
         setRooms(staffRooms);
 
         setSelectedChat((current) => {
+            if (openedRoomId) {
+                const openedRoom = staffRooms.find(
+                    (room) => String(room.roomId) === String(openedRoomId)
+                );
+
+                if (openedRoom) {
+                    markRoomAsRead(token, openedRoom.roomId, user.authId).then(() => {
+                        window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+                    });
+
+                    clearUnreadRoom(openedRoom.roomId);
+
+                    return {
+                        ...openedRoom,
+                        unreadCount: 0,
+                    };
+                }
+
+                return null;
+            }
+
             if (keepSelected && current) {
                 const stillExists = staffRooms.find(
                     (room) => room.roomId === current.roomId
@@ -384,6 +444,19 @@ export default function StaffMessages() {
             return null;
         });
     };
+
+    useEffect(() => {
+        if (!openedRoomId) return;
+
+        const timer = setTimeout(() => {
+            navigate("/staff/messages", {
+                replace: true,
+                state: null,
+            });
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, []);
 
     const loadMessages = async (roomId) => {
         const res = await getRoomMessagesPage(token, roomId, user.authId, null, 15);
@@ -456,7 +529,16 @@ export default function StaffMessages() {
         }
 
         if (room.roomType === "OWNER_STAFF") {
-            return getProviderName(room);
+            return (
+                room.providerName ||
+                room.shopName ||
+                room.roomName ||
+                "Nhà cung cấp"
+            );
+        }
+
+        if (room.roomType === "BOOKING_STAFF_CUSTOMER") {
+            return room.bookingCode || room.roomName || `#SO${room.bookingId}`;
         }
 
         return room.targetDisplayName || room.roomName || "Đoạn chat";
@@ -465,6 +547,7 @@ export default function StaffMessages() {
     const getRoomTypeLabel = (room) => {
         if (room?.roomType === "INTERNAL_STORE") return "Kênh chat chung";
         if (room?.roomType === "OWNER_STAFF") return "Nhà cung cấp";
+        if (room?.roomType === "BOOKING_STAFF_CUSTOMER") return "Khách hàng theo đơn";
         return "Đoạn chat";
     };
 
@@ -591,9 +674,27 @@ export default function StaffMessages() {
         );
     });
 
+    const customerChats = rooms.filter((room) => {
+        if (room.roomType !== "BOOKING_STAFF_CUSTOMER") return false;
+
+        if (subFilter === "unread") return room.unreadCount > 0;
+        if (subFilter === "read") return !room.unreadCount || room.unreadCount === 0;
+
+        const keyword = searchQuery.trim().toLowerCase();
+        if (!keyword) return true;
+
+        return (
+            getRoomName(room).toLowerCase().includes(keyword) ||
+            (room.lastMessage || "").toLowerCase().includes(keyword)
+        );
+    });
+
     const handleSelectChat = (room) => {
         setSelectedChat(room);
         clearUnreadRoom(room.roomId);
+        markRoomAsRead(token, room.roomId, user.authId).then(() => {
+            window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+        });
         setShowMessageSearch(false);
         setMessageSearchKeyword("");
         setMessageSearchResults([]);
@@ -793,6 +894,10 @@ export default function StaffMessages() {
     };
 
     const handleSendMessage = async () => {
+        if (isBookingChatClosed) {
+            alert("Đơn đã kết thúc, không thể gửi tin nhắn mới.");
+            return;
+        }
         if (!selectedChat?.roomId) return;
 
         const hasText = messageInput.trim().length > 0;
@@ -850,7 +955,14 @@ export default function StaffMessages() {
             clearTimeout(outgoingTypingTimeoutRef.current);
             sendTypingStatus(false);
         } catch (error) {
-            alert("Không thể gửi tin nhắn.");
+            setModerationNotice({
+                type: "BLOCKED",
+                message: "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
+            });
+
+            setTimeout(() => {
+                setModerationNotice(null);
+            }, 4000);
         }
     };
 
@@ -940,6 +1052,31 @@ export default function StaffMessages() {
                             Không có cuộc trò chuyện phù hợp.
                         </div>
                     )}
+
+                    <div className="px-4 pt-4 pb-1 text-[11px] font-bold text-teal/80 uppercase">
+                        Khách hàng theo đơn
+                    </div>
+
+                    {customerChats.length > 0 ? (
+                        customerChats.map((chat) => (
+                            <RoomItem
+                                key={chat.roomId}
+                                chat={chat}
+                                selectedChat={selectedChat}
+                                onSelect={handleSelectChat}
+                                getRoomName={getRoomName}
+                                getRoomPreview={getRoomPreview}
+                                formatRoomTime={formatRoomTime}
+                                icon="customer"
+                                getRoomAvatar={getRoomAvatar}
+                                getImageUrl={getImageUrl}
+                            />
+                        ))
+                    ) : (
+                        <div className="p-4 text-center text-xs text-teal/50">
+                            Chưa có cuộc trò chuyện với khách hàng.
+                        </div>
+                    )}
                 </div>
             </div>
 
@@ -966,11 +1103,26 @@ export default function StaffMessages() {
                                     <h3 className="text-sm md:text-base font-bold text-navy">
                                         {getRoomName(selectedChat)}
                                     </h3>
-                                    <div className="flex items-center text-xs text-teal font-medium gap-1">
+
+                                    <div className="flex flex-col text-xs text-teal font-medium gap-0.5">
                                         <span>{getRoomTypeLabel(selectedChat)}</span>
+
+                                        {selectedChat.roomType === "BOOKING_STAFF_CUSTOMER" && (
+                                            <>
+                                                <span className="text-navy/70">
+                                                    {selectedChat.serviceName}
+                                                    {selectedChat.packageName ? ` - ${selectedChat.packageName}` : ""}
+                                                </span>
+                                                <span className="text-teal/70">
+                                                    Khách hàng: {selectedChat.targetDisplayName || "Khách hàng"}
+                                                </span>
+                                            </>
+                                        )}
                                     </div>
                                 </div>
+
                             </div>
+
 
                             <button
                                 onClick={() => {
@@ -1056,7 +1208,7 @@ export default function StaffMessages() {
                                                 >
                                                     <div className="flex items-center justify-between gap-2">
                                                         <span className="text-xs font-bold text-teal truncate">
-                                                            {providerSender ? providerName : msg.senderName || "Người dùng"}
+                                                            {msg.senderName || "Người dùng"}
                                                         </span>
                                                         <span className="text-[10px] text-slate-500 shrink-0">
                                                             {formatTimeSection(msg.createdAt)}
@@ -1075,7 +1227,11 @@ export default function StaffMessages() {
                                 )}
                             </div>
                         )}
-
+                        {isBookingChatClosed && (
+                            <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-700 text-xs font-semibold text-center">
+                                Đơn dịch vụ đã kết thúc. Bạn chỉ có thể xem lại lịch sử trò chuyện.
+                            </div>
+                        )}
                         <div
                             ref={messageListRef}
                             onScroll={(e) => {
@@ -1302,15 +1458,29 @@ export default function StaffMessages() {
                             </div>
                         )}
 
+
+                        {moderationNotice && (
+                            <div
+                                className={`mx-4 mb-2 px-4 py-2 rounded-xl text-xs font-semibold border ${moderationNotice.type === "BLOCKED"
+                                    ? "bg-red-50 text-red-600 border-red-200"
+                                    : "bg-amber-50 text-amber-700 border-amber-200"
+                                    }`}
+                            >
+                                {moderationNotice.message}
+                            </div>
+                        )}
                         <div className="p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
                             <label
                                 htmlFor="staff-message-image-upload"
-                                className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"
+                                className={
+                                    isBookingChatClosed
+                                        ? "opacity-40 cursor-not-allowed" : "p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"}
                             >
                                 <Image size={20} />
                             </label>
 
                             <input
+                                disabled={isBookingChatClosed}
                                 id="staff-message-image-upload"
                                 type="file"
                                 multiple
@@ -1326,7 +1496,7 @@ export default function StaffMessages() {
                             <div ref={pickerRef} className="relative">
                                 <button
                                     type="button"
-                                    disabled={!selectedChat}
+                                    disabled={!selectedChat || isBookingChatClosed}
                                     onClick={() => setShowEmoji((prev) => !prev)}
                                     className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl disabled:opacity-50"
                                 >
@@ -1351,7 +1521,12 @@ export default function StaffMessages() {
                             <input
                                 ref={inputRef}
                                 type="text"
-                                placeholder="Nhập tin nhắn..."
+                                disabled={isBookingChatClosed}
+                                placeholder={
+                                    isBookingChatClosed
+                                        ? "Đơn đã kết thúc. Không thể gửi thêm tin nhắn."
+                                        : "Nhập tin nhắn..."
+                                }
                                 value={messageInput}
                                 onFocus={() => setShowEmoji(false)}
                                 onChange={(e) => {
@@ -1377,6 +1552,7 @@ export default function StaffMessages() {
 
                             <button
                                 onClick={handleSendMessage}
+                                disabled={isBookingChatClosed}
                                 className="p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
                             >
                                 <Send className="w-4 h-4" />
@@ -1499,7 +1675,9 @@ function MessageBubble({
     };
 
     return (
-        <div className="flex flex-col items-start max-w-full">
+        <div className={`flex flex-col max-w-full ${isMine ? "items-end" : "items-start"}`}>
+
+
             {showSenderName && (
                 <div className="mb-1 ml-1 max-w-fit">
                     <span className="text-xs font-bold text-teal whitespace-nowrap">
@@ -1592,6 +1770,16 @@ function MessageBubble({
                     </div>
                 )}
             </div>
+
+            {msg.moderationStatus === "FLAGGED" && !isRevoked && (
+                <div
+                    className={`mt-0.5 flex max-w-[320px] items-center gap-1 text-[11px] font-medium text-amber-600 ${isMine ? "justify-end text-right" : "justify-start text-left"
+                        }`}
+                >
+                    <TriangleAlert size={13} className="shrink-0" />
+                    <span>Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng</span>
+                </div>
+            )}
         </div>
     );
 }

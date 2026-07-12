@@ -10,6 +10,7 @@ import com.chat_service.dto.message.MessageResponse;
 import com.chat_service.dto.message.ReadRoomRequest;
 import com.chat_service.dto.message.SendMessageRequest;
 import com.chat_service.dto.websocket.ChatMessageEvent;
+import com.chat_service.dto.websocket.ChatModerationErrorEvent;
 import com.chat_service.dto.websocket.ChatRoomUpdateEvent;
 import com.chat_service.dto.websocket.ChatSendMessageRequest;
 import com.chat_service.dto.websocket.ChatTypingEvent;
@@ -30,46 +31,65 @@ public class ChatWebSocketController {
 
     @MessageMapping("/chat.send")
     public void sendMessage(ChatSendMessageRequest request) {
+        try {
+            SendMessageRequest sendRequest = new SendMessageRequest();
+            sendRequest.setRoomId(request.getRoomId());
+            sendRequest.setSenderId(request.getSenderId());
+            sendRequest.setMessageType(request.getMessageType());
+            sendRequest.setContent(request.getContent());
+            sendRequest.setReplyToMessageId(request.getReplyToMessageId());
 
-        SendMessageRequest sendRequest = new SendMessageRequest();
-        sendRequest.setRoomId(request.getRoomId());
-        sendRequest.setSenderId(request.getSenderId());
-        sendRequest.setMessageType(request.getMessageType());
-        sendRequest.setContent(request.getContent());
-        sendRequest.setReplyToMessageId(request.getReplyToMessageId());
+            MessageResponse response = messageService.sendMessage(sendRequest);
 
-        MessageResponse response = messageService.sendMessage(sendRequest);
+            ChatMessageEvent event = ChatMessageEvent.builder()
+                    .eventType(ChatEventType.NEW_MESSAGE)
+                    .message(response)
+                    .build();
 
-        ChatMessageEvent event = ChatMessageEvent.builder()
-                .eventType(ChatEventType.NEW_MESSAGE)
-                .message(response)
-                .build();
+            messagingTemplate.convertAndSend(
+                    "/topic/chat/rooms/" + request.getRoomId(),
+                    event);
 
-        messagingTemplate.convertAndSend(
-                "/topic/chat/rooms/" + request.getRoomId(),
-                event);
+            ChatRoomUpdateEvent roomUpdateEvent = ChatRoomUpdateEvent.builder()
+                    .roomId(request.getRoomId())
+                    .senderId(response.getSenderId())
+                    .lastMessage(
+                            "IMAGE".equals(response.getMessageType())
+                                    ? "[Hình ảnh]"
+                                    : response.getContent())
+                    .lastMessageAt(response.getCreatedAt())
+                    .messageType(response.getMessageType())
+                    .build();
 
-        ChatRoomUpdateEvent roomUpdateEvent = ChatRoomUpdateEvent.builder()
-                .roomId(request.getRoomId())
-                .senderId(response.getSenderId())
-                .lastMessage(
-                        "IMAGE".equals(response.getMessageType())
-                                ? "[Hình ảnh]"
-                                : response.getContent())
-                .lastMessageAt(response.getCreatedAt())
-                .messageType(response.getMessageType())
-                .build();
+            List<ChatRoomMember> members = chatRoomMemberRepository.findByRoomId(request.getRoomId());
 
-        List<ChatRoomMember> members = chatRoomMemberRepository.findByRoomId(request.getRoomId());
+            for (ChatRoomMember member : members) {
+                if (Boolean.FALSE.equals(member.getIsActive())) {
+                    continue;
+                }
 
-        for (ChatRoomMember member : members) {
-            if (Boolean.FALSE.equals(member.getIsActive())) {
-                continue;
+                messagingTemplate.convertAndSend(
+                        "/topic/chat/users/" + member.getUserId() + "/rooms",
+                        roomUpdateEvent);
+            }
+
+        } catch (RuntimeException e) {
+            String msg = e.getMessage();
+
+            String decision = "REVIEW_REQUIRED";
+
+            if (msg != null && msg.contains("vi phạm")) {
+                decision = "BLOCKED";
             }
 
             messagingTemplate.convertAndSend(
-                    "/topic/chat/users/" + member.getUserId() + "/rooms",
-                    roomUpdateEvent);
+                    "/topic/chat/users/" + request.getSenderId() + "/moderation-errors",
+                    ChatModerationErrorEvent.builder()
+                            .roomId(request.getRoomId())
+                            .senderId(request.getSenderId())
+                            .decision(decision)
+                            .message(msg != null ? msg : "Tin nhắn không đạt yêu cầu kiểm duyệt")
+                            .build());
         }
     }
 

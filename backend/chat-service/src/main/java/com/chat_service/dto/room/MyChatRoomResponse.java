@@ -50,4 +50,12 @@ public class MyChatRoomResponse {
     private Long providerServiceCategoryId;
     private String providerServiceCategoryName;
 
+    private Long bookingId;
+    private String bookingCode;
+    private String bookingStatus;
+    private String serviceName;
+    private String packageName;
+    private LocalDateTime scheduledTime;
+    private Boolean bookingChatClosed;
+
 }

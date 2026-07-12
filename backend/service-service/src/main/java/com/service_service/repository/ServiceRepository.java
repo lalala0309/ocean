@@ -1,10 +1,16 @@
 package com.service_service.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import com.service_service.entity.Service;
+
+import jakarta.persistence.LockModeType;
 
 public interface ServiceRepository extends JpaRepository<Service, Long> {
 
@@ -15,4 +21,17 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
     List<Service> findByServiceIdIn(List<Long> serviceIds);
 
     List<Service> findByCategory_Provider(Long providerId);
+
+    /**
+     * Khóa dòng service trong lúc cập nhật thống kê,
+     * tránh hai request cập nhật cùng lúc làm mất dữ liệu.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s
+            FROM Service s
+            WHERE s.serviceId = :serviceId
+            """)
+    Optional<Service> findByIdForUpdate(
+            @Param("serviceId") Long serviceId);
 }

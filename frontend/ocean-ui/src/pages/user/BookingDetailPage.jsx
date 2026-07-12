@@ -20,6 +20,7 @@ import {
     customerConfirmComplete,
     getBookingDetail
 } from "../../api/BookingApi";
+import { createBookingStaffCustomerRoom } from "../../api/ChatApi";
 import {
     createReview,
     getReviewByBookingId,
@@ -179,6 +180,30 @@ export default function BookingDetailPage() {
             setShowTrackingMap(true);
         }
     }, [searchParams]);
+
+    const handleOpenBookingChat = async () => {
+        try {
+            if (!booking?.bookingId) return;
+
+            const res = await createBookingStaffCustomerRoom(token, {
+                bookingId: booking.bookingId,
+            });
+
+            const room = res.data;
+
+            navigate("/user/chat", {
+                state: {
+                    openedRoomId: room.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("OPEN BOOKING CHAT ERROR:", error);
+            alert(
+                error.response?.data?.message ||
+                "Không thể mở cuộc trò chuyện với nhân viên."
+            );
+        }
+    };
 
     if (loading) {
         return (
@@ -481,7 +506,11 @@ export default function BookingDetailPage() {
                                         >
                                             <Phone size={11} /> Gọi
                                         </a>
-                                        <button className="flex items-center gap-1 px-2.5 py-1.5 border border-[#CBD9E6] text-[#587C8D] text-[10px] font-semibold rounded-sm hover:border-[#587C8D] transition-all">
+                                        <button
+                                            onClick={handleOpenBookingChat}
+                                            disabled={!booking.staffUserId}
+                                            className="flex items-center gap-1 px-2.5 py-1.5 border border-[#CBD9E6] text-[#587C8D] text-[10px] font-semibold rounded-sm hover:border-[#587C8D] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
+                                        >
                                             <MessageCircle size={11} /> Chat
                                         </button>
                                     </div>

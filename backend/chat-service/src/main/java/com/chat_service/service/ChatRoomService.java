@@ -193,6 +193,15 @@ public class ChatRoomService {
         return toResponse(room);
     }
 
+    private boolean isBookingChatClosed(String status) {
+        if (status == null)
+            return false;
+
+        return status.equalsIgnoreCase("COMPLETED")
+                || status.equalsIgnoreCase("CANCELLED")
+                || status.equalsIgnoreCase("REJECTED");
+    }
+
     @Transactional
     public ChatRoomResponse createOrOpenBookingStaffCustomer(CreateBookingStaffCustomerRoomRequest request) {
 
@@ -224,7 +233,7 @@ public class ChatRoomService {
                             .employeeId(booking.getEmployeeId())
                             .staffUserId(booking.getStaffUserId())
                             .bookingId(booking.getBookingId())
-                            .roomName(booking.getServiceName() + " - " + booking.getPackageName())
+                            .roomName("#SO" + booking.getBookingId())
                             .status(RoomStatus.ACTIVE)
                             .lastMessageAt(LocalDateTime.now())
                             .build();
@@ -323,13 +332,35 @@ public class ChatRoomService {
 
                     ProviderChatInfoResponse provider = providerClient.getProviderChatInfo(room.getProviderId());
 
+                    String bookingCode = null;
+                    String bookingStatus = null;
+                    String serviceName = null;
+                    String packageName = null;
+                    LocalDateTime scheduledTime = null;
+                    Boolean bookingChatClosed = false;
+
+                    if (room.getRoomType() == RoomType.BOOKING_STAFF_CUSTOMER
+                            && room.getBookingId() != null) {
+
+                        BookingChatInfoResponse booking = bookingClient.getBookingChatInfo(room.getBookingId());
+
+                        bookingCode = "#SO" + booking.getBookingId();
+                        bookingStatus = booking.getBookingStatus();
+                        serviceName = booking.getServiceName();
+                        packageName = booking.getPackageName();
+                        scheduledTime = booking.getScheduledTime();
+                        bookingChatClosed = isBookingChatClosed(bookingStatus);
+                    }
+
                     return MyChatRoomResponse.builder()
                             .roomId(room.getRoomId())
                             .roomType(room.getRoomType().name())
                             .roomName(
-                                    targetDisplayName != null
-                                            ? targetDisplayName
-                                            : room.getRoomName())
+                                    room.getRoomType() == RoomType.BOOKING_STAFF_CUSTOMER
+                                            ? bookingCode
+                                            : targetDisplayName != null
+                                                    ? targetDisplayName
+                                                    : room.getRoomName())
                             .avatarUrl(targetAvatarUrl)
                             .roomAvatar(provider.getAvatarUrl())
                             .providerName(provider.getShopName())
@@ -364,6 +395,13 @@ public class ChatRoomService {
                                             : null)
                             .targetDisplayName(targetDisplayName)
                             .targetAvatarUrl(targetAvatarUrl)
+                            .bookingId(room.getBookingId())
+                            .bookingCode(bookingCode)
+                            .bookingStatus(bookingStatus)
+                            .serviceName(serviceName)
+                            .packageName(packageName)
+                            .scheduledTime(scheduledTime)
+                            .bookingChatClosed(bookingChatClosed)
                             .unreadCount(unreadCount.intValue())
                             .build();
                 })
@@ -431,6 +469,26 @@ public class ChatRoomService {
     }
 
     private ChatRoomResponse toResponse(ChatRoom room) {
+        String bookingCode = null;
+        String bookingStatus = null;
+        String serviceName = null;
+        String packageName = null;
+        LocalDateTime scheduledTime = null;
+        Boolean bookingChatClosed = false;
+
+        if (room.getRoomType() == RoomType.BOOKING_STAFF_CUSTOMER
+                && room.getBookingId() != null) {
+
+            BookingChatInfoResponse booking = bookingClient.getBookingChatInfo(room.getBookingId());
+
+            bookingCode = "#SO" + booking.getBookingId();
+            bookingStatus = booking.getBookingStatus();
+            serviceName = booking.getServiceName();
+            packageName = booking.getPackageName();
+            scheduledTime = booking.getScheduledTime();
+            bookingChatClosed = isBookingChatClosed(bookingStatus);
+        }
+
         return ChatRoomResponse.builder()
                 .roomId(room.getRoomId())
                 .roomKey(room.getRoomKey())
@@ -439,9 +497,20 @@ public class ChatRoomService {
                 .bookingId(room.getBookingId())
                 .customerId(room.getCustomerId())
                 .staffUserId(room.getStaffUserId())
-                .roomName(room.getRoomName())
+                .roomName(
+                        room.getRoomType() == RoomType.BOOKING_STAFF_CUSTOMER
+                                ? bookingCode
+                                : room.getRoomName())
                 .status(room.getStatus().name())
                 .lastMessageAt(room.getLastMessageAt())
+
+                .bookingCode(bookingCode)
+                .bookingStatus(bookingStatus)
+                .serviceName(serviceName)
+                .packageName(packageName)
+                .scheduledTime(scheduledTime)
+                .bookingChatClosed(bookingChatClosed)
+
                 .build();
     }
 }

@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, Copy, Download, Image, Info, Mail, MapPin, MoreVertical, Phone, Reply, Search, Send, Smile, Star, Undo2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, Copy, Download, Image, Info, Mail, MapPin, MoreVertical, Phone, Reply, Search, Send, Smile, Star, TriangleAlert, Undo2, X } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { useEffect, useRef, useState } from "react";
@@ -18,6 +18,10 @@ export default function ChatPage() {
     const location = useLocation();
     const openedRoomIdRef = useRef(location.state?.openedRoomId || null);
     const openedRoomId = openedRoomIdRef.current;
+    const [moderationNotice, setModerationNotice] = useState(null);
+    const isBookingChatClosed =
+        selectedRoom?.roomType === "BOOKING_STAFF_CUSTOMER" &&
+        selectedRoom?.bookingChatClosed === true;
     const formatProviderType = (type) => {
         if (type === "ORGANIZATION") return "Nhà cung cấp tổ chức";
         if (type === "INDIVIDUAL") return "Nhà cung cấp cá nhân";
@@ -118,9 +122,17 @@ export default function ChatPage() {
                 setRooms((prev) => {
                     const updatedRooms = prev.map((room) => {
                         if (room.roomId !== event.roomId) return room;
+                        if (String(room.roomId) !== String(event.roomId)) return room;
 
-                        const isActiveRoom = selectedRoom?.roomId === event.roomId;
-                        const isMine = event.senderId === user.authId;
+                        const isActiveRoom =
+                            String(selectedRoom?.roomId) === String(event.roomId);
+
+                        const isMine =
+                            String(event.senderId) === String(user.authId);
+
+                        if (isActiveRoom && !isMine) {
+                            markRoomAsRead(token, event.roomId, user.authId);
+                        }
 
                         return {
                             ...room,
@@ -152,24 +164,26 @@ export default function ChatPage() {
     useEffect(() => {
         if (!wsConnected || !clientRef.current || !user?.authId) return;
 
-        const presenceSubscription = clientRef.current.subscribe(
-            "/topic/chat/presence",
+        const moderationSub = clientRef.current.subscribe(
+            `/topic/chat/users/${user.authId}/moderation-errors`,
             (frame) => {
                 const event = JSON.parse(frame.body);
 
-                if (event.userId === user.authId) return;
+                setModerationNotice({
+                    type: event.decision,
+                    message:
+                        event.decision === "BLOCKED"
+                            ? "Tin nhắn vi phạm tiêu chuẩn cộng đồng."
+                            : "Tin nhắn cần kiểm duyệt lại.",
+                });
 
-                setPresenceMap(prev => ({
-                    ...prev,
-                    [event.userId]: {
-                        status: event.status,
-                        lastActiveAt: event.lastActiveAt,
-                    }
-                }));
+                setTimeout(() => {
+                    setModerationNotice(null);
+                }, 3500);
             }
         );
 
-        return () => presenceSubscription.unsubscribe();
+        return () => moderationSub.unsubscribe();
     }, [wsConnected, user?.authId]);
 
     const hasRealMessage = (room) => {
@@ -206,7 +220,24 @@ export default function ChatPage() {
 
             setSelectedRoom((current) => {
                 if (openedRoomId) {
-                    return allRooms.find(room => room.roomId === openedRoomId) || null;
+                    const openedRoom = allRooms.find(
+                        room => String(room.roomId) === String(openedRoomId)
+                    );
+
+                    if (openedRoom) {
+                        markRoomAsRead(token, openedRoom.roomId, user.authId)
+                            .then(() => {
+                                window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+                            });
+                        clearUnreadRoom(openedRoom.roomId);
+
+                        return {
+                            ...openedRoom,
+                            unreadCount: 0,
+                        };
+                    }
+
+                    return null;
                 }
 
                 if (current && hasRealMessage(current)) {
@@ -415,16 +446,35 @@ export default function ChatPage() {
         }
     };
 
-    const handleSelectRoom = (room) => {
-        if (selectedRoom?.roomId === room.roomId) return;
+    const handleSelectRoom = async (room) => {
+        if (!room?.roomId) return;
+
         setLastReadByOtherAt(null);
-        setSelectedRoom(room);
+        setSelectedRoom({
+            ...room,
+            unreadCount: 0,
+        });
         setVisibleTimeMessageId(null);
         setMenuMessageId(null);
-        clearUnreadRoom(room.roomId);
         setReplyingTo(null);
-    };
+        clearUnreadRoom(room.roomId);
 
+        if (token && user?.authId) {
+            try {
+                await markRoomAsRead(token, room.roomId, user.authId);
+                window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+                clientRef.current?.publish({
+                    destination: "/app/chat.read",
+                    body: JSON.stringify({
+                        roomId: room.roomId,
+                        userId: user.authId,
+                    }),
+                });
+            } catch (error) {
+                console.error("MARK ROOM READ ERROR:", error);
+            }
+        }
+    };
 
 
 
@@ -610,7 +660,7 @@ export default function ChatPage() {
     const clearUnreadRoom = (roomId) => {
         setRooms((prev) =>
             prev.map((room) =>
-                room.roomId === roomId
+                String(room.roomId) === String(roomId)
                     ? { ...room, unreadCount: 0 }
                     : room
             )
@@ -814,10 +864,16 @@ export default function ChatPage() {
     };
 
     const getRoomDisplayName = (room) => {
+        if (!room) return "Đoạn chat";
+
+        if (room.roomType === "BOOKING_STAFF_CUSTOMER") {
+            return room.bookingCode || room.roomName || `#SO${room.bookingId}`;
+        }
+
         return (
-            room?.providerName ||
-            room?.roomName ||
-            room?.shopName ||
+            room.providerName ||
+            room.roomName ||
+            room.shopName ||
             "Đoạn chat"
         );
     };
@@ -1007,29 +1063,42 @@ export default function ChatPage() {
                             </div>
                         )}
                         <div className="min-w-0">
-                            <h3>
+                            <h3 className="font-bold text-navy leading-tight">
                                 {getRoomDisplayName(selectedRoom)}
                             </h3>
-                            <p className="text-xs text-emerald-600 flex items-center gap-1">
-                                <span
-                                    className={`w-2 h-2 rounded-full ${targetPresence?.status === "ONLINE"
-                                        ? "bg-emerald-500 animate-pulse"
-                                        : "bg-slate-400"
-                                        }`}
-                                />
 
-                                <span
-                                    className={
-                                        targetPresence?.status === "ONLINE"
-                                            ? "text-emerald-600"
-                                            : "text-slate-500"
-                                    }
-                                >
-                                    {targetPresence?.status === "ONLINE"
-                                        ? "Đang hoạt động"
-                                        : "Đang ngoại tuyến"}
-                                </span>
-                            </p>
+                            {selectedRoom?.roomType === "BOOKING_STAFF_CUSTOMER" ? (
+                                <div className="text-xs text-teal/80 leading-snug">
+                                    <div>
+                                        Nhân viên: {selectedRoom.targetDisplayName || "Nhân viên"}
+                                    </div>
+                                    <div className="text-navy/70">
+                                        {selectedRoom.serviceName}
+                                        {selectedRoom.packageName ? ` - ${selectedRoom.packageName}` : ""}
+                                    </div>
+                                </div>
+                            ) : (
+                                <p className="text-xs text-emerald-600 flex items-center gap-1">
+                                    <span
+                                        className={`w-2 h-2 rounded-full ${targetPresence?.status === "ONLINE"
+                                            ? "bg-emerald-500 animate-pulse"
+                                            : "bg-slate-400"
+                                            }`}
+                                    />
+
+                                    <span
+                                        className={
+                                            targetPresence?.status === "ONLINE"
+                                                ? "text-emerald-600"
+                                                : "text-slate-500"
+                                        }
+                                    >
+                                        {targetPresence?.status === "ONLINE"
+                                            ? "Đang hoạt động"
+                                            : "Đang ngoại tuyến"}
+                                    </span>
+                                </p>
+                            )}
                         </div>
                     </div>
 
@@ -1067,6 +1136,11 @@ export default function ChatPage() {
 
                     </div>
                 </div>
+                {isBookingChatClosed && (
+                    <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-700 text-xs font-semibold text-center">
+                        Đơn dịch vụ đã kết thúc. Bạn chỉ có thể xem lại tin nhắn trong cuộc trò chuyện này.
+                    </div>
+                )}
                 {showMessageSearch && (
                     <div className="border-b border-sky bg-white p-3 space-y-3">
                         <div className="flex items-center gap-2">
@@ -1213,6 +1287,7 @@ export default function ChatPage() {
                                 >
                                     <MoreVertical size={13} />
                                 </button>
+
 
                                 {menuMessageId === msg.messageId && (
                                     <div
@@ -1376,8 +1451,8 @@ export default function ChatPage() {
                                                     msg.content
                                                 )}
                                             </div>
-
                                             {!isMine && messageMenu}
+
                                         </div>
 
                                         {(showInlineTime || showSeen) && (
@@ -1390,7 +1465,17 @@ export default function ChatPage() {
                                                 {showSeen && "Đã xem"}
                                             </span>
                                         )}
-
+                                        {msg.moderationStatus === "FLAGGED" && !isRevoked && (
+                                            <div
+                                                className={`mt-0.5 flex items-center gap-1 text-[11px] font-medium ${isMine
+                                                    ? "justify-end text-amber-500"
+                                                    : "justify-start text-amber-600"
+                                                    }`}
+                                            >
+                                                <TriangleAlert size={13} className="shrink-0" />
+                                                <span>Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng</span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -1437,8 +1522,20 @@ export default function ChatPage() {
                     </div>
 
                 )}
+
+                {moderationNotice && (
+                    <div
+                        className={`mx-4 mb-2 px-4 py-2 rounded-xl text-xs font-semibold border ${moderationNotice.type === "BLOCKED"
+                            ? "bg-red-50 text-red-600 border-red-200"
+                            : "bg-amber-50 text-amber-700 border-amber-200"
+                            }`}
+                    >
+                        {moderationNotice.message}
+                    </div>
+                )}
                 <ChatInput
                     selectedRoom={selectedRoom}
+                    disabled={isBookingChatClosed}
                     user={user}
                     token={token}
                     clientRef={clientRef}
@@ -1448,6 +1545,7 @@ export default function ChatPage() {
                     replyingTo={replyingTo}
                     setReplyingTo={setReplyingTo}
                     getDisplaySenderName={getDisplaySenderName}
+                    setModerationNotice={setModerationNotice}
                 />
             </div>
 
@@ -1640,7 +1738,20 @@ export default function ChatPage() {
 
 }
 
-function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSelectedImages, sendTypingStatus, replyingTo, setReplyingTo, getDisplaySenderName, }) {
+function ChatInput({
+    selectedRoom,
+    disabled,
+    user,
+    token,
+    clientRef,
+    selectedImages,
+    setSelectedImages,
+    sendTypingStatus,
+    replyingTo,
+    setReplyingTo,
+    getDisplaySenderName,
+    setModerationNotice,
+}) {
     const [message, setMessage] = useState(""); const isTypingRef = useRef(false); const typingSendTimeoutRef = useRef(null); const [showEmoji, setShowEmoji] = useState(false); const pickerRef = useRef(null); const inputRef = useRef(null);
 
     useEffect(() => {
@@ -1686,6 +1797,11 @@ function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSe
     };
 
     const handleSendMessage = async () => {
+        if (disabled) {
+            alert("Đơn đã kết thúc, không thể gửi tin nhắn mới.");
+            return;
+        }
+
         if (!selectedRoom) return;
 
         const hasText = message.trim().length > 0;
@@ -1693,38 +1809,51 @@ function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSe
 
         if (!hasText && !hasImages) return;
 
-        if (hasImages) {
-            await uploadChatImages(
-                token,
-                selectedRoom.roomId,
-                user.authId,
-                selectedImages,
-                replyingTo?.messageId || null
-            );
-            setSelectedImages([]);
-            setReplyingTo(null);
-        }
+        try {
+            if (hasImages) {
+                await uploadChatImages(
+                    token,
+                    selectedRoom.roomId,
+                    user.authId,
+                    selectedImages,
+                    replyingTo?.messageId || null
+                );
 
-        if (hasText) {
-            clientRef.current.publish({
-                destination: "/app/chat.send",
-                body: JSON.stringify({
-                    roomId: selectedRoom.roomId,
-                    senderId: user.authId,
-                    messageType: "TEXT",
-                    content: message.trim(),
-                    replyToMessageId: replyingTo?.messageId || null,
-                }),
+                setSelectedImages([]);
+                setReplyingTo(null);
+            }
+
+            if (hasText) {
+                clientRef.current.publish({
+                    destination: "/app/chat.send",
+                    body: JSON.stringify({
+                        roomId: selectedRoom.roomId,
+                        senderId: user.authId,
+                        messageType: "TEXT",
+                        content: message.trim(),
+                        replyToMessageId: replyingTo?.messageId || null,
+                    }),
+                });
+
+                setReplyingTo(null);
+                setMessage("");
+                setShowEmoji(false);
+            }
+
+            isTypingRef.current = false;
+            clearTimeout(typingSendTimeoutRef.current);
+            sendTypingStatus(false);
+
+        } catch (error) {
+            setModerationNotice({
+                type: "BLOCKED",
+                message: "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
             });
-            setReplyingTo(null);
-            setMessage("");
-            setShowEmoji(false);
+
+            setTimeout(() => {
+                setModerationNotice(null);
+            }, 4000);
         }
-
-        isTypingRef.current = false;
-        clearTimeout(typingSendTimeoutRef.current);
-        sendTypingStatus(false);
-
     };
 
     return (
@@ -1758,7 +1887,10 @@ function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSe
             <div className="p-3 md:p-4 flex items-center gap-2 md:gap-3">
                 <label
                     htmlFor="chat-image-upload"
-                    className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"
+                    className={`p-2 rounded-xl ${disabled
+                        ? "text-slate-300 cursor-not-allowed"
+                        : "text-teal hover:text-navy hover:bg-beige cursor-pointer"
+                        }`}
                 >
                     <Image size={20} />
                 </label>
@@ -1768,6 +1900,7 @@ function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSe
                     type="file"
                     multiple
                     accept="image/*"
+                    disabled={disabled}
                     className="hidden"
                     onChange={(e) => {
                         const files = Array.from(e.target.files || []);
@@ -1778,7 +1911,7 @@ function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSe
 
                 <div ref={pickerRef} className="relative">
                     <button
-                        disabled={!selectedRoom}
+                        disabled={!selectedRoom || disabled}
                         onClick={() => setShowEmoji((prev) => !prev)}
                         className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl disabled:opacity-50"
                     >
@@ -1809,15 +1942,21 @@ function ChatInput({ selectedRoom, user, token, clientRef, selectedImages, setSe
                         if (e.key === "Enter") handleSendMessage();
                     }}
                     onFocus={() => setShowEmoji(false)}
-                    placeholder={replyingTo ? "Nhập tin nhắn trả lời..." : "Nhập tin nhắn..."}
-                    disabled={!selectedRoom}
-                    className="flex-1 px-3 md:px-4 py-2.5 bg-beige/40 border border-sky rounded-xl text-sm focus:outline-none focus:border-teal focus:bg-white text-navy min-w-0 disabled:opacity-50"
+                    placeholder={
+                        disabled
+                            ? "Đơn đã kết thúc. Không thể gửi thêm tin nhắn."
+                            : replyingTo
+                                ? "Nhập tin nhắn trả lời..."
+                                : "Nhập tin nhắn..."
+                    }
+                    disabled={!selectedRoom || disabled}
+                    className="flex-1 px-3 md:px-4 py-2.5 bg-beige/40 border border-sky rounded-xl text-sm focus:outline-none focus:border-teal focus:bg-white text-navy min-w-0 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
 
                 <button
-                    disabled={!selectedRoom}
+                    disabled={!selectedRoom || disabled}
                     onClick={handleSendMessage}
-                    className="px-3 md:px-4 py-2.5 bg-teal hover:bg-navy text-white font-medium rounded-xl flex items-center gap-2 disabled:opacity-50"
+                    className="disabled:opacity-50 disabled:cursor-not-allowed px-3 md:px-4 py-2.5 bg-teal hover:bg-navy text-white font-medium rounded-xl flex items-center gap-2 disabled:opacity-50"
                 >
                     <span className="hidden sm:inline">Gửi</span>
                     <Send size={14} />
