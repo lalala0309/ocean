@@ -6,7 +6,7 @@ import {
     uploadComplaintEvidences,
 } from "../../api/ComplaintApi";
 
-export default function ComplaintModal({ booking, onClose }) {
+export default function ComplaintModal({ booking, onSuccess, onClose, }) {
     const [complaintType, setComplaintType] = useState("BAD_SERVICE");
     const [priority, setPriority] = useState("MEDIUM");
     const [title, setTitle] = useState("");
@@ -51,7 +51,9 @@ export default function ComplaintModal({ booking, onClose }) {
             }
 
             alert("Gửi khiếu nại thành công");
+            await onSuccess?.();
             onClose();
+            
         } catch (error) {
             console.error("Create complaint error:", error);
             alert(error.response?.data?.message || "Gửi khiếu nại thất bại");

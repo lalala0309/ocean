@@ -5,8 +5,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
+
 import java.util.List;
 import java.util.UUID;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import java.time.LocalDateTime;
 
@@ -27,6 +31,7 @@ import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.ServiceResponseDTO;
 import com.booking_service.dto.ComplaintBookingResponse;
+import com.booking_service.dto.BookingRecommendationDTO;
 
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingAssignment;
@@ -111,6 +116,40 @@ public class BookingService {
 
         return bookings.stream()
                 .map(this::toResponse)
+                .toList();
+    }
+
+    /**
+     * Lấy dữ liệu booking đã hoàn thành để phục vụ recommendation.
+     * Mỗi serviceId được nhóm lại và đếm số lần hoàn thành.
+     */
+    public List<BookingRecommendationDTO>
+            getCompletedBookingsForRecommendation(Long customerId) {
+
+        List<Booking> completedBookings =
+                bookingRepository.findByCustomerIdAndStatus(
+                        customerId,
+                        BookingStatus.COMPLETED
+                );
+
+        Map<Long, Long> completedCountByService =
+                completedBookings.stream()
+                        .map(Booking::getServiceId)
+                        .collect(
+                                Collectors.groupingBy(
+                                        Function.identity(),
+                                        Collectors.counting()
+                                )
+                        );
+
+        return completedCountByService.entrySet()
+                .stream()
+                .map(entry ->
+                        BookingRecommendationDTO.builder()
+                                .serviceId(entry.getKey())
+                                .completedCount(entry.getValue())
+                                .build()
+                )
                 .toList();
     }
 

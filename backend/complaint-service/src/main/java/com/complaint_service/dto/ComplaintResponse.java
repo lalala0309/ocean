@@ -3,6 +3,8 @@ package com.complaint_service.dto;
 import com.complaint_service.enums.ComplaintPriority;
 import com.complaint_service.enums.ComplaintStatus;
 import com.complaint_service.enums.ComplaintType;
+import com.complaint_service.enums.PenaltyType;
+
 import lombok.*;
 
 import java.time.LocalDateTime;
@@ -42,4 +44,6 @@ public class ComplaintResponse {
     private List<ComplaintEvidenceResponse> evidences;
 
     private List<ComplaintResponseResponse> responses;
+
+    private PenaltyType penaltyType;
 }

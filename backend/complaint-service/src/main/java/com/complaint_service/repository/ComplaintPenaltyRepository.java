@@ -4,6 +4,7 @@ import com.complaint_service.entity.ComplaintPenalty;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface ComplaintPenaltyRepository
         extends JpaRepository<ComplaintPenalty, Long> {
@@ -12,4 +13,5 @@ public interface ComplaintPenaltyRepository
 
     List<ComplaintPenalty> findByProviderId(Long providerId);
 
+    Optional<ComplaintPenalty> findTopByComplaintIdOrderByCreatedAtDesc(Long complaintId);
 }

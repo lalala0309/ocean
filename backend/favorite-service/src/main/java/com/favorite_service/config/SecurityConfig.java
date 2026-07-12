@@ -32,10 +32,17 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        session.sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
                 )
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/favorites/**").authenticated()
+                        .requestMatchers(
+                                "/api/favorites/internal/**"
+                        ).permitAll()
+                        .requestMatchers(
+                                "/api/favorites/**"
+                        ).authenticated()
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(

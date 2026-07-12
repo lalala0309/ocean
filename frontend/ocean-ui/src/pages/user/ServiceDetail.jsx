@@ -27,8 +27,10 @@ import {
     unmarkReviewHelpful
 } from "../../api/ReviewApi";
 import { useAuth } from "../../context/AuthContext";
-
 import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
+
+import SimilarServices from "../../components/service/SimilarServices";
+
 const BASE_URL = "http://localhost:8080";
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
 const MOCK_PET_SERVICE = {
@@ -868,8 +870,14 @@ export default function ServiceDetail() {
                             </button>
                         </div>
                     </div>
-
                 </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-2 items-start">
+                    {/* mô tả, đánh giá, provider */}
+                </div>
+
+                <SimilarServices serviceId={serviceDetail?.serviceId} />
+
             </main>
 
             {/* LIGHTBOX MODAL ĐỂ PHÓNG TO HÌNH ẢNH ĐÁNH GIÁ */}

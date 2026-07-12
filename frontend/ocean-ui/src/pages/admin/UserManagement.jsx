@@ -39,6 +39,7 @@ const UserManagement = () => {
                   ...user,
                   avatarUrl: profile.avatarUrl,
                   shopName: profile.shopName,
+                  serviceCategoryName: profile.serviceCategoryName,
                   staffCount: employees.length,
                 };
               } catch (error) {
@@ -67,7 +68,7 @@ const UserManagement = () => {
 
   const convertStatus = (status) => {
     if (status === "ACTIVE") return "Đang hoạt động";
-    if (status === "LOCKED") return "Tạm khóa";
+    if (status === "SUSPENDED") return "Tạm khóa";
     if (status === "BANNED") return "Khóa vĩnh viễn";
     return "Đang hoạt động";
   };
@@ -136,7 +137,7 @@ const UserManagement = () => {
           ? "Tập thể"
           : "Cá nhân",
 
-      services: ["Chưa cập nhật"],
+      services: [u.serviceCategoryName || "Chưa cập nhật"],
 
       avatar: getAvatar(u.avatarUrl, u.fullName),
 
@@ -330,7 +331,9 @@ const UserManagement = () => {
                       <th className="py-2.5 px-4 w-20">ID</th>
                       <th className="py-2.5 px-3 w-[30%]">Tài khoản đối tác</th>
                       <th className="py-2.5 px-3 w-20">Mô hình</th>
-                      <th className="py-2.5 px-3 w-[110px]">Nhân sự</th>
+                      {providerTypeTab === "Tập thể" && (
+                        <th className="py-2.5 px-3 w-[110px]">Nhân sự</th>
+                      )}
                       <th className="py-2.5 px-3">Danh mục kinh doanh</th>
                       <th className="py-2.5 px-4 text-center w-44">Trạng thái</th>
                     </tr>
@@ -348,14 +351,19 @@ const UserManagement = () => {
                           </div>
                         </td>
                         <td className="py-2.5 px-3 font-bold text-teal/70">{p.type}</td>
-                        <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
-                          {p.type === "Tập thể" && (
-                            <button onClick={() => handleViewStaff(p)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-teal bg-sky/5 rounded border border-sky/40 hover:bg-sky/20 transition-all cursor-pointer shadow-2xs">
+                        {providerTypeTab === "Tập thể" && (
+                          <td
+                            className="py-2.5 px-3"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <button
+                              onClick={() => handleViewStaff(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-teal bg-sky/5 rounded border border-sky/40 hover:bg-sky/20 transition-all cursor-pointer shadow-2xs"
+                            >
                               <Users size={11} /> {p.staffCount || 0}
                             </button>
-                          )}
-                        </td>
+                          </td>
+                        )}
                         <td className="py-2.5 px-3 truncate font-medium text-navy/70">{p.services.join(", ")}</td>
                         <td className="py-2.5 px-4 text-center">{renderStatusBadge(p.status)}</td>
                       </tr>

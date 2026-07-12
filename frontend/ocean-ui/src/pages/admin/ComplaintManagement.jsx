@@ -114,7 +114,8 @@ const ComplaintManagement = () => {
         const detail = res.data;
 
         console.log("ADMIN DECISION:", detail.adminDecision);
-
+        console.log("ADMIN COMPLAINT DETAIL:", detail);
+        
         const providerReply = detail.replies?.find((reply) =>
             reply.responderRole?.startsWith("SERVICE_PROVIDER")
         );
@@ -135,7 +136,9 @@ const ComplaintManagement = () => {
                         ...item,
                         providerType,
                         detail,
+                        booking: detail.booking,
                         adminDecision: detail.adminDecision,
+                        penaltyType: detail.penaltyType,
                         evidence: toImageUrls(detail.evidences || []),
 
                         providerResponse: providerReply
@@ -191,15 +194,28 @@ const ComplaintManagement = () => {
                         ? "BANNED"
                         : null;
 
+            const penaltyTypeMap = {
+                RECORD_VIOLATION: "WARNING",
+                TEMPORARY_BAN: "TEMPORARY_SUSPENSION",
+                PERMANENT_BAN: "PERMANENT_BAN",
+            };
+
             const payload = {
                 decision,
-                providerAction:
-                    decision === "APPROVED_COMPLAINT" ? providerAction : null,
+
+                penaltyType:
+                    decision === "APPROVED_COMPLAINT"
+                        ? penaltyTypeMap[providerAction]
+                        : null,
+
                 accountStatus,
+
                 suspendDays:
-                    decision === "APPROVED_COMPLAINT" && providerAction === "TEMPORARY_BAN"
+                    decision === "APPROVED_COMPLAINT" &&
+                    providerAction === "TEMPORARY_BAN"
                         ? suspendDays
                         : null,
+
                 decisionNote: decisionNote.trim(),
             };
 

@@ -11,6 +11,7 @@ import com.favorite_service.dto.ServiceInfoDTO;
 import com.favorite_service.client.ProviderClient;
 import com.favorite_service.dto.ProviderInfoDTO;
 import com.favorite_service.dto.FavoriteResponseDTO;
+import com.favorite_service.dto.FavoriteRecommendationDTO;
 import com.favorite_service.entity.Favorite;
 import com.favorite_service.entity.FavoriteLog;
 import com.favorite_service.enums.FavoriteAction;
@@ -85,6 +86,27 @@ public class FavoriteService {
                 )
                 .stream()
                 .map(this::toResponseDTO)
+                .toList();
+    }
+
+        /**
+         * Lấy danh sách dịch vụ người dùng đã yêu thích
+         * để phục vụ Personalized Recommendation.
+         */
+    public List<FavoriteRecommendationDTO>
+                getFavoriteServicesForRecommendation(Long authId) {
+
+        return favoriteRepository
+                .findByAuthIdAndTargetTypeOrderByCreatedAtDesc(
+                        authId,
+                        FavoriteType.SERVICE
+                )
+                .stream()
+                .map(favorite ->
+                        FavoriteRecommendationDTO.builder()
+                                .serviceId(favorite.getServiceId())
+                                .build()
+                )
                 .toList();
     }
 

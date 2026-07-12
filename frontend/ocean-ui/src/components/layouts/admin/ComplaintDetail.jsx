@@ -13,13 +13,23 @@ import {
     ZoomIn
 } from "lucide-react";
 
+const resolveImageUrl = (url) => {
+    if (!url) return "";
+    if (url.startsWith("http")) return url;
+    return `http://localhost:8080${url}`;
+};
+
 const EvidenceThumbs = ({ images, onOpen }) => (
     <div onClick={onOpen} className="grid grid-cols-2 gap-1.5 w-full cursor-pointer select-none">
         {images.slice(0, 4).map((imgUrl, idx) => {
             const isLast = idx === 3 && images.length > 4;
             return (
                 <div key={idx} className="relative h-[76px] rounded border border-sky/15 overflow-hidden bg-white group">
-                    <img src={imgUrl} alt="Thumbnail" className="w-full h-full object-cover" />
+                    <img
+                        src={resolveImageUrl(imgUrl)}
+                        alt="Thumbnail"
+                        className="w-full h-full object-cover"
+                    />
                     {isLast ? (
                         <div className="absolute inset-0 bg-navy/70 backdrop-blur-3xs flex items-center justify-center text-white text-xs font-bold">
                             +{images.length - 4}
@@ -58,10 +68,14 @@ export const GalleryModal = ({ images, onClose, onZoom }) => {
                     {images.map((imgUrl, idx) => (
                         <div
                             key={idx}
-                            onClick={() => onZoom(imgUrl)}
+                            onClick={() => onZoom(resolveImageUrl(imgUrl))}
                             className="relative aspect-square rounded-lg border border-sky/20 overflow-hidden bg-white shadow-3xs cursor-pointer group select-none"
                         >
-                            <img src={imgUrl} alt={`Evidence ${idx + 1}`} className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200" />
+                            <img
+                                src={resolveImageUrl(imgUrl)}
+                                alt={`Evidence ${idx + 1}`}
+                                className="w-full h-full object-cover group-hover:scale-102 transition-transform duration-200"
+                            />
                             <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
                                 <span className="text-[10px] text-white font-medium bg-navy/80 px-2 py-0.5 rounded-md flex items-center gap-1">
                                     <ZoomIn size={11} /> Phóng to
@@ -113,6 +127,13 @@ const ComplaintDetail = ({
     adminNote,
     setAdminNote,
 }) => {
+
+    const paymentMethodMap = {
+        COD: "Tiền mặt",
+        MOMO: "Ví MoMo",
+        BANK: "Chuyển khoản",
+    };
+
     const {
         id,
         orderId,
@@ -128,7 +149,43 @@ const ComplaintDetail = ({
         providerResponse,
         staffResponse,
         adminDecision,
+        booking,
     } = complaint;
+
+    console.log("Complaint:", complaint);
+    console.log("Admin Decision:", adminDecision);
+
+    const renderPenaltyBadge = (action) => {
+        switch (action) {
+
+            case "WARNING":
+                return (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-blue-200 bg-blue-50 text-blue-700 text-[11px] font-semibold">
+                        <AlertCircle size={13} />
+                        Hình phạt: Ghi nhận vi phạm
+                    </span>
+                );
+
+            case "TEMPORARY_SUSPENSION":
+                return (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-amber-200 bg-amber-50 text-amber-700 text-[11px] font-semibold">
+                        <Ban size={13} />
+                        Hình phạt: Tạm khóa nhà cung cấp
+                    </span>
+                );
+
+            case "PERMANENT_BAN":
+                return (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-rose-200 bg-rose-50 text-rose-700 text-[11px] font-semibold">
+                        <Ban size={13} />
+                        Hình phạt: Khóa tài khoản vĩnh viễn
+                    </span>
+                );
+
+            default:
+                return null;
+        }
+    };
 
     return (
         <div className="w-full border border-sky/40 rounded-xl bg-white overflow-hidden shadow-2xs animate-fade-in">
@@ -179,6 +236,99 @@ const ComplaintDetail = ({
                                 <AlertCircle size={11} className="text-teal/60" />
                                 <span>Mức độ: <strong className="text-navy">{level}</strong></span>
                             </div>
+                        </div>
+                    </div>
+                </div>
+
+                {/* THÔNG TIN ĐƠN ĐẶT */}
+                <div className="rounded-xl border border-sky/20 bg-white overflow-hidden">
+                    <div className="px-3.5 py-2 bg-sky/5 border-b border-sky/20 flex items-center gap-2">
+                        <Hash size={12} className="text-teal/70" />
+                        <span className="text-[10px] font-bold text-navy uppercase tracking-wider">
+                            Thông tin đơn đặt
+                        </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-3">
+                        {/* THÔNG TIN ĐƠN */}
+                        <div className="lg:col-span-2 grid grid-cols-2 md:grid-cols-4 gap-x-5 gap-y-2.5 p-3.5 text-[11px]">
+                            <div>
+                                <div className="text-teal/60 font-semibold">Mã đơn</div>
+                                <div className="font-bold text-navy">#{booking?.bookingId || "-"}</div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Dịch vụ</div>
+                                <div className="font-bold text-navy">{booking?.serviceName || "-"}</div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Gói dịch vụ</div>
+                                <div className="font-bold text-navy">{booking?.packageName || "-"}</div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Tổng tiền</div>
+                                <div className="font-bold text-rose-600">
+                                    {booking?.totalPrice != null
+                                        ? Number(booking.totalPrice).toLocaleString("vi-VN") + "đ"
+                                        : "-"}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Ngày thực hiện</div>
+                                <div className="font-bold text-navy">
+                                    {booking?.scheduledTime
+                                        ? new Date(booking.scheduledTime).toLocaleString("vi-VN", {
+                                            day: "2-digit",
+                                            month: "2-digit",
+                                            year: "numeric",
+                                            hour: "2-digit",
+                                            minute: "2-digit",
+                                        })
+                                        : "-"}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Phương thức thanh toán</div>
+                                <div className="font-bold text-navy">
+                                    {paymentMethodMap[booking?.paymentMethod?.toUpperCase()] ||
+                                        booking?.paymentMethod ||
+                                        "-"}
+                                </div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Trạng thái đơn</div>
+                                <div className="font-bold text-navy">{booking?.status || "-"}</div>
+                            </div>
+
+                            <div>
+                                <div className="text-teal/60 font-semibold">Ghi chú</div>
+                                <div className="font-bold text-navy line-clamp-2">
+                                    {booking?.note || "Không có"}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* ẢNH NGHIỆM THU */}
+                        <div className="border-t lg:border-t-0 lg:border-l border-sky/20 p-3.5 bg-sky/5">
+                            <div className="flex items-center gap-1.5 text-[10px] font-bold text-navy uppercase tracking-wider mb-2">
+                                <ImageIcon size={12} className="text-teal/70" />
+                                    Ảnh nghiệm thu ({booking?.proofImageUrls?.length || 0})                                         </div>
+
+                            {booking?.proofImageUrls && booking.proofImageUrls.length > 0 ? (
+                                <EvidenceThumbs
+                                    images={booking.proofImageUrls}
+                                    onOpen={() => onOpenGallery(booking.proofImageUrls)}
+                                />
+                            ) : (
+                                <div className="h-[90px] rounded-lg border border-dashed border-sky/30 bg-white flex items-center justify-center text-[10px] text-teal/40 font-medium">
+                                    Chưa có ảnh nghiệm thu
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -315,6 +465,7 @@ const ComplaintDetail = ({
                         </div>
                     )
                 )}
+                
 
                 {/* THANH TÁC VỤ */}
                 <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-sky/15">
@@ -347,7 +498,11 @@ const ComplaintDetail = ({
                                 </button>
                             </>
                         ) : (
-                            <div
+                            <>
+                                {adminDecision?.decision !== "REJECTED_COMPLAINT" &&
+                                renderPenaltyBadge(complaint?.penaltyType)}
+
+                                <div
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${adminDecision?.decision === "REJECTED_COMPLAINT"
                                     ? "bg-rose-50 border-rose-200 text-rose-700"
                                     : "bg-emerald-50 border-emerald-200 text-emerald-800"
@@ -365,6 +520,7 @@ const ComplaintDetail = ({
                                     </>
                                 )}
                             </div>
+                        </>
                         )}
                     </div>
                 </div>

@@ -2,6 +2,7 @@ package com.complaint_service.dto;
 
 import lombok.*;
 
+import java.util.List;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
@@ -27,6 +28,7 @@ public class BookingInfoResponse {
 
     private String status;
     private String paymentStatus;
+    private String paymentMethod;
 
     private LocalDateTime scheduledTime;
 
@@ -37,4 +39,6 @@ public class BookingInfoResponse {
     private BigDecimal totalPrice;
 
     private String completionImageUrl;
+
+    private List<String> proofImageUrls;
 }

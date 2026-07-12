@@ -22,6 +22,7 @@ public class ProviderSearchItemDTO {
     private String avatarUrl;
     private String coverUrl;
     private String phone;
+    private String status;
 
     private Boolean isOpen;
     private BigDecimal ratingAvg;

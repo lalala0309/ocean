@@ -100,7 +100,7 @@ export const getServiceById = async (serviceId) => {
 
 // Tạo dịch vụ
 export const createService = async (payload) => {
-  const response = await apiClient.post(
+const response = await apiClient.post(
     "/api/services",
     payload
   );

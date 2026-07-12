@@ -18,6 +18,7 @@ import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingResponseDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.CreateBookingRequestDTO;
+import com.booking_service.dto.BookingRecommendationDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.service.BookingService;
 
@@ -60,6 +61,19 @@ public class BookingController {
             @PathVariable Long customerId) {
 
         return bookingService.getCustomerBookings(customerId);
+    }
+
+    /**
+     * API nội bộ cung cấp dữ liệu booking đã hoàn thành
+     * cho Recommendation Service.
+     */
+    @GetMapping("/internal/recommendation/customer/{customerId}")
+    public List<BookingRecommendationDTO>
+            getCompletedBookingsForRecommendation(
+                    @PathVariable Long customerId) {
+
+        return bookingService
+                .getCompletedBookingsForRecommendation(customerId);
     }
 
     /**

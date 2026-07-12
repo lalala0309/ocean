@@ -79,7 +79,7 @@ export default function ServiceCard({
 
     return (
         <div
-            onClick={() => navigate(`/user/service/${item.id}`)}
+            onClick={() => navigate(`/user/service/${serviceId}`)}
             className="w-full bg-white border border-sky/30 rounded-md overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer select-none relative group flex flex-col justify-between"
         >
             {/* Nhãn giảm giá */}

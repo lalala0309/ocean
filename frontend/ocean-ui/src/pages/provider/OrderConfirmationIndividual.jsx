@@ -744,9 +744,11 @@ function OrderDetailPane({
                                 type="file"
                                 accept="image/*"
                                 multiple
-                                onChange={(e) =>
-                                    setCompletionImages(Array.from(e.target.files || []))
-                                }
+                                onChange={(e) => {
+                                    const files = Array.from(e.target.files || []);
+                                    setCompletionImages((prev) => [...prev, ...files]);
+                                    e.target.value = "";
+                                }}
                                 className="hidden"
                             />
                         </label>

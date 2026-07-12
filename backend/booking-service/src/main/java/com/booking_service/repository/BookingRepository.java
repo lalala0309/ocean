@@ -10,7 +10,8 @@ import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
 
 @Repository
-public interface BookingRepository extends JpaRepository<Booking, Long> {
+public interface BookingRepository
+        extends JpaRepository<Booking, Long> {
 
     List<Booking> findByCustomerId(Long customerId);
 
@@ -18,11 +19,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByServiceId(Long serviceId);
 
-    List<Booking> findByStatus(String status);
+    List<Booking> findByStatus(BookingStatus status);
 
-    List<Booking> findByCustomerIdAndStatus(Long customerId, String status);
+    List<Booking> findByCustomerIdAndStatus(
+            Long customerId,
+            BookingStatus status);
 
-    List<Booking> findByProviderIdAndStatus(Long providerId, String status);
+    List<Booking> findByProviderIdAndStatus(
+            Long providerId,
+            BookingStatus status);
 
     List<Booking> findByScheduledTimeBetween(
             LocalDateTime start,
