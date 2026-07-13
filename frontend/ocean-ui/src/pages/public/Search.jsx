@@ -16,6 +16,10 @@ import {
     searchGuestServices,
 } from "../../api/SearchApi";
 
+import {
+    getAllProvinces,
+    getCommunesByProvince,
+} from "../../api/AreaApi";
 const fallbackServiceImage = "/service/dondep.jpg";
 
 const resolveUrl = (url) => {
@@ -78,9 +82,24 @@ const groupPackagesByService = (provider, packages = []) => {
     return Array.from(groupedByService.values());
 };
 
-const SearchServiceCard = ({ item }) => {
+const SearchServiceCard = ({
+    item,
+    provinceMap,
+    communeMap,
+}) => {
+
     const navigate = useNavigate();
     const { provider, mainPackage } = item;
+    const provinceName =
+        provinceMap[provider?.provinceCode] || null;
+
+    const communeName =
+        communeMap[provider?.communeCode] || null;
+
+    const providerLocation =
+        [communeName, provinceName]
+            .filter(Boolean)
+            .join(", ") || "Chưa cập nhật";
 
     const providerAvatar =
         resolveUrl(provider?.avatarUrl) ||
@@ -115,8 +134,8 @@ const SearchServiceCard = ({ item }) => {
                 )}
             </div>
 
-            <div className="p-3">
-                <div className="mb-3 flex items-center gap-2 border-b border-sky/10 pb-3">
+            <div className="p-2">
+                <div className="mb-2 flex items-center gap-2 border-b border-sky/10 pb-1">
                     <img
                         src={providerAvatar}
                         alt={provider?.shopName || mainPackage.providerName || "Cửa hàng"}
@@ -135,28 +154,41 @@ const SearchServiceCard = ({ item }) => {
                     {serviceName}
                 </h4>
 
-                <div className="mt-2 flex items-center gap-1 text-[11px] text-teal/80">
-                    <MapPin size={12} />
-                    <span className="truncate">
-                        {mainPackage.ward || mainPackage.province
-                            ? [mainPackage.ward, mainPackage.province]
-                                  .filter(Boolean)
-                                  .join(", ")
-                            : "Khu vực gần bạn"}
+                <div className="mt-1 flex min-w-0 items-center gap-1 text-[11px] text-teal/80">
+                    <MapPin
+                        size={12}
+                        className="shrink-0"
+                    />
+
+                    <span
+                        className="min-w-0 flex-1 truncate"
+                        title={providerLocation}
+                    >
+                        {providerLocation}
                     </span>
                 </div>
 
-                <div className="mt-3 border-t border-sky/15 pt-2">
-                    <div className="flex items-center gap-1 text-[11px] text-navy/70">
-                        <Star size={12} className="fill-amber-500 stroke-amber-500" />
+                <div className="border-t border-sky/15 pt-0.5">
+                    <div className="flex flex-wrap items-center gap-1 text-[11px] text-navy/70">
+                        <Star
+                            size={12}
+                            className="fill-amber-500 stroke-amber-500"
+                        />
+
                         <span className="font-bold text-amber-500">
-                            {provider?.ratingAvg
-                                ? Number(provider.ratingAvg).toFixed(1)
-                                : "0.0"}
+                            {Number(
+                                mainPackage.serviceRatingAvg ?? 0
+                            ).toFixed(1)}
                         </span>
+
                         <span>
-                            • Đã đặt{" "}
-                            {mainPackage.bookingCount || mainPackage.soldCount || 0}
+                            ({mainPackage.serviceRatingCount ?? 0} đánh giá)
+                        </span>
+
+                        <span>•</span>
+
+                        <span>
+                            Đã đặt {mainPackage.serviceBookingCount ?? 0}
                         </span>
                     </div>
 
@@ -204,11 +236,10 @@ const ProviderGridCard = ({ provider, onClick }) => (
         )}
 
         <span
-            className={`mt-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                provider.isOpen
-                    ? "bg-emerald-50 text-emerald-600"
-                    : "bg-gray-100 text-gray-400"
-            }`}
+            className={`mt-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${provider.isOpen
+                ? "bg-emerald-50 text-emerald-600"
+                : "bg-gray-100 text-gray-400"
+                }`}
         >
             {provider.isOpen ? "Đang mở cửa" : "Đã đóng cửa"}
         </span>
@@ -228,6 +259,8 @@ export default function SearchPage() {
     const [selectedCategoryId, setSelectedCategoryId] = useState(null);
     const [loading, setLoading] = useState(false);
     const [toast, setToast] = useState(null);
+    const [provinceMap, setProvinceMap] = useState({});
+    const [communeMap, setCommuneMap] = useState({});
 
     const providersWithPackages = useMemo(() => {
         return buildProvidersWithPackages(providers, packages);
@@ -279,6 +312,90 @@ export default function SearchPage() {
 
         loadCategories();
     }, []);
+
+    useEffect(() => {
+        const loadProvinces = async () => {
+            try {
+                const data = await getAllProvinces();
+
+                const map = {};
+
+                (Array.isArray(data) ? data : [])
+                    .forEach((province) => {
+                        map[province.code] = province.name;
+                    });
+
+                setProvinceMap(map);
+            } catch (error) {
+                console.error(
+                    "Load provinces error:",
+                    error
+                );
+
+                setProvinceMap({});
+            }
+        };
+
+        loadProvinces();
+    }, []);
+
+
+    useEffect(() => {
+        const loadCommunes = async () => {
+
+            const allProviders = [
+                ...providers,
+                ...categoryProviders,
+            ];
+
+            const provinceCodes = [
+                ...new Set(
+                    allProviders
+                        .map(
+                            (provider) =>
+                                provider?.provinceCode
+                        )
+                        .filter(Boolean)
+                ),
+            ];
+
+            if (provinceCodes.length === 0) {
+                setCommuneMap({});
+                return;
+            }
+
+            try {
+                const results = await Promise.all(
+                    provinceCodes.map(
+                        (provinceCode) =>
+                            getCommunesByProvince(
+                                provinceCode
+                            )
+                    )
+                );
+
+                const map = {};
+
+                results
+                    .flat()
+                    .forEach((commune) => {
+                        map[commune.code] =
+                            commune.name;
+                    });
+
+                setCommuneMap(map);
+            } catch (error) {
+                console.error(
+                    "Load communes error:",
+                    error
+                );
+
+                setCommuneMap({});
+            }
+        };
+
+        loadCommunes();
+    }, [providers, categoryProviders]);
 
     const triggerToast = (message, type = "success") => {
         setToast({ message, type });
@@ -394,11 +511,10 @@ export default function SearchPage() {
                         initial={{ opacity: 0, y: -50, scale: 0.9 }}
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -20, scale: 0.9 }}
-                        className={`fixed left-1/2 top-6 z-[100] flex -translate-x-1/2 items-center gap-3 rounded-2xl border px-6 py-4 shadow-xl ${
-                            toast.type === "error"
-                                ? "border-red-200 bg-red-50 text-red-800"
-                                : "border-emerald-200 bg-emerald-50 text-emerald-800"
-                        }`}
+                        className={`fixed left-1/2 top-6 z-[100] flex -translate-x-1/2 items-center gap-3 rounded-2xl border px-6 py-4 shadow-xl ${toast.type === "error"
+                            ? "border-red-200 bg-red-50 text-red-800"
+                            : "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            }`}
                     >
                         {toast.type === "error" ? (
                             <div className="flex h-6 w-6 items-center justify-center rounded-full bg-red-500 font-bold text-white">
@@ -465,11 +581,10 @@ export default function SearchPage() {
                     <div className="mb-4 flex flex-wrap gap-2">
                         <button
                             onClick={() => handleCategoryClick(null)}
-                            className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${
-                                selectedCategoryId === null
-                                    ? "border-teal bg-teal text-white shadow-sm"
-                                    : "border-sky/30 bg-white text-gray-500 hover:border-teal/50 hover:text-teal"
-                            }`}
+                            className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${selectedCategoryId === null
+                                ? "border-teal bg-teal text-white shadow-sm"
+                                : "border-sky/30 bg-white text-gray-500 hover:border-teal/50 hover:text-teal"
+                                }`}
                         >
                             Tất cả
                         </button>
@@ -478,12 +593,11 @@ export default function SearchPage() {
                             <button
                                 key={category.categoryId}
                                 onClick={() => handleCategoryClick(category.categoryId)}
-                                className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${
-                                    String(selectedCategoryId) ===
+                                className={`rounded-full border px-4 py-2 text-xs font-bold transition-all ${String(selectedCategoryId) ===
                                     String(category.categoryId)
-                                        ? "border-teal bg-teal text-white shadow-sm"
-                                        : "border-sky/30 bg-white text-gray-500 hover:border-teal/50 hover:text-teal"
-                                }`}
+                                    ? "border-teal bg-teal text-white shadow-sm"
+                                    : "border-sky/30 bg-white text-gray-500 hover:border-teal/50 hover:text-teal"
+                                    }`}
                             >
                                 {category.name}
                             </button>
@@ -539,23 +653,25 @@ export default function SearchPage() {
                                             : "Dịch vụ thuộc loại dịch vụ"}
                                     </h4>
 
-                                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-3.5 md:grid-cols-4 lg:grid-cols-5">
-                                        <AnimatePresence>
-                                            {visibleServiceCards.map((item) => (
-                                                <motion.div
-                                                    key={`${item.provider.profileId}-${
-                                                        item.mainPackage.serviceId ||
-                                                        item.mainPackage.packageId
+                                    <div className="grid grid-cols-2 gap-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 xl:grid-cols-6">                                        <AnimatePresence>
+                                        {visibleServiceCards.map((item) => (
+                                            <motion.div
+                                                key={`${item.provider.profileId}-${item.mainPackage.serviceId ||
+                                                    item.mainPackage.packageId
                                                     }`}
-                                                    layout
-                                                    initial={{ opacity: 0, scale: 0.96 }}
-                                                    animate={{ opacity: 1, scale: 1 }}
-                                                    exit={{ opacity: 0, scale: 0.96 }}
-                                                >
-                                                    <SearchServiceCard item={item} />
-                                                </motion.div>
-                                            ))}
-                                        </AnimatePresence>
+                                                layout
+                                                initial={{ opacity: 0, scale: 0.96 }}
+                                                animate={{ opacity: 1, scale: 1 }}
+                                                exit={{ opacity: 0, scale: 0.96 }}
+                                            >
+                                                <SearchServiceCard
+                                                    item={item}
+                                                    provinceMap={provinceMap}
+                                                    communeMap={communeMap}
+                                                />
+                                            </motion.div>
+                                        ))}
+                                    </AnimatePresence>
                                     </div>
                                 </div>
                             ) : (

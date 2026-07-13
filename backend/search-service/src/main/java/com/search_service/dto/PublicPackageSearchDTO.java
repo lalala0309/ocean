@@ -30,6 +30,16 @@ public class PublicPackageSearchDTO {
 
     private String imageUrl;
 
+    /*
+     * Thống kê của Service.
+     */
+    private Long serviceBookingCount;
+    private Long serviceRatingCount;
+    private BigDecimal serviceRatingAvg;
+
+    /*
+     * Search-service bổ sung từ provider-service.
+     */
     private String providerName;
     private String providerAvatar;
 }

@@ -101,14 +101,28 @@ public class GoogleAuthService {
             if (requestDTO.getLatitude() != null
                     && requestDTO.getLongitude() != null) {
 
+                double latitude = requestDTO.getLatitude();
+                double longitude = requestDTO.getLongitude();
+
+                if (latitude < -90 || latitude > 90) {
+                    throw new IllegalArgumentException(
+                            "Vĩ độ không hợp lệ: " + latitude);
+                }
+
+                if (longitude < -180 || longitude > 180) {
+                    throw new IllegalArgumentException(
+                            "Kinh độ không hợp lệ: " + longitude);
+                }
+
                 GeometryFactory geometryFactory = new GeometryFactory(
                         new PrecisionModel(),
                         4326);
 
                 Point point = geometryFactory.createPoint(
                         new Coordinate(
-                                requestDTO.getLatitude(),
-                                requestDTO.getLongitude()));
+                                longitude, // X = kinh độ
+                                latitude // Y = vĩ độ
+                        ));
 
                 point.setSRID(4326);
 

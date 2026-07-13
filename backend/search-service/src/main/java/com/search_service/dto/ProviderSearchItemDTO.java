@@ -2,9 +2,15 @@ package com.search_service.dto;
 
 import java.math.BigDecimal;
 
+import lombok.AllArgsConstructor;
+import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 @Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class ProviderSearchItemDTO {
 
     private Long profileId;
@@ -16,8 +22,10 @@ public class ProviderSearchItemDTO {
     private String avatarUrl;
     private String coverUrl;
     private String phone;
+    private String status;
 
     private Boolean isOpen;
+
     private BigDecimal ratingAvg;
     private Integer ratingCount;
 

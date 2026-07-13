@@ -97,7 +97,7 @@ public class AuthService {
         String status = user.getStatus();
 
         if ("BANNED".equalsIgnoreCase(status)) {
-            throw new RuntimeException("⛔ Tài khoản của bạn đã bị khóa vĩnh viễn.");
+            throw new RuntimeException("Tài khoản của bạn đã bị khóa vĩnh viễn.");
         }
 
         if ("SUSPENDED".equalsIgnoreCase(status)) {
@@ -113,7 +113,7 @@ public class AuthService {
                 String suspendedTime = user.getSuspendedUntil().format(formatter);
 
                 throw new RuntimeException(
-                        "🔒 Tài khoản của bạn đang bị tạm khóa.\n"
+                        "Tài khoản của bạn đang bị tạm khóa.\n"
                                 + "\n Vui lòng đăng nhập lại vào: "
                                 + suspendedTime);
             }
@@ -135,11 +135,17 @@ public class AuthService {
             throw new RuntimeException("Mật khẩu không đúng");
         }
 
+        log.info(
+                "LOGIN LOCATION authId={}, role={}, latitude={}, longitude={}",
+                user.getAuthId(),
+                user.getRole().getName(),
+                request.getLatitude(),
+                request.getLongitude());
+
         /*
          * Lưu vị trí hiện tại của người dùng khi đăng nhập
          */
-        if (request.getLatitude() != null
-                && request.getLongitude() != null) {
+        if (request.getLatitude() != null && request.getLongitude() != null) {
 
             double latitude = request.getLatitude();
             double longitude = request.getLongitude();
@@ -171,7 +177,6 @@ public class AuthService {
 
             authUserRepository.save(user);
         }
-
         // Generate JWT token with role name (no ROLE_ prefix in JWT)
         String token = jwtService.generateToken(
                 user.getEmail(),

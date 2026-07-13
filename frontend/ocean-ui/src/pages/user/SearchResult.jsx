@@ -259,8 +259,9 @@ export default function SearchResult() {
         rating: service.ratingAvg
             ? Number(service.ratingAvg).toFixed(1)
             : "0.0",
+        reviewCount: Number(service.ratingCount ?? 0),
 
-        reviewCount: service.ratingCount ?? 0,
+        bookingCount: Number(service.bookingCount ?? 0),
 
         location: [
             communeMap[service.communeCode || service.ward] ||
@@ -462,7 +463,7 @@ export default function SearchResult() {
                         </button>
                     </div>
                 ) : sortedServices.length > 0 ? (
-                    <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-1 sm:gap-1">
                         {sortedServices.map(service => (
                             <ServiceCard
                                 key={service.serviceId}

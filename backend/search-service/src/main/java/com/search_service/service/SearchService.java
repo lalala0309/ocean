@@ -24,6 +24,7 @@ import com.search_service.client.ProviderClient;
 import com.search_service.client.ServiceClient;
 import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.SearchHistoryResponseDTO;
+import com.search_service.dto.SearchRecommendationDTO;
 import com.search_service.dto.SearchRequestDTO;
 import com.search_service.dto.SearchResultDTO;
 import com.search_service.dto.ServiceMinPriceDTO;
@@ -31,7 +32,6 @@ import com.search_service.dto.external.ProviderProfileResponseDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 import com.search_service.entity.PopularSearch;
-import com.search_service.dto.SearchRecommendationDTO;
 import com.search_service.entity.SearchHistory;
 import com.search_service.entity.SearchHistoryFilter;
 import com.search_service.repository.PopularSearchRepository;
@@ -124,8 +124,9 @@ public class SearchService {
 
         // 4. Lấy services
         if (!targetProviderIds.isEmpty()) {
-            List<ServiceCategoryProviderDTO> providerCategories = serviceClient
-                    .getCategoriesByProviderIds(targetProviderIds);
+
+            List<ServiceCategoryProviderDTO> providerCategories = serviceClient.getCategoriesByProviderIds(
+                    targetProviderIds);
 
             List<Long> categoryIds = providerCategories.stream()
                     .map(ServiceCategoryProviderDTO::getCategoryId)
@@ -136,24 +137,46 @@ public class SearchService {
             if (categoryIds.isEmpty()) {
                 services = Collections.emptyList();
             } else {
-                services = serviceClient.getServicesByCategoryIds(categoryIds);
+                services = serviceClient.getServicesByCategoryIds(
+                        categoryIds);
             }
 
             if (hasKeyword) {
-                String key = request.getKeyword().toLowerCase();
+                String key = request.getKeyword()
+                        .trim()
+                        .toLowerCase();
+
                 services = services.stream()
-                        .filter(s -> matchesKeyword(s, key))
+                        .filter(service -> matchesKeyword(service, key))
                         .collect(Collectors.toList());
             }
 
-        } else if (hasKeyword && !hasLocation && !hasCategory && !hasProviders) {
+        } else if (hasLocation || hasCategory || hasProviders) {
+
+            /*
+             * Có filter nhưng không tìm thấy provider phù hợp.
+             */
+            services = Collections.emptyList();
+
+        } else {
+
+            /*
+             * Không có filter provider/location/category.
+             * Gọi service-service để lấy theo keyword
+             * hoặc lấy toàn bộ nếu keyword null.
+             */
             services = serviceClient.searchServices(
                     new ServiceClient.SearchKeywordRequest(
-                            request.getKeyword(),
+                            hasKeyword
+                                    ? request.getKeyword()
+                                    : null,
                             null));
-        } else {
-            services = Collections.emptyList();
         }
+
+        services = services.stream()
+                .filter(service -> Boolean.TRUE.equals(
+                        service.getIsActive()))
+                .collect(Collectors.toList());
 
         // 5. Lấy provider info
         Set<Long> providerIdsNeeded = services.stream()
@@ -207,13 +230,14 @@ public class SearchService {
         final Map<Long, BigDecimal> finalMinPriceMap = minPriceMap;
         final Map<Long, ProviderSearchItemDTO> finalProviderSearchItemMap = providerSearchItemMap;
         List<SearchResultDTO> results = services.stream()
-                .filter(service -> service.getProviderId() != null
-                        && finalProviderMap.containsKey(service.getProviderId()))
+                .filter(service -> service.getProviderId() != null)
+
                 .map(service -> buildResult(
                         service,
                         finalProviderMap,
                         finalMinPriceMap,
                         finalProviderSearchItemMap))
+
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
         boolean shouldSaveHistory = userId != null
@@ -226,13 +250,8 @@ public class SearchService {
 
         log.info(
                 "CHECK SAVE HISTORY: userId={}, page={}, keyword={}, categoryId={}, province={}, commune={}, shouldSave={}",
-                userId,
-                request.getPage(),
-                request.getKeyword(),
-                request.getAdminCategoryId(),
-                request.getProvinceCode(),
-                request.getCommuneCode(),
-                shouldSaveHistory);
+                userId, request.getPage(), request.getKeyword(), request.getAdminCategoryId(),
+                request.getProvinceCode(), request.getCommuneCode(), shouldSaveHistory);
         if (shouldSaveHistory) {
             saveSearchHistory(
                     request,
@@ -246,29 +265,22 @@ public class SearchService {
         int fromIdx = Math.min(page * size, total);
         int toIdx = Math.min(fromIdx + size, total);
 
-        return new PageImpl<>(
-                results.subList(fromIdx, toIdx),
-                PageRequest.of(page, size),
-                total);
+        return new PageImpl<>(results.subList(fromIdx, toIdx), PageRequest.of(page, size), total);
     }
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /**
      * Lấy lịch sử tìm kiếm phục vụ Personalized Recommendation.
      */
-    public List<SearchRecommendationDTO>
-            getSearchHistoryForRecommendation(Long userId) {
+    public List<SearchRecommendationDTO> getSearchHistoryForRecommendation(Long userId) {
 
         return searchHistoryRepository
                 .findByUserIdOrderBySearchedAtDesc(userId)
                 .stream()
-                .filter(history ->
-                        StringUtils.hasText(history.getKeyword()))
-                .map(history ->
-                        SearchRecommendationDTO.builder()
-                                .keyword(history.getKeyword())
-                                .build()
-                )
+                .filter(history -> StringUtils.hasText(history.getKeyword()))
+                .map(history -> SearchRecommendationDTO.builder()
+                        .keyword(history.getKeyword())
+                        .build())
                 .toList();
     }
 
@@ -287,33 +299,96 @@ public class SearchService {
             Map<Long, ProviderProfileResponseDTO> providerMap,
             Map<Long, BigDecimal> minPriceMap,
             Map<Long, ProviderSearchItemDTO> providerSearchItemMap) {
+
         ProviderProfileResponseDTO provider = providerMap.get(service.getProviderId());
 
         ProviderSearchItemDTO providerSearch = providerSearchItemMap.get(service.getProviderId());
 
         return SearchResultDTO.builder()
+
+                /*
+                 * Thông tin dịch vụ.
+                 */
                 .serviceId(service.getServiceId())
                 .serviceName(service.getName())
                 .shortDescription(service.getShortDescription())
                 .thumbnail(service.getImageUrl())
 
-                .providerId(provider != null ? provider.getProfileId() : service.getProviderId())
-                .providerName(provider != null ? provider.getShopName() : null)
-                .providerAvatar(provider != null ? provider.getAvatarUrl() : null)
-                .providerAccountStatus(provider != null ? provider.getAccountStatus() : null)
+                /*
+                 * Thông tin provider.
+                 */
+                .providerId(
+                        provider != null
+                                ? provider.getProfileId()
+                                : service.getProviderId())
 
+                .providerName(
+                        provider != null
+                                ? provider.getShopName()
+                                : null)
+
+                .providerAvatar(
+                        provider != null
+                                ? provider.getAvatarUrl()
+                                : null)
+
+                .providerAccountStatus(
+                        provider != null
+                                ? provider.getAccountStatus()
+                                : null)
+
+                /*
+                 * Danh mục.
+                 */
                 .adminCategoryId(service.getCategoryId())
                 .adminCategoryName(service.getCategoryName())
 
-                .ratingAvg(provider != null ? provider.getRatingAvg() : null)
-                .ratingCount(provider != null ? provider.getRatingCount() : null)
+                /*
+                 * Thống kê phải lấy từ service,
+                 * không lấy từ provider.
+                 */
+                .bookingCount(
+                        service.getBookingCount() != null
+                                ? service.getBookingCount()
+                                : 0L)
 
-                .minPrice(minPriceMap.get(service.getServiceId()))
+                .ratingCount(
+                        service.getRatingCount() != null
+                                ? service.getRatingCount()
+                                : 0L)
 
-                .provinceCode(providerSearch != null ? providerSearch.getProvinceCode() : null)
-                .communeCode(providerSearch != null ? providerSearch.getCommuneCode() : null)
-                .province(providerSearch != null ? providerSearch.getProvinceCode() : null)
-                .ward(providerSearch != null ? providerSearch.getCommuneCode() : null)
+                .ratingAvg(
+                        service.getRatingAvg() != null
+                                ? service.getRatingAvg()
+                                : BigDecimal.ZERO)
+
+                /*
+                 * Giá thấp nhất của package.
+                 */
+                .minPrice(
+                        minPriceMap.get(service.getServiceId()))
+
+                /*
+                 * Khu vực của địa chỉ chính provider.
+                 */
+                .provinceCode(
+                        providerSearch != null
+                                ? providerSearch.getProvinceCode()
+                                : null)
+
+                .communeCode(
+                        providerSearch != null
+                                ? providerSearch.getCommuneCode()
+                                : null)
+
+                /*
+                 * Hiện tại frontend tự đổi code thành tên.
+                 * Không nên gán code vào province/ward.
+                 */
+                .province(null)
+                .ward(null)
+
+                .distanceKm(null)
 
                 .build();
     }

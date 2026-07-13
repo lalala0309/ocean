@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class SearchResultDTO {
+
     private Long serviceId;
     private String serviceName;
     private String shortDescription;
@@ -25,14 +26,27 @@ public class SearchResultDTO {
     private Long adminCategoryId;
     private String adminCategoryName;
 
+    /*
+     * Thống kê riêng của dịch vụ.
+     */
     private BigDecimal ratingAvg;
-    private Integer ratingCount;
+    private Long ratingCount;
+    private Long bookingCount;
 
     private BigDecimal distanceKm;
+
+    /*
+     * Tên địa phương.
+     * Hiện tại có thể chưa dùng.
+     */
     private String province;
     private String ward;
 
-    private BigDecimal minPrice;
+    /*
+     * Mã địa phương từ provider-service.
+     */
     private String provinceCode;
     private String communeCode;
+
+    private BigDecimal minPrice;
 }

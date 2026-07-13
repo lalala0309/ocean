@@ -1,4 +1,4 @@
-import { CalendarCheck, Heart, MapPin, Percent, Star } from "lucide-react";
+import { MapPin, Percent, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
@@ -132,74 +132,43 @@ export default function ServiceCard({
                     </h4>
 
                     {/* Địa điểm */}
-                    <div className="flex items-center gap-1 text-teal/80 text-[11px] mt-1">
-                        <MapPin size={12} className="shrink-0 text-teal" />
-                        <span className="truncate">{item.location}</span>
+                    <div className="flex items-center gap-1 text-teal/80 text-[11px] mt-1 min-w-0">
+                        <MapPin
+                            size={12}
+                            className="shrink-0 text-teal"
+                        />
+
+                        <span
+                            className="truncate flex-1 min-w-0"
+                            title={item.location}
+                        >
+                            {item.location}
+                        </span>
                     </div>
                 </div>
 
                 {/* Rating + Price */}
-                <div className="pt-1 border-t border-sky/15">
-                    <div className="flex items-center gap-1 text-[11px] text-navy/70">
-                        <div className="flex items-center text-amber-500">
-                            <Star
-                                size={11}
-                                className="fill-amber-500 stroke-amber-500"
-                            />
-                            <span className="font-bold ml-0.5">
-                                {item.rating}
-                            </span>
-                        </div>
+                <div className="flex items-center gap-1 text-[11px] text-navy/70">
+                    <div className="flex items-center text-amber-500">
+                        <Star
+                            size={11}
+                            className="fill-amber-500 stroke-amber-500"
+                        />
 
-                        <span>• Đã đặt {item.reviewCount}</span>
-                    </div>
-
-                    <div className="flex items-baseline flex-wrap gap-1 mt-1">
-                        <span className="text-red-500 font-extrabold text-sm sm:text-base">
-                            {item.price}
+                        <span className="font-bold ml-0.5">
+                            {item.rating}
                         </span>
-
-                        {item.oldPrice && (
-                            <span className="text-gray-400 line-through text-[10px] sm:text-xs">
-                                {item.oldPrice}
-                            </span>
-                        )}
                     </div>
 
-                    {/* Hàng nút chức năng bổ sung */}
-                    <div className="flex items-center gap-2 mt-1 border-t border-sky/5">
-                        {/* Nút yêu thích */}
-                        <button
-                            onClick={handleFavorite}
-                            className="p-1.5 transition-transform duration-200 active:scale-95 outline-none group/btn"
-                            title={liked ? "Bỏ yêu thích" : "Yêu thích"}
-                        >
-                            <Heart
-                                size={16}
-                                className={`transition-all duration-200 ${
-                                    liked
-                                        ? "fill-red-500 stroke-red-500 text-red-500"
-                                        : "text-gray-500 stroke-current hover:text-red-500 hover:fill-red-500 hover:stroke-red-500 group-hover/btn:fill-red-500 group-hover/btn:stroke-red-500 group-hover/btn:text-red-500"
-                                }`}
-                            />
-                        </button>
+                    <span>
+                        ({item.reviewCount ?? 0} đánh giá)
+                    </span>
 
-                        {/* Nút đặt lịch ngay */}
-                        <button
-                            onClick={handleBookNow}
-                            disabled={isSuspended}
-                            className={`flex-1 text-[11px] sm:text-xs font-bold py-1.5 px-3 rounded-lg flex items-center justify-center gap-1 shadow-sm transition-all duration-200 ${
-                                isSuspended
-                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
-                                    : "bg-teal text-white hover:bg-teal-hover hover:shadow"
-                            }`}
-                        >
-                            <CalendarCheck size={14} />
-                            <span>
-                                {isSuspended ? "Tạm ngừng" : "Đặt ngay"}
-                            </span>
-                        </button>
-                    </div>
+                    <span>•</span>
+
+                    <span>
+                        Đã đặt {item.bookingCount ?? 0}
+                    </span>
                 </div>
             </div>
         </div>

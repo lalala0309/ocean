@@ -74,10 +74,15 @@ public class ServicePublicSearchService {
     }
 
     private PublicPackageSearchDTO toPackageDTO(ServicePackage pkg) {
+
         Long serviceId = null;
         String serviceName = null;
         String serviceDescription = null;
         String serviceImageUrl = null;
+
+        Long serviceBookingCount = 0L;
+        Long serviceRatingCount = 0L;
+        java.math.BigDecimal serviceRatingAvg = java.math.BigDecimal.ZERO;
 
         Long categoryId = null;
         String categoryName = null;
@@ -86,17 +91,35 @@ public class ServicePublicSearchService {
         String parentCategoryName = null;
 
         if (pkg.getService() != null) {
-            serviceId = pkg.getService().getServiceId();
-            serviceName = pkg.getService().getName();
+
+            com.service_service.entity.Service service = pkg.getService();
+
+            serviceId = service.getServiceId();
+            serviceName = service.getName();
 
             serviceDescription = firstNotBlank(
-                    pkg.getService().getShortDescription(),
-                    pkg.getService().getDescription()
-            );
+                    service.getShortDescription(),
+                    service.getDescription());
 
             serviceImageUrl = getServiceImageUrl(pkg);
 
-            ServiceCategory category = pkg.getService().getCategory();
+            /*
+             * Thống kê lấy từ Service,
+             * không lấy từ ServicePackage.
+             */
+            serviceBookingCount = service.getBookingCount() != null
+                    ? service.getBookingCount()
+                    : 0L;
+
+            serviceRatingCount = service.getRatingCount() != null
+                    ? service.getRatingCount()
+                    : 0L;
+
+            serviceRatingAvg = service.getRatingAvg() != null
+                    ? service.getRatingAvg()
+                    : java.math.BigDecimal.ZERO;
+
+            ServiceCategory category = service.getCategory();
 
             if (category != null) {
                 categoryId = category.getCategoryId();
@@ -105,13 +128,17 @@ public class ServicePublicSearchService {
 
                 if (category.getParent() != null) {
                     parentCategoryId = category.getParent().getCategoryId();
+
                     parentCategoryName = category.getParent().getName();
                 }
             }
         }
 
         String packageImageUrl = getPackageImageUrl(pkg);
-        String finalImageUrl = firstNotBlank(packageImageUrl, serviceImageUrl);
+
+        String finalImageUrl = firstNotBlank(
+                packageImageUrl,
+                serviceImageUrl);
 
         return PublicPackageSearchDTO.builder()
                 .packageId(pkg.getPackageId())
@@ -134,6 +161,14 @@ public class ServicePublicSearchService {
                 .parentCategoryName(parentCategoryName)
 
                 .imageUrl(finalImageUrl)
+
+                /*
+                 * Thống kê của Service.
+                 */
+                .serviceBookingCount(serviceBookingCount)
+                .serviceRatingCount(serviceRatingCount)
+                .serviceRatingAvg(serviceRatingAvg)
+
                 .build();
     }
 
