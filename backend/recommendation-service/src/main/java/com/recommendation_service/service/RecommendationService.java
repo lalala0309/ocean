@@ -388,21 +388,63 @@ public class RecommendationService {
     }
 
     public List<RecommendationResponseDTO> recommendSimilarServices(
-                Integer serviceId
+                Integer serviceId,
+                int page,
+                int size
         ) {
-                RecommendRequestDTO request =
-                        new RecommendRequestDTO(
-                                10,
-                                true
-                        );
 
-                List<RecommendationItemDTO> recommendations =
-                        aiRecommendationClient.recommendSimilarServices(
-                                serviceId,
-                                request
-                        );
+        int safePage = Math.max(page, 0);
 
-                return mapRecommendationResponses(recommendations);
+        int safeSize = Math.min(
+                Math.max(size, 1),
+                20
+        );
+
+        /*
+        * Chỉ xin AI đúng lượng cần thiết.
+        *
+        * page=0,size=6 -> 7
+        * page=1,size=6 -> 13
+        */
+        int requiredLimit =
+                ((safePage + 1) * safeSize) + 1;
+
+        RecommendRequestDTO request =
+                new RecommendRequestDTO(
+                        requiredLimit,
+                        true
+                );
+
+        List<RecommendationItemDTO> recommendations =
+                aiRecommendationClient.recommendSimilarServices(
+                        serviceId,
+                        request
+                );
+
+        if (recommendations == null || recommendations.isEmpty()) {
+                return List.of();
+        }
+
+        int fromIndex = safePage * safeSize;
+
+        if (fromIndex >= recommendations.size()) {
+                return List.of();
+        }
+
+        int toIndex = Math.min(
+                fromIndex + safeSize,
+                recommendations.size()
+        );
+
+        List<RecommendationItemDTO> currentPage =
+                new ArrayList<>(
+                        recommendations.subList(
+                                fromIndex,
+                                toIndex
+                        )
+                );
+
+        return mapRecommendationResponses(currentPage);
     }
     
     private List<RecommendationResponseDTO> mapRecommendationResponses(

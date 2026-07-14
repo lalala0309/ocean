@@ -1,12 +1,25 @@
 import apiClient, { authHeaders } from "./apiClient";
 
-export const getSimilarServices = async (serviceId) => {
+export const getSimilarServices = async (
+  serviceId,
+  page = 0,
+  size = 6
+) => {
   if (!serviceId) {
     return [];
   }
 
+  const token = localStorage.getItem("token");
+
   const response = await apiClient.get(
-    `/api/recommendations/services/${serviceId}`
+    `/api/recommendations/services/${serviceId}`,
+    {
+      params: {
+        page,
+        size,
+      },
+      headers: authHeaders(token),
+    }
   );
 
   return response.data;

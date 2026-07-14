@@ -41,12 +41,27 @@ public class RecommendationTestController {
         return recommendationService.similarSample();
     }
 
+        /*
+        * API gợi ý các dịch vụ tương tự có phân trang.
+        *
+        * Ví dụ:
+        * GET /api/recommendations/services/10?page=0&size=6
+        */
     @GetMapping("/api/recommendations/services/{serviceId}")
     public List<RecommendationResponseDTO> recommendSimilarServices(
-            @PathVariable Integer serviceId
+        @PathVariable Integer serviceId,
+
+        @RequestParam(defaultValue = "0")
+        int page,
+
+        @RequestParam(defaultValue = "6")
+        int size
     ) {
-        return recommendationService
-                .recommendSimilarServices(serviceId);
+        return recommendationService.recommendSimilarServices(
+                serviceId,
+                page,
+                size
+        );
     }
 
     /*

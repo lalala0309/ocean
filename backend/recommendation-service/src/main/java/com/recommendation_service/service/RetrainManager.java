@@ -8,7 +8,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class RetrainManager {
 
-    private static final int INTERACTION_THRESHOLD = 100;
+    private static final int INTERACTION_THRESHOLD = 20;
 
     private final RecommendationService recommendationService;
 

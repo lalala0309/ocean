@@ -10,6 +10,8 @@ import com.favorite_service.client.ServiceClient;
 import com.favorite_service.dto.ServiceInfoDTO;
 import com.favorite_service.client.ProviderClient;
 import com.favorite_service.dto.ProviderInfoDTO;
+import com.favorite_service.client.RecommendationClient;
+import com.favorite_service.dto.InteractionSignalRequestDTO;
 import com.favorite_service.dto.FavoriteResponseDTO;
 import com.favorite_service.dto.FavoriteRecommendationDTO;
 import com.favorite_service.entity.Favorite;
@@ -20,7 +22,9 @@ import com.favorite_service.repository.FavoriteLogRepository;
 import com.favorite_service.repository.FavoriteRepository;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class FavoriteService {
@@ -29,6 +33,7 @@ public class FavoriteService {
     private final FavoriteLogRepository favoriteLogRepository;
     private final ServiceClient serviceClient;
     private final ProviderClient providerClient;
+    private final RecommendationClient recommendationClient;
 
     public void addServiceFavorite(Long authId, Long serviceId) {
         boolean exists = favoriteRepository.existsByAuthIdAndTargetIdAndTargetType(
@@ -54,7 +59,16 @@ public class FavoriteService {
 
         favoriteRepository.save(favorite);
 
-        saveLog(authId, serviceId, FavoriteType.SERVICE, serviceInfo.getProviderId(), serviceId, FavoriteAction.ADD);
+        saveLog(
+                authId,
+                serviceId,
+                FavoriteType.SERVICE,
+                serviceInfo.getProviderId(),
+                serviceId,
+                FavoriteAction.ADD
+        );
+
+        sendFavoriteInteraction();
     }
 
     public void removeServiceFavorite(Long authId, Long serviceId) {
@@ -178,4 +192,32 @@ public class FavoriteService {
                 .createdAt(favorite.getCreatedAt())
                 .build();
         }
+
+    private void sendFavoriteInteraction() {
+                try {
+                        InteractionSignalRequestDTO request =
+                                InteractionSignalRequestDTO.builder()
+                                        .source("FAVORITE")
+                                        .count(1)
+                                        .build();
+
+                        String response =
+                                recommendationClient.sendInteraction(request);
+
+                        log.info(
+                                "Đã gửi FAVORITE interaction sang Recommendation Service: {}",
+                                response
+                        );
+
+                } catch (Exception exception) {
+                        /*
+                        * Recommendation Service lỗi hoặc đang tắt
+                        * thì thao tác yêu thích vẫn được giữ thành công.
+                        */
+                        log.warn(
+                                "Không gửi được FAVORITE interaction: {}",
+                                exception.getMessage()
+                        );
+                }
+    }
 }
