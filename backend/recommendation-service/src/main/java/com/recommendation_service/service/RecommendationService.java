@@ -536,11 +536,33 @@ public class RecommendationService {
                                 findLowestPrice(service.getPackages())
                         );
 
+                        response.setBookingCount(
+                                service.getBookingCount() != null
+                                        ? service.getBookingCount()
+                                        : 0L
+                        );
+
+                        response.setReviewCount(
+                                service.getRatingCount() != null
+                                        ? service.getRatingCount()
+                                        : 0L
+                        );
+
+                        response.setAverageRating(
+                                service.getRatingAvg() != null
+                                        ? service.getRatingAvg()
+                                        : BigDecimal.ZERO
+                        );
+
                         if (provider != null) {
-                        response.setProviderName(provider.getShopName());
-                        response.setProviderAvatarUrl(provider.getAvatarUrl());
-                        response.setProviderStatus(provider.getStatus());
-                        response.setProviderOpen(provider.getIsOpen());
+                                response.setProviderName(provider.getShopName());
+                                response.setProviderAvatarUrl(provider.getAvatarUrl());
+                                response.setProviderStatus(provider.getStatus());
+                                response.setProviderOpen(provider.getIsOpen());
+
+                                response.setProvinceCode(provider.getProvinceCode());
+                                response.setCommuneCode(provider.getCommuneCode());
+                                response.setAddressText(provider.getAddressText());
                         }
 
                         response.setScore(item.getScore());

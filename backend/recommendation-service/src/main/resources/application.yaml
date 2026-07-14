@@ -13,6 +13,9 @@ eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
@@ -21,18 +24,6 @@ ai:
   recommendation:
     base-url: http://localhost:8001
 
-ocean:
-  service-service:
-    base-url: http://localhost:8082
-
-  provider-service:
-    base-url: http://localhost:8083
-
-  booking-service:
-    base-url: http://localhost:8087
-
-  favorite-service:
-    base-url: http://localhost:8085
-
-  search-service:
-    base-url: http://localhost:8084
+recommendation:
+  retrain:
+    check-interval-ms: 60000

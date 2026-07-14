@@ -8,10 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import com.recommendation_service.dto.SearchRecommendationDTO;
 
-@FeignClient(
-        name = "search-service-client",
-        url = "${ocean.search-service.base-url}"
-)
+@FeignClient(name = "SEARCH-SERVICE")
 public interface SearchServiceClient {
 
     @GetMapping(

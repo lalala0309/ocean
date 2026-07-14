@@ -17,6 +17,10 @@ public class ServiceRecommendationDTO {
     private Long providerId;
 
     private String imageUrl;
+    
+    private Long bookingCount;
+    private Long ratingCount;
+    private BigDecimal ratingAvg;
 
     private List<PackageDTO> packages;
 

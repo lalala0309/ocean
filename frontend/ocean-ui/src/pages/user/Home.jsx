@@ -270,12 +270,11 @@ export default function Home() {
                     : "/service/default-service.png",
                 badge: service.categoryName,
 
-                // API Recommendation hiện chưa trả địa chỉ
-                location: "Đang cập nhật vị trí",
+                location: service.addressText || "Đang cập nhật vị trí",
 
-                // API hiện chưa trả rating và số lượt đặt
-                rating: 0,
-                reviewCount: 0,
+                rating: Number(service.averageRating ?? 0),
+                reviewCount: service.reviewCount ?? 0,
+                bookingCount: service.bookingCount ?? 0,
 
                 price:
                     service.lowestPrice != null

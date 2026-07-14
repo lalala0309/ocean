@@ -393,6 +393,10 @@ public class ServiceManagementService {
 
                                 .imageUrl(service.getImageUrl())
 
+                                .bookingCount(service.getBookingCount())
+                                .ratingCount(service.getRatingCount())
+                                .ratingAvg(service.getRatingAvg())
+
                                 .packages(
                                         packages.stream()
                                                 .map(pkg ->
@@ -456,6 +460,10 @@ public class ServiceManagementService {
                         )
 
                         .imageUrl(service.getImageUrl())
+
+                        .bookingCount(service.getBookingCount())
+                        .ratingCount(service.getRatingCount())
+                        .ratingAvg(service.getRatingAvg())
 
                         .packages(
                                 packages.stream()
