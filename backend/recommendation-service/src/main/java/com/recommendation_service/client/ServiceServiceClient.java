@@ -10,10 +10,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 import java.util.List;
 
-@FeignClient(
-        name = "service-service-client",
-        url = "${ocean.service-service.base-url}"
-)
+@FeignClient(name = "SERVICE-SERVICE")
 public interface ServiceServiceClient {
 
     @GetMapping("/api/services/internal/recommendations")

@@ -237,11 +237,17 @@ export default function Home() {
     const [personalizedServices, setPersonalizedServices] = useState([]);
     const [loadingPersonalized, setLoadingPersonalized] = useState(true);
 
+    const [personalizedPage, setPersonalizedPage] = useState(0);
+    const [hasMorePersonalized, setHasMorePersonalized] = useState(false);
+
     useEffect(() => {
         loadPersonalizedServices();
     }, []);
 
-    const loadPersonalizedServices = async () => {
+    const loadPersonalizedServices = async (
+        page = 0,
+        append = false
+    ) => {
         try {
             const userId = localStorage.getItem("authId");
 
@@ -252,7 +258,7 @@ export default function Home() {
 
             const result = await getPersonalizedRecommendations(
                 userId,
-                0,
+                page,
                 6
             );
 
@@ -270,12 +276,11 @@ export default function Home() {
                     : "/service/default-service.png",
                 badge: service.categoryName,
 
-                // API Recommendation hiện chưa trả địa chỉ
-                location: "Đang cập nhật vị trí",
+                location: service.addressText || "Đang cập nhật vị trí",
 
-                // API hiện chưa trả rating và số lượt đặt
-                rating: 0,
-                reviewCount: 0,
+                rating: Number(service.averageRating ?? 0),
+                reviewCount: service.reviewCount ?? 0,
+                bookingCount: service.bookingCount ?? 0,
 
                 price:
                     service.lowestPrice != null
@@ -301,12 +306,34 @@ export default function Home() {
                 isDiscount: false,
             }));
 
-            setPersonalizedServices(mappedServices);
+            if (append) {
+                setPersonalizedServices(prev => {
+                    const ids = new Set(prev.map(i => i.serviceId));
+
+                    const newItems = mappedServices.filter(
+                        item => !ids.has(item.serviceId)
+                    );
+
+                    return [...prev, ...newItems];
+                });
+            } else {
+                setPersonalizedServices(mappedServices);
+            }
+
+            setPersonalizedPage(page);
+            setHasMorePersonalized(result.hasNext);
         } catch (error) {
             console.error("Load personalized failed", error);
         } finally {
             setLoadingPersonalized(false);
         }
+    };
+
+    const loadMorePersonalized = () => {
+        loadPersonalizedServices(
+            personalizedPage + 1,
+            true
+        );
     };
 
     // Hàm tăng số lượng hiển thị
@@ -329,10 +356,10 @@ export default function Home() {
                         icon={Sparkles}
                         services={personalizedServices}
                         categoryKey="recommended"
-                        currentLimit={visibleLimits.recommended}
-                        onLoadMore={handleLoadMore}
+                        currentLimit={personalizedServices.length}
+                        onLoadMore={loadMorePersonalized}
                         useInfinite={false}
-                        showLoadMore={false}
+                        showLoadMore={hasMorePersonalized}
                     />
 
                     {/* 2. DANH MỤC: GẦN VỊ TRÍ CỦA BẠN */}

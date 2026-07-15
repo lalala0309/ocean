@@ -21,6 +21,8 @@ import org.springframework.web.multipart.MultipartFile;
 import com.booking_service.client.ComplaintClient;
 import com.booking_service.client.ProviderClient;
 import com.booking_service.client.ServiceClient;
+import com.booking_service.client.RecommendationClient;
+import com.booking_service.dto.InteractionSignalRequestDTO;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingRecommendationDTO;
@@ -53,6 +55,7 @@ public class BookingService {
     private final ProviderClient providerClient;
     private final ServiceClient serviceClient;
     private final ComplaintClient complaintClient;
+    private final RecommendationClient recommendationClient;
 
     /**
      * Khách hàng tạo booking mới
@@ -698,6 +701,24 @@ public class BookingService {
                         .serviceId(booking.getServiceId())
                         .packageId(booking.getPackageId())
                         .build());
+
+        try {
+            recommendationClient.sendInteraction(
+
+                    InteractionSignalRequestDTO.builder()
+                            .source("BOOKING")
+                            .count(1)
+                            .build()
+
+            );
+
+        } catch (Exception e) {
+
+            System.err.println(
+                    "Không thể đồng bộ interaction tới Recommendation Service: "
+                            + e.getMessage()
+            );
+        }
     }
 
     /**

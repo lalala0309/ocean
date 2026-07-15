@@ -7,10 +7,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
-@FeignClient(
-        name = "provider-service-client",
-        url = "${ocean.provider-service.base-url}"
-)
+@FeignClient(name = "PROVIDER-SERVICE")
 public interface ProviderServiceClient {
     @GetMapping("/api/providers/internal/by-ids")
     List<ProviderRecommendationDTO> getProvidersByIds(@RequestParam("ids") List<Long> ids);

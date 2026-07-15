@@ -22,6 +22,8 @@ import org.springframework.util.StringUtils;
 
 import com.search_service.client.ProviderClient;
 import com.search_service.client.ServiceClient;
+import com.search_service.client.RecommendationClient;
+import com.search_service.dto.InteractionSignalRequestDTO;
 import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.SearchHistoryResponseDTO;
 import com.search_service.dto.SearchRecommendationDTO;
@@ -48,6 +50,7 @@ public class SearchService {
 
     private final ServiceClient serviceClient;
     private final ProviderClient providerClient;
+    private final RecommendationClient recommendationClient;
     private final SearchHistoryRepository searchHistoryRepository;
     private final SearchHistoryFilterRepository searchHistoryFilterRepository;
     private final PopularSearchRepository popularSearchRepository;
@@ -253,10 +256,13 @@ public class SearchService {
                 userId, request.getPage(), request.getKeyword(), request.getAdminCategoryId(),
                 request.getProvinceCode(), request.getCommuneCode(), shouldSaveHistory);
         if (shouldSaveHistory) {
-            saveSearchHistory(
-                    request,
-                    userId,
-                    results.size());
+                saveSearchHistory(
+                        request,
+                        userId,
+                        results.size()
+                );
+
+                sendSearchInteraction();
         }
 
         int page = request.getPage();
@@ -696,5 +702,33 @@ public class SearchService {
         }
 
         searchHistoryRepository.deleteByUserId(userId);
+    }
+
+    private void sendSearchInteraction() {
+        try {
+                InteractionSignalRequestDTO request =
+                        InteractionSignalRequestDTO.builder()
+                                .source("SEARCH")
+                                .count(1)
+                                .build();
+
+                String response =
+                        recommendationClient.sendInteraction(request);
+
+                log.info(
+                        "Đã gửi SEARCH interaction sang Recommendation Service: {}",
+                        response
+                );
+
+        } catch (Exception exception) {
+                /*
+                * Recommendation Service lỗi hoặc đang tắt
+                * thì chức năng tìm kiếm vẫn hoạt động bình thường.
+                */
+                log.warn(
+                        "Không gửi được SEARCH interaction: {}",
+                        exception.getMessage()
+                );
+        }
     }
 }

@@ -8,10 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import com.recommendation_service.dto.FavoriteRecommendationDTO;
 
-@FeignClient(
-        name = "favorite-service-client",
-        url = "${ocean.favorite-service.base-url}"
-)
+@FeignClient(name = "FAVORITE-SERVICE")
 public interface FavoriteServiceClient {
 
     @GetMapping(
