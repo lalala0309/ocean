@@ -28,6 +28,7 @@ import {
 } from "../../api/ReviewApi";
 import { useAuth } from "../../context/AuthContext";
 import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
+import { recordServiceView } from "../../api/RecommendationApi";
 
 import SimilarServices from "../../components/service/SimilarServices";
 
@@ -156,6 +157,50 @@ export default function ServiceDetail() {
 
                 setServiceDetail(data);
 
+                /*
+                * Chỉ ghi nhận VIEW khi:
+                * - tải dịch vụ thành công;
+                * - người dùng đã đăng nhập;
+                * - có userId;
+                * - có serviceId hợp lệ.
+                *
+                * Backend chịu trách nhiệm chống trùng 30 phút.
+                */
+                const currentUserId =
+                    user?.authId ??
+                    localStorage.getItem("authId");
+
+                const viewedServiceId =
+                    data?.serviceId ??
+                    id;
+
+                if (
+                    currentUserId &&
+                    viewedServiceId
+                ) {
+                    try {
+                        const viewResult =
+                            await recordServiceView(
+                                currentUserId,
+                                viewedServiceId
+                            );
+
+                        console.log(
+                            "RECORD SERVICE VIEW:",
+                            viewResult
+                        );
+                    } catch (viewError) {
+                        /*
+                        * VIEW lỗi không được làm hỏng
+                        * việc hiển thị trang chi tiết.
+                        */
+                        console.error(
+                            "Record service view failed:",
+                            viewError
+                        );
+                    }
+                }
+
                 if (data.providerId) {
                     const providerData = await getPublicProviderProfile(data.providerId);
                     setProvider(providerData);
@@ -182,7 +227,7 @@ export default function ServiceDetail() {
         if (id) {
             fetchService();
         }
-    }, [id]);
+    }, [id, user?.authId]);
 
     useEffect(() => {
         const loadFavoriteStatus = async () => {

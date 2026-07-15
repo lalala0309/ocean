@@ -12,7 +12,14 @@ import { useEffect, useState } from "react";
 import ServiceCard from "../../components/card/ServiceCard";
 import AiChatWidget from "../../components/ai/AiChatWidget";
 
-import { getPersonalizedRecommendations } from "../../api/RecommendationApi";
+import {
+    getAllProvinces,
+    getCommunesByProvince,
+} from "../../api/AreaApi";
+
+import {
+    getPersonalizedRecommendations,
+} from "../../api/RecommendationApi";
 
 // Dữ liệu mẫu gốc cho các gói dịch vụ TẠI NHÀ kèm thông tin chi tiết nhà cung cấp (Provider)
 const MOCK_SERVICES = [
@@ -239,10 +246,72 @@ export default function Home() {
 
     const [personalizedPage, setPersonalizedPage] = useState(0);
     const [hasMorePersonalized, setHasMorePersonalized] = useState(false);
+    const [provinceMap, setProvinceMap] = useState({});
+    const [communeMap, setCommuneMap] = useState({});
+
 
     useEffect(() => {
         loadPersonalizedServices();
     }, []);
+
+    useEffect(() => {
+        const loadProvinces = async () => {
+            try {
+                const data = await getAllProvinces();
+
+                const map = {};
+
+                data.forEach((province) => {
+                    map[province.code] = province.name;
+                });
+
+                setProvinceMap(map);
+            } catch (error) {
+                console.error("Load provinces failed", error);
+            }
+        };
+
+        loadProvinces();
+    }, []);
+
+    useEffect(() => {
+        const loadCommunes = async () => {
+            const provinceCodes = [
+                ...new Set(
+                    personalizedServices
+                        .map((service) => service.provinceCode)
+                        .filter(Boolean)
+                ),
+            ];
+
+            if (provinceCodes.length === 0) {
+                return;
+            }
+
+            try {
+                const communeResults = await Promise.all(
+                    provinceCodes.map((code) =>
+                        getCommunesByProvince(code)
+                    )
+                );
+
+                const map = {};
+
+                communeResults.flat().forEach((commune) => {
+                    map[commune.code] = commune.name;
+                });
+
+                setCommuneMap(map);
+            } catch (error) {
+                console.error(
+                    "Load communes failed",
+                    error
+                );
+            }
+        };
+
+        loadCommunes();
+    }, [personalizedServices]);
 
     const loadPersonalizedServices = async (
         page = 0,
@@ -275,6 +344,9 @@ export default function Home() {
                     ? `${API_BASE_URL}${service.imageUrl}`
                     : "/service/default-service.png",
                 badge: service.categoryName,
+
+                communeCode: service.communeCode,
+                provinceCode: service.provinceCode,
 
                 location: service.addressText || "Đang cập nhật vị trí",
 
@@ -344,6 +416,21 @@ export default function Home() {
         }));
     };
 
+    const personalizedCardServices =
+        personalizedServices.map((service) => ({
+            ...service,
+
+            location:
+                [
+                    communeMap[service.communeCode],
+                    provinceMap[service.provinceCode],
+                ]
+                    .filter(Boolean)
+                    .join(", ") ||
+                service.location ||
+                "Đang cập nhật vị trí",
+        }));
+
     return (
         <>
             <div className="min-h-screen bg-beige/50 pb-12 select-none">
@@ -354,9 +441,9 @@ export default function Home() {
                     <ServiceSection
                         title="Dành riêng cho bạn"
                         icon={Sparkles}
-                        services={personalizedServices}
+                        services={personalizedCardServices}
                         categoryKey="recommended"
-                        currentLimit={personalizedServices.length}
+                        currentLimit={personalizedCardServices.length}
                         onLoadMore={loadMorePersonalized}
                         useInfinite={false}
                         showLoadMore={hasMorePersonalized}

@@ -11,6 +11,11 @@ import {
     getSimilarServices
 } from "../../api/RecommendationApi";
 
+import {
+    getAllProvinces,
+    getCommunesByProvince,
+} from "../../api/AreaApi";
+
 import ServiceCard from "../card/ServiceCard";
 
 const PAGE_SIZE = 6;
@@ -32,6 +37,76 @@ export default function SimilarServices({
 
     const [loadingMore, setLoadingMore] =
         useState(false);
+
+    const [provinceMap, setProvinceMap] =
+        useState({});
+
+    const [communeMap, setCommuneMap] =
+        useState({});
+
+    useEffect(() => {
+        const loadProvinces = async () => {
+            try {
+                const data =
+                    await getAllProvinces();
+
+                const map = {};
+
+                data.forEach((province) => {
+                    map[province.code] =
+                        province.name;
+                });
+
+                setProvinceMap(map);
+            } catch (error) {
+                console.error(
+                    "Load provinces failed:",
+                    error
+                );
+            }
+        };
+
+        loadProvinces();
+    }, []);
+    
+    useEffect(() => {
+        const loadCommunes = async () => {
+            const provinceCodes = [
+                ...new Set(
+                    services
+                        .map((service) => service.provinceCode)
+                        .filter(Boolean)
+                ),
+            ];
+
+            if (provinceCodes.length === 0) {
+                return;
+            }
+
+            try {
+                const communeResults = await Promise.all(
+                    provinceCodes.map((code) =>
+                        getCommunesByProvince(code)
+                    )
+                );
+
+                const map = {};
+
+                communeResults.flat().forEach((commune) => {
+                    map[commune.code] = commune.name;
+                });
+
+                setCommuneMap(map);
+            } catch (error) {
+                console.error(
+                    "Load communes failed:",
+                    error
+                );
+            }
+        };
+
+        loadCommunes();
+    }, [services]);
 
     const mapServicesToCardItems = (
         data
@@ -102,9 +177,18 @@ export default function SimilarServices({
                 },
 
                 location:
-                    service.addressText?.trim()
-                        ? service.addressText
-                        : "Đang cập nhật vị trí",
+                    [
+                        communeMap[
+                            service.communeCode
+                        ],
+                        provinceMap[
+                            service.provinceCode
+                        ],
+                    ]
+                        .filter(Boolean)
+                        .join(", ") ||
+                    service.addressText ||
+                    "Đang cập nhật vị trí",
 
                 rating: Number(
                     service.averageRating ?? 0
@@ -244,6 +328,20 @@ export default function SimilarServices({
         );
     };
 
+    const displayServices = services.map((service) => ({
+        ...service,
+
+        location:
+            [
+                communeMap[service.communeCode],
+                provinceMap[service.provinceCode],
+            ]
+                .filter(Boolean)
+                .join(", ") ||
+            service.addressText ||
+            "Đang cập nhật vị trí",
+    }));
+
     return (
         <div className="bg-white rounded-md border border-[#CBD9E6] p-6">
             <h3 className="text-base font-bold text-[#2F416D]">
@@ -266,12 +364,10 @@ export default function SimilarServices({
             {services.length > 0 && (
                 <>
                     <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-2">
-                        {services.map(
+                        {displayServices.map(
                             (item) => (
                                 <ServiceCard
-                                    key={
-                                        item.serviceId
-                                    }
+                                    key={item.serviceId}
                                     item={item}
                                 />
                             )
