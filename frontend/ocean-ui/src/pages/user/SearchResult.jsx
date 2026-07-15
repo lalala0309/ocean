@@ -7,7 +7,7 @@ import {
     Star,
     X
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
     getAllProvinces,
@@ -116,6 +116,7 @@ export default function SearchResult() {
     const [sortBy, setSortBy] = useState("popular");
     const [selectedCategoryId, setSelectedCategoryId] = useState(categoryParam || "");
     const [showAllProviders, setShowAllProviders] = useState(false);
+    const lastSearchSignatureRef = useRef("");
 
     const [loadingServices, setLoadingServices] = useState(false);
     const [loadingProviders, setLoadingProviders] = useState(false);
@@ -194,10 +195,23 @@ export default function SearchResult() {
     }, [services]);
 
     const fetchServices = useCallback(async () => {
+        const providerIds = providers.map(p => p.profileId);
+        const searchSignature = JSON.stringify({
+            keyword: (queryParam || "").trim(),
+            category: selectedCategoryId || "",
+            province: provinceParam || "",
+            ward: wardParam || "",
+            providerIds: [...providerIds].sort((a, b) => Number(a) - Number(b)),
+        });
+
+        if (lastSearchSignatureRef.current === searchSignature) {
+            return;
+        }
+
+        lastSearchSignatureRef.current = searchSignature;
         setLoadingServices(true);
         setErrorServices(null);
         try {
-            const providerIds = providers.map(p => p.profileId);
             const result = await searchServicesFull({
                 keyword: queryParam,
                 adminCategoryId: selectedCategoryId || null,
@@ -210,6 +224,10 @@ export default function SearchResult() {
             const content = result.content ?? result ?? [];
             setServices(content);
             setTotalElements(result.totalElements ?? content.length);
+
+            if (queryParam?.trim()) {
+                window.dispatchEvent(new CustomEvent("search-history-updated"));
+            }
         } catch (error) {
             ``
             console.error("SEARCH ERROR:", error);

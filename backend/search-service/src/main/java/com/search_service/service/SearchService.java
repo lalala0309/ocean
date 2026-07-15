@@ -432,16 +432,32 @@ public class SearchService {
             String keyword = StringUtils.hasText(request.getKeyword())
                     ? request.getKeyword().trim()
                     : null;
+            String normalizedKeyword = normalizeKeyword(keyword);
+            String category = request.getAdminCategoryId() != null
+                    ? request.getAdminCategoryId().toString()
+                    : null;
+            String fingerprint = buildHistoryFingerprint(
+                    normalizedKeyword,
+                    category,
+                    request.getProvinceCode(),
+                    request.getCommuneCode(),
+                    request.getPriceRange(),
+                    request.getRadiusKm());
+
+            if (shouldSkipDuplicateHistory(userId, fingerprint)) {
+                log.info(
+                        "Bỏ qua lưu lịch sử tìm kiếm trùng lặp. userId={}, keyword={}",
+                        userId,
+                        keyword);
+                return;
+            }
 
             SearchHistory history = new SearchHistory();
 
             history.setUserId(userId);
             history.setKeyword(keyword);
             history.setRadiusKm(request.getRadiusKm());
-            history.setCategory(
-                    request.getAdminCategoryId() != null
-                            ? request.getAdminCategoryId().toString()
-                            : null);
+            history.setCategory(category);
             history.setResultCount(resultCount);
             history.setSearchedAt(LocalDateTime.now());
 
@@ -500,6 +516,51 @@ public class SearchService {
                     request != null ? request.getKeyword() : null,
                     e);
         }
+    }
+
+    private boolean shouldSkipDuplicateHistory(Long userId, String fingerprint) {
+        if (userId == null || !StringUtils.hasText(fingerprint)) {
+            return false;
+        }
+
+        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(20);
+
+        return searchHistoryRepository
+                .findTop20ByUserIdOrderBySearchedAtDesc(userId)
+                .stream()
+                .filter(history -> history.getSearchedAt() != null)
+                .filter(history -> !history.getSearchedAt().isBefore(cutoff))
+                .anyMatch(history -> Objects.equals(
+                        buildHistoryFingerprint(
+                                normalizeKeyword(history.getKeyword()),
+                                history.getCategory(),
+                                null,
+                                null,
+                                null,
+                                history.getRadiusKm()),
+                        fingerprint));
+    }
+
+    private String buildHistoryFingerprint(
+            String keyword,
+            String category,
+            String provinceCode,
+            String communeCode,
+            String priceRange,
+            BigDecimal radiusKm) {
+        return String.join("|",
+                normalizeKeyword(keyword),
+                category == null ? "" : category,
+                provinceCode == null ? "" : provinceCode,
+                communeCode == null ? "" : communeCode,
+                priceRange == null ? "" : priceRange,
+                radiusKm == null ? "" : radiusKm.toPlainString());
+    }
+
+    private String normalizeKeyword(String value) {
+        return StringUtils.hasText(value)
+                ? value.trim().toLowerCase()
+                : null;
     }
 
     private void addFilter(

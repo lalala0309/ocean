@@ -3,6 +3,7 @@ import apiClient from "./apiClient";
 const getSearchAuthHeaders = () => {
     const token = localStorage.getItem("token");
     const authId = localStorage.getItem("authId");
+    const userId = localStorage.getItem("userId") || localStorage.getItem("id");
 
     return {
         ...(token
@@ -11,6 +12,10 @@ const getSearchAuthHeaders = () => {
 
         ...(authId
             ? { "X-Auth-Id": authId }
+            : {}),
+
+        ...(userId
+            ? { "X-User-Id": userId }
             : {}),
     };
 };

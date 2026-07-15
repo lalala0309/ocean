@@ -30,6 +30,9 @@ public interface SearchHistoryRepository extends JpaRepository<SearchHistory, Lo
     List<SearchHistory> findTop10ByUserIdOrderBySearchedAtDesc(
             Long userId);
 
+    List<SearchHistory> findTop20ByUserIdOrderBySearchedAtDesc(
+            Long userId);
+
     Page<SearchHistory> findByUserIdOrderBySearchedAtDesc(
             Long userId,
             Pageable pageable);

@@ -47,6 +47,8 @@ export default function Topbar() {
     const [hasMoreSearchHistory, setHasMoreSearchHistory] = useState(true);
 
     const searchHistoryContainerRef = useRef(null);
+    const loadingSearchHistoryRef = useRef(false);
+    const SEARCH_HISTORY_PAGE_SIZE = 10;
 
     useEffect(() => {
         const authId = localStorage.getItem("authId");
@@ -122,10 +124,20 @@ export default function Topbar() {
             loadUnreadChatCount();
         };
 
+        const handleSearchHistoryUpdated = () => {
+            if (!localStorage.getItem("authId")) return;
+
+            setSearchHistoryPage(0);
+            setHasMoreSearchHistory(true);
+            loadSearchHistory({ page: 0, reset: true });
+        };
+
         window.addEventListener("ocean-chat-read", handleChatRead);
+        window.addEventListener("search-history-updated", handleSearchHistoryUpdated);
 
         return () => {
             window.removeEventListener("ocean-chat-read", handleChatRead);
+            window.removeEventListener("search-history-updated", handleSearchHistoryUpdated);
         };
     }, []);
 
@@ -169,6 +181,21 @@ export default function Topbar() {
         }
     };
 
+    const dedupeHistoryItems = (items = []) => {
+        const seen = new Set();
+
+        return items.filter((item) => {
+            const id = item?.historyId != null ? String(item.historyId) : null;
+
+            if (!id || seen.has(id)) {
+                return false;
+            }
+
+            seen.add(id);
+            return true;
+        });
+    };
+
     const loadSearchHistory = async ({
         page = 0,
         reset = false,
@@ -181,14 +208,15 @@ export default function Topbar() {
             return;
         }
 
-        if (loadingSearchHistory) return;
+        if (loadingSearchHistoryRef.current) return;
 
         try {
+            loadingSearchHistoryRef.current = true;
             setLoadingSearchHistory(true);
 
             const data = await getMySearchHistory({
                 page,
-                size: 10,
+                size: SEARCH_HISTORY_PAGE_SIZE,
             });
 
             const content = Array.isArray(data?.content)
@@ -196,26 +224,16 @@ export default function Topbar() {
                 : [];
 
             setSearchHistory((prev) => {
-                if (reset) {
-                    return content;
-                }
+                const merged = reset
+                    ? content
+                    : [...prev, ...content];
 
-                const merged = [...prev, ...content];
-
-                return merged.filter(
-                    (item, index, array) =>
-                        array.findIndex(
-                            (other) =>
-                                other.historyId === item.historyId
-                        ) === index
-                );
+                const nextItems = dedupeHistoryItems(merged);
+                return nextItems.slice(0, SEARCH_HISTORY_PAGE_SIZE * (page + 1));
             });
 
             setSearchHistoryPage(page);
-
-            setHasMoreSearchHistory(
-                data?.last === false
-            );
+            setHasMoreSearchHistory(data?.last === false);
         } catch (error) {
             console.error(
                 "LOAD SEARCH HISTORY ERROR:",
@@ -228,6 +246,7 @@ export default function Topbar() {
 
             setHasMoreSearchHistory(false);
         } finally {
+            loadingSearchHistoryRef.current = false;
             setLoadingSearchHistory(false);
         }
     };
@@ -796,10 +815,12 @@ export default function Topbar() {
                                                                     );
 
                                                                     setSearchHistory((prev) =>
-                                                                        prev.filter(
-                                                                            (history) =>
-                                                                                history.historyId !==
-                                                                                item.historyId
+                                                                        dedupeHistoryItems(
+                                                                            prev.filter(
+                                                                                (history) =>
+                                                                                    history.historyId !==
+                                                                                    item.historyId
+                                                                            )
                                                                         )
                                                                     );
                                                                 } catch (error) {

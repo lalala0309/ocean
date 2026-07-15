@@ -24,16 +24,20 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { getProviderProfile } from "../../api/ProviderApi";
 import {
+    createPackageDiscount,
     createProviderServiceCategory,
     createService,
     createServicePackage,
+    deletePackageDiscount,
     deleteProviderServiceCategory,
     deleteService,
     deleteServiceImage,
     deleteServicePackage,
     getCategoriesByProvider,
+    getPackageDiscounts,
     getPackagesByService,
     getServiceById,
+    updatePackageDiscount,
     updateProviderServiceCategory,
     updateService,
     updateServicePackage,
@@ -793,6 +797,18 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     const [packageFormMode, setPackageFormMode] = useState(null);
     const [currentPackage, setCurrentPackage] = useState(emptyPackage);
     const [savingPackage, setSavingPackage] = useState(false);
+    const [discounts, setDiscounts] = useState([]);
+    const [discountLoading, setDiscountLoading] = useState(false);
+    const [discountForm, setDiscountForm] = useState({
+        packageDiscountId: null,
+        scope: "PACKAGE",
+        discountType: "PERCENT",
+        value: "",
+        startAt: "",
+        endAt: "",
+        isActive: true,
+    });
+    const [discountFormMode, setDiscountFormMode] = useState(null);
 
     const filteredServices = selectedCategoryId === "all"
         ? services
@@ -805,7 +821,7 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     }, [activeServiceObj]);
 
     useEffect(() => {
-        if (!selectedServiceId) { setPackages([]); return; }
+        if (!selectedServiceId) { setPackages([]); setDiscounts([]); return; }
         const load = async () => {
             try {
                 setPackagesLoading(true);
@@ -819,6 +835,37 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         };
         load();
     }, [selectedServiceId]);
+
+    useEffect(() => {
+        if (!currentPackage.packageId) {
+            setDiscounts([]);
+            setDiscountFormMode(null);
+            setDiscountForm({
+                packageDiscountId: null,
+                scope: "PACKAGE",
+                discountType: "PERCENT",
+                value: "",
+                startAt: "",
+                endAt: "",
+                isActive: true,
+            });
+            return;
+        }
+
+        const loadDiscounts = async () => {
+            try {
+                setDiscountLoading(true);
+                const data = await getPackageDiscounts(currentPackage.packageId);
+                setDiscounts(data);
+            } catch (err) {
+                console.error("Lỗi tải giảm giá:", err);
+            } finally {
+                setDiscountLoading(false);
+            }
+        };
+
+        loadDiscounts();
+    }, [currentPackage.packageId]);
 
     const resetImageState = () => {
         setThumbnail({ file: null, preview: "" });
@@ -953,6 +1000,16 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     const resetPackageForm = () => {
         setPackageFormMode(null);
         setCurrentPackage(emptyPackage);
+        setDiscounts([]);
+        setDiscountFormMode(null);
+        setDiscountForm({
+            packageDiscountId: null,
+            discountType: "PERCENT",
+            value: "",
+            startAt: "",
+            endAt: "",
+            isActive: true,
+        });
     };
 
     const openEditPackageForm = (pkg, e) => {
@@ -967,6 +1024,15 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
             isActive: pkg.isActive !== false,
         });
         setPackageFormMode("edit");
+        setDiscountFormMode(null);
+        setDiscountForm({
+            packageDiscountId: null,
+            discountType: "PERCENT",
+            value: "",
+            startAt: "",
+            endAt: "",
+            isActive: true,
+        });
     };
 
     const handleSavePackage = async (e) => {
@@ -1010,6 +1076,90 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         } catch (err) {
             console.error("Lỗi xóa gói:", err);
             alert("Có lỗi xảy ra khi xóa gói.");
+        }
+    };
+
+    const resetDiscountForm = () => {
+        setDiscountFormMode(null);
+        setDiscountForm({
+            packageDiscountId: null,
+            scope: "PACKAGE",
+            discountType: "PERCENT",
+            value: "",
+            startAt: "",
+            endAt: "",
+            isActive: true,
+        });
+    };
+
+    const openAddDiscountForm = (scope = "PACKAGE") => {
+        setDiscountFormMode("add");
+        setDiscountForm({
+            packageDiscountId: null,
+            scope,
+            discountType: "PERCENT",
+            value: "",
+            startAt: "",
+            endAt: "",
+            isActive: true,
+        });
+    };
+
+    const openEditDiscountForm = (discount) => {
+        setDiscountFormMode("edit");
+        setDiscountForm({
+            packageDiscountId: discount.packageDiscountId,
+            scope: discount.scope || "PACKAGE",
+            discountType: discount.discountType || "PERCENT",
+            value: discount.value ?? "",
+            startAt: discount.startAt ? discount.startAt.slice(0, 16) : "",
+            endAt: discount.endAt ? discount.endAt.slice(0, 16) : "",
+            isActive: discount.isActive !== false,
+        });
+    };
+
+    const handleSaveDiscount = async (e) => {
+        e.preventDefault();
+        if (!selectedServiceId) return;
+        if (discountForm.scope === "PACKAGE" && !currentPackage.packageId) {
+            alert("Vui lòng lưu gói dịch vụ trước khi tạo giảm giá cho 1 gói.");
+            return;
+        }
+
+        try {
+            const payload = {
+                packageId: discountForm.scope === "SERVICE" ? null : currentPackage.packageId,
+                serviceId: discountForm.scope === "SERVICE" ? Number(selectedServiceId) : null,
+                scope: discountForm.scope,
+                discountType: discountForm.discountType,
+                value: Number(discountForm.value),
+                startAt: discountForm.startAt ? new Date(discountForm.startAt).toISOString() : null,
+                endAt: discountForm.endAt ? new Date(discountForm.endAt).toISOString() : null,
+                isActive: discountForm.isActive !== false,
+            };
+
+            if (discountFormMode === "edit") {
+                const updated = await updatePackageDiscount(discountForm.packageDiscountId, payload);
+                setDiscounts(prev => prev.map(d => d.packageDiscountId === updated.packageDiscountId ? updated : d));
+            } else {
+                const created = await createPackageDiscount(payload);
+                setDiscounts(prev => [...prev, created]);
+            }
+            resetDiscountForm();
+        } catch (err) {
+            console.error("Lỗi lưu giảm giá:", err);
+            alert("Có lỗi xảy ra khi lưu giảm giá.");
+        }
+    };
+
+    const handleDeleteDiscount = async (packageDiscountId) => {
+        if (!window.confirm("Xóa giảm giá này?")) return;
+        try {
+            await deletePackageDiscount(packageDiscountId);
+            setDiscounts(prev => prev.filter(d => d.packageDiscountId !== packageDiscountId));
+        } catch (err) {
+            console.error("Lỗi xóa giảm giá:", err);
+            alert("Có lỗi xảy ra khi xóa giảm giá.");
         }
     };
 
@@ -1468,6 +1618,134 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                                 </button>
                                             </div>
                                         </form>
+
+                                        <div className="mt-4 border-t border-sky/20 pt-3">
+                                            <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 mb-2">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <div>
+                                                        <div className="text-[10px] font-black uppercase tracking-wide text-navy">Tạo giảm giá nhanh</div>
+                                                        <p className="text-[9px] text-slate-600 mt-0.5">Chọn ngay kiểu áp dụng cho 1 gói hoặc toàn bộ dịch vụ.</p>
+                                                    </div>
+                                                    <div className="flex gap-1.5">
+                                                        <button type="button" onClick={() => openAddDiscountForm("PACKAGE")}
+                                                            className="px-2 py-1 rounded-lg border border-navy bg-white text-[9px] font-semibold text-navy hover:bg-beige">
+                                                            1 gói
+                                                        </button>
+                                                        <button type="button" onClick={() => openAddDiscountForm("SERVICE")}
+                                                            className="px-2 py-1 rounded-lg border border-teal bg-teal/10 text-[9px] font-semibold text-teal hover:bg-teal/20">
+                                                            Toàn dịch vụ
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="flex items-center justify-between mb-2">
+                                                <h4 className="text-[11px] font-bold text-navy uppercase tracking-wide">Giảm giá cho gói / dịch vụ</h4>
+                                                {selectedServiceId && (
+                                                    <button type="button" onClick={discountFormMode ? resetDiscountForm : () => openAddDiscountForm("PACKAGE")}
+                                                        className="px-2.5 py-1 rounded-lg border border-sky text-[10px] font-semibold text-navy hover:bg-beige">
+                                                        {discountFormMode ? "Đóng" : "+ Thêm giảm giá"}
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {discountFormMode && selectedServiceId && (
+                                                <form onSubmit={handleSaveDiscount} className="space-y-2 rounded-lg border border-sky/40 bg-beige/20 p-3">
+                                                    <div className="space-y-1.5">
+                                                        <label className="text-[10px] font-bold text-navy block">Phạm vi giảm giá</label>
+                                                        <div className="flex gap-2">
+                                                            <button type="button" onClick={() => setDiscountForm({ ...discountForm, scope: "PACKAGE" })}
+                                                                className={`flex-1 rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition ${discountForm.scope === "PACKAGE" ? "border-navy bg-navy text-white" : "border-sky bg-white text-navy hover:bg-beige"}`}>
+                                                                Cho 1 gói
+                                                            </button>
+                                                            <button type="button" onClick={() => setDiscountForm({ ...discountForm, scope: "SERVICE" })}
+                                                                className={`flex-1 rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition ${discountForm.scope === "SERVICE" ? "border-teal bg-teal text-white" : "border-sky bg-white text-navy hover:bg-beige"}`}>
+                                                                Cho toàn dịch vụ
+                                                            </button>
+                                                        </div>
+                                                        <p className="text-[9px] text-slate-500">{discountForm.scope === "SERVICE" ? "Giảm giá sẽ được áp dụng cho tất cả gói trong dịch vụ hiện tại." : currentPackage.packageId ? "Giảm giá chỉ áp dụng cho gói hiện tại." : "Lưu gói trước để tạo giảm giá cho 1 gói."}</p>
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-bold text-navy block">Loại giảm giá</label>
+                                                        <select value={discountForm.discountType}
+                                                            onChange={(e) => setDiscountForm({ ...discountForm, discountType: e.target.value })}
+                                                            className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none">
+                                                            <option value="PERCENT">Phần trăm</option>
+                                                            <option value="FIXED">Cố định</option>
+                                                        </select>
+                                                    </div>
+                                                    <div>
+                                                        <label className="text-[10px] font-bold text-navy block">Giá trị</label>
+                                                        <input type="number" min="0" step="0.01" placeholder={discountForm.discountType === "PERCENT" ? "10" : "50000"}
+                                                            value={discountForm.value}
+                                                            onChange={(e) => setDiscountForm({ ...discountForm, value: e.target.value })}
+                                                            className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none" required />
+                                                    </div>
+                                                    <div className="grid grid-cols-2 gap-2">
+                                                        <div>
+                                                            <label className="text-[10px] font-bold text-navy block">Bắt đầu</label>
+                                                            <input type="datetime-local" value={discountForm.startAt}
+                                                                onChange={(e) => setDiscountForm({ ...discountForm, startAt: e.target.value })}
+                                                                className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none" />
+                                                        </div>
+                                                        <div>
+                                                            <label className="text-[10px] font-bold text-navy block">Kết thúc</label>
+                                                            <input type="datetime-local" value={discountForm.endAt}
+                                                                onChange={(e) => setDiscountForm({ ...discountForm, endAt: e.target.value })}
+                                                                className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none" />
+                                                        </div>
+                                                    </div>
+                                                    <div className="flex items-center justify-between">
+                                                        <label className="flex items-center gap-2 text-[10px] font-semibold text-navy">
+                                                            <input type="checkbox" checked={discountForm.isActive}
+                                                                onChange={(e) => setDiscountForm({ ...discountForm, isActive: e.target.checked })} />
+                                                            Kích hoạt
+                                                        </label>
+                                                        <div className="flex gap-2">
+                                                            <button type="button" onClick={resetDiscountForm}
+                                                                className="px-2.5 py-1 rounded border border-sky text-[10px] font-semibold text-teal hover:bg-white">Hủy</button>
+                                                            <button type="submit"
+                                                                className="px-2.5 py-1 rounded bg-navy text-[10px] font-semibold text-white hover:bg-teal">
+                                                                {discountFormMode === "edit" ? "Cập nhật" : "Lưu"}
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </form>
+                                            )}
+
+                                            {discountLoading ? (
+                                                <div className="text-center py-3 text-[10px] text-slate-400">Đang tải giảm giá...</div>
+                                            ) : discounts.length === 0 ? (
+                                                <div className="text-center py-3 text-[10px] text-slate-400">Chưa có giảm giá nào cho gói này.</div>
+                                            ) : (
+                                                <div className="space-y-2 mt-2">
+                                                    {discounts.map((discount) => (
+                                                        <div key={discount.packageDiscountId} className="rounded-lg border border-sky/40 bg-white p-2.5">
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <div>
+                                                                    <div className="text-[11px] font-bold text-navy">
+                                                                        {discount.scope === "SERVICE" ? "Áp dụng toàn dịch vụ" : "Áp dụng 1 gói"} • {discount.discountType === "FIXED" ? "Giảm cố định" : "Giảm phần trăm"} - {Number(discount.value).toLocaleString("vi-VN")}{discount.discountType === "PERCENT" ? "%" : "₫"}
+                                                                    </div>
+                                                                    <div className="text-[10px] text-slate-500">
+                                                                        {discount.startAt ? new Date(discount.startAt).toLocaleString("vi-VN") : "Không giới hạn"} → {discount.endAt ? new Date(discount.endAt).toLocaleString("vi-VN") : "Không giới hạn"}
+                                                                    </div>
+                                                                </div>
+                                                                <div className="flex items-center gap-1">
+                                                                    <button type="button" onClick={() => openEditDiscountForm(discount)}
+                                                                        className="w-6 h-6 rounded border border-sky text-navy flex items-center justify-center hover:bg-beige">
+                                                                        <Pencil size={10} />
+                                                                    </button>
+                                                                    <button type="button" onClick={() => handleDeleteDiscount(discount.packageDiscountId)}
+                                                                        className="w-6 h-6 rounded border border-red-100 text-red-500 flex items-center justify-center hover:bg-red-50">
+                                                                        <Trash2 size={10} />
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
 
                                     <div className="col-span-12 lg:col-span-7 bg-white border border-sky rounded-md p-4 shadow-sm">
