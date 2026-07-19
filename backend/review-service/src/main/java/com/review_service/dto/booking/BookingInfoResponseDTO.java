@@ -19,4 +19,5 @@ public class BookingInfoResponseDTO {
     private Long packageId;
     private String packageName;
     private String status;
+    private Long employeeId;
 }

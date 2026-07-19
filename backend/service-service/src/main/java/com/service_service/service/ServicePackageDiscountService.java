@@ -3,11 +3,13 @@ package com.service_service.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
+import com.service_service.dto.ServiceDiscountSummaryDTO;
 import com.service_service.dto.ServicePackageDiscountRequestDTO;
 import com.service_service.dto.ServicePackageDiscountResponseDTO;
 import com.service_service.entity.ServicePackage;
@@ -52,8 +54,11 @@ public class ServicePackageDiscountService {
 
         Long serviceId = targetPackage.getService().getServiceId();
 
-        return discountRepository
-                .findRelevantDiscounts(packageId, serviceId)
+        return discountRepository.findRelevantDiscounts(
+                packageId,
+                serviceId,
+                DiscountScope.PACKAGE,
+                DiscountScope.SERVICE)
                 .stream()
                 .map(discount -> toDTO(discount, targetPackage))
                 .toList();
@@ -81,7 +86,8 @@ public class ServicePackageDiscountService {
 
         List<ServicePackageDiscount> packageDiscounts = discountRepository.findActivePackageDiscounts(
                 packageId,
-                now);
+                now,
+                DiscountScope.PACKAGE);
 
         if (!packageDiscounts.isEmpty()) {
             return Optional.of(
@@ -92,7 +98,8 @@ public class ServicePackageDiscountService {
 
         List<ServicePackageDiscount> serviceDiscounts = discountRepository.findActiveServiceDiscounts(
                 serviceId,
-                now);
+                now,
+                DiscountScope.SERVICE);
 
         if (!serviceDiscounts.isEmpty()) {
             return Optional.of(
@@ -100,6 +107,185 @@ public class ServicePackageDiscountService {
         }
 
         return Optional.empty();
+    }
+
+    private record PackagePriceResult(
+            ServicePackage servicePackage,
+            ServicePackageDiscount discount,
+            BigDecimal originalPrice,
+            BigDecimal finalPrice) {
+    }
+
+    @Transactional
+    public ServiceDiscountSummaryDTO getServiceDiscountSummary(Long serviceId) {
+        getServiceOrThrow(serviceId);
+
+        List<ServicePackage> packages = packageRepository
+                .findByService_ServiceIdOrderByCreatedAtAsc(
+                        serviceId)
+                .stream()
+                .filter(packageItem -> Boolean.TRUE.equals(
+                        packageItem.getIsActive()))
+                .filter(packageItem -> packageItem.getBasePrice() != null
+                        && packageItem
+                                .getBasePrice()
+                                .compareTo(
+                                        BigDecimal.ZERO) >= 0)
+                .toList();
+
+        if (packages.isEmpty()) {
+            return ServiceDiscountSummaryDTO.builder()
+                    .serviceId(serviceId)
+                    .hasDiscount(false)
+                    .originalMinPrice(null)
+                    .discountedMinPrice(null)
+                    .build();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        List<PackagePriceResult> priceResults = packages.stream()
+                .map(packageItem -> calculatePackagePriceResult(
+                        packageItem,
+                        now))
+                .toList();
+
+        /*
+         * Package có giá cuối thấp nhất.
+         */
+        PackagePriceResult cheapestResult = priceResults.stream()
+                .min(
+                        Comparator.comparing(
+                                PackagePriceResult::finalPrice))
+                .orElse(null);
+
+        if (cheapestResult == null) {
+            return ServiceDiscountSummaryDTO.builder()
+                    .serviceId(serviceId)
+                    .hasDiscount(false)
+                    .build();
+        }
+
+        ServicePackageDiscount appliedDiscount = cheapestResult.discount();
+
+        boolean hasDiscount = appliedDiscount != null
+                && cheapestResult
+                        .finalPrice()
+                        .compareTo(
+                                cheapestResult.originalPrice()) < 0;
+
+        return ServiceDiscountSummaryDTO.builder()
+                .serviceId(serviceId)
+
+                .hasDiscount(hasDiscount)
+
+                .discountScope(
+                        hasDiscount
+                                ? appliedDiscount.getScope()
+                                : null)
+
+                .discountType(
+                        hasDiscount
+                                ? appliedDiscount.getDiscountType()
+                                : null)
+
+                .discountValue(
+                        hasDiscount
+                                ? appliedDiscount.getValue()
+                                : null)
+
+                .originalMinPrice(
+                        cheapestResult.originalPrice())
+
+                .discountedMinPrice(
+                        cheapestResult.finalPrice())
+
+                .build();
+    }
+
+    private PackagePriceResult calculatePackagePriceResult(
+            ServicePackage servicePackage,
+            LocalDateTime now) {
+        BigDecimal originalPrice = servicePackage.getBasePrice() != null
+                ? servicePackage.getBasePrice()
+                : BigDecimal.ZERO;
+
+        ServicePackageDiscount appliedDiscount = findApplicableDiscount(
+                servicePackage,
+                now);
+
+        if (appliedDiscount == null) {
+            return new PackagePriceResult(
+                    servicePackage,
+                    null,
+                    originalPrice.setScale(
+                            2,
+                            RoundingMode.HALF_UP),
+                    originalPrice.setScale(
+                            2,
+                            RoundingMode.HALF_UP));
+        }
+
+        BigDecimal discountAmount = calculateDiscountAmount(
+                originalPrice,
+                appliedDiscount);
+
+        BigDecimal finalPrice = originalPrice.subtract(
+                discountAmount);
+
+        if (finalPrice.compareTo(
+                BigDecimal.ZERO) < 0) {
+            finalPrice = BigDecimal.ZERO;
+        }
+
+        return new PackagePriceResult(
+                servicePackage,
+                appliedDiscount,
+                originalPrice.setScale(
+                        2,
+                        RoundingMode.HALF_UP),
+                finalPrice.setScale(
+                        2,
+                        RoundingMode.HALF_UP));
+    }
+
+    private ServicePackageDiscount findApplicableDiscount(
+            ServicePackage servicePackage,
+            LocalDateTime now) {
+        /*
+         * Ưu tiên giảm riêng cho package.
+         */
+        List<ServicePackageDiscount> packageDiscounts = discountRepository
+                .findActivePackageDiscounts(
+                        servicePackage.getPackageId(),
+                        now,
+                        DiscountScope.PACKAGE);
+
+        if (!packageDiscounts.isEmpty()) {
+            return packageDiscounts.get(0);
+        }
+
+        if (servicePackage.getService() == null) {
+            return null;
+        }
+
+        /*
+         * Nếu package không có giảm riêng,
+         * dùng giảm toàn service.
+         */
+        List<ServicePackageDiscount> serviceDiscounts = discountRepository
+                .findActiveServiceDiscounts(
+                        servicePackage
+                                .getService()
+                                .getServiceId(),
+                        now,
+                        DiscountScope.SERVICE);
+
+        if (!serviceDiscounts.isEmpty()) {
+            return serviceDiscounts.get(0);
+        }
+
+        return null;
     }
 
     /**

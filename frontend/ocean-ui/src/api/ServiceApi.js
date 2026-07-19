@@ -228,20 +228,66 @@ export const deleteServicePackage = async (packageId) => {
         }
     );
 };
+// ── SERVICE PACKAGE DISCOUNTS ────────────────────────────────────────────────
 
-export const getPackageDiscounts = async (packageId) => {
-    const token = localStorage.getItem("token");
+// Lấy tất cả giảm giá liên quan đến một package
+export const getPackageDiscounts = async (
+    packageId
+) => {
+    const token =
+        localStorage.getItem("token");
+
     const response = await apiClient.get(
         `/api/service-package-discounts/package/${packageId}`,
         {
             headers: authHeaders(token),
         }
     );
+
     return response.data;
 };
 
-export const createPackageDiscount = async (payload) => {
-    const token = localStorage.getItem("token");
+// Lấy tất cả giảm giá thuộc một service
+export const getServiceDiscounts = async (
+    serviceId
+) => {
+    const token =
+        localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `/api/service-package-discounts/service/${serviceId}`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+// Lấy giảm giá đang áp dụng cho package
+export const getActivePackageDiscount = async (
+    packageId
+) => {
+    const token =
+        localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `/api/service-package-discounts/package/${packageId}/active`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data || null;
+};
+
+// Tạo giảm giá
+export const createPackageDiscount = async (
+    payload
+) => {
+    const token =
+        localStorage.getItem("token");
+
     const response = await apiClient.post(
         "/api/service-package-discounts",
         payload,
@@ -249,11 +295,18 @@ export const createPackageDiscount = async (payload) => {
             headers: authHeaders(token),
         }
     );
+
     return response.data;
 };
 
-export const updatePackageDiscount = async (packageDiscountId, payload) => {
-    const token = localStorage.getItem("token");
+// Cập nhật giảm giá
+export const updatePackageDiscount = async (
+    packageDiscountId,
+    payload
+) => {
+    const token =
+        localStorage.getItem("token");
+
     const response = await apiClient.put(
         `/api/service-package-discounts/${packageDiscountId}`,
         payload,
@@ -261,11 +314,38 @@ export const updatePackageDiscount = async (packageDiscountId, payload) => {
             headers: authHeaders(token),
         }
     );
+
     return response.data;
 };
 
-export const deletePackageDiscount = async (packageDiscountId) => {
-    const token = localStorage.getItem("token");
+// Bật hoặc tắt giảm giá
+export const updatePackageDiscountStatus = async (
+    packageDiscountId,
+    isActive
+) => {
+    const token =
+        localStorage.getItem("token");
+
+    const response = await apiClient.patch(
+        `/api/service-package-discounts/${packageDiscountId}/status`,
+        {
+            isActive,
+        },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+// Xóa giảm giá
+export const deletePackageDiscount = async (
+    packageDiscountId
+) => {
+    const token =
+        localStorage.getItem("token");
+
     await apiClient.delete(
         `/api/service-package-discounts/${packageDiscountId}`,
         {

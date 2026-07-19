@@ -8,18 +8,17 @@ import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.service_service.dto.ServiceDiscountSummaryDTO;
 import com.service_service.dto.ServiceImageDTO;
+import com.service_service.dto.ServiceRecommendationDTO;
 import com.service_service.dto.ServiceRequestDTO;
 import com.service_service.dto.ServiceResponseDTO;
-import com.service_service.dto.ServiceRecommendationDTO;
-
 import com.service_service.entity.ServiceCategory;
 import com.service_service.entity.ServicePackage;
-
 import com.service_service.repository.ServiceCategoryRepository;
 import com.service_service.repository.ServiceImageRepository;
-import com.service_service.repository.ServiceRepository;
 import com.service_service.repository.ServicePackageRepository;
+import com.service_service.repository.ServiceRepository;
 
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +32,7 @@ public class ServiceManagementService {
     private final ServiceImageRepository serviceImageRepository;
     private final FileUploadService fileUploadService;
     private final ServicePackageRepository servicePackageRepository;
+    private final ServicePackageDiscountService servicePackageDiscountService;
 
     // ── Lấy tất cả dịch vụ theo categoryId ───────────────────────────────────
     public List<ServiceResponseDTO> getServicesByCategory(Long categoryId) {
@@ -139,6 +139,11 @@ public class ServiceManagementService {
                 "serviceId=" + s.getServiceId()
                         + ", categoryId=" + (s.getCategory() != null ? s.getCategory().getCategoryId() : null)
                         + ", providerId=" + providerId);
+
+        ServiceDiscountSummaryDTO discountSummary = servicePackageDiscountService
+                .getServiceDiscountSummary(
+                        s.getServiceId());
+
         return ServiceResponseDTO.builder()
                 .serviceId(s.getServiceId())
 
@@ -228,7 +233,33 @@ public class ServiceManagementService {
                         s.getRating5Count() != null
                                 ? s.getRating5Count()
                                 : 0L)
+                .hasDiscount(
+                        Boolean.TRUE.equals(
+                                discountSummary
+                                        .getHasDiscount()))
 
+                .discountScope(
+                        discountSummary.getDiscountScope() != null
+                                ? discountSummary
+                                        .getDiscountScope()
+                                        .name()
+                                : null)
+
+                .discountType(
+                        discountSummary.getDiscountType() != null
+                                ? discountSummary
+                                        .getDiscountType()
+                                        .name()
+                                : null)
+
+                .discountValue(
+                        discountSummary.getDiscountValue())
+
+                .originalMinPrice(
+                        discountSummary.getOriginalMinPrice())
+
+                .discountedMinPrice(
+                        discountSummary.getDiscountedMinPrice())
                 .isActive(s.getIsActive())
                 .createdAt(s.getCreatedAt())
                 .updatedAt(s.getUpdatedAt())
@@ -350,77 +381,62 @@ public class ServiceManagementService {
     }
 
     public List<ServiceRecommendationDTO> getRecommendationServicesByIds(
-                List<Long> serviceIds
-        ) {
+            List<Long> serviceIds) {
         if (serviceIds == null || serviceIds.isEmpty()) {
-                return List.of();
+            return List.of();
         }
 
-        List<com.service_service.entity.Service> services =
-                serviceRepository.findByServiceIdIn(serviceIds);
+        List<com.service_service.entity.Service> services = serviceRepository.findByServiceIdIn(serviceIds);
 
         return services.stream()
                 .map(service -> {
 
-                        List<ServicePackage> packages =
-                                servicePackageRepository
-                                        .findByService_ServiceIdOrderByCreatedAtAsc(
-                                                service.getServiceId()
-                                        );
+                    List<ServicePackage> packages = servicePackageRepository
+                            .findByService_ServiceIdOrderByCreatedAtAsc(
+                                    service.getServiceId());
 
-                        return ServiceRecommendationDTO.builder()
-                                .serviceId(service.getServiceId())
-                                .serviceName(service.getName())
-                                .description(service.getDescription())
+                    return ServiceRecommendationDTO.builder()
+                            .serviceId(service.getServiceId())
+                            .serviceName(service.getName())
+                            .description(service.getDescription())
 
-                                .categoryId(
-                                        service.getCategory() != null
-                                                ? service.getCategory().getCategoryId()
-                                                : null
-                                )
+                            .categoryId(
+                                    service.getCategory() != null
+                                            ? service.getCategory().getCategoryId()
+                                            : null)
 
-                                .categoryName(
-                                        service.getCategory() != null
-                                                ? service.getCategory().getName()
-                                                : null
-                                )
+                            .categoryName(
+                                    service.getCategory() != null
+                                            ? service.getCategory().getName()
+                                            : null)
 
-                                .providerId(
-                                        service.getCategory() != null
-                                                ? service.getCategory().getProvider()
-                                                : null
-                                )
+                            .providerId(
+                                    service.getCategory() != null
+                                            ? service.getCategory().getProvider()
+                                            : null)
 
-                                .imageUrl(service.getImageUrl())
+                            .imageUrl(service.getImageUrl())
 
-                                .bookingCount(service.getBookingCount())
-                                .ratingCount(service.getRatingCount())
-                                .ratingAvg(service.getRatingAvg())
+                            .bookingCount(service.getBookingCount())
+                            .ratingCount(service.getRatingCount())
+                            .ratingAvg(service.getRatingAvg())
 
-                                .packages(
-                                        packages.stream()
-                                                .map(pkg ->
-                                                        ServiceRecommendationDTO
-                                                                .PackageDTO
-                                                                .builder()
-                                                                .packageId(
-                                                                        pkg.getPackageId()
-                                                                )
-                                                                .packageName(
-                                                                        pkg.getName()
-                                                                )
-                                                                .packageDescription(
-                                                                        pkg.getDescription()
-                                                                )
-                                                                .price(
-                                                                        pkg.getBasePrice()
-                                                                )
-                                                                .build()
-                                                )
-                                                .toList()
-                                )
+                            .packages(
+                                    packages.stream()
+                                            .map(pkg -> ServiceRecommendationDTO.PackageDTO
+                                                    .builder()
+                                                    .packageId(
+                                                            pkg.getPackageId())
+                                                    .packageName(
+                                                            pkg.getName())
+                                                    .packageDescription(
+                                                            pkg.getDescription())
+                                                    .price(
+                                                            pkg.getBasePrice())
+                                                    .build())
+                                            .toList())
 
-                                .build();
+                            .build();
                 })
                 .toList();
     }
@@ -428,56 +444,50 @@ public class ServiceManagementService {
     public List<ServiceRecommendationDTO> getRecommendationServices() {
 
         List<com.service_service.entity.Service> services = serviceRepository.findAll();
-        
+
         System.out.println("Recommendation services size = " + services.size());
-        
+
         return services.stream()
-            .map(service -> {
+                .map(service -> {
 
-                List<ServicePackage> packages =
-                        servicePackageRepository.findByService_ServiceIdOrderByCreatedAtAsc(
-                                service.getServiceId()
-                        );
+                    List<ServicePackage> packages = servicePackageRepository.findByService_ServiceIdOrderByCreatedAtAsc(
+                            service.getServiceId());
 
-                return ServiceRecommendationDTO.builder()
-                        .serviceId(service.getServiceId())
-                        .serviceName(service.getName())
-                        .description(service.getDescription())
-                        .categoryId(
-                                service.getCategory() != null
-                                        ? service.getCategory().getCategoryId()
-                                        : null
-                        )
-                        .categoryName(
-                                service.getCategory() != null
-                                        ? service.getCategory().getName()
-                                        : null
-                        )
-                        .providerId(
-                                service.getCategory() != null
-                                        ? service.getCategory().getProvider()
-                                        : null
-                        )
+                    return ServiceRecommendationDTO.builder()
+                            .serviceId(service.getServiceId())
+                            .serviceName(service.getName())
+                            .description(service.getDescription())
+                            .categoryId(
+                                    service.getCategory() != null
+                                            ? service.getCategory().getCategoryId()
+                                            : null)
+                            .categoryName(
+                                    service.getCategory() != null
+                                            ? service.getCategory().getName()
+                                            : null)
+                            .providerId(
+                                    service.getCategory() != null
+                                            ? service.getCategory().getProvider()
+                                            : null)
 
-                        .imageUrl(service.getImageUrl())
+                            .imageUrl(service.getImageUrl())
 
-                        .bookingCount(service.getBookingCount())
-                        .ratingCount(service.getRatingCount())
-                        .ratingAvg(service.getRatingAvg())
+                            .bookingCount(service.getBookingCount())
+                            .ratingCount(service.getRatingCount())
+                            .ratingAvg(service.getRatingAvg())
 
-                        .packages(
-                                packages.stream()
-                                        .map(pkg -> ServiceRecommendationDTO.PackageDTO.builder()
-                                                .packageId(pkg.getPackageId())
-                                                .packageName(pkg.getName())
-                                                .packageDescription(pkg.getDescription())
-                                                .price(pkg.getBasePrice())
-                                                .build())
-                                        .toList()
-                        )
-                        .build();
+                            .packages(
+                                    packages.stream()
+                                            .map(pkg -> ServiceRecommendationDTO.PackageDTO.builder()
+                                                    .packageId(pkg.getPackageId())
+                                                    .packageName(pkg.getName())
+                                                    .packageDescription(pkg.getDescription())
+                                                    .price(pkg.getBasePrice())
+                                                    .build())
+                                            .toList())
+                            .build();
 
-            })
-            .toList();
+                })
+                .toList();
     }
 }

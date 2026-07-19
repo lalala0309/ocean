@@ -68,6 +68,12 @@ spring:
         - id: service-service
           uri: lb://SERVICE-SERVICE
           predicates:
+            - Path=/api/service-package-discounts/**
+
+
+        - id: service-service
+          uri: lb://SERVICE-SERVICE
+          predicates:
             - Path=/api/service-packages/**
 
         - id: service-upload

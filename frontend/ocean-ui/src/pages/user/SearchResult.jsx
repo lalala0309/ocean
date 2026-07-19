@@ -229,7 +229,6 @@ export default function SearchResult() {
                 window.dispatchEvent(new CustomEvent("search-history-updated"));
             }
         } catch (error) {
-            ``
             console.error("SEARCH ERROR:", error);
 
             console.error("STATUS:", error?.response?.status);
@@ -266,13 +265,31 @@ export default function SearchResult() {
         image: resolveUrl(service.thumbnail) || "/placeholder-service.jpg",
         badge: service.adminCategoryName || null,
 
-        isDiscount: false,
-        discountPercent: null,
-        oldPrice: null,
+        isDiscount: service.hasDiscount === true,
 
-        price: service.minPrice
-            ? `Từ ${formatCurrency(service.minPrice)}`
-            : "Liên hệ",
+        discountPercent:
+            service.discountType === "PERCENT"
+                ? Number(service.discountValue)
+                : null,
+
+        discountType: service.discountType,
+
+        discountValue:
+            service.discountValue != null
+                ? Number(service.discountValue)
+                : null,
+
+        oldPrice:
+            service.hasDiscount
+                ? formatCurrency(service.originalMinPrice)
+                : null,
+
+        price:
+            service.hasDiscount
+                ? `Từ ${formatCurrency(service.discountedMinPrice)}`
+                : service.minPrice
+                    ? `Từ ${formatCurrency(service.minPrice)}`
+                    : "Liên hệ",
 
         rating: service.ratingAvg
             ? Number(service.ratingAvg).toFixed(1)

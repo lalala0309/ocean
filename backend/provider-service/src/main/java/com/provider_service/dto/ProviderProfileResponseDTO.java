@@ -35,6 +35,7 @@ public class ProviderProfileResponseDTO {
     private Boolean isOpen;
     private BigDecimal ratingAvg;
     private Integer ratingCount;
+    private Long bookingCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 

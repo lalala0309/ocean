@@ -61,11 +61,21 @@ public class ProviderProfile {
     @Column(name = "is_open")
     private Boolean isOpen;
 
-    @Column(name = "rating_avg")
-    private BigDecimal ratingAvg;
+    @Column(name = "booking_count", nullable = false)
+    @Builder.Default
+    private Long bookingCount = 0L;
 
-    @Column(name = "rating_count")
-    private Integer ratingCount;
+    @Column(name = "rating_sum", nullable = false)
+    @Builder.Default
+    private Long ratingSum = 0L;
+
+    @Column(name = "rating_avg", precision = 3, scale = 2, nullable = false)
+    @Builder.Default
+    private BigDecimal ratingAvg = BigDecimal.ZERO;
+
+    @Column(name = "rating_count", nullable = false)
+    @Builder.Default
+    private Integer ratingCount = 0;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt;
@@ -78,4 +88,5 @@ public class ProviderProfile {
 
     @Column(name = "experience_description", columnDefinition = "TEXT")
     private String experienceDescription;
+
 }

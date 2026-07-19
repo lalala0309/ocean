@@ -149,6 +149,18 @@ public class ProviderEmployeeService {
                 .gender(user.getGender())
                 .dateOfBirth(user.getDateOfBirth())
                 .shopName(employee.getProvider().getShopName())
+                .ratingAvg(
+                        employee.getRatingAvg() != null
+                                ? employee.getRatingAvg()
+                                : java.math.BigDecimal.ZERO)
+                .ratingCount(
+                        employee.getRatingCount() != null
+                                ? employee.getRatingCount()
+                                : 0)
+                .bookingCount(
+                        employee.getBookingCount() != null
+                                ? employee.getBookingCount()
+                                : 0L)
                 .build();
     }
 

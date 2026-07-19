@@ -2,7 +2,6 @@ import {
     Briefcase,
     CalendarDays,
     Camera,
-    Check,
     Eye,
     EyeOff,
     KeyRound,
@@ -13,8 +12,7 @@ import {
     ShieldCheck,
     Star,
     UserRound,
-    Users,
-    X,
+    X
 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -40,14 +38,14 @@ const getImageUrl = (url, fallback) => {
 };
 
 const mapGender = (gender) =>
-    ({
-        MALE: "Nam",
-        FEMALE: "Nữ",
-        OTHER: "Khác",
-        Nam: "Nam",
-        Nữ: "Nữ",
-        Khác: "Khác",
-    }[gender] || "");
+({
+    MALE: "Nam",
+    FEMALE: "Nữ",
+    OTHER: "Khác",
+    Nam: "Nam",
+    Nữ: "Nữ",
+    Khác: "Khác",
+}[gender] || "");
 
 export default function StaffProfile() {
     const [loading, setLoading] = useState(false);
@@ -78,8 +76,9 @@ export default function StaffProfile() {
         lastLoginAt: "",
         employeeCode: "NV001",
         shopName: "Chưa cập nhật",
-        rating: "4.8",
-        completedOrders: 128,
+        ratingAvg: 0,
+        ratingCount: 0,
+        bookingCount: 0,
     });
 
     const [form, setForm] = useState(staff);
@@ -111,6 +110,9 @@ export default function StaffProfile() {
                     employeeCode: data.employeeId
                         ? `NV${String(data.employeeId).padStart(3, "0")}`
                         : "NV001",
+                    ratingAvg: Number(data.ratingAvg ?? 0),
+                    ratingCount: Number(data.ratingCount ?? 0),
+                    bookingCount: Number(data.bookingCount ?? 0),
                 };
 
                 setStaff(updated);
@@ -226,8 +228,8 @@ export default function StaffProfile() {
             console.error("Lỗi đổi mật khẩu:", error);
             alert(
                 error.response?.data?.message ||
-                    error.response?.data?.error ||
-                    "Đổi mật khẩu thất bại"
+                error.response?.data?.error ||
+                "Đổi mật khẩu thất bại"
             );
         } finally {
             setPasswordLoading(false);
@@ -311,8 +313,8 @@ export default function StaffProfile() {
             console.error("Lỗi cập nhật hồ sơ nhân viên:", error);
             alert(
                 error.response?.data?.message ||
-                    error.response?.data?.error ||
-                    "Cập nhật hồ sơ thất bại"
+                error.response?.data?.error ||
+                "Cập nhật hồ sơ thất bại"
             );
         } finally {
             setLoading(false);
@@ -458,13 +460,13 @@ export default function StaffProfile() {
                                     className="text-amber-500"
                                 />
                             }
-                            value={displayData.rating || "0"}
-                            label="Điểm đánh giá"
+                            value={Number(displayData.ratingAvg ?? 0).toFixed(1)}
+                            label={`${displayData.ratingCount ?? 0} lượt đánh giá`}
                         />
 
                         <StatCard
-                            icon={<Users size={15} className="text-navy" />}
-                            value={displayData.completedOrders || 0}
+                            icon={<Briefcase size={15} className="text-navy" />}
+                            value={displayData.bookingCount ?? 0}
                             label="Đơn hoàn thành"
                         />
 

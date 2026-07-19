@@ -20,18 +20,19 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.booking_service.client.ComplaintClient;
 import com.booking_service.client.ProviderClient;
-import com.booking_service.client.ServiceClient;
 import com.booking_service.client.RecommendationClient;
-import com.booking_service.dto.InteractionSignalRequestDTO;
+import com.booking_service.client.ServiceClient;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingRecommendationDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.ComplaintBookingResponse;
 import com.booking_service.dto.CreateBookingRequestDTO;
+import com.booking_service.dto.InteractionSignalRequestDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.ServiceResponseDTO;
 import com.booking_service.dto.client.BookingCompletedStatisticsRequest;
+import com.booking_service.dto.client.ProviderBookingCompletedRequest;
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingProofImage;
@@ -686,6 +687,7 @@ public class BookingService {
         Booking savedBooking = bookingRepository.save(booking);
 
         syncBookingCompletedStatistics(savedBooking);
+        syncProviderBookingCompletedStatistics(savedBooking);
 
         return savedBooking;
     }
@@ -716,8 +718,7 @@ public class BookingService {
 
             System.err.println(
                     "Không thể đồng bộ interaction tới Recommendation Service: "
-                            + e.getMessage()
-            );
+                            + e.getMessage());
         }
     }
 
@@ -789,6 +790,26 @@ public class BookingService {
                             .build();
                 })
                 .toList();
+    }
+
+    private void syncProviderBookingCompletedStatistics(
+            Booking booking) {
+
+        BookingAssignment assignment = bookingAssignmentRepository
+                .findTopByBooking_BookingIdOrderByAssignedAtDesc(
+                        booking.getBookingId())
+                .orElse(null);
+
+        Long employeeId = assignment != null
+                ? assignment.getEmployeeId()
+                : null;
+
+        providerClient.recordBookingCompleted(
+                ProviderBookingCompletedRequest.builder()
+                        .bookingId(booking.getBookingId())
+                        .providerId(booking.getProviderId())
+                        .employeeId(employeeId)
+                        .build());
     }
 
 }

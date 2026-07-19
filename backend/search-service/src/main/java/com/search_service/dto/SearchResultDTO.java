@@ -49,4 +49,19 @@ public class SearchResultDTO {
     private String communeCode;
 
     private BigDecimal minPrice;
+
+    /*
+     * Thông tin giảm giá cho frontend.
+     */
+    private Boolean hasDiscount;
+
+    private String discountScope;
+
+    private String discountType;
+
+    private BigDecimal discountValue;
+
+    private BigDecimal originalMinPrice;
+
+    private BigDecimal discountedMinPrice;
 }

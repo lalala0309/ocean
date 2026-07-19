@@ -1,6 +1,7 @@
 import {
     AlignLeft,
     ArrowLeft,
+    BadgePercent,
     CheckCircle2,
     ClipboardList,
     FileText,
@@ -34,17 +35,17 @@ import {
     deleteServiceImage,
     deleteServicePackage,
     getCategoriesByProvider,
-    getPackageDiscounts,
     getPackagesByService,
     getServiceById,
+    getServiceDiscounts,
     updatePackageDiscount,
+    updatePackageDiscountStatus,
     updateProviderServiceCategory,
     updateService,
     updateServicePackage,
     uploadServiceImages,
     uploadServiceThumbnail
 } from "../../api/ServiceApi";
-
 
 import {
     getReviewsByServiceId,
@@ -77,6 +78,17 @@ const emptyService = {
 const emptyPackage = {
     packageId: null, name: "", description: "",
     basePrice: "", durationMinutes: "", unit: "", isActive: true
+};
+
+const emptyDiscount = {
+    packageDiscountId: null,
+    scope: "SERVICE",
+    packageId: "",
+    discountType: "PERCENT",
+    value: "",
+    startAt: "",
+    endAt: "",
+    isActive: true,
 };
 
 const SERVER_URL = "http://localhost:8082";
@@ -777,9 +789,929 @@ function CategoryView({ providerProfile, onBack, services }) {
     );
 }
 
-// ─── 2. VIEW: QUẢN LÝ DỊCH VỤ ────────────────────────────────────────────────
-function MainServiceView({ categories, services, setServices, providerProfile, onGoToCategory, onGoToReview }) {
+function DiscountView({
+    service,
+    onBack,
+}) {
+    const [packages, setPackages] =
+        useState([]);
 
+    const [discounts, setDiscounts] =
+        useState([]);
+
+    const [loading, setLoading] =
+        useState(true);
+
+    const [saving, setSaving] =
+        useState(false);
+
+    const [formMode, setFormMode] =
+        useState(null);
+
+    const [form, setForm] =
+        useState(emptyDiscount);
+
+    useEffect(() => {
+        if (service?.serviceId) {
+            loadData();
+        }
+    }, [service?.serviceId]);
+
+    const loadData = async () => {
+        try {
+            setLoading(true);
+
+            const [
+                packageData,
+                discountData,
+            ] = await Promise.all([
+                getPackagesByService(
+                    service.serviceId
+                ),
+                getServiceDiscounts(
+                    service.serviceId
+                ),
+            ]);
+
+            setPackages(
+                Array.isArray(packageData)
+                    ? packageData
+                    : []
+            );
+
+            setDiscounts(
+                Array.isArray(discountData)
+                    ? discountData
+                    : []
+            );
+        } catch (error) {
+            console.error(
+                "Lỗi tải dữ liệu giảm giá:",
+                error
+            );
+
+            setPackages([]);
+            setDiscounts([]);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const resetForm = () => {
+        setFormMode(null);
+        setForm(emptyDiscount);
+    };
+
+    const openAddForm = () => {
+        setForm({
+            ...emptyDiscount,
+            scope: "SERVICE",
+        });
+
+        setFormMode("add");
+    };
+
+    const openEditForm = (
+        discount
+    ) => {
+        setForm({
+            packageDiscountId:
+                discount.packageDiscountId,
+
+            scope:
+                discount.scope ||
+                "SERVICE",
+
+            packageId:
+                discount.packageId ??
+                "",
+
+            discountType:
+                discount.discountType ||
+                "PERCENT",
+
+            value:
+                discount.value ??
+                "",
+
+            startAt:
+                discount.startAt
+                    ? discount.startAt.slice(
+                        0,
+                        16
+                    )
+                    : "",
+
+            endAt:
+                discount.endAt
+                    ? discount.endAt.slice(
+                        0,
+                        16
+                    )
+                    : "",
+
+            isActive:
+                discount.isActive !== false,
+        });
+
+        setFormMode("edit");
+    };
+
+    const validateForm = () => {
+        if (
+            form.scope === "PACKAGE" &&
+            !form.packageId
+        ) {
+            alert(
+                "Vui lòng chọn gói dịch vụ."
+            );
+
+            return false;
+        }
+
+        if (
+            !form.value ||
+            Number(form.value) <= 0
+        ) {
+            alert(
+                "Giá trị giảm phải lớn hơn 0."
+            );
+
+            return false;
+        }
+
+        if (
+            form.discountType === "PERCENT" &&
+            Number(form.value) > 100
+        ) {
+            alert(
+                "Phần trăm giảm không được vượt quá 100%."
+            );
+
+            return false;
+        }
+
+        if (
+            !form.startAt ||
+            !form.endAt
+        ) {
+            alert(
+                "Vui lòng chọn thời gian bắt đầu và kết thúc."
+            );
+
+            return false;
+        }
+
+        if (
+            new Date(form.endAt) <=
+            new Date(form.startAt)
+        ) {
+            alert(
+                "Thời gian kết thúc phải sau thời gian bắt đầu."
+            );
+
+            return false;
+        }
+
+        return true;
+    };
+
+    const handleSave = async (
+        event
+    ) => {
+        event.preventDefault();
+
+        if (!validateForm()) {
+            return;
+        }
+
+        try {
+            setSaving(true);
+
+            const payload = {
+                packageId:
+                    form.scope === "PACKAGE"
+                        ? Number(
+                            form.packageId
+                        )
+                        : null,
+
+                serviceId:
+                    form.scope === "SERVICE"
+                        ? Number(
+                            service.serviceId
+                        )
+                        : null,
+
+                scope:
+                    form.scope,
+
+                discountType:
+                    form.discountType,
+
+                value:
+                    Number(form.value),
+
+                /*
+                 * Backend dùng LocalDateTime.
+                 * Không dùng toISOString() vì sẽ đổi múi giờ.
+                 */
+                startAt:
+                    `${form.startAt}:00`,
+
+                endAt:
+                    `${form.endAt}:00`,
+
+                isActive:
+                    form.isActive,
+            };
+
+            if (formMode === "edit") {
+                await updatePackageDiscount(
+                    form.packageDiscountId,
+                    payload
+                );
+            } else {
+                await createPackageDiscount(
+                    payload
+                );
+            }
+
+            await loadData();
+            resetForm();
+        } catch (error) {
+            console.error(
+                "Lỗi lưu giảm giá:",
+                error
+            );
+
+            alert(
+                error.response?.data?.message ||
+                "Không thể lưu giảm giá."
+            );
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleDelete = async (
+        packageDiscountId
+    ) => {
+        if (
+            !window.confirm(
+                "Xóa chương trình giảm giá này?"
+            )
+        ) {
+            return;
+        }
+
+        try {
+            await deletePackageDiscount(
+                packageDiscountId
+            );
+
+            setDiscounts((previous) =>
+                previous.filter(
+                    (item) =>
+                        item.packageDiscountId !==
+                        packageDiscountId
+                )
+            );
+
+            if (
+                form.packageDiscountId ===
+                packageDiscountId
+            ) {
+                resetForm();
+            }
+        } catch (error) {
+            console.error(
+                "Lỗi xóa giảm giá:",
+                error
+            );
+
+            alert(
+                error.response?.data?.message ||
+                "Không thể xóa giảm giá."
+            );
+        }
+    };
+
+    const handleToggleStatus = async (
+        discount
+    ) => {
+        try {
+            const updated =
+                await updatePackageDiscountStatus(
+                    discount.packageDiscountId,
+                    !discount.isActive
+                );
+
+            setDiscounts((previous) =>
+                previous.map((item) =>
+                    item.packageDiscountId ===
+                        updated.packageDiscountId
+                        ? updated
+                        : item
+                )
+            );
+        } catch (error) {
+            console.error(
+                "Lỗi cập nhật trạng thái:",
+                error
+            );
+
+            alert(
+                error.response?.data?.message ||
+                "Không thể cập nhật trạng thái."
+            );
+        }
+    };
+
+    const formatMoney = (
+        value
+    ) =>
+        Number(value || 0)
+            .toLocaleString("vi-VN");
+
+    const formatDateTime = (
+        value
+    ) => {
+        if (!value) {
+            return "---";
+        }
+
+        return new Date(value)
+            .toLocaleString("vi-VN");
+    };
+
+    const getPackageName = (
+        packageId
+    ) =>
+        packages.find(
+            (pkg) =>
+                Number(pkg.packageId) ===
+                Number(packageId)
+        )?.name ||
+        `Gói #${packageId}`;
+
+    return (
+        <div className="space-y-4 max-w-7xl mx-auto p-3 select-none animate-in fade-in duration-300">
+            {/* Header */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-sky/40 pb-3">
+                <div>
+                    <h1 className="text-xl font-black text-navy uppercase tracking-tight flex items-center gap-2">
+                        <BadgePercent
+                            size={20}
+                            className="text-red-500"
+                        />
+
+                        Quản lý giảm giá
+                    </h1>
+
+                    <p className="text-xs text-teal font-bold mt-0.5">
+                        {service?.name ||
+                            "Dịch vụ"}
+                    </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                    {!formMode && (
+                        <button
+                            type="button"
+                            onClick={openAddForm}
+                            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal transition shadow-sm"
+                        >
+                            <Plus size={14} />
+                            Tạo giảm giá
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={onBack}
+                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition shadow-sm"
+                    >
+                        <ArrowLeft size={14} />
+                        Trở lại
+                    </button>
+                </div>
+            </div>
+
+            {/* Form riêng */}
+            {formMode && (
+                <section className="bg-white border border-sky/60 rounded-md p-5 shadow-sm animate-in slide-in-from-bottom duration-200">
+                    <div className="flex items-center justify-between border-b border-sky/30 pb-3 mb-4">
+                        <div>
+                            <h2 className="text-sm font-extrabold text-navy uppercase">
+                                {formMode === "add"
+                                    ? "Tạo chương trình giảm giá"
+                                    : "Chỉnh sửa chương trình giảm giá"}
+                            </h2>
+
+                            <p className="text-[11px] text-slate-500 mt-1">
+                                Thiết lập phạm vi, mức giảm và thời gian áp dụng.
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={resetForm}
+                            className="w-7 h-7 rounded-lg bg-beige text-navy flex items-center justify-center hover:bg-sky/50"
+                        >
+                            <X size={14} />
+                        </button>
+                    </div>
+
+                    <form
+                        onSubmit={handleSave}
+                        className="grid grid-cols-12 gap-4"
+                    >
+                        {/* Phạm vi */}
+                        <div className="col-span-12">
+                            <label className="text-[11px] font-bold text-navy block mb-1.5">
+                                Phạm vi áp dụng
+                            </label>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setForm({
+                                            ...form,
+                                            scope:
+                                                "SERVICE",
+                                            packageId: "",
+                                        })
+                                    }
+                                    className={`rounded-lg border p-3 text-left transition ${form.scope ===
+                                        "SERVICE"
+                                        ? "border-teal bg-teal/10"
+                                        : "border-sky bg-white hover:bg-beige"
+                                        }`}
+                                >
+                                    <p className="text-xs font-bold text-navy">
+                                        Toàn bộ dịch vụ
+                                    </p>
+
+                                    <p className="text-[10px] text-slate-500 mt-0.5">
+                                        Áp dụng cho tất cả gói thuộc dịch vụ này.
+                                    </p>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setForm({
+                                            ...form,
+                                            scope:
+                                                "PACKAGE",
+                                        })
+                                    }
+                                    className={`rounded-lg border p-3 text-left transition ${form.scope ===
+                                        "PACKAGE"
+                                        ? "border-navy bg-navy/5"
+                                        : "border-sky bg-white hover:bg-beige"
+                                        }`}
+                                >
+                                    <p className="text-xs font-bold text-navy">
+                                        Một gói dịch vụ
+                                    </p>
+
+                                    <p className="text-[10px] text-slate-500 mt-0.5">
+                                        Chỉ áp dụng cho gói được lựa chọn.
+                                    </p>
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Chọn package */}
+                        {form.scope ===
+                            "PACKAGE" && (
+                                <div className="col-span-12 md:col-span-6">
+                                    <label className="text-[11px] font-bold text-navy block mb-1">
+                                        Gói dịch vụ
+                                        <span className="text-red-500">
+                                            {" "}*
+                                        </span>
+                                    </label>
+
+                                    <select
+                                        value={
+                                            form.packageId
+                                        }
+                                        onChange={(event) =>
+                                            setForm({
+                                                ...form,
+                                                packageId:
+                                                    event.target
+                                                        .value,
+                                            })
+                                        }
+                                        className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy"
+                                        required
+                                    >
+                                        <option value="">
+                                            -- Chọn gói dịch vụ --
+                                        </option>
+
+                                        {packages.map(
+                                            (pkg) => (
+                                                <option
+                                                    key={
+                                                        pkg.packageId
+                                                    }
+                                                    value={
+                                                        pkg.packageId
+                                                    }
+                                                >
+                                                    {pkg.name} -{" "}
+                                                    {formatMoney(
+                                                        pkg.basePrice
+                                                    )}
+                                                    đ
+                                                </option>
+                                            )
+                                        )}
+                                    </select>
+                                </div>
+                            )}
+
+                        {/* Loại giảm */}
+                        <div className="col-span-12 md:col-span-6">
+                            <label className="text-[11px] font-bold text-navy block mb-1">
+                                Loại giảm giá
+                            </label>
+
+                            <select
+                                value={
+                                    form.discountType
+                                }
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        discountType:
+                                            event.target
+                                                .value,
+                                    })
+                                }
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy"
+                            >
+                                <option value="PERCENT">
+                                    Giảm theo phần trăm
+                                </option>
+
+                                <option value="FIXED">
+                                    Giảm số tiền trực tiếp
+                                </option>
+                            </select>
+                        </div>
+
+                        {/* Giá trị */}
+                        <div className="col-span-12 md:col-span-6">
+                            <label className="text-[11px] font-bold text-navy block mb-1">
+                                Giá trị giảm
+                                <span className="text-red-500">
+                                    {" "}*
+                                </span>
+                            </label>
+
+                            <div className="relative">
+                                <input
+                                    type="number"
+                                    min="0.01"
+                                    max={
+                                        form.discountType ===
+                                            "PERCENT"
+                                            ? 100
+                                            : undefined
+                                    }
+                                    step="0.01"
+                                    value={form.value}
+                                    onChange={(event) =>
+                                        setForm({
+                                            ...form,
+                                            value:
+                                                event.target
+                                                    .value,
+                                        })
+                                    }
+                                    placeholder={
+                                        form.discountType ===
+                                            "PERCENT"
+                                            ? "Ví dụ: 20"
+                                            : "Ví dụ: 50000"
+                                    }
+                                    className="w-full h-9 px-3 pr-12 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                    required
+                                />
+
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-teal">
+                                    {form.discountType ===
+                                        "PERCENT"
+                                        ? "%"
+                                        : "đ"}
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* Bắt đầu */}
+                        <div className="col-span-12 md:col-span-6">
+                            <label className="text-[11px] font-bold text-navy block mb-1">
+                                Thời gian bắt đầu
+                                <span className="text-red-500">
+                                    {" "}*
+                                </span>
+                            </label>
+
+                            <input
+                                type="datetime-local"
+                                value={form.startAt}
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        startAt:
+                                            event.target
+                                                .value,
+                                    })
+                                }
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                required
+                            />
+                        </div>
+
+                        {/* Kết thúc */}
+                        <div className="col-span-12 md:col-span-6">
+                            <label className="text-[11px] font-bold text-navy block mb-1">
+                                Thời gian kết thúc
+                                <span className="text-red-500">
+                                    {" "}*
+                                </span>
+                            </label>
+
+                            <input
+                                type="datetime-local"
+                                value={form.endAt}
+                                min={
+                                    form.startAt ||
+                                    undefined
+                                }
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        endAt:
+                                            event.target
+                                                .value,
+                                    })
+                                }
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                required
+                            />
+                        </div>
+
+                        {/* Trạng thái */}
+                        <div className="col-span-12 md:col-span-6">
+                            <label className="text-[11px] font-bold text-navy block mb-1">
+                                Trạng thái
+                            </label>
+
+                            <select
+                                value={
+                                    form.isActive
+                                        ? "true"
+                                        : "false"
+                                }
+                                onChange={(event) =>
+                                    setForm({
+                                        ...form,
+                                        isActive:
+                                            event.target
+                                                .value ===
+                                            "true",
+                                    })
+                                }
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy"
+                            >
+                                <option value="true">
+                                    Đang hoạt động
+                                </option>
+
+                                <option value="false">
+                                    Tạm dừng
+                                </option>
+                            </select>
+                        </div>
+
+                        <div className="col-span-12 flex justify-end gap-2 pt-3 border-t border-sky/20">
+                            <button
+                                type="button"
+                                onClick={resetForm}
+                                className="px-4 h-9 rounded-lg border border-sky text-teal text-xs font-semibold hover:bg-beige"
+                            >
+                                Hủy bỏ
+                            </button>
+
+                            <button
+                                type="submit"
+                                disabled={saving}
+                                className="px-8 h-9 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal disabled:opacity-60"
+                            >
+                                {saving
+                                    ? "Đang lưu..."
+                                    : formMode ===
+                                        "add"
+                                        ? "Tạo giảm giá"
+                                        : "Lưu thay đổi"}
+                            </button>
+                        </div>
+                    </form>
+                </section>
+            )}
+
+            {/* Danh sách */}
+            {!formMode && (
+                <section className="bg-white border border-sky/60 rounded-md shadow-sm overflow-hidden">
+                    <div className="px-4 py-3 border-b border-sky/40 bg-beige/30">
+                        <h2 className="text-xs font-extrabold text-navy uppercase">
+                            Danh sách chương trình giảm giá
+                        </h2>
+                    </div>
+
+                    {loading ? (
+                        <div className="py-12 text-center text-xs text-slate-400 font-semibold">
+                            Đang tải chương trình giảm giá...
+                        </div>
+                    ) : discounts.length ===
+                        0 ? (
+                        <div className="py-12 text-center">
+                            <BadgePercent
+                                size={34}
+                                className="mx-auto text-slate-200 mb-2"
+                            />
+
+                            <p className="text-xs text-slate-400 font-semibold">
+                                Dịch vụ chưa có chương trình giảm giá.
+                            </p>
+
+                            <button
+                                type="button"
+                                onClick={openAddForm}
+                                className="mt-3 px-4 py-2 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal"
+                            >
+                                Tạo giảm giá đầu tiên
+                            </button>
+                        </div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead>
+                                    <tr className="bg-beige border-b border-sky text-[11px] font-bold text-navy">
+                                        <th className="px-4 py-3">
+                                            Phạm vi
+                                        </th>
+
+                                        <th className="px-4 py-3">
+                                            Mức giảm
+                                        </th>
+
+                                        <th className="px-4 py-3">
+                                            Thời gian
+                                        </th>
+
+                                        <th className="px-4 py-3 text-center">
+                                            Trạng thái
+                                        </th>
+
+                                        <th className="px-4 py-3 text-center">
+                                            Thao tác
+                                        </th>
+                                    </tr>
+                                </thead>
+
+                                <tbody className="divide-y divide-sky/30">
+                                    {discounts.map(
+                                        (discount) => (
+                                            <tr
+                                                key={
+                                                    discount.packageDiscountId
+                                                }
+                                                className="text-xs hover:bg-beige/30"
+                                            >
+                                                <td className="px-4 py-3">
+                                                    <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${discount.scope ===
+                                                        "SERVICE"
+                                                        ? "bg-teal/10 text-teal"
+                                                        : "bg-navy/10 text-navy"
+                                                        }`}>
+                                                        {discount.scope ===
+                                                            "SERVICE"
+                                                            ? "Toàn dịch vụ"
+                                                            : getPackageName(
+                                                                discount.packageId
+                                                            )}
+                                                    </span>
+                                                </td>
+
+                                                <td className="px-4 py-3 font-bold text-red-500">
+                                                    {discount.discountType ===
+                                                        "PERCENT"
+                                                        ? `${discount.value}%`
+                                                        : `${formatMoney(
+                                                            discount.value
+                                                        )}đ`}
+                                                </td>
+
+                                                <td className="px-4 py-3 text-[11px] text-slate-500">
+                                                    <div>
+                                                        Từ:{" "}
+                                                        {formatDateTime(
+                                                            discount.startAt
+                                                        )}
+                                                    </div>
+
+                                                    <div>
+                                                        Đến:{" "}
+                                                        {formatDateTime(
+                                                            discount.endAt
+                                                        )}
+                                                    </div>
+                                                </td>
+
+                                                <td className="px-4 py-3 text-center">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            handleToggleStatus(
+                                                                discount
+                                                            )
+                                                        }
+                                                        className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${discount.isActive
+                                                            ? "bg-emerald-50 text-emerald-600"
+                                                            : "bg-red-50 text-red-500"
+                                                            }`}
+                                                    >
+                                                        {discount.isActive
+                                                            ? "Hoạt động"
+                                                            : "Tạm dừng"}
+                                                    </button>
+                                                </td>
+
+                                                <td className="px-4 py-3">
+                                                    <div className="flex justify-center gap-1.5">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                openEditForm(
+                                                                    discount
+                                                                )
+                                                            }
+                                                            className="w-7 h-7 rounded-md border border-sky text-navy flex items-center justify-center hover:bg-beige"
+                                                            title="Chỉnh sửa"
+                                                        >
+                                                            <Pencil
+                                                                size={12}
+                                                            />
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleDelete(
+                                                                    discount.packageDiscountId
+                                                                )
+                                                            }
+                                                            className="w-7 h-7 rounded-md border border-red-100 text-red-500 flex items-center justify-center hover:bg-red-50"
+                                                            title="Xóa"
+                                                        >
+                                                            <Trash2
+                                                                size={12}
+                                                            />
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </section>
+            )}
+        </div>
+    );
+}
+
+// ─── 2. VIEW: QUẢN LÝ DỊCH VỤ ────────────────────────────────────────────────
+function MainServiceView({
+    categories,
+    services,
+    setServices,
+    providerProfile,
+    onGoToCategory,
+    onGoToReview,
+    onGoToDiscount,
+}) {
     const [selectedCategoryId, setSelectedCategoryId] = useState("all");
     const [selectedServiceId, setSelectedServiceId] = useState(null);
     const [activeImage, setActiveImage] = useState("");
@@ -797,19 +1729,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     const [packageFormMode, setPackageFormMode] = useState(null);
     const [currentPackage, setCurrentPackage] = useState(emptyPackage);
     const [savingPackage, setSavingPackage] = useState(false);
-    const [discounts, setDiscounts] = useState([]);
-    const [discountLoading, setDiscountLoading] = useState(false);
-    const [discountForm, setDiscountForm] = useState({
-        packageDiscountId: null,
-        scope: "PACKAGE",
-        discountType: "PERCENT",
-        value: "",
-        startAt: "",
-        endAt: "",
-        isActive: true,
-    });
-    const [discountFormMode, setDiscountFormMode] = useState(null);
-
     const filteredServices = selectedCategoryId === "all"
         ? services
         : services.filter(s => String(s.categoryId) === String(selectedCategoryId));
@@ -821,7 +1740,10 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     }, [activeServiceObj]);
 
     useEffect(() => {
-        if (!selectedServiceId) { setPackages([]); setDiscounts([]); return; }
+        if (!selectedServiceId) {
+            setPackages([]);
+            return;
+        }
         const load = async () => {
             try {
                 setPackagesLoading(true);
@@ -836,36 +1758,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         load();
     }, [selectedServiceId]);
 
-    useEffect(() => {
-        if (!currentPackage.packageId) {
-            setDiscounts([]);
-            setDiscountFormMode(null);
-            setDiscountForm({
-                packageDiscountId: null,
-                scope: "PACKAGE",
-                discountType: "PERCENT",
-                value: "",
-                startAt: "",
-                endAt: "",
-                isActive: true,
-            });
-            return;
-        }
-
-        const loadDiscounts = async () => {
-            try {
-                setDiscountLoading(true);
-                const data = await getPackageDiscounts(currentPackage.packageId);
-                setDiscounts(data);
-            } catch (err) {
-                console.error("Lỗi tải giảm giá:", err);
-            } finally {
-                setDiscountLoading(false);
-            }
-        };
-
-        loadDiscounts();
-    }, [currentPackage.packageId]);
 
     const resetImageState = () => {
         setThumbnail({ file: null, preview: "" });
@@ -1000,16 +1892,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
     const resetPackageForm = () => {
         setPackageFormMode(null);
         setCurrentPackage(emptyPackage);
-        setDiscounts([]);
-        setDiscountFormMode(null);
-        setDiscountForm({
-            packageDiscountId: null,
-            discountType: "PERCENT",
-            value: "",
-            startAt: "",
-            endAt: "",
-            isActive: true,
-        });
     };
 
     const openEditPackageForm = (pkg, e) => {
@@ -1024,15 +1906,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
             isActive: pkg.isActive !== false,
         });
         setPackageFormMode("edit");
-        setDiscountFormMode(null);
-        setDiscountForm({
-            packageDiscountId: null,
-            discountType: "PERCENT",
-            value: "",
-            startAt: "",
-            endAt: "",
-            isActive: true,
-        });
     };
 
     const handleSavePackage = async (e) => {
@@ -1076,90 +1949,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
         } catch (err) {
             console.error("Lỗi xóa gói:", err);
             alert("Có lỗi xảy ra khi xóa gói.");
-        }
-    };
-
-    const resetDiscountForm = () => {
-        setDiscountFormMode(null);
-        setDiscountForm({
-            packageDiscountId: null,
-            scope: "PACKAGE",
-            discountType: "PERCENT",
-            value: "",
-            startAt: "",
-            endAt: "",
-            isActive: true,
-        });
-    };
-
-    const openAddDiscountForm = (scope = "PACKAGE") => {
-        setDiscountFormMode("add");
-        setDiscountForm({
-            packageDiscountId: null,
-            scope,
-            discountType: "PERCENT",
-            value: "",
-            startAt: "",
-            endAt: "",
-            isActive: true,
-        });
-    };
-
-    const openEditDiscountForm = (discount) => {
-        setDiscountFormMode("edit");
-        setDiscountForm({
-            packageDiscountId: discount.packageDiscountId,
-            scope: discount.scope || "PACKAGE",
-            discountType: discount.discountType || "PERCENT",
-            value: discount.value ?? "",
-            startAt: discount.startAt ? discount.startAt.slice(0, 16) : "",
-            endAt: discount.endAt ? discount.endAt.slice(0, 16) : "",
-            isActive: discount.isActive !== false,
-        });
-    };
-
-    const handleSaveDiscount = async (e) => {
-        e.preventDefault();
-        if (!selectedServiceId) return;
-        if (discountForm.scope === "PACKAGE" && !currentPackage.packageId) {
-            alert("Vui lòng lưu gói dịch vụ trước khi tạo giảm giá cho 1 gói.");
-            return;
-        }
-
-        try {
-            const payload = {
-                packageId: discountForm.scope === "SERVICE" ? null : currentPackage.packageId,
-                serviceId: discountForm.scope === "SERVICE" ? Number(selectedServiceId) : null,
-                scope: discountForm.scope,
-                discountType: discountForm.discountType,
-                value: Number(discountForm.value),
-                startAt: discountForm.startAt ? new Date(discountForm.startAt).toISOString() : null,
-                endAt: discountForm.endAt ? new Date(discountForm.endAt).toISOString() : null,
-                isActive: discountForm.isActive !== false,
-            };
-
-            if (discountFormMode === "edit") {
-                const updated = await updatePackageDiscount(discountForm.packageDiscountId, payload);
-                setDiscounts(prev => prev.map(d => d.packageDiscountId === updated.packageDiscountId ? updated : d));
-            } else {
-                const created = await createPackageDiscount(payload);
-                setDiscounts(prev => [...prev, created]);
-            }
-            resetDiscountForm();
-        } catch (err) {
-            console.error("Lỗi lưu giảm giá:", err);
-            alert("Có lỗi xảy ra khi lưu giảm giá.");
-        }
-    };
-
-    const handleDeleteDiscount = async (packageDiscountId) => {
-        if (!window.confirm("Xóa giảm giá này?")) return;
-        try {
-            await deletePackageDiscount(packageDiscountId);
-            setDiscounts(prev => prev.filter(d => d.packageDiscountId !== packageDiscountId));
-        } catch (err) {
-            console.error("Lỗi xóa giảm giá:", err);
-            alert("Có lỗi xảy ra khi xóa giảm giá.");
         }
     };
 
@@ -1409,6 +2198,17 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                                 {ser.isActive ? "Hoạt động" : "Tạm dừng"}
                                             </span>
                                             <div className="flex gap-1" onClick={e => e.stopPropagation()}>
+                                                <button
+                                                    type="button"
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        onGoToDiscount(ser);
+                                                    }}
+                                                    className="w-6 h-6 rounded border border-red-200 text-red-500 flex items-center justify-center hover:bg-red-50"
+                                                    title="Quản lý giảm giá"
+                                                >
+                                                    <BadgePercent size={11} />
+                                                </button>
                                                 <button onClick={(e) => { e.stopPropagation(); onGoToReview(ser); }}
                                                     className="w-6 h-6 rounded border border-amber-200 text-amber-500 flex items-center justify-center hover:bg-amber-50"
                                                     title="Xem đánh giá">
@@ -1438,6 +2238,18 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                         <h2 className="text-xs font-extrabold text-navy uppercase">Thông Tin Chi Tiết Dịch Vụ</h2>
                                     </div>
                                     <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onGoToDiscount(
+                                                    activeServiceObj
+                                                )
+                                            }
+                                            className="px-2.5 py-1 text-[11px] font-semibold border border-red-200 rounded bg-red-50 text-red-500 flex items-center gap-1 hover:bg-red-100 transition"
+                                        >
+                                            <BadgePercent size={11} />
+                                            Giảm giá
+                                        </button>
                                         <button onClick={() => onGoToReview(activeServiceObj)}
                                             className="px-2.5 py-1 text-[11px] font-semibold border border-amber-200 rounded bg-amber-50 text-amber-600 flex items-center gap-1 hover:bg-amber-100 transition">
                                             <Star size={11} /> Đánh giá
@@ -1618,134 +2430,6 @@ function MainServiceView({ categories, services, setServices, providerProfile, o
                                                 </button>
                                             </div>
                                         </form>
-
-                                        <div className="mt-4 border-t border-sky/20 pt-3">
-                                            <div className="rounded-lg border border-amber-200 bg-amber-50/80 p-2.5 mb-2">
-                                                <div className="flex items-start justify-between gap-2">
-                                                    <div>
-                                                        <div className="text-[10px] font-black uppercase tracking-wide text-navy">Tạo giảm giá nhanh</div>
-                                                        <p className="text-[9px] text-slate-600 mt-0.5">Chọn ngay kiểu áp dụng cho 1 gói hoặc toàn bộ dịch vụ.</p>
-                                                    </div>
-                                                    <div className="flex gap-1.5">
-                                                        <button type="button" onClick={() => openAddDiscountForm("PACKAGE")}
-                                                            className="px-2 py-1 rounded-lg border border-navy bg-white text-[9px] font-semibold text-navy hover:bg-beige">
-                                                            1 gói
-                                                        </button>
-                                                        <button type="button" onClick={() => openAddDiscountForm("SERVICE")}
-                                                            className="px-2 py-1 rounded-lg border border-teal bg-teal/10 text-[9px] font-semibold text-teal hover:bg-teal/20">
-                                                            Toàn dịch vụ
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center justify-between mb-2">
-                                                <h4 className="text-[11px] font-bold text-navy uppercase tracking-wide">Giảm giá cho gói / dịch vụ</h4>
-                                                {selectedServiceId && (
-                                                    <button type="button" onClick={discountFormMode ? resetDiscountForm : () => openAddDiscountForm("PACKAGE")}
-                                                        className="px-2.5 py-1 rounded-lg border border-sky text-[10px] font-semibold text-navy hover:bg-beige">
-                                                        {discountFormMode ? "Đóng" : "+ Thêm giảm giá"}
-                                                    </button>
-                                                )}
-                                            </div>
-
-                                            {discountFormMode && selectedServiceId && (
-                                                <form onSubmit={handleSaveDiscount} className="space-y-2 rounded-lg border border-sky/40 bg-beige/20 p-3">
-                                                    <div className="space-y-1.5">
-                                                        <label className="text-[10px] font-bold text-navy block">Phạm vi giảm giá</label>
-                                                        <div className="flex gap-2">
-                                                            <button type="button" onClick={() => setDiscountForm({ ...discountForm, scope: "PACKAGE" })}
-                                                                className={`flex-1 rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition ${discountForm.scope === "PACKAGE" ? "border-navy bg-navy text-white" : "border-sky bg-white text-navy hover:bg-beige"}`}>
-                                                                Cho 1 gói
-                                                            </button>
-                                                            <button type="button" onClick={() => setDiscountForm({ ...discountForm, scope: "SERVICE" })}
-                                                                className={`flex-1 rounded-lg border px-2 py-1.5 text-[10px] font-semibold transition ${discountForm.scope === "SERVICE" ? "border-teal bg-teal text-white" : "border-sky bg-white text-navy hover:bg-beige"}`}>
-                                                                Cho toàn dịch vụ
-                                                            </button>
-                                                        </div>
-                                                        <p className="text-[9px] text-slate-500">{discountForm.scope === "SERVICE" ? "Giảm giá sẽ được áp dụng cho tất cả gói trong dịch vụ hiện tại." : currentPackage.packageId ? "Giảm giá chỉ áp dụng cho gói hiện tại." : "Lưu gói trước để tạo giảm giá cho 1 gói."}</p>
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[10px] font-bold text-navy block">Loại giảm giá</label>
-                                                        <select value={discountForm.discountType}
-                                                            onChange={(e) => setDiscountForm({ ...discountForm, discountType: e.target.value })}
-                                                            className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none">
-                                                            <option value="PERCENT">Phần trăm</option>
-                                                            <option value="FIXED">Cố định</option>
-                                                        </select>
-                                                    </div>
-                                                    <div>
-                                                        <label className="text-[10px] font-bold text-navy block">Giá trị</label>
-                                                        <input type="number" min="0" step="0.01" placeholder={discountForm.discountType === "PERCENT" ? "10" : "50000"}
-                                                            value={discountForm.value}
-                                                            onChange={(e) => setDiscountForm({ ...discountForm, value: e.target.value })}
-                                                            className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none" required />
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-2">
-                                                        <div>
-                                                            <label className="text-[10px] font-bold text-navy block">Bắt đầu</label>
-                                                            <input type="datetime-local" value={discountForm.startAt}
-                                                                onChange={(e) => setDiscountForm({ ...discountForm, startAt: e.target.value })}
-                                                                className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none" />
-                                                        </div>
-                                                        <div>
-                                                            <label className="text-[10px] font-bold text-navy block">Kết thúc</label>
-                                                            <input type="datetime-local" value={discountForm.endAt}
-                                                                onChange={(e) => setDiscountForm({ ...discountForm, endAt: e.target.value })}
-                                                                className="mt-1 w-full h-8 px-2 rounded border border-sky bg-white text-[11px] font-medium outline-none" />
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center justify-between">
-                                                        <label className="flex items-center gap-2 text-[10px] font-semibold text-navy">
-                                                            <input type="checkbox" checked={discountForm.isActive}
-                                                                onChange={(e) => setDiscountForm({ ...discountForm, isActive: e.target.checked })} />
-                                                            Kích hoạt
-                                                        </label>
-                                                        <div className="flex gap-2">
-                                                            <button type="button" onClick={resetDiscountForm}
-                                                                className="px-2.5 py-1 rounded border border-sky text-[10px] font-semibold text-teal hover:bg-white">Hủy</button>
-                                                            <button type="submit"
-                                                                className="px-2.5 py-1 rounded bg-navy text-[10px] font-semibold text-white hover:bg-teal">
-                                                                {discountFormMode === "edit" ? "Cập nhật" : "Lưu"}
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </form>
-                                            )}
-
-                                            {discountLoading ? (
-                                                <div className="text-center py-3 text-[10px] text-slate-400">Đang tải giảm giá...</div>
-                                            ) : discounts.length === 0 ? (
-                                                <div className="text-center py-3 text-[10px] text-slate-400">Chưa có giảm giá nào cho gói này.</div>
-                                            ) : (
-                                                <div className="space-y-2 mt-2">
-                                                    {discounts.map((discount) => (
-                                                        <div key={discount.packageDiscountId} className="rounded-lg border border-sky/40 bg-white p-2.5">
-                                                            <div className="flex items-center justify-between gap-2">
-                                                                <div>
-                                                                    <div className="text-[11px] font-bold text-navy">
-                                                                        {discount.scope === "SERVICE" ? "Áp dụng toàn dịch vụ" : "Áp dụng 1 gói"} • {discount.discountType === "FIXED" ? "Giảm cố định" : "Giảm phần trăm"} - {Number(discount.value).toLocaleString("vi-VN")}{discount.discountType === "PERCENT" ? "%" : "₫"}
-                                                                    </div>
-                                                                    <div className="text-[10px] text-slate-500">
-                                                                        {discount.startAt ? new Date(discount.startAt).toLocaleString("vi-VN") : "Không giới hạn"} → {discount.endAt ? new Date(discount.endAt).toLocaleString("vi-VN") : "Không giới hạn"}
-                                                                    </div>
-                                                                </div>
-                                                                <div className="flex items-center gap-1">
-                                                                    <button type="button" onClick={() => openEditDiscountForm(discount)}
-                                                                        className="w-6 h-6 rounded border border-sky text-navy flex items-center justify-center hover:bg-beige">
-                                                                        <Pencil size={10} />
-                                                                    </button>
-                                                                    <button type="button" onClick={() => handleDeleteDiscount(discount.packageDiscountId)}
-                                                                        className="w-6 h-6 rounded border border-red-100 text-red-500 flex items-center justify-center hover:bg-red-50">
-                                                                        <Trash2 size={10} />
-                                                                    </button>
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            )}
-                                        </div>
                                     </div>
 
                                     <div className="col-span-12 lg:col-span-7 bg-white border border-sky rounded-md p-4 shadow-sm">
@@ -1819,6 +2503,10 @@ export default function ServicePackages() {
     const [reviewService, setReviewService] = useState(null);
     const [providerProfile, setProviderProfile] = useState(null);
     const [loading, setLoading] = useState(true);
+    const [
+        discountService,
+        setDiscountService,
+    ] = useState(null);
 
     useEffect(() => { loadAll(); }, []);
 
@@ -1866,6 +2554,13 @@ export default function ServicePackages() {
         setCurrentView("reviews");
     };
 
+    const handleGoToDiscount = (
+        service
+    ) => {
+        setDiscountService(service);
+        setCurrentView("discounts");
+    };
+
     if (loading) {
         return (
             <div className="flex items-center justify-center py-24 text-xs text-slate-400 font-semibold">
@@ -1893,14 +2588,36 @@ export default function ServicePackages() {
         );
     }
 
+    if (currentView === "discounts") {
+        return (
+            <DiscountView
+                service={discountService}
+                onBack={() =>
+                    setCurrentView(
+                        "services"
+                    )
+                }
+            />
+        );
+    }
+
     return (
         <MainServiceView
             categories={categories}
             services={services}
             setServices={setServices}
             providerProfile={providerProfile}
-            onGoToCategory={() => setCurrentView("categories")}
-            onGoToReview={handleGoToReview}
+            onGoToCategory={() =>
+                setCurrentView(
+                    "categories"
+                )
+            }
+            onGoToReview={
+                handleGoToReview
+            }
+            onGoToDiscount={
+                handleGoToDiscount
+            }
         />
     );
 }

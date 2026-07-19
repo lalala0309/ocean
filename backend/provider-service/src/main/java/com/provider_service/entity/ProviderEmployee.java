@@ -1,5 +1,6 @@
 package com.provider_service.entity;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
@@ -61,4 +62,20 @@ public class ProviderEmployee {
 
     @Column(name = "updated_at", insertable = false, updatable = false)
     private LocalDateTime updatedAt;
+
+    @Column(name = "booking_count", nullable = false)
+    @Builder.Default
+    private Long bookingCount = 0L;
+
+    @Column(name = "rating_sum", nullable = false)
+    @Builder.Default
+    private Long ratingSum = 0L;
+
+    @Column(name = "rating_count", nullable = false)
+    @Builder.Default
+    private Integer ratingCount = 0;
+
+    @Column(name = "rating_avg", precision = 3, scale = 2, nullable = false)
+    @Builder.Default
+    private BigDecimal ratingAvg = BigDecimal.ZERO;
 }

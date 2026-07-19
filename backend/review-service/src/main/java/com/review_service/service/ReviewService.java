@@ -18,9 +18,11 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.review_service.client.BookingClient;
 import com.review_service.client.ModerationClient;
+import com.review_service.client.ProviderClient;
 import com.review_service.client.ServiceClient;
 import com.review_service.dto.booking.BookingInfoResponseDTO;
 import com.review_service.dto.booking.BookingReviewInfoResponseDTO;
+import com.review_service.dto.client.ProviderReviewCreatedRequest;
 import com.review_service.dto.client.ReviewCreatedStatisticsRequest;
 import com.review_service.dto.moderation.ReviewModerationRequestDTO;
 import com.review_service.dto.moderation.ReviewModerationResponseDTO;
@@ -56,6 +58,7 @@ public class ReviewService {
     private final BookingClient bookingClient;
     private final ModerationClient moderationClient;
     private final ServiceClient serviceClient;
+    private final ProviderClient providerClient;
 
     private final String uploadDir = "uploads/reviews";
 
@@ -155,7 +158,7 @@ public class ReviewService {
         if (review.getStatus() == ReviewStatus.VISIBLE
                 && review.getModerationStatus() == ModerationStatus.SAFE) {
 
-            syncReviewStatistics(review);
+            syncReviewStatistics(review, booking.getEmployeeId());
         }
 
         return toResponse(review, imageUrls);
@@ -167,7 +170,9 @@ public class ReviewService {
      * Service Service chống cộng trùng bằng:
      * REVIEW_CREATED + reviewId.
      */
-    private void syncReviewStatistics(Review review) {
+    private void syncReviewStatistics(
+            Review review,
+            Long employeeId) {
 
         if (review.getReviewId() == null) {
             throw new RuntimeException(
@@ -186,6 +191,7 @@ public class ReviewService {
                     "Số sao đánh giá phải từ 1 đến 5");
         }
 
+        // Giữ nguyên thống kê dịch vụ
         try {
             serviceClient.recordReviewCreated(
                     ReviewCreatedStatisticsRequest.builder()
@@ -195,25 +201,26 @@ public class ReviewService {
                             .rating(review.getRating())
                             .build());
 
-            System.out.println(
-                    "Đồng bộ thống kê review thành công. reviewId="
-                            + review.getReviewId());
+        } catch (Exception e) {
+            System.err.println(
+                    "Đồng bộ review sang Service Service thất bại: "
+                            + e.getMessage());
+        }
+
+        // Thêm thống kê provider và nhân viên
+        try {
+            providerClient.recordReviewCreated(
+                    ProviderReviewCreatedRequest.builder()
+                            .reviewId(review.getReviewId())
+                            .providerId(review.getProviderId())
+                            .employeeId(employeeId)
+                            .rating(review.getRating())
+                            .build());
 
         } catch (Exception e) {
             System.err.println(
-                    "Đồng bộ thống kê review thất bại. reviewId="
-                            + review.getReviewId()
-                            + ", lỗi="
+                    "Đồng bộ review sang Provider Service thất bại: "
                             + e.getMessage());
-
-            /*
-             * Không throw lại exception để tránh làm thất bại việc tạo review.
-             *
-             * Sau này có thể thay bằng:
-             * - RabbitMQ
-             * - Outbox Pattern
-             * - Scheduled retry
-             */
         }
     }
 

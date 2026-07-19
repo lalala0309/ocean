@@ -910,12 +910,17 @@ Trước khi lưu message, Chat Service phải kiểm tra:
 1. Room tồn tại.
 2. Room status là ACTIVE.
 3. Sender là thành viên active của room.
-4. Sender account vẫn active nếu cần kiểm tra từ Auth Service.
-5. Nếu là BOOKING_STAFF_CUSTOMER thì gọi Booking Service kiểm tra quyền chat.
-6. Nếu booking đã COMPLETED, CANCELLED, REJECTED thì không cho gửi.
-7. Message TEXT không được rỗng.
-8. Message IMAGE phải có ít nhất một ảnh.
-9. Ban đầu moderationStatus mặc định là APPROVED.
+4. Nếu là BOOKING_STAFF_CUSTOMER thì gọi Booking Service kiểm tra quyền chat.
+5. Nếu booking đã COMPLETED, CANCELLED, REJECTED thì không cho gửi.
+6. Message TEXT không được rỗng.
+7. Message IMAGE phải có ít nhất một ảnh.
+8. Chat Service gọi Moderation Service trước khi lưu tin nhắn.
+9. Nếu Moderation Service trả về allowed = false thì:
+   - Không lưu message vào DB.
+   - Gửi event lỗi moderation về client qua WebSocket.
+   - Trạng thái quyết định có thể là BLOCKED hoặc REVIEW_REQUIRED.
+10. Nếu decision = FLAGGED thì vẫn lưu message nhưng đặt moderationStatus = FLAGGED.
+11. Nếu decision = SAFE thì lưu message với moderationStatus = APPROVED.
 
 ---
 
@@ -1140,32 +1145,27 @@ Thì:
 
 ---
 
-# 18. AI Moderation
+# 18. Luồng kiểm duyệt tin nhắn (hiện tại)
 
-Giai đoạn đầu:
+Luồng thực tế hiện nay như sau:
 
-Mọi tin nhắn lưu:
+1. Client gửi tin qua REST hoặc WebSocket.
+2. Chat Service kiểm tra room, thành viên, quyền chat và trạng thái booking.
+3. Chat Service gọi Moderation Service với request gồm roomId, senderId, content và imageUrls.
+4. Moderation Service gọi AI Moderation Service để scan text/image.
+5. Moderation Service trả về:
+   - allowed: true/false
+   - decision: SAFE / FLAGGED / BLOCKED / REVIEW_REQUIRED
+   - các score như toxicity, spam, hateSpeech, violence, adult content...
+6. Chat Service xử lý kết quả:
+   - Nếu allowed = false → ném exception, không lưu message, và gửi event moderation-error về client.
+   - Nếu decision = FLAGGED → lưu message nhưng đặt moderationStatus = FLAGGED.
+   - Nếu decision = SAFE → lưu message với moderationStatus = APPROVED.
+7. Moderation Service lưu log kiểm duyệt và blocked content khi nội dung bị chặn.
+8. Nếu gửi qua WebSocket, client nhận lỗi qua topic:
+   /topic/chat/users/{senderId}/moderation-errors
 
-APPROVED
-
-Giai đoạn sau:
-
-Chat Service gọi:
-
-Moderation Service
-
-Moderation Service gọi:
-
-AI Moderation Service
-
-Nếu phát hiện vi phạm:
-
-- Cập nhật messages.moderation_status.
-- Tạo bản ghi chat_violations.
-- Có thể ẩn/block message.
-- Có thể cảnh báo admin.
-
-Luồng tương lai:
+Luồng tổng quát:
 
 Chat Service
 ↓
@@ -1173,7 +1173,9 @@ Moderation Service
 ↓
 AI Moderation Service
 ↓
-Chat Service cập nhật kết quả
+Chat Service lưu message hoặc từ chối gửi
+
+> Lưu ý: hiện tại, kiểm duyệt được thực hiện trước khi message được lưu. Nếu nội dung bị chặn thì message không được tạo; nếu là FLAGGED thì message vẫn được lưu với trạng thái FLAGGED.
 
 ---
 

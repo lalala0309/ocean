@@ -3,12 +3,9 @@ import {
     ChevronLeft,
     ChevronRight,
     Grid2X2,
-    Heart,
     MessageCircle,
-    Phone,
     Plus,
     ShieldCheck,
-    Sparkles,
     Star
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -284,9 +281,10 @@ export default function ProviderStore() {
                                             </span>
 
                                             {/* Phone */}
+                                            {/* Booking */}
                                             <span className="flex items-center gap-1">
-                                                <Phone size={14} className="text-teal" />
-                                                {store?.shopPhone || "Chưa cập nhật"}
+                                                <Star size={14} className="text-blue-500" />
+                                                {store?.bookingCount ?? 0} lượt đặt
                                             </span>
 
                                             {/* Status */}
@@ -346,120 +344,6 @@ export default function ProviderStore() {
                             )
                         )}
                     </div>
-
-                    {/* AI suggestions */}
-                    <section className="mt-5 rounded-2xl border border-blue-100 bg-gradient-to-r from-blue-50/80 to-sky-50/70 p-4">
-                        <div className="mb-4 flex items-center justify-between">
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <Sparkles className="h-5 w-5 text-blue-600" />
-                                    <h2 className="text-[18px] font-extrabold text-navy">
-                                        Đề xuất cho bạn
-                                    </h2>
-                                    <span className="rounded-full bg-violet-500 px-2 py-0.5 text-[11px] font-bold text-white">
-                                        AI
-                                    </span>
-                                </div>
-                                <p className="mt-1 text-[12px] text-teal">
-                                    Dựa trên lịch sử sử dụng và nhu cầu của bạn
-                                </p>
-                            </div>
-
-                            <button className="flex items-center gap-1 text-[13px] font-bold text-blue-600 hover:underline">
-                                Xem tất cả đề xuất
-                                <ChevronRight size={16} />
-                            </button>
-                        </div>
-
-                        <div className="grid grid-cols-5 gap-5">
-                            {aiSuggestions.map((item) => (
-                                <div
-                                    key={item.id}
-                                    className={`rounded-xl border border-white/70 bg-gradient-to-br ${item.color} p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md`}
-                                >
-                                    <div className="mb-2">
-                                        <span
-                                            className={`rounded-full ${item.badge} px-2 py-0.5 text-[10px] font-bold text-white`}
-                                        >
-                                            {item.label}
-                                        </span>
-                                    </div>
-
-                                    <div className="relative h-[105px] overflow-hidden">
-                                        <img
-                                            src={item.image}
-                                            alt={item.name}
-                                            className="h-full w-full object-cover"
-                                        />
-
-                                        <span
-                                            className={`absolute left-2 top-2 rounded-md ${item.badge} px-2 py-1 text-[10px] font-bold text-white`}
-                                        >
-                                            AI Đề xuất
-                                        </span>
-                                    </div>
-
-                                    <div className="mt-3">
-                                        <h3 className="line-clamp-1 text-[14px] font-extrabold text-navy">
-                                            {item.name}
-                                        </h3>
-
-                                        <p className="mt-1 line-clamp-2 min-h-[34px] text-[12px] text-navy/60">
-                                            {item.desc}
-                                        </p>
-
-                                        <div className="mt-2 flex items-center gap-1 text-[12px]">
-                                            <Star
-                                                size={13}
-                                                className="fill-amber-500 stroke-amber-500"
-                                            />
-
-                                            <span className="font-bold text-orange-500">
-                                                {item.rating}
-                                            </span>
-
-                                            <span className="text-gray-500">
-                                                • Đã đặt {item.booked}
-                                            </span>
-                                        </div>
-
-                                        <div className="mt-3">
-                                            <p className="text-[18px] font-extrabold text-blue-600">
-                                                {item.price}
-                                            </p>
-
-                                            <div className="mt-3 flex items-center gap-2">
-                                                <button
-                                                    className="flex-1 rounded-xl bg-blue-500 py-2.5 text-[12px] font-bold text-white shadow-sm transition hover:bg-blue-600"
-                                                >
-                                                    Đặt ngay
-                                                </button>
-
-                                                <button
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-
-                                                        setFavorites((prev) =>
-                                                            prev.includes(item.id)
-                                                                ? prev.filter((id) => id !== item.id)
-                                                                : [...prev, item.id]
-                                                        );
-                                                    }}
-                                                    className={`flex h-10 w-10 items-center justify-center rounded-xl border transition-all ${favorites.includes(item.id)
-                                                        ? "border-red-300 bg-red-50 text-red-500"
-                                                        : "border-pink-200 text-pink-500 hover:bg-pink-50"
-                                                        }`}
-                                                >
-                                                    <Heart size={16} fill="none" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </section>
-
                     {/* Service categories */}
                     <>
                         <section className="mt-5 rounded-md border border-sky/20 bg-white p-4 shadow-sm">

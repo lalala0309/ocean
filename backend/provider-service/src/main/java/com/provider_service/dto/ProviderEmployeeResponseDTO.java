@@ -1,5 +1,6 @@
 package com.provider_service.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -30,4 +31,8 @@ public class ProviderEmployeeResponseDTO {
     private String gender;
     private LocalDate dateOfBirth;
     private String shopName;
+
+    private BigDecimal ratingAvg;
+    private Integer ratingCount;
+    private Long bookingCount;
 }

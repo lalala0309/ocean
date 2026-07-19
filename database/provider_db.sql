@@ -26,7 +26,7 @@ CREATE TABLE `provider_addresses` (
   `address_id` bigint NOT NULL AUTO_INCREMENT,
   `provider_id` bigint NOT NULL,
   `location_type` varchar(50) DEFAULT NULL,
-  `location` point NOT NULL /*!80003 SRID 4326 */,
+  `location` point /*!80003 SRID 4326 */ DEFAULT NULL,
   `address_text` varchar(255) DEFAULT NULL,
   `province_code` varchar(10) NOT NULL,
   `commune_code` varchar(10) NOT NULL,
@@ -34,13 +34,22 @@ CREATE TABLE `provider_addresses` (
   `note` text,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`address_id`),
-  SPATIAL KEY `location` (`location`),
   KEY `fk_address_provider` (`provider_id`),
   KEY `idx_province_code` (`province_code`),
   KEY `idx_commune_code` (`commune_code`),
   CONSTRAINT `fk_address_provider` FOREIGN KEY (`provider_id`) REFERENCES `provider_profiles` (`profile_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `provider_addresses`
+--
+
+LOCK TABLES `provider_addresses` WRITE;
+/*!40000 ALTER TABLE `provider_addresses` DISABLE KEYS */;
+INSERT INTO `provider_addresses` VALUES (1,4,'SHOP',_binary '\�\0\0\0\0\0d66�tqZ@S�-�$@','19/10 Nguyễn Ngọc Trai','92','31135',1,NULL,'2026-06-18 16:18:24');
+/*!40000 ALTER TABLE `provider_addresses` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `provider_employees`
@@ -68,6 +77,16 @@ CREATE TABLE `provider_employees` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Dumping data for table `provider_employees`
+--
+
+LOCK TABLES `provider_employees` WRITE;
+/*!40000 ALTER TABLE `provider_employees` DISABLE KEYS */;
+INSERT INTO `provider_employees` VALUES (1,4,16,'hihi',NULL,'AVAILABLE',1,'2026-06-10 00:35:40',NULL,'2026-06-10 00:35:40','2026-06-23 10:11:59'),(2,4,17,'haha',NULL,'AVAILABLE',1,'2026-06-10 00:39:24',NULL,'2026-06-10 00:39:24','2026-06-10 00:39:24');
+/*!40000 ALTER TABLE `provider_employees` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `provider_galleries`
 --
 
@@ -86,6 +105,15 @@ CREATE TABLE `provider_galleries` (
   CONSTRAINT `fk_gallery_provider` FOREIGN KEY (`provider_id`) REFERENCES `provider_profiles` (`profile_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `provider_galleries`
+--
+
+LOCK TABLES `provider_galleries` WRITE;
+/*!40000 ALTER TABLE `provider_galleries` DISABLE KEYS */;
+/*!40000 ALTER TABLE `provider_galleries` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `provider_profiles`
@@ -111,9 +139,21 @@ CREATE TABLE `provider_profiles` (
   `updated_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `registration_request_id` bigint DEFAULT NULL,
   `service_category_id` bigint DEFAULT NULL,
+  `experience_description` text,
+  `experience_years` int DEFAULT NULL,
   PRIMARY KEY (`profile_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `provider_profiles`
+--
+
+LOCK TABLES `provider_profiles` WRITE;
+/*!40000 ALTER TABLE `provider_profiles` DISABLE KEYS */;
+INSERT INTO `provider_profiles` VALUES (4,14,'ORGANIZATION','Bạch Tuyết','Cửa hàng thú cưng siêu xinh của mình','/uploads/providers/avatars/provider_4_avatar_1781330118030.jpg','/uploads/providers/covers/provider_4_cover_1780896469056.jfif','0987654321','ACTIVE',1,0.00,0,'2026-06-08 05:25:28','2026-07-07 18:53:59',4,2,NULL,NULL),(5,15,'INDIVIDUAL','Móng tay dài','','/uploads/providers/avatars/provider_5_avatar_1780898190544.jpg','/uploads/providers/covers/provider_5_cover_1780898190593.jfif','0987654321','ACTIVE',1,0.00,0,'2026-06-08 05:51:34','2026-06-08 05:56:31',5,1,NULL,NULL),(6,18,'ORGANIZATION','Nhà có 4 con mèo cam',NULL,NULL,NULL,'09888788484','ACTIVE',1,0.00,0,'2026-06-16 09:06:17','2026-06-16 09:06:17',6,2,NULL,NULL);
+/*!40000 ALTER TABLE `provider_profiles` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `provider_registration_requests`
@@ -139,9 +179,27 @@ CREATE TABLE `provider_registration_requests` (
   `reject_reason` text,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `reviewed_at` timestamp NULL DEFAULT NULL,
+  `business_license_url` varchar(255) DEFAULT NULL,
+  `certificate_url` varchar(255) DEFAULT NULL,
+  `experience_description` text,
+  `experience_years` int DEFAULT NULL,
+  `identity_back_url` varchar(255) DEFAULT NULL,
+  `identity_front_url` varchar(255) DEFAULT NULL,
+  `identity_number` varchar(255) DEFAULT NULL,
+  `tax_code` varchar(255) DEFAULT NULL,
   PRIMARY KEY (`request_id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `provider_registration_requests`
+--
+
+LOCK TABLES `provider_registration_requests` WRITE;
+/*!40000 ALTER TABLE `provider_registration_requests` DISABLE KEYS */;
+INSERT INTO `provider_registration_requests` VALUES (4,14,'Tào Túng Thiếu','tankietn322@gmail.com','0999999999','123456','2026-06-27','Nam','ORGANIZATION','Bạch Tuyết','0987654321',2,'APPROVED',NULL,'2026-06-08 05:25:17','2026-06-08 05:25:28',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL),(5,15,'La La La','kietb2204944@student.cu.edu.vn','0987654321','123456','2026-06-09','Nam','INDIVIDUAL','Móng tay dài','0987654321',1,'APPROVED',NULL,'2026-06-08 05:48:25','2026-06-08 05:51:34',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL),(6,18,'Nguyễn Văn Tèo ','ntkiet394@gmail.com','0983883747','123456','2026-06-12','Nam','ORGANIZATION','Nhà có 4 con mèo cam','09888788484',2,'APPROVED',NULL,'2026-06-13 04:51:33','2026-06-16 09:06:17',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
+/*!40000 ALTER TABLE `provider_registration_requests` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `provider_working_hours`
@@ -164,6 +222,15 @@ CREATE TABLE `provider_working_hours` (
   CONSTRAINT `fk_working_hours_provider` FOREIGN KEY (`provider_id`) REFERENCES `provider_profiles` (`profile_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `provider_working_hours`
+--
+
+LOCK TABLES `provider_working_hours` WRITE;
+/*!40000 ALTER TABLE `provider_working_hours` DISABLE KEYS */;
+/*!40000 ALTER TABLE `provider_working_hours` ENABLE KEYS */;
+UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -174,4 +241,4 @@ CREATE TABLE `provider_working_hours` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-06-18 23:15:06
+-- Dump completed on 2026-07-16 20:23:16

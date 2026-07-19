@@ -61,9 +61,9 @@ public class ProviderProfileService {
 
         AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
 
-System.out.println("OWNER USER ID = " + profile.getUserId()
-        + " | STATUS = " + owner.getStatus()
-        + " | SHOP = " + profile.getShopName());
+        System.out.println("OWNER USER ID = " + profile.getUserId()
+                + " | STATUS = " + owner.getStatus()
+                + " | SHOP = " + profile.getShopName());
 
         return toResponseDTO(profile, owner);
     }
@@ -344,6 +344,7 @@ System.out.println("OWNER USER ID = " + profile.getUserId()
                 .isOpen(profile.getIsOpen())
                 .ratingAvg(profile.getRatingAvg())
                 .ratingCount(profile.getRatingCount())
+                .bookingCount(profile.getBookingCount())
                 .createdAt(profile.getCreatedAt())
                 .updatedAt(profile.getUpdatedAt())
 

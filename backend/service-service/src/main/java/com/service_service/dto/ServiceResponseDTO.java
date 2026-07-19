@@ -63,6 +63,20 @@ public class ServiceResponseDTO {
     private Long rating4Count;
     private Long rating5Count;
 
+    // ===== GIẢM GIÁ HIỂN THỊ TRÊN CARD =====
+
+    private Boolean hasDiscount;
+
+    private String discountScope;
+
+    private String discountType;
+
+    private BigDecimal discountValue;
+
+    private BigDecimal originalMinPrice;
+
+    private BigDecimal discountedMinPrice;
+
     private Boolean isActive;
 
     private LocalDateTime createdAt;

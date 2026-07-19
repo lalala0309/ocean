@@ -27,6 +27,21 @@ public class ServiceResponseDTO {
     private Long ratingCount;
     private BigDecimal ratingAvg;
 
+    /*
+     * Giảm giá do service-service tính.
+     */
+    private Boolean hasDiscount;
+
+    private String discountScope;
+
+    private String discountType;
+
+    private BigDecimal discountValue;
+
+    private BigDecimal originalMinPrice;
+
+    private BigDecimal discountedMinPrice;
+
     private Boolean isActive;
 
     private LocalDateTime createdAt;
