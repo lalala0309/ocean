@@ -1,0 +1,165 @@
+Prompt: Luồng xác nhận đến nơi
+Mục tiêu
+
+Đảm bảo nhân viên thực sự đã đến địa điểm hẹn, khách đã gặp nhân viên và hệ thống xử lý đúng các trường hợp khách không tiếp nhận dịch vụ (BOOM).
+
+Luồng hoạt động
+Bước 1. Nhân viên đến gần khách
+Hệ thống liên tục kiểm tra GPS của nhân viên.
+Khi nhân viên ở trong bán kính khoảng 300m so với vị trí khách hàng, nút "Đã đến nơi" được hiển thị.
+Khi nhân viên bấm nút, hệ thống kiểm tra lại GPS một lần nữa.
+Nếu GPS hợp lệ:
+Booking chuyển sang trạng thái ARRIVAL_CONFIRMING.
+Ghi nhận:
+thời gian báo đến;
+vị trí GPS;
+thời hạn chờ (ví dụ 5 phút).
+Bước 2. Khách xác nhận gặp nhân viên
+
+Khi booking ở trạng thái ARRIVAL_CONFIRMING, khách sẽ thấy nút:
+
+Xác nhận đã gặp người thực hiện
+
+Nếu khách bấm xác nhận:
+
+lưu customerMetConfirmed = true;
+lưu thời gian xác nhận;
+nhân viên được phép bấm Bắt đầu dịch vụ.
+Bước 3. Trong thời gian chờ
+
+Trong thời gian chờ:
+
+Khách có thể
+Xác nhận đã gặp nhân viên.
+Hủy đơn nếu chưa gặp và chưa hết thời gian chờ.
+Nhân viên có thể
+Gọi điện cho khách.
+Chờ khách xác nhận.
+Khi khách đã xác nhận gặp thì được bấm Bắt đầu dịch vụ.
+Bước 4. Hết thời gian chờ
+
+Khi hết thời gian chờ:
+
+Phía khách
+Nút Hủy đơn bị khóa.
+Nút Xác nhận đã gặp người thực hiện vẫn còn hiển thị.
+
+Điều này cho phép xử lý trường hợp khách xuất hiện muộn ngay sau khi hết thời gian chờ.
+
+Phía nhân viên
+
+Sau khi hết thời gian chờ sẽ có hai khả năng:
+
+Trường hợp 1: Khách xuất hiện
+
+Khách bấm:
+
+Xác nhận đã gặp người thực hiện
+
+↓
+
+Nhân viên thấy nút:
+
+Bắt đầu dịch vụ
+
+↓
+
+Nhân viên bấm bắt đầu.
+
+↓
+
+Booking chuyển sang:
+
+IN_PROGRESS
+
+↓
+
+Không thể xử lý BOOM nữa.
+
+Trường hợp 2: Khách không xuất hiện
+
+Nhân viên bấm:
+
+Kết thúc đơn
+
+Hệ thống sẽ tự kiểm tra lịch sử cuộc gọi.
+
+Kiểm tra lịch sử cuộc gọi
+
+Hệ thống lấy toàn bộ cuộc gọi từ lúc nhân viên báo đến đến thời điểm bấm Kết thúc đơn.
+
+Các cuộc gọi được tính là hợp lệ:
+
+Khách nghe máy.
+Khách từ chối cuộc gọi.
+Cuộc gọi đổ chuông nhưng khách không nghe (MISSED).
+
+Không tính:
+
+Người gọi tự tắt cuộc gọi trước khi khách nhận.
+
+Nếu có ít nhất 3 cuộc gọi hợp lệ, hệ thống xác nhận khách không tiếp nhận dịch vụ.
+
+Kết quả
+Nếu đủ bằng chứng
+
+Booking chuyển sang:
+
+BOOM
+
+Đồng thời:
+
+lưu kết quả BOOM;
+cập nhật lịch sử trạng thái;
+xử lý điểm uy tín của khách theo quy định.
+Nếu chưa đủ bằng chứng
+
+Hệ thống từ chối xử lý BOOM và thông báo:
+
+Chưa đủ bằng chứng liên hệ khách hàng.
+
+Nhân viên cần tiếp tục liên hệ trước khi kết thúc đơn.
+
+Luồng tổng quát
+Nhân viên đến gần khách
+        │
+        ▼
+Bấm "Đã đến nơi"
+        │
+        ▼
+ARRIVAL_CONFIRMING
+        │
+        ├──────────────┐
+        │              │
+        ▼              ▼
+Khách xác nhận      Khách chưa xác nhận
+đã gặp              tiếp tục chờ
+        │              │
+        ▼              ▼
+Nhân viên            Hết thời gian chờ
+bắt đầu dịch vụ            │
+        │                  │
+        ▼                  ▼
+IN_PROGRESS          Khách vẫn có thể xác nhận gặp
+                             │
+               ┌─────────────┴─────────────┐
+               │                           │
+               ▼                           ▼
+       Khách xuất hiện             Khách không xuất hiện
+               │                           │
+               ▼                           ▼
+      Bắt đầu dịch vụ             Nhân viên bấm
+                                  "Kết thúc đơn"
+                                          │
+                                          ▼
+                           Kiểm tra lịch sử cuộc gọi
+                                          │
+                          ≥ 3 cuộc gọi hợp lệ ?
+                               │
+                    ┌──────────┴──────────┐
+                    │                     │
+                    ▼                     ▼
+                  Có                     Không
+                    │                     │
+                    ▼                     ▼
+                  BOOM            Tiếp tục liên hệ khách

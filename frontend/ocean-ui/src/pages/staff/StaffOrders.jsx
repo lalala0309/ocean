@@ -1,4 +1,5 @@
 import {
+    AlertTriangle,
     CheckCircle2,
     ChevronDown,
     Clock,
@@ -6,107 +7,37 @@ import {
     History,
     ImageOff,
     Info,
+    MessageSquare,
     Phone,
+    PhoneMissed,
     Play,
     Star,
     Tag,
     User,
     X,
-    ZoomIn
+    ZoomIn,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+
+import { useEffect, useState, useCallback, } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     confirmArrival,
     getStaffBookings,
-    requestCompleteBooking
+    requestCompleteBooking,
+    resolveArrivalNoShow,
+    startBooking,
 } from "../../api/BookingApi";
+import NoShowResolutionModal from "../../components/booking/NoShowResolutionModal";
+
+import { createBookingStaffCustomerRoom } from "../../api/ChatApi";
 import { getReviewByBookingId } from "../../api/ReviewApi";
 import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 import { useAuth } from "../../context/AuthContext";
-// ─── Dữ liệu mẫu ───────────────────────────────────────────────────────────
-const initialOrders = [
-    {
-        id: "SO-101",
-        status: "assigned",
-        customerName: "Nguyễn Thị Lan",
-        customerPhone: "0901 234 567",
-        serviceName: "Dọn nhà căn hộ",
-        serviceImage: "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=200&q=80",
-        packageName: "Gói Tiêu Chuẩn – 2 phòng ngủ",
-        packagePrice: 280000,
-        totalPrice: 308000,
-        durationMinutes: 120,
-        providerName: "Ocean HomeCare",
-        scheduledAt: "2025-06-23T14:20",
-        completedAt: null,
-        address: "123 Lê Lợi, Quận 1, TP.HCM",
-        notes: "Nhà có nuôi mèo, vui lòng mang theo dụng cụ hút lông.",
-        proofImages: [],
-    },
-    {
-        id: "SO-104",
-        status: "arrived",
-        customerName: "Trần Văn Minh",
-        customerPhone: "0912 345 678",
-        serviceName: "Sửa chữa đường ống nước",
-        serviceImage: "https://images.unsplash.com/photo-1504328345606-18bbc8c9d7d1?w=200&q=80",
-        packageName: "Gói Sửa Nhanh – Ống bồn rửa",
-        packagePrice: 350000,
-        totalPrice: 385000,
-        durationMinutes: 60,
-        providerName: "Sửa Nhanh 247",
-        scheduledAt: "2025-06-23T15:10",
-        completedAt: null,
-        address: "45 Nguyễn Du, Quận 3, TP.HCM",
-        notes: "Ống nước bồn rửa chén bị rò rỉ mạnh.",
-        proofImages: [],
-    },
-    {
-        id: "SO-099",
-        status: "completed",
-        customerName: "Phạm Minh Hoàng",
-        customerPhone: "0987 654 321",
-        serviceName: "Vệ sinh máy lạnh",
-        serviceImage: "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=200&q=80",
-        packageName: "Gói Inverter – 1 cục nóng 1 cục lạnh",
-        packagePrice: 220000,
-        totalPrice: 242000,
-        durationMinutes: 90,
-        providerName: "Điện Lạnh Xanh",
-        scheduledAt: "2025-06-23T09:00",
-        completedAt: "2025-06-23T10:35",
-        address: "789 Điện Biên Phủ, Bình Thạnh, TP.HCM",
-        notes: "Đã hoàn thành xuất sắc, khách hàng đánh giá 5 sao.",
-        proofImages: [
-            "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80",
-            "https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=400&q=80",
-        ],
-    },
-    {
-        id: "SO-096",
-        status: "completed",
-        customerName: "Lê Thị Thu Hà",
-        customerPhone: "0903 111 222",
-        serviceName: "Dọn nhà tổng",
-        serviceImage: "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=200&q=80",
-        packageName: "Gói Toàn Diện – 3 phòng",
-        packagePrice: 550000,
-        totalPrice: 605000,
-        durationMinutes: 180,
-        providerName: "Ocean HomeCare",
-        scheduledAt: "2025-06-22T08:00",
-        completedAt: "2025-06-22T11:15",
-        address: "12 Bùi Thị Xuân, Quận Tân Bình, TP.HCM",
-        notes: "Khách yêu cầu lau kỹ cửa sổ và ban công.",
-        proofImages: [
-            "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=400&q=80",
-            "https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=400&q=80",
-            "https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80",
-        ],
-    },
-];
+import BookingCallButton
+    from "../../components/call/BookingCallButton";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
+
 
 const resolveImageUrl = (path) => {
     if (!path) return "";
@@ -126,62 +57,136 @@ const fmtDate = (iso) => {
     });
 };
 
+
+
 // ─── MapModal ───────────────────────────────────────────────────────────────
 
 
-function MapModal({ order, onClose, onArrive }) {
-    if (!order) return null;
+function MapModal({
+  order,
+  onClose,
+  onArrive,
+}) {
+  const [arrivalInfo, setArrivalInfo] =
+    useState({
+      allowed: false,
+      distanceMeters: null,
+      accuracy: null,
+    });
 
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm animate-fade-in">
-            <div className="flex h-[90vh] w-[94vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+  const [submitting, setSubmitting] =
+    useState(false);
 
-                {/* Header Panel - Tone xanh đậm được tối ưu hiện đại */}
-                <div className="flex shrink-0 items-center justify-between bg-[#2F416D] px-5 py-3.5 text-white shadow-md">
-                    <div className="flex flex-col gap-1.5">
-                        {/* Tên dịch vụ & Mã đơn */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="text-sm font-semibold tracking-tight text-white">
-                                {order.serviceName}
-                            </h3>
-                            <span className="inline-flex items-center gap-1 rounded-md bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-blue-100 border border-white/10 font-mono">
-                                <Tag size={10} />
-                                #{order.bookingId}
-                            </span>
-                        </div>
+  if (!order) return null;
 
-                        {/* Thông tin khách hàng dạng Tag mờ sang trọng */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/80">
-                            <div className="flex items-center gap-1 font-medium">
-                                <User size={12} className="text-white/60" />
-                                <span>{order.customerName}</span>
-                            </div>
-                            <span className="h-2.5 w-px bg-white/20 hidden sm:inline" /> {/* Vạch chia mờ */}
-                            <div className="flex items-center gap-1 font-mono">
-                                <Phone size={12} className="text-white/60" />
-                                <span>{order.customerPhone}</span>
-                            </div>
-                        </div>
-                    </div>
+    const handleReportArrival =
+    async () => {
+        if (!arrivalInfo.allowed) {
+        alert(
+            "Bạn chưa đủ điều kiện báo đã đến"
+        );
 
-                    {/* Nút Đóng (X) góc trên */}
-                    <button
-                        onClick={onClose}
-                        className="rounded-xl p-2 text-white/70 transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-95"
-                    >
-                        <X size={18} strokeWidth={2.5} />
-                    </button>
-                </div>
+        return;
+        }
 
-                {/* Map Content - Vùng hiển thị bản đồ */}
-                <div className="min-h-0 flex-1 overflow-hidden p-3 bg-slate-50/30">
-                    <div className="h-full min-h-0 rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-white">
-                        <LiveTrackingMap bookingId={order.bookingId} role="STAFF" />
-                    </div>
-                </div>
-            </div>
+        try {
+        setSubmitting(true);
+
+        await onArrive(
+            order.bookingId
+        );
+
+        /*
+        * Chỉ đóng modal khi backend thành công.
+        */
+        onClose();
+        } catch (error) {
+        /*
+        * handleArrive đã hiển thị thông báo.
+        * Giữ modal mở để người dùng thử lại.
+        */
+        console.error(
+            "REPORT ARRIVAL FAILED",
+            error
+        );
+        } finally {
+        setSubmitting(false);
+        }
+    };
+
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm">
+      <div className="flex h-[90vh] w-[94vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+
+        <div className="flex shrink-0 items-center justify-between bg-[#2F416D] px-5 py-3.5 text-white">
+          <div>
+            <h3 className="text-sm font-semibold">
+              {order.serviceName}
+            </h3>
+
+            <p className="text-[11px] text-white/70">
+              Đơn #{order.bookingId}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg p-2 hover:bg-white/10"
+          >
+            <X size={18} />
+          </button>
         </div>
-    );
+
+        <div className="min-h-0 flex-1 p-3">
+          <LiveTrackingMap
+            bookingId={order.bookingId}
+            role="STAFF"
+            onArrivalEligibilityChange={
+              setArrivalInfo
+            }
+          />
+        </div>
+
+        <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-slate-700">
+                {arrivalInfo.distanceMeters != null
+                  ? `Khoảng cách: ${Math.round(
+                      arrivalInfo.distanceMeters
+                    )} mét`
+                  : "Đang xác định vị trí"}
+              </p>
+
+              {arrivalInfo.accuracy != null && (
+                <p className="mt-1 text-[10px] text-slate-500">
+                  Sai số GPS:{" "}
+                  {Math.round(
+                    arrivalInfo.accuracy
+                  )} mét
+                </p>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleReportArrival}
+              disabled={
+                !arrivalInfo.allowed ||
+                submitting
+              }
+              className="rounded-lg bg-[#2F416D] px-4 py-2 text-xs font-bold text-white hover:bg-[#24365c] disabled:cursor-not-allowed disabled:opacity-40">
+              {submitting
+                ? "Đang kiểm tra..."
+                : "Xác nhận đến nơi"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 // ─── ImagePreviewModal ────────────────────────────────────────────────────────
@@ -219,14 +224,54 @@ function MiniStat({ label, value, highlight }) {
 }
 
 // ─── ActiveOrderCard (KHÔNG THAY ĐỔI GÌ) ────────────────────────────────────
-function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute }) {
+function ActiveOrderCard({
+    order,
+    isActive,
+    onStart,
+    onComplete,
+    onViewRoute,
+    onOpenChat,
+    onOpenNoShow,
+}) {
     const [previewSrc, setPreviewSrc] = useState(null);
-    const statusLabel = {
-        assigned: "Đã phân công",
-        arrived: "Đã đến nơi",
-        completion_confirming: "Chờ khách xác nhận",
-    }[order.status];
+    const isDeadlineExpired = () => {
+        if (!order.arrivalWaitingDeadline) {
+            return false;
+        }
 
+        const deadlineTime =
+            new Date(
+                order.arrivalWaitingDeadline
+            ).getTime();
+
+        return Number.isFinite(deadlineTime)
+            && deadlineTime <= Date.now();
+    };
+
+    const [arrivalExpired, setArrivalExpired] =
+        useState(isDeadlineExpired);
+
+    useEffect(() => {
+        setArrivalExpired(
+            isDeadlineExpired()
+        );
+    }, [
+        order.arrivalWaitingDeadline,
+        order.status,
+    ]);
+
+    const statusLabel = {
+        ON_THE_WAY: "Đang di chuyển",
+        ARRIVAL_CONFIRMING: "Đang xác nhận đến nơi",
+        ARRIVED: "Đã đến nơi",
+        IN_PROGRESS: "Đang thực hiện",
+        COMPLETION_CONFIRMING: "Chờ khách xác nhận hoàn thành",
+    }[order.status] || order.status;
+
+    const handleArrivalExpired =
+        useCallback(() => {
+            setArrivalExpired(true);
+        }, []);
     return (
         <>
             {previewSrc && <ImagePreviewModal src={previewSrc} onClose={() => setPreviewSrc(null)} />}
@@ -252,8 +297,19 @@ function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute })
                             </div>
                         )}
                         <div className="pt-0.5">
-                            <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold border ${order.status === "assigned" ? "bg-white text-[#2F416D] border-[#CBD9E6]" : "bg-[#2F416D]/10 text-[#2F416D] border-[#2F416D]/30"}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${order.status === "assigned" ? "bg-[#587C8D]" : "bg-[#2F416D]"}`} />
+                            <span
+                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-bold border ${order.status === "ON_THE_WAY"
+                                    ? "bg-white text-[#2F416D] border-[#CBD9E6]"
+                                    : "bg-[#2F416D]/10 text-[#2F416D] border-[#2F416D]/30"
+                                    }`}
+                            >
+                                <span
+                                    className={`w-1.5 h-1.5 rounded-full ${order.status === "ON_THE_WAY"
+                                        ? "bg-[#587C8D]"
+                                        : "bg-[#2F416D]"
+                                        }`}
+                                />
+
                                 {statusLabel}
                             </span>
                         </div>
@@ -275,7 +331,7 @@ function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute })
                         </div>
                     </div>
                 </div>
-                {order.status === "completion_confirming" && (
+                {order.status === "COMPLETION_CONFIRMING" && (
                     <div className="px-3.5 pb-3">
                         <div className="rounded border border-[#CBD9E6]/70 bg-[#F5EFEB]/50 p-2.5">
                             <div className="flex items-center justify-between mb-2">
@@ -300,11 +356,127 @@ function ActiveOrderCard({ order, isActive, onArrive, onComplete, onViewRoute })
                 )}
                 {isActive && (
                     <div className="px-3.5 pb-3.5 flex flex-wrap gap-2 justify-end border-t border-[#CBD9E6]/50 pt-3">
-                        <button onClick={() => onViewRoute(order)} className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#F5EFEB] transition">
-                            <Compass size={12} className="text-[#587C8D]" /> Chỉ đường
+
+                        {order.status === "ON_THE_WAY" && (
+                        <button
+                            onClick={() => onViewRoute(order)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D]"
+                        >
+                            <Compass size={12} />
+                            Chỉ đường và báo đến
                         </button>
-                        <button onClick={() => onArrive(order.id)} disabled={order.status !== "assigned"} className="rounded-lg bg-[#2F416D] hover:bg-[#2F416D]/90 px-3 py-1.5 text-xs font-bold text-white transition disabled:opacity-35 disabled:cursor-not-allowed shadow-sm">Xác nhận đến nơi</button>
-                        <button onClick={() => onComplete(order.id)} disabled={order.status !== "arrived"} className="rounded-lg border border-[#2F416D] px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#2F416D]/5 transition disabled:opacity-30 disabled:cursor-not-allowed">Xác nhận hoàn thành</button>
+                        )}
+
+                        {order.status === "ARRIVAL_CONFIRMING" && (
+                            <div className="w-full space-y-2">
+                                <ArrivalCountdown
+                                    deadline={
+                                        order.arrivalWaitingDeadline
+                                    }
+                                    onExpired={
+                                        handleArrivalExpired
+                                    }
+                                />
+
+                                {order.customerMetConfirmed && (
+                                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-700">
+                                        Khách đã xác nhận gặp. Bạn có thể bắt đầu dịch vụ.
+                                    </div>
+                                )}
+
+                                {order.customerCancelReported && (
+                                    <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[10px] font-semibold text-blue-700">
+                                        Đang chờ khách xác nhận yêu cầu hủy đơn.
+                                    </div>
+                                )}
+
+                                <div className="flex flex-wrap gap-2">
+                                    <BookingCallButton
+                                        bookingId={order.bookingId}
+                                        bookingStatus={order.status}
+                                        compact
+                                    />
+                                </div>
+                                {/* Nút bắt đầu luôn hiển thị */}
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onStart(order.id)
+                                    }
+                                    disabled={
+                                        !order.customerMetConfirmed
+                                        || order.serviceStartedAt
+                                        || order.customerCancelReported
+                                        || order.customerCancelConfirmed
+                                        || order.status !== "ARRIVAL_CONFIRMING"
+                                    }
+                                    className="
+                                        w-full rounded-lg
+                                        bg-[#2F416D]
+                                        px-3 py-2
+                                        text-xs font-bold text-white
+                                        transition hover:bg-[#24365c]
+                                        disabled:cursor-not-allowed
+                                        disabled:bg-slate-300
+                                        disabled:text-slate-500
+                                    "
+                                >
+                                    {order.customerMetConfirmed
+                                        ? "Bắt đầu dịch vụ"
+                                        : "Chờ khách xác nhận gặp"}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        onOpenNoShow(order)
+                                    }
+                                    disabled={
+                                        !arrivalExpired
+                                        || order.serviceStartedAt
+                                        || order.customerCancelReported
+                                        || order.customerCancelConfirmed
+                                    }
+                                    className="
+                                        w-full rounded-lg
+                                        bg-rose-600
+                                        px-3 py-2
+                                        text-xs font-bold
+                                        text-white
+                                        hover:bg-rose-700
+                                        transition
+                                        disabled:bg-rose-200
+                                        disabled:text-rose-400
+                                        disabled:cursor-not-allowed
+                                    "
+                                >
+                                    Kết thúc đơn
+                                </button>
+                            </div>
+                        )}
+
+                        {order.status === "IN_PROGRESS" && (
+                            <button
+                                onClick={() => onComplete(order.id)}
+                                className="rounded-lg border border-[#2F416D] px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#2F416D]/5 transition"
+                            >
+                                Gửi yêu cầu hoàn thành
+                            </button>
+                        )}
+
+                        {order.status === "COMPLETION_CONFIRMING" && (
+                            <div className="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-xs font-bold text-yellow-600">
+                                Đang chờ khách xác nhận hoàn thành
+                            </div>
+                        )}
+
+                        <button
+                            onClick={() => onOpenChat(order)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#F5EFEB] transition"
+                        >
+                            <MessageSquare size={12} />
+                            Chat khách
+                        </button>
                     </div>
                 )}
             </div>
@@ -335,14 +507,36 @@ function CompletedOrderListItem({ order, isSelected, onClick }) {
             <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-1.5 mb-0.5">
                     <span className="text-[9px] font-extrabold text-[#587C8D] bg-[#CBD9E6]/40 px-1.5 py-0.5 rounded border border-[#CBD9E6]/60">{order.id}</span>
-                    <span className="inline-flex items-center gap-0.5 text-[8px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-full">
-                        <CheckCircle2 size={8} /> Hoàn thành
+                    <span
+                        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[8px] font-bold ${
+                            order.status === "BOOM"
+                                ? "border-rose-200 bg-rose-50 text-rose-700"
+                                : "border-emerald-100 bg-emerald-50 text-emerald-700"
+                        }`}
+                    >
+                        {order.status === "BOOM" ? (
+                            <>
+                                <AlertTriangle size={8} />
+                                BOOM
+                            </>
+                        ) : (
+                            <>
+                                <CheckCircle2 size={8} />
+                                Hoàn thành
+                            </>
+                        )}
                     </span>
                 </div>
                 <p className="text-[11px] font-extrabold text-[#2F416D] truncate">{order.serviceName}</p>
                 <p className="text-[10px] text-[#587C8D] truncate">{order.packageName}</p>
                 <div className="flex items-center gap-1 mt-0.5 text-[9px] text-[#587C8D]">
-                    <Clock size={9} />{fmtDate(order.completedAt)}
+                    <Clock size={9} />
+
+                    {fmtDate(
+                        order.status === "BOOM"
+                            ? order.noShowProcessedAt
+                            : order.completedAt
+                    )}
                 </div>
             </div>
             <ChevronDown size={13} className={`shrink-0 -rotate-90 transition-colors ${isSelected ? "text-[#2F416D]" : "text-[#CBD9E6]"}`} />
@@ -369,10 +563,24 @@ function CompletedOrderDetail({ order }) {
                 <div className="px-4 py-2 bg-[#2F416D] text-white shrink-0">
                     <div className="flex items-center justify-between">
                         <div>
-                            <p className="text-[9px] uppercase tracking-widest font-bold opacity-60">Chi tiết đơn hoàn thành</p>
+                            <p className="text-[9px] uppercase tracking-widest font-bold opacity-60">
+                                {order.status === "BOOM"
+                                ? "Chi tiết đơn BOOM"
+                                : "Chi tiết đơn hoàn thành"}
+                            </p>
 
                         </div>
-                        <span className="text-[9px] font-bold px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Hoàn thành</span>
+                       <span
+                            className={`text-[9px] font-bold px-2 py-1 rounded-full border ${
+                                order.status === "BOOM"
+                                    ? "bg-rose-100 text-rose-700 border-rose-200"
+                                    : "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                            }`}
+                        >
+                            {order.status === "BOOM"
+                                ? "BOOM"
+                                : "Hoàn thành"}
+                        </span>
                     </div>
                 </div>
 
@@ -393,7 +601,19 @@ function CompletedOrderDetail({ order }) {
                         </div>
                         <div className="space-y-1.5">
                             <InfoRow icon={<Clock size={10} />} label="Giờ hẹn" value={fmtDate(order.scheduledAt)} />
-                            <InfoRow icon={<CheckCircle2 size={10} />} label="Hoàn thành" value={fmtDate(order.completedAt)} />
+                            <InfoRow
+                                icon={<CheckCircle2 size={10} />}
+                                label={
+                                    order.status === "BOOM"
+                                        ? "Kết thúc"
+                                        : "Hoàn thành"
+                                }
+                                value={fmtDate(
+                                    order.status === "BOOM"
+                                        ? order.noShowProcessedAt
+                                        : order.completedAt
+                                )}
+                            />
                         </div>
                         {order.notes && (
                             <div className="text-[10px] bg-[#F5EFEB] p-2 rounded-lg border border-[#CBD9E6]/60 border-l-2 border-l-[#2F416D]">
@@ -421,94 +641,262 @@ function CompletedOrderDetail({ order }) {
                         </div>
                     </div>
                 </div>
+                
+                {order.status === "BOOM" && (
+                    <div className="border-b border-[#CBD9E6] p-3.5">
+                        <div className="rounded-lg border border-rose-200 bg-rose-50 p-3">
+                            <p className="text-sm font-bold text-rose-700">
+                                Khách không tiếp nhận dịch vụ
+                            </p>
 
-                {/* Ảnh nghiệm thu */}
-                <div className="p-3.5 border-b border-[#CBD9E6]">
-                    <p className="text-[9px] uppercase font-extrabold text-[#587C8D] mb-2">Ảnh nghiệm thu</p>
-                    {order.proofImages?.length > 0 ? (
-                        <div className="flex flex-wrap gap-2">
-                            {order.proofImages.map((src, i) => (
-                                <button key={i} onClick={() => setPreviewSrc(src)} className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#CBD9E6] group hover:border-[#2F416D] transition">
-                                    <img src={src} alt={`Nghiệm thu ${i + 1}`} className="w-full h-full object-cover" />
-                                    <div className="absolute inset-0 bg-[#2F416D]/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center"><ZoomIn size={14} className="text-white" /></div>
-                                    <span className="absolute left-1 top-1 bg-[#2F416D] text-white text-[7px] font-bold px-1 py-0.5 rounded">{i + 1}</span>
-                                </button>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="flex items-center gap-2 text-[10px] text-[#587C8D] bg-[#F5EFEB] rounded-lg p-2.5 border border-dashed border-[#CBD9E6]">
-                            <ImageOff size={13} />Chưa có ảnh nghiệm thu.
-                        </div>
-                    )}
-                </div>
+                            <p className="mt-2 text-xs text-rose-600">
+                                {order.noShowResult ===
+                                "CUSTOMER_UNREACHABLE"
+                                    ? "Không liên hệ được khách (đủ điều kiện 3 cuộc gọi nhỡ hợp lệ)."
+                                    : "Khách đã nghe điện thoại nhưng không xuất hiện tại điểm hẹn."}
+                            </p>
 
-                {/* Đánh giá của khách hàng */}
-                {review.hasReview && (
-                    <div className="p-3.5">
-                        <p className="text-[9px] uppercase font-extrabold text-[#587C8D] mb-2">
-                            Đánh giá của khách hàng
-                        </p>
-
-                        <div className="rounded-lg border border-[#CBD9E6] bg-[#F5EFEB]/50 p-3 space-y-2.5">
-                            <div className="flex items-center gap-2.5">
-                                <div className="w-9 h-9 rounded-full bg-[#2F416D] flex items-center justify-center shrink-0">
-                                    <span className="text-[12px] font-extrabold text-white">
-                                        {order.customerName?.charAt(0) ?? "K"}
-                                    </span>
-                                </div>
-
-                                <div className="flex-1">
-                                    <p className="text-[11px] font-extrabold text-[#2F416D]">
-                                        {order.customerName}
-                                    </p>
-
-                                    <div className="flex items-center gap-1.5 mt-0.5">
-                                        <StarRating rating={review.rating} />
-                                        <span className="text-[9px] font-extrabold text-amber-600">
-                                            {review.rating}/5
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {review.comment && (
-                                <p className="text-[11px] text-[#587C8D] leading-relaxed border-t border-[#CBD9E6]/60 pt-2">
-                                    {review.comment}
+                            {order.noShowProcessedAt && (
+                                <p className="mt-2 text-[10px] text-rose-500">
+                                    Xử lý lúc:{" "}
+                                    {fmtDate(
+                                        order.noShowProcessedAt
+                                    )}
                                 </p>
                             )}
 
-                            {review.reviewImages?.length > 0 && (
-                                <div className="border-t border-[#CBD9E6]/60 pt-2">
-                                    <p className="text-[9px] text-[#587C8D] font-bold mb-1.5">
-                                        Ảnh từ khách hàng
-                                    </p>
-
-                                    <div className="flex flex-wrap gap-2">
-                                        {review.reviewImages.map((src, i) => (
-                                            <button
-                                                key={i}
-                                                onClick={() => setPreviewSrc(src)}
-                                                className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#CBD9E6] group hover:border-amber-400 transition"
-                                            >
-                                                <img
-                                                    src={src}
-                                                    alt={`Ảnh KH ${i + 1}`}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                                                    <ZoomIn size={12} className="text-white" />
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
+                            <p className="mt-2 text-[10px] text-slate-500">
+                                Đơn kết thúc do khách không tiếp nhận dịch vụ.
+                            </p>
+                        </div>
+                    </div>
+                )}
+                {order.status !== "BOOM" && (
+                    <>
+                        {/* Ảnh nghiệm thu */}
+                        <div className="p-3.5 border-b border-[#CBD9E6]">
+                            <p className="text-[9px] uppercase font-extrabold text-[#587C8D] mb-2">Ảnh nghiệm thu</p>
+                            {order.proofImages?.length > 0 ? (
+                                <div className="flex flex-wrap gap-2">
+                                    {order.proofImages.map((src, i) => (
+                                        <button key={i} onClick={() => setPreviewSrc(src)} className="relative w-16 h-16 rounded-lg overflow-hidden border border-[#CBD9E6] group hover:border-[#2F416D] transition">
+                                            <img src={src} alt={`Nghiệm thu ${i + 1}`} className="w-full h-full object-cover" />
+                                            <div className="absolute inset-0 bg-[#2F416D]/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center"><ZoomIn size={14} className="text-white" /></div>
+                                            <span className="absolute left-1 top-1 bg-[#2F416D] text-white text-[7px] font-bold px-1 py-0.5 rounded">{i + 1}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-2 text-[10px] text-[#587C8D] bg-[#F5EFEB] rounded-lg p-2.5 border border-dashed border-[#CBD9E6]">
+                                    <ImageOff size={13} />Chưa có ảnh nghiệm thu.
                                 </div>
                             )}
                         </div>
-                    </div>
+
+                        {/* Đánh giá của khách hàng */}
+                        {review.hasReview && (
+                            <div className="p-3.5">
+                                <p className="text-[9px] uppercase font-extrabold text-[#587C8D] mb-2">
+                                    Đánh giá của khách hàng
+                                </p>
+
+                                <div className="rounded-lg border border-[#CBD9E6] bg-[#F5EFEB]/50 p-3 space-y-2.5">
+                                    <div className="flex items-center gap-2.5">
+                                        <div className="w-9 h-9 rounded-full bg-[#2F416D] flex items-center justify-center shrink-0">
+                                            <span className="text-[12px] font-extrabold text-white">
+                                                {order.customerName?.charAt(0) ?? "K"}
+                                            </span>
+                                        </div>
+
+                                        <div className="flex-1">
+                                            <p className="text-[11px] font-extrabold text-[#2F416D]">
+                                                {order.customerName}
+                                            </p>
+
+                                            <div className="flex items-center gap-1.5 mt-0.5">
+                                                <StarRating rating={review.rating} />
+                                                <span className="text-[9px] font-extrabold text-amber-600">
+                                                    {review.rating}/5
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {review.comment && (
+                                        <p className="text-[11px] text-[#587C8D] leading-relaxed border-t border-[#CBD9E6]/60 pt-2">
+                                            {review.comment}
+                                        </p>
+                                    )}
+
+                                    {review.reviewImages?.length > 0 && (
+                                        <div className="border-t border-[#CBD9E6]/60 pt-2">
+                                            <p className="text-[9px] text-[#587C8D] font-bold mb-1.5">
+                                                Ảnh từ khách hàng
+                                            </p>
+
+                                            <div className="flex flex-wrap gap-2">
+                                                {review.reviewImages.map((src, i) => (
+                                                    <button
+                                                        key={i}
+                                                        onClick={() => setPreviewSrc(src)}
+                                                        className="relative w-14 h-14 rounded-lg overflow-hidden border border-[#CBD9E6] group hover:border-amber-400 transition"
+                                                    >
+                                                        <img
+                                                            src={src}
+                                                            alt={`Ảnh KH ${i + 1}`}
+                                                            className="w-full h-full object-cover"
+                                                        />
+                                                        <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                                            <ZoomIn size={12} className="text-white" />
+                                                        </div>
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+                    </>
                 )}
 
             </div>
         </>
+    );
+}
+
+function ArrivalCountdown({
+    deadline,
+    onExpired,
+}) {
+    const calculateRemainingSeconds = () => {
+        if (!deadline) {
+            return 0;
+        }
+
+        const deadlineTime =
+            new Date(deadline).getTime();
+
+        if (!Number.isFinite(deadlineTime)) {
+            return 0;
+        }
+
+        return Math.max(
+            0,
+            Math.ceil(
+                (
+                    deadlineTime
+                    - Date.now()
+                ) / 1000
+            )
+        );
+    };
+
+    const [
+        remainingSeconds,
+        setRemainingSeconds,
+    ] = useState(
+        calculateRemainingSeconds
+    );
+
+    useEffect(() => {
+        const updateCountdown = () => {
+            const next =
+                calculateRemainingSeconds();
+
+            setRemainingSeconds(next);
+
+            if (next <= 0) {
+                onExpired?.();
+            }
+
+            return next;
+        };
+
+        const firstValue =
+            updateCountdown();
+
+        if (firstValue <= 0) {
+            return undefined;
+        }
+
+        const intervalId =
+            window.setInterval(() => {
+                const next =
+                    updateCountdown();
+
+                if (next <= 0) {
+                    window.clearInterval(
+                        intervalId
+                    );
+                }
+            }, 1000);
+
+        return () => {
+            window.clearInterval(
+                intervalId
+            );
+        };
+    }, [
+        deadline,
+        onExpired,
+    ]);
+
+    if (!deadline) {
+        return (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
+                <div className="flex items-center justify-between gap-3">
+                    <span className="text-[10px] font-bold uppercase">
+                        Đang tải thời gian chờ
+                    </span>
+
+                    <span className="font-mono text-sm font-extrabold">
+                        --:--
+                    </span>
+                </div>
+            </div>
+        );
+    }
+
+    const minutes =
+        Math.floor(
+            remainingSeconds / 60
+        );
+
+    const seconds =
+        remainingSeconds % 60;
+
+    const expired =
+        remainingSeconds <= 0;
+
+    return (
+        <div
+            className={`rounded-lg border px-3 py-2 ${
+                expired
+                    ? "border-rose-200 bg-rose-50 text-rose-700"
+                    : "border-blue-200 bg-blue-50 text-blue-700"
+            }`}
+        >
+            <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] font-bold uppercase">
+                    {expired
+                        ? "Đã hết thời gian chờ"
+                        : "Thời gian chờ khách"}
+                </span>
+
+                <span className="font-mono text-sm font-extrabold">
+                    {String(minutes).padStart(
+                        2,
+                        "0"
+                    )}
+                    :
+                    {String(seconds).padStart(
+                        2,
+                        "0"
+                    )}
+                </span>
+            </div>
+        </div>
     );
 }
 
@@ -528,66 +916,323 @@ function EmptyCompletedDetail() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function StaffOrders() {
     const [orders, setOrders] = useState([]);
-    const { user } = useAuth();
+    const navigate = useNavigate();
+    const { user, token } = useAuth();
     const [activeTab, setActiveTab] = useState("current");
     const [mapOrder, setMapOrder] = useState(null);
     const [completionOrder, setCompletionOrder] = useState(null);
     const [completionFiles, setCompletionFiles] = useState([]);
     const [completionPreviews, setCompletionPreviews] = useState([]);
     const [selectedCompletedId, setSelectedCompletedId] = useState(null);
+    const [toast, setToast] = useState(null);
+    const [noShowWarning, setNoShowWarning] = useState("");
 
-    const activeOrders = orders.filter(
-        (o) => o.status === "assigned" || o.status === "arrived" || o.status === "completion_confirming"
+    const ACTIVE_STATUSES = [
+        "ON_THE_WAY",
+        "ARRIVAL_CONFIRMING",
+        "ARRIVED",
+        "IN_PROGRESS",
+        "COMPLETION_CONFIRMING",
+    ];
+    const [noShowOrder, setNoShowOrder] = useState(null);
+    const [resolvingNoShow,setResolvingNoShow] = useState(false);
+
+    const historyOrders = orders.filter(
+        (order) =>
+            [
+                "COMPLETED",
+                "CANCELLED",
+                "REJECTED",
+                "BOOM",
+            ].includes(order.status)
     );
-    const completedOrders = orders.filter((o) => o.status === "completed");
-    const selectedCompleted = completedOrders.find((o) => o.id === selectedCompletedId);
+    const activeOrders = orders.filter((order) =>
+        ACTIVE_STATUSES.includes(order.status)
+    );
+    const selectedCompleted = historyOrders.find((o) => o.id === selectedCompletedId);
 
     useEffect(() => {
-        if (activeTab === "history" && completedOrders.length > 0 && !selectedCompletedId) {
-            setSelectedCompletedId(completedOrders[0].id);
+        if (activeTab === "history" && historyOrders.length > 0 && !selectedCompletedId) {
+            setSelectedCompletedId(historyOrders[0].id);
         }
-    }, [activeTab, completedOrders.length]);
+    }, [activeTab, historyOrders.length]);
 
-    const handleArrive = async (id) => {
-        try {
-            const order = orders.find((o) => o.id === id);
-            if (!order?.bookingId) return;
-            await confirmArrival(order.bookingId);
-            setOrders((prev) => prev.map((o) => o.id === id ? { ...o, status: "arrived" } : o));
-        } catch (error) {
-            console.error("CONFIRM ARRIVAL ERROR", error);
-            alert("Xác nhận đến nơi thất bại");
+    const handleArrive = async (
+        bookingId
+    ) => {
+        if (!bookingId) {
+            throw new Error(
+                "Thiếu bookingId"
+            );
         }
+
+        try {
+            const response =
+                await confirmArrival(
+                    bookingId
+                );
+
+            setOrders((previous) =>
+                previous.map((order) =>
+                    Number(order.bookingId)
+                        === Number(bookingId)
+                        ? {
+                            ...order,
+
+                            status:
+                                response?.status
+                                || response?.bookingStatus
+                                || "ARRIVAL_CONFIRMING",
+
+                            arrivalReportedAt:
+                                response?.reportedAt
+                                || response?.arrivalReportedAt
+                                || order.arrivalReportedAt,
+
+                            arrivalWaitingDeadline:
+                                response?.waitingDeadline
+                                || response?.arrivalWaitingDeadline
+                                || order.arrivalWaitingDeadline,
+                        }
+                        : order
+                )
+            );
+
+            await loadStaffBookings();
+
+            return response;
+        } catch (error) {
+            console.error(
+                "CONFIRM ARRIVAL ERROR",
+                {
+                    status:
+                        error?.response?.status,
+
+                    data:
+                        error?.response?.data,
+
+                    message:
+                        error?.message,
+                }
+            );
+
+            alert(
+                error?.response?.data?.message
+                || error?.response?.data?.error
+                || error?.message
+                || "Xác nhận đến nơi thất bại"
+            );
+
+            throw error;
+        }
+    };
+
+    const showToast = (
+        message,
+        type = "success"
+    ) => {
+        setToast({
+            message,
+            type,
+        });
+
+        window.setTimeout(() => {
+            setToast(null);
+        }, 3500);
     };
 
     const handleComplete = (id) => {
         const order = orders.find((o) => o.id === id);
-        if (!order) return;
+
+        if (!order) {
+            return;
+        }
+
+        if (order.status !== "IN_PROGRESS") {
+            alert("Chỉ đơn đang thực hiện mới được gửi nghiệm thu");
+            return;
+        }
+
         setCompletionOrder(order);
         setCompletionFiles([]);
         setCompletionPreviews([]);
     };
 
-    const handleSubmitCompletion = async () => {
+    const handleStart = async (id) => {
+        const order =
+            orders.find(
+                (item) => item.id === id
+            );
+
+        if (!order?.bookingId) {
+            showToast(
+                "Không tìm thấy đơn cần bắt đầu.",
+                "error"
+            );
+            return;
+        }
+
+        if (order.status !== "ARRIVAL_CONFIRMING") {
+            showToast(
+                "Đơn không còn ở trạng thái chờ bắt đầu.",
+                "error"
+            );
+            return;
+        }
+
+        if (!order.customerMetConfirmed) {
+            showToast(
+                "Khách chưa xác nhận đã gặp người thực hiện.",
+                "error"
+            );
+            return;
+        }
+
         try {
-            if (!completionOrder?.bookingId) return;
-            if (completionFiles.length === 0) { alert("Vui lòng tải ít nhất 1 ảnh nghiệm thu"); return; }
-            const staffId = user?.authId || localStorage.getItem("authId");
-            await requestCompleteBooking(completionOrder.bookingId, staffId, completionFiles);
-            setOrders((prev) =>
-                prev.map((o) =>
-                    o.bookingId === completionOrder.bookingId
-                        ? { ...o, status: "completion_confirming", proofImages: completionPreviews }
-                        : o
+            const response =
+                await startBooking(
+                    order.bookingId
+                );
+
+            setOrders((previous) =>
+                previous.map((item) =>
+                    item.id === id
+                        ? {
+                            ...item,
+                            status:
+                                response?.status
+                                || response?.bookingStatus
+                                || "IN_PROGRESS",
+
+                            serviceStartedAt:
+                                response?.serviceStartedAt
+                                || item.serviceStartedAt,
+                        }
+                        : item
                 )
             );
+
+            await loadStaffBookings();
+
+            showToast(
+                response?.message
+                || "Đã bắt đầu thực hiện dịch vụ.",
+                "success"
+            );
+        } catch (error) {
+            console.error(
+                "START BOOKING ERROR",
+                error
+            );
+
+            showToast(
+                error?.response?.data?.message
+                || error?.response?.data?.error
+                || "Bắt đầu thực hiện dịch vụ thất bại.",
+                "error"
+            );
+        }
+    };
+
+
+    const handleSubmitCompletion = async () => {
+        if (!completionOrder?.bookingId) {
+            showToast(
+                "Không tìm thấy đơn nghiệm thu.",
+                "error"
+            );
+            return;
+        }
+
+        if (completionFiles.length === 0) {
+            showToast(
+                "Vui lòng tải ít nhất một ảnh nghiệm thu.",
+                "error"
+            );
+            return;
+        }
+
+        try {
+            const staffId =
+                user?.authId
+                || localStorage.getItem("authId");
+
+            const response =
+                await requestCompleteBooking(
+                    completionOrder.bookingId,
+                    staffId,
+                    completionFiles
+                );
+
+            setOrders((previous) =>
+                previous.map((item) =>
+                    Number(item.bookingId)
+                        === Number(completionOrder.bookingId)
+                        ? {
+                            ...item,
+                            status:
+                                response?.status
+                                || response?.bookingStatus
+                                || "COMPLETION_CONFIRMING",
+
+                            proofImages:
+                                response?.proofImageUrls?.length
+                                    ? response.proofImageUrls.map(
+                                        resolveImageUrl
+                                    )
+                                    : completionPreviews,
+                        }
+                        : item
+                )
+            );
+
             setCompletionOrder(null);
             setCompletionFiles([]);
             setCompletionPreviews([]);
-            alert("Đã gửi nghiệm thu, đang chờ khách hàng xác nhận");
+
+            await loadStaffBookings();
+
+            showToast(
+                response?.message
+                || "Đã gửi nghiệm thu, đang chờ khách xác nhận.",
+                "success"
+            );
         } catch (error) {
-            console.error("REQUEST COMPLETE BOOKING ERROR", error);
-            alert("Gửi nghiệm thu thất bại");
+            console.error(
+                "REQUEST COMPLETE BOOKING ERROR",
+                error
+            );
+
+            showToast(
+                error?.response?.data?.message
+                || error?.response?.data?.error
+                || "Gửi nghiệm thu thất bại.",
+                "error"
+            );
+        }
+    };
+
+    const handleOpenCustomerChat = async (order) => {
+        try {
+            if (!order?.bookingId) return;
+
+            const res = await createBookingStaffCustomerRoom(token, {
+                bookingId: order.bookingId,
+            });
+
+            const room = res.data;
+
+            navigate("/staff/messages", {
+                state: {
+                    openedRoomId: room.roomId,
+                },
+            });
+        } catch (error) {
+            console.error("OPEN CUSTOMER CHAT ERROR:", error);
+            alert(
+                error.response?.data?.message ||
+                "Không thể mở cuộc trò chuyện với khách hàng."
+            );
         }
     };
 
@@ -599,15 +1244,6 @@ export default function StaffOrders() {
 
     const handleViewRoute = (order) => setMapOrder(order);
 
-    const mapStatus = (status = "") => {
-        switch (status.toUpperCase()) {
-            case "ON_THE_WAY": case "ASSIGNED": case "CONFIRMED": return "assigned";
-            case "ARRIVAL_CONFIRMING": case "ARRIVED": case "START_WORK_CONFIRMING": case "IN_PROGRESS": return "arrived";
-            case "COMPLETION_CONFIRMING": return "completion_confirming";
-            case "COMPLETED": return "completed";
-            default: return "assigned";
-        }
-    };
 
     const loadStaffBookings = async () => {
         try {
@@ -620,7 +1256,7 @@ export default function StaffOrders() {
             const mapped = data.map((booking) => ({
                 id: `SO-${booking.bookingId}`,
                 bookingId: booking.bookingId,
-                status: mapStatus(booking.status),
+                status: booking.status,
 
                 customerName: booking.customerName || "Chưa có tên khách",
                 customerPhone: booking.customerPhone || "Chưa có SĐT",
@@ -634,8 +1270,43 @@ export default function StaffOrders() {
                 providerName: booking.providerName,
 
                 scheduledAt: booking.scheduledTime,
-                completedAt: booking.status === "COMPLETED" ? booking.updatedAt : null,
+                completedAt: booking.completedAt || null,
                 notes: booking.note,
+                customerMetConfirmed:
+                    booking.customerMetConfirmed === true,
+
+                customerMetConfirmedAt: booking.customerMetConfirmedAt || null,
+
+                serviceStartedAt:booking.serviceStartedAt || null,
+                arrivalReportedAt:
+                    booking.arrivalReportedAt || null,
+
+                arrivalWaitingDeadline:
+                    booking.arrivalWaitingDeadline || null,
+
+                staffReportedNotMet:
+                    booking.staffReportedNotMet === true,
+
+                staffReportedNotMetAt:
+                    booking.staffReportedNotMetAt || null,
+
+                noShowResult:
+                    booking.noShowResult || null,
+
+                noShowProcessedAt:
+                    booking.noShowProcessedAt || null,
+
+                customerCancelReported:
+                    booking.customerCancelReported === true,
+
+                customerCancelReportedAt:
+                    booking.customerCancelReportedAt || null,
+
+                customerCancelConfirmed:
+                    booking.customerCancelConfirmed === true,
+
+                customerCancelConfirmedAt:
+                    booking.customerCancelConfirmedAt || null,
 
                 proofImages: booking.proofImageUrls?.length > 0
                     ? booking.proofImageUrls.map(resolveImageUrl)
@@ -655,11 +1326,37 @@ export default function StaffOrders() {
         }
     };
 
-    const handleSelectCompletedOrder = async (order) => {
-        setSelectedCompletedId(order.id);
+    const hasArrivalConfirming =
+        orders.some(
+            (order) =>
+                order.status
+                === "ARRIVAL_CONFIRMING"
+        );
 
-        if (order.reviewLoaded) return;
+    useEffect(() => {
+        if (!hasArrivalConfirming) {
+            return undefined;
+        }
 
+        const intervalId =
+            window.setInterval(() => {
+                loadStaffBookings();
+            }, 5000);
+
+        return () => {
+            window.clearInterval(
+                intervalId
+            );
+        };
+    }, [
+        hasArrivalConfirming,
+        user?.authId,
+    ]);
+
+
+const handleSelectCompletedOrder = async (order) => {
+    setSelectedCompletedId(order.id);
+    if (order.reviewLoaded) return;
         try {
             const token = localStorage.getItem("token");
             const review = await getReviewByBookingId(token, order.bookingId);
@@ -700,8 +1397,266 @@ export default function StaffOrders() {
         if (user?.authId) { loadStaffBookings(); }
     }, [user?.authId]);
 
+
+    const handleResolveNoShow = async (
+        order,
+        resolutionType
+    ) => {
+        if (!order?.bookingId) {
+            showToast(
+                "Không tìm thấy mã đơn.",
+                "error"
+            );
+            return;
+        }
+
+        const currentOrder =
+            orders.find(
+                (item) =>
+                    Number(item.bookingId)
+                    === Number(order.bookingId)
+            );
+
+        if (!currentOrder) {
+            showToast(
+                "Không tìm thấy dữ liệu đơn hiện tại.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            currentOrder.status
+            !== "ARRIVAL_CONFIRMING"
+        ) {
+            showToast(
+                "Đơn không còn trong trạng thái chờ khách.",
+                "error"
+            );
+            await loadStaffBookings();
+            return;
+        }
+
+        if (
+            currentOrder.serviceStartedAt
+            || currentOrder.customerCancelReported
+            || currentOrder.customerCancelConfirmed
+        ) {
+            showToast(
+                "Trạng thái đơn đã thay đổi. Không thể xử lý BOOM.",
+                "error"
+            );
+
+            await loadStaffBookings();
+            return;
+        }
+
+        try {
+            setResolvingNoShow(true);
+
+            const response =
+                await resolveArrivalNoShow(
+                    currentOrder.bookingId,
+                    resolutionType
+                );
+
+            setOrders((previous) =>
+                previous.map((item) =>
+                    Number(item.bookingId)
+                        === Number(currentOrder.bookingId)
+                        ? {
+                            ...item,
+
+                            status:
+                                response?.bookingStatus
+                                || response?.status
+                                || "BOOM",
+
+                            noShowResult:
+                                response?.noShowResult
+                                || resolutionType,
+
+                            noShowProcessedAt:
+                                response?.processedAt
+                                || response?.noShowProcessedAt
+                                || item.noShowProcessedAt,
+                        }
+                        : item
+                )
+            );
+
+            setActiveTab("history");
+
+            setSelectedCompletedId(
+                `SO-${currentOrder.bookingId}`
+            );
+
+            setNoShowOrder(null);
+
+            await loadStaffBookings();
+
+            showToast(
+                response?.message
+                || "Đơn đã kết thúc do khách không tiếp nhận dịch vụ.",
+                "success"
+            );
+        } catch (error) {
+            console.error(
+                "RESOLVE NO SHOW ERROR",
+                error
+            );
+
+            const message =
+                error?.response?.data?.message
+                || error?.response?.data?.error
+                || error?.message
+                || "Không thể xử lý BOOM.";
+
+            // Nếu là lỗi thiếu bằng chứng cuộc gọi
+            if (
+                message.includes("Chưa đủ bằng chứng")
+                || message.includes("Cần ít nhất")
+                || message.includes("không đủ bằng chứng")
+            ) {
+                setNoShowWarning(message);
+                return;
+            }
+
+            // Các lỗi khác vẫn hiện toast
+            showToast(
+                message,
+                "error"
+            );
+        } finally {
+            setResolvingNoShow(false);
+        }
+    };
+
+
+    const handleOpenNoShow = (order) => {
+        if (!order?.bookingId) {
+            showToast(
+                "Không tìm thấy mã đơn.",
+                "error"
+            );
+            return;
+        }
+
+        if (order.status !== "ARRIVAL_CONFIRMING") {
+            showToast(
+                "Đơn không còn trong trạng thái chờ khách.",
+                "error"
+            );
+            return;
+        }
+
+        const deadlineTime =
+            new Date(
+                order.arrivalWaitingDeadline
+            ).getTime();
+
+        if (!Number.isFinite(deadlineTime)) {
+            showToast(
+                "Không tìm thấy thời hạn chờ hợp lệ.",
+                "error"
+            );
+            return;
+        }
+
+        if (deadlineTime > Date.now()) {
+            showToast(
+                "Thời gian chờ khách chưa kết thúc.",
+                "error"
+            );
+            return;
+        }
+
+        if (order.serviceStartedAt) {
+            showToast(
+                "Dịch vụ đã bắt đầu.",
+                "error"
+            );
+            return;
+        }
+
+        if (order.customerCancelReported) {
+            showToast(
+                "Đang chờ khách xác nhận yêu cầu hủy.",
+                "error"
+            );
+            return;
+        }
+
+        if (order.customerCancelConfirmed) {
+            showToast(
+                "Khách đã xác nhận hủy đơn.",
+                "error"
+            );
+            return;
+        }
+        setNoShowWarning("");
+        setNoShowOrder(order);
+    };
+    const handleCloseNoShow = () => {
+        if (resolvingNoShow) {
+            return;
+        }
+        setNoShowWarning("");
+        setNoShowOrder(null);
+    };
     return (
         <>
+            {toast && (
+                <div className="fixed right-4 top-4 z-[100] w-[320px] max-w-[calc(100vw-2rem)]">
+                    <div
+                        className={`flex items-start gap-3 rounded-xl border px-4 py-3 shadow-xl ${
+                            toast.type === "success"
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                                : toast.type === "error"
+                                ? "border-rose-200 bg-rose-50 text-rose-800"
+                                : "border-blue-200 bg-blue-50 text-blue-800"
+                        }`}
+                    >
+                        <div
+                            className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+                                toast.type === "success"
+                                    ? "bg-emerald-100"
+                                    : toast.type === "error"
+                                    ? "bg-rose-100"
+                                    : "bg-blue-100"
+                            }`}
+                        >
+                            {toast.type === "success" ? (
+                                <CheckCircle2 size={14} />
+                            ) : (
+                                <Info size={14} />
+                            )}
+                        </div>
+
+                        <div className="min-w-0 flex-1">
+                            <p className="text-xs font-extrabold">
+                                {toast.type === "success"
+                                    ? "Thành công"
+                                    : toast.type === "error"
+                                    ? "Có lỗi xảy ra"
+                                    : "Thông báo"}
+                            </p>
+
+                            <p className="mt-1 text-[11px] leading-relaxed">
+                                {toast.message}
+                            </p>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setToast(null)}
+                            className="shrink-0 rounded-md p-1 opacity-60 hover:bg-black/5 hover:opacity-100"
+                        >
+                            <X size={14} />
+                        </button>
+                    </div>
+                </div>
+            )}
             {mapOrder && <MapModal order={mapOrder} onClose={() => setMapOrder(null)} onArrive={handleArrive} />}
 
             {completionOrder && (
@@ -746,9 +1701,22 @@ export default function StaffOrders() {
                             <button onClick={() => setCompletionOrder(null)} className="rounded-lg border border-[#CBD9E6] px-3 py-1.5 text-xs font-bold text-[#587C8D] hover:bg-[#F5EFEB]">Hủy</button>
                             <button onClick={handleSubmitCompletion} className="rounded-lg bg-[#2F416D] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2F416D]/90">Xác nhận gửi nghiệm thu</button>
                         </div>
+
                     </div>
                 </div>
             )}
+            <NoShowResolutionModal
+                order={noShowOrder}
+                resolving={resolvingNoShow}
+                warning={noShowWarning}
+                onClose={handleCloseNoShow}
+                onConfirm={() =>
+                    handleResolveNoShow(
+                        noShowOrder,
+                        "AUTO"
+                    )
+                }
+            />
 
             <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
@@ -784,7 +1752,7 @@ export default function StaffOrders() {
                                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 ${activeTab === "history" ? "bg-[#2F416D] text-white shadow-sm" : "text-[#587C8D] hover:text-[#2F416D]"}`}
                             >
                                 <History size={11} />
-                                Lịch sử ({completedOrders.length})
+                                Lịch sử ({historyOrders.length})
                             </button>
                         </div>
                     </div>
@@ -806,7 +1774,16 @@ export default function StaffOrders() {
                                     ))}
                                 </div>
                                 {activeOrders.map((order, idx) => (
-                                    <ActiveOrderCard key={order.id} order={order} isActive={idx === 0} onArrive={handleArrive} onComplete={handleComplete} onViewRoute={handleViewRoute} />
+                                    <ActiveOrderCard
+                                        key={order.id}
+                                        order={order}
+                                        isActive={idx === 0}
+                                        onStart={handleStart}
+                                        onComplete={handleComplete}
+                                        onViewRoute={setMapOrder}
+                                        onOpenChat={handleOpenCustomerChat}
+                                        onOpenNoShow={handleOpenNoShow}
+                                    />
                                 ))}
                             </div>
                         )
@@ -814,7 +1791,7 @@ export default function StaffOrders() {
 
                     {/* ── TAB: Lịch sử — LAYOUT 2 CỘT MỚI ── */}
                     {activeTab === "history" && (
-                        completedOrders.length === 0 ? (
+                        historyOrders.length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-[#CBD9E6] bg-white p-10 text-center flex flex-col items-center justify-center">
                                 <History size={36} className="text-[#CBD9E6] mb-2" />
                                 <h3 className="text-sm font-extrabold text-[#2F416D]">Lịch sử trống</h3>
@@ -825,9 +1802,9 @@ export default function StaffOrders() {
                                 {/* Trái: danh sách đơn */}
                                 <div className="w-64 shrink-0 flex flex-col gap-1.5 hist-list overflow-y-auto pr-0.5">
                                     <p className="text-[10px] font-bold text-[#587C8D] px-0.5 shrink-0 pb-0.5">
-                                        {completedOrders.length} đơn hoàn thành
+                                        {historyOrders.length} đơn đã kết thúc
                                     </p>
-                                    {completedOrders.map((order) => (
+                                    {historyOrders.map((order) => (
                                         <CompletedOrderListItem
                                             key={order.id}
                                             order={order}

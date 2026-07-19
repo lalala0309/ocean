@@ -1,5 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  LocateFixed,
+  UserRound,
+  Clock3,
+  Route,
+  ScanSearch,
+  Navigation,
+  MapPin,
+  Plus, 
+  Minus
+} from "lucide-react";
+import {
   MapContainer,
   TileLayer,
   Marker,
@@ -9,6 +20,7 @@ import {
   useMapEvents,
 } from "react-leaflet";
 import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 
 import { getTrackingInit } from "../../api/MapTrackingApi";
 import { getRouteFromOSRM } from "../../api/OsrmApi";
@@ -200,6 +212,21 @@ function findNearestRouteIndex(routePoints, position) {
   return Math.min(nearestIndex, Math.max(0, routePoints.length - 2));
 }
 
+/**
+ * QUAN TRỌNG:
+ * Effect fly-to CHỈ được phép chạy khi viewMode hoặc focusToken đổi
+ * (tức là khi người dùng chủ động bấm nút chuyển view).
+ *
+ * Trước đây effect này có thêm customerPosition, moverPosition vào
+ * dependency array. Vì moverPosition được cập nhật liên tục (mỗi 5s khi
+ * có GPS thật, và mỗi ~200ms khi bật Demo GPS), effect bị chạy lại liên
+ * tục => map.flyTo()/flyToBounds() bị gọi lại liên tục => camera luôn bị
+ * kéo về zoom mặc định, đè lên thao tác zoom tay của người dùng, gây cảm
+ * giác "zoom vào rồi tự thu lại" và bản đồ bị rung/giật.
+ *
+ * Vì vậy dependency array ở đây CHỈ giữ [viewMode, focusToken, map],
+ * giống hệt bên CustomerTrackingMap.
+ */
 function MapViewController({
   customerPosition,
   moverPosition,
@@ -244,7 +271,8 @@ function MapViewController({
         easeLinearity: 0.25,
       });
     }
-  }, [viewMode, focusToken, map, customerPosition, moverPosition]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewMode, focusToken, map]);
 
   useEffect(() => {
     if (viewMode !== "provider" || !displayedMoverPosition) return;
@@ -288,30 +316,68 @@ function ResizeMapWhenReady() {
   return null;
 }
 
-function MapClickFocusController({
-  viewMode,
+function MapClickFocusSequence({
   hasMover,
   hasCustomer,
   onFocusOverview,
   onFocusProvider,
 }) {
+  const singleClickTimerRef = useRef(null);
+  const focusProviderTimerRef = useRef(null);
+
+  const clearTimers = () => {
+    if (singleClickTimerRef.current) {
+      clearTimeout(singleClickTimerRef.current);
+      singleClickTimerRef.current = null;
+    }
+
+    if (focusProviderTimerRef.current) {
+      clearTimeout(focusProviderTimerRef.current);
+      focusProviderTimerRef.current = null;
+    }
+  };
+
   useMapEvents({
     click: () => {
-      if (!hasMover) return;
+      if (!hasMover || !hasCustomer) return;
 
-      // Đang zoom provider thì bấm bản đồ sẽ zoom ra thấy cả provider + khách hàng.
-      if (viewMode === "provider" && hasCustomer) {
+      clearTimers();
+
+      singleClickTimerRef.current = setTimeout(() => {
         onFocusOverview();
-        return;
-      }
 
-      // Đang overview/customer thì bấm bản đồ sẽ zoom lại provider.
-      onFocusProvider();
+        focusProviderTimerRef.current = setTimeout(() => {
+          onFocusProvider();
+        }, 1800);
+      }, 220);
+    },
+
+    dblclick: () => {
+      clearTimers();
     },
   });
 
+  useEffect(() => {
+    return () => {
+      clearTimers();
+    };
+  }, []);
+
   return null;
 }
+/**
+ * ĐÃ XOÁ: MapClickFocusController
+ *
+ * Component này trước đây bắt sự kiện click trên toàn bản đồ để tự đổi
+ * viewMode. Nhưng khi người dùng double-click để zoom, Leaflet vẫn phát
+ * ra sự kiện "click" ngay trước "dblclick" => handler này chạy trước,
+ * tăng focusToken => MapViewController gọi flyTo/flyToBounds => camera
+ * bị kéo về preset zoom, đè lên animation zoom mà người dùng vừa thực
+ * hiện. Đây là nguyên nhân chính khiến "phóng to nó cứ tự thu lại".
+ *
+ * Việc đổi view giờ chỉ còn thực hiện qua các nút trong MapFocusControls,
+ * giống hệt bên CustomerTrackingMap.
+ */
 
 function MapFocusControls({
   viewMode,
@@ -334,7 +400,7 @@ function MapFocusControls({
             : "bg-white text-slate-700 hover:bg-slate-100"
         }`}
       >
-        ⛶
+      <ScanSearch size={18} />
       </button>
 
       <button
@@ -344,11 +410,11 @@ function MapFocusControls({
         disabled={!hasMover}
         className={`flex h-[34px] w-[34px] items-center justify-center border-b border-slate-200 text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
           viewMode === "provider"
-            ? "bg-blue-600 text-white"
+            ? "bg-[#2F416D] text-white"
             : "bg-white text-slate-700 hover:bg-slate-100"
         }`}
       >
-        👤
+      <Navigation size={18} />
       </button>
 
       <button
@@ -358,17 +424,21 @@ function MapFocusControls({
         disabled={!hasCustomer}
         className={`flex h-[34px] w-[34px] items-center justify-center text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
           viewMode === "customer"
-            ? "bg-rose-600 text-white"
+            ? "bg-[#2F416D] text-white"
             : "bg-white text-slate-700 hover:bg-slate-100"
         }`}
       >
-        📍
+        <MapPin size={13} className="text-rose-600" />
       </button>
     </div>
   );
 }
 
-export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
+export default function LiveTrackingMap({
+  bookingId,
+  role = "CUSTOMER",
+  onArrivalEligibilityChange,
+}) {
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("Đang khởi tạo Map Live");
 
@@ -400,11 +470,59 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
   const demoLastSendRef = useRef(0);
   const moverMarkerRef = useRef(null);
 
-  const canSendGps = role === "PROVIDER" || role === "STAFF";
+  const normalizedRole = String(role || "")
+    .trim()
+    .toUpperCase();
+
+  const isCustomer =
+    normalizedRole === "CUSTOMER" ||
+    normalizedRole === "USER";
+
+  const isStaff =
+    normalizedRole === "STAFF" ||
+    normalizedRole === "SERVICE_STAFF";
+
+  const isIndividualProvider =
+    normalizedRole === "PROVIDER" ||
+    normalizedRole === "INDIVIDUAL" ||
+    normalizedRole === "SERVICE_PROVIDER_INDIVIDUAL";
+
+  const canSendGps =
+    isStaff ||
+    isIndividualProvider;
 
   useEffect(() => {
     demoGpsModeRef.current = demoGpsMode;
   }, [demoGpsMode]);
+
+
+  useEffect(() => {
+    if (!latestLocation) {
+      onArrivalEligibilityChange?.({
+        allowed: false,
+        distanceMeters: null,
+        accuracy: null,
+        updatedAt: null,
+      });
+
+      return;
+    }
+
+    const allowed =
+      latestLocation.withinArrivalRadius === true &&
+      latestLocation.accuracy != null &&
+      Number(latestLocation.accuracy) <= 100;
+
+    onArrivalEligibilityChange?.({
+      allowed,
+      distanceMeters:
+        latestLocation.distanceToCustomerMeters ?? null,
+      accuracy:
+        latestLocation.accuracy ?? null,
+      updatedAt:
+        latestLocation.updatedAt ?? null,
+    });
+  }, [latestLocation, onArrivalEligibilityChange]);
 
   const switchViewMode = (mode) => {
     setViewMode(mode);
@@ -465,34 +583,42 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
   const sendPositionToTracking = ({
     latitude,
     longitude,
+    accuracy = null,
     speed = null,
     heading = null,
     logLabel = "LIVE MAP GỬI GPS:",
   }) => {
-    const newMoverPosition = [Number(latitude), Number(longitude)];
+    const newMoverPosition = [
+      Number(latitude),
+      Number(longitude),
+    ];
 
     const payload = {
       bookingId,
       latitude: newMoverPosition[0],
       longitude: newMoverPosition[1],
+      accuracy:
+        accuracy === null || accuracy === undefined
+          ? null
+          : Number(accuracy),
       speed,
       heading,
     };
 
-    console.log(logLabel, payload);
-
     setMoverPosition(newMoverPosition);
     setDisplayedMoverPosition(newMoverPosition);
-    setLatestLocation({
-      ...payload,
-      updatedAt: new Date().toLocaleTimeString(),
-    });
 
-    lastSentPositionRef.current = newMoverPosition;
+    lastSentPositionRef.current =
+      newMoverPosition;
+
     lastSendTimeRef.current = Date.now();
 
     if (!demoGpsModeRef.current) {
-      updateRoute(newMoverPosition, customerPositionRef.current, false);
+      updateRoute(
+        newMoverPosition,
+        customerPositionRef.current,
+        false
+      );
     }
 
     sendGpsLocation(payload);
@@ -533,6 +659,7 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
           sendPositionToTracking({
             latitude: realLatitude,
             longitude: realLongitude,
+            accuracy: position.coords.accuracy,
             speed: position.coords.speed,
             heading: position.coords.heading,
             logLabel: "GPS THẬT SAU KHI TẮT DEMO:",
@@ -544,7 +671,16 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
           });
         },
         (error) => {
-          console.error("Không lấy được GPS thật sau khi tắt Demo:", error);
+          console.warn(
+            "Không lấy được GPS thật sau khi tắt Demo:",
+            error
+          );
+
+          setStatus(
+            error?.code === 1
+              ? "Chưa được cấp quyền vị trí"
+              : "Chưa lấy lại được GPS thật"
+          );
         },
         {
           enableHighAccuracy: true,
@@ -608,6 +744,7 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
         bookingId,
         latitude,
         longitude,
+        accuracy: 5,
         speed: 2,
         heading: 90,
       };
@@ -653,14 +790,15 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
 
         setMoverPosition(currentMoverPosition);
         setDisplayedMoverPosition(currentMoverPosition);
-        setLatestLocation({
+        setLatestLocation((previous) => ({
+          ...previous,
           bookingId,
           latitude,
           longitude,
           speed: 2,
           heading: 90,
-          updatedAt: new Date().toLocaleTimeString(),
-        });
+          updatedAt: new Date().toISOString(),
+        }));
       }
 
       maybeSendToServer(latitude, longitude);
@@ -738,6 +876,7 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
         sendPositionToTracking({
           latitude: newMoverPosition[0],
           longitude: newMoverPosition[1],
+          accuracy: position.coords.accuracy,
           speed: position.coords.speed,
           heading: position.coords.heading,
           logLabel: "LIVE MAP GỬI GPS THẬT:",
@@ -839,11 +978,6 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
           onLocation: (data) => {
             console.log("LIVE MAP NHẬN GPS:", data);
 
-            if (demoGpsModeRef.current) {
-              console.log("Đang Demo GPS, bỏ qua onLocation từ socket");
-              return;
-            }
-
             if (data.stopped) {
               setStatus("Tracking đã kết thúc");
               return;
@@ -851,7 +985,11 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
 
             setLatestLocation(data);
 
-            if (data.latitude != null && data.longitude != null) {
+            if (
+              !demoGpsModeRef.current &&
+              data.latitude != null &&
+              data.longitude != null
+            ) {
               const newMoverPosition = [
                 Number(data.latitude),
                 Number(data.longitude),
@@ -897,6 +1035,7 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
     if (!customerPosition || !moverPosition) return;
 
     autoFocusDoneRef.current = true;
+    switchViewMode("overview");
 
     const timer = setTimeout(() => {
       switchViewMode("provider");
@@ -917,8 +1056,11 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
   if (!customerPosition) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center rounded-2xl bg-rose-50/50 border border-rose-100 p-6 text-center shadow-sm">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600 text-xl font-bold mb-3">
-          !
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-100">
+          <MapPin
+              size={24}
+              className="text-rose-600"
+          />
         </div>
         <p className="text-sm font-semibold text-rose-700">
           Thiếu thông tin vị trí
@@ -971,7 +1113,7 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
         <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4 text-[11px]">
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-100 bg-slate-50/50 p-1.5">
             <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-rose-100 text-xs">
-              📍
+              <MapPin size={13} className="text-rose-600" />
             </div>
             <div className="overflow-hidden">
               <p className="text-[9px] uppercase tracking-wider text-slate-400 font-medium leading-none">
@@ -984,10 +1126,10 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
           </div>
 
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-100 bg-slate-50/50 p-1.5">
-            <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-blue-50">
-              <span className="relative flex h-2 w-2">
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-75" />
-                <span className="relative inline-flex h-2 w-2 rounded-full bg-blue-600" />
+            <div className="flex h-5 w-5 shrink-0 items-center justify-center">
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-blue-400 opacity-60"></span>
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-blue-600"></span>
               </span>
             </div>
             <div className="overflow-hidden">
@@ -995,14 +1137,21 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
                 Đối tượng
               </p>
               <p className="truncate font-semibold text-slate-700 mt-0.5">
-                {role === "CUSTOMER" ? "Nhân viên" : "Bạn"}
+                {isCustomer
+                  ? "Người thực hiện"
+                  : isStaff
+                    ? "Nhân viên"
+                    : "Nhà cung cấp"}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-100 bg-slate-50/50 p-1.5">
             <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-indigo-50 text-indigo-600">
-              ⏱
+              <Clock3
+                  size={13}
+                  className="text-indigo-600"
+              />
             </div>
             <div className="overflow-hidden">
               <p className="text-[9px] uppercase tracking-wider text-slate-400 font-medium leading-none">
@@ -1016,7 +1165,10 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
 
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-100 bg-slate-50/50 p-1.5">
             <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-emerald-50 text-emerald-600">
-              🗺
+              <Route
+                  size={13}
+                  className="text-emerald-600"
+              />
             </div>
             <div className="overflow-hidden">
               <p className="text-[9px] uppercase tracking-wider text-slate-400 font-medium leading-none">
@@ -1051,11 +1203,63 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
           onFocusCustomer={() => switchViewMode("customer")}
         />
 
+        {canSendGps &&
+          latestLocation?.distanceToCustomerMeters != null && (
+            <div className="pointer-events-none absolute bottom-4 left-4 z-[1000] min-w-[190px] rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur-sm">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+                Đến điểm hẹn
+              </p>
+
+              {latestLocation?.withinArrivalRadius === true &&
+              Number(latestLocation?.accuracy) <= 100 ? (
+                <div className="mt-1.5">
+                  <p className="text-sm font-bold text-emerald-600">
+                    Đã đến nơi
+                  </p>
+
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Có thể bấm "Báo đã đến"
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-1.5">
+                  <p className="text-lg font-bold text-slate-800">
+                    {Math.max(
+                      0,
+                      Number(latestLocation.distanceToCustomerMeters) - 300
+                    ) >= 1000
+                      ? `${(
+                          Math.max(
+                            0,
+                            Number(latestLocation.distanceToCustomerMeters) - 300
+                          ) / 1000
+                        ).toFixed(2)} km`
+                      : `${Math.ceil(
+                          Math.max(
+                            0,
+                            Number(latestLocation.distanceToCustomerMeters) - 300
+                          )
+                        )} m`}
+                  </p>
+
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Còn lại để đến điểm hẹn
+                  </p>
+
+                  {latestLocation?.accuracy != null &&
+                    Number(latestLocation.accuracy) > 100 && (
+                      <p className="mt-1 text-[10px] font-medium text-rose-600">
+                        GPS chưa đủ chính xác
+                      </p>
+                    )}
+                </div>
+              )}
+            </div>
+  )}
         <MapContainer center={center} zoom={15} className="h-full w-full">
           <ResizeMapWhenReady />
 
-          <MapClickFocusController
-            viewMode={viewMode}
+          <MapClickFocusSequence
             hasMover={!!moverPosition}
             hasCustomer={!!customerPosition}
             onFocusOverview={() => switchViewMode("overview")}
@@ -1070,7 +1274,17 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
           <Marker position={customerPosition} icon={customerIcon}>
             <Popup>
               <div className="text-xs p-0.5">
-                <p className="font-bold text-slate-800">Vị trí khách hàng</p>
+                <p className="font-bold text-slate-800">
+                  <div className="flex items-center gap-1">
+                    <MapPin
+                        size={14}
+                        className="text-rose-600"
+                    />
+                    <span className="font-bold text-slate-800">
+                        Vị trí khách hàng
+                    </span>
+                </div>
+                </p>
                 <p className="text-slate-500 mt-0.5">
                   Điểm đến nhận diện trên hệ thống.
                 </p>
@@ -1086,12 +1300,19 @@ export default function LiveTrackingMap({ bookingId, role = "CUSTOMER" }) {
             >
               <Popup>
                 <div className="text-xs p-0.5">
-                  <p className="font-bold text-blue-600">
-                    {role === "CUSTOMER"
-                      ? "Nhân viên đang di chuyển"
-                      : "Vị trí GPS của bạn"}
-                  </p>
-
+                  <div className="flex items-center gap-1">
+                    <Navigation
+                        size={14}
+                        className="text-blue-600"
+                    />
+                    <span className="font-bold text-blue-600">
+                      {isCustomer
+                      ? "Người thực hiện đang di chuyển"
+                      : isStaff
+                        ? "Vị trí nhân viên"
+                        : "Vị trí nhà cung cấp"}
+                    </span>
+                </div>
                   {latestLocation?.speed != null && (
                     <p className="text-slate-500 text-[11px] mt-0.5">
                       Vận tốc: {(latestLocation.speed * 3.6).toFixed(1)} km/h

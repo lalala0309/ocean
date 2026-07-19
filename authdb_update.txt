@@ -1,0 +1,9 @@
+USE auth_db;
+
+ALTER TABLE auth_users
+ADD COLUMN reputation_score INT NOT NULL DEFAULT 100,
+ADD COLUMN booking_blocked_until DATETIME NULL;
+
+UPDATE auth_users
+SET reputation_score = 100
+WHERE reputation_score IS NULL;

@@ -45,4 +45,12 @@ public interface BookingAssignmentRepository
             Long staffUserId);
 
     Optional<BookingAssignment> findFirstByBooking_BookingIdOrderByAssignedAtDesc(Long bookingId);
+
+        Optional<BookingAssignment>
+        findFirstByBooking_BookingIdAndStatusOrderByAssignedAtDesc(
+                Long bookingId,
+                String status
+        );
+
+
 }

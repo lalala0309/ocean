@@ -1,0 +1,171 @@
+# Hướng dẫn cài đặt để chạy Map Service trên máy khác
+
+Hiện tại toàn bộ dự án Ocean đã được cấu hình hoàn chỉnh. Tất cả các file cấu hình (`application.yml`, `application.properties`, Gateway, WebSocket, JWT, Feign Client, các port, URL các service...) đều đã đúng và không cần chỉnh sửa.
+
+Các service khác như:
+
+* auth-service
+* booking-service
+* provider-service
+* service-service
+* favorite-service
+* api-gateway
+* frontend
+
+đều đã chạy được.
+
+Tôi chỉ cần hướng dẫn phần **cài đặt bổ sung để chạy được map-service trên máy khác**, không cần hướng dẫn lại cấu hình project.
+
+## Bước 1. Cài Docker Desktop
+
+Tải và cài Docker Desktop.
+
+Sau khi cài xong, mở Docker Desktop và chờ Docker khởi động hoàn toàn.
+
+Kiểm tra Docker:
+
+```powershell
+docker --version
+```
+
+Nếu hiển thị phiên bản Docker là thành công.
+
+---
+
+## Bước 2. Tạo Redis
+
+Mở PowerShell và chạy:
+
+```powershell
+docker run -d --name ocean-redis -p 6379:6379 redis:7-alpine
+```
+
+Lệnh này sẽ:
+
+* tải image Redis (nếu chưa có)
+* tạo container tên `ocean-redis`
+* mở cổng `6379`
+
+---
+
+## Bước 3. Kiểm tra Redis
+
+Kiểm tra container:
+
+```powershell
+docker ps
+```
+
+Phải thấy container:
+
+```text
+ocean-redis
+```
+
+Kiểm tra Redis hoạt động:
+
+```powershell
+docker exec -it ocean-redis redis-cli ping
+```
+
+Nếu trả về:
+
+```text
+PONG
+```
+
+thì Redis đã hoạt động bình thường.
+
+---
+
+## Bước 4. Chạy Map Service
+
+Sau khi Redis chạy, khởi động `map-service` như bình thường:
+
+Nếu dùng Maven Wrapper:
+
+```powershell
+.\mvnw spring-boot:run
+```
+
+hoặc:
+
+```powershell
+mvn spring-boot:run
+```
+
+Không cần chỉnh sửa bất kỳ file cấu hình nào.
+
+---
+
+## Những lần chạy sau
+
+Không cần tạo Redis lại.
+
+Chỉ cần mở Docker Desktop rồi chạy:
+
+```powershell
+docker start ocean-redis
+```
+
+Sau đó chạy lại `map-service`.
+
+---
+
+## Kiểm tra Redis đã lưu GPS
+
+Sau khi nhân viên mở bản đồ và bắt đầu gửi GPS:
+
+Mở Redis CLI:
+
+```powershell
+docker exec -it ocean-redis redis-cli
+```
+
+Kiểm tra các booking đang được lưu:
+
+```redis
+KEYS tracking:booking:*
+```
+
+Ví dụ đọc dữ liệu:
+
+```redis
+GET tracking:booking:1
+```
+
+Nếu thấy dữ liệu JSON chứa latitude, longitude, speed... thì `map-service` đang hoạt động bình thường.
+
+Thoát Redis:
+
+```redis
+exit
+```
+
+---
+
+## Dừng Redis
+
+```powershell
+docker stop ocean-redis
+```
+
+---
+
+## Xóa Redis
+
+```powershell
+docker rm -f ocean-redis
+```
+
+---
+
+## Kết luận
+
+Vì toàn bộ project đã được cấu hình hoàn chỉnh nên để chạy `map-service` trên máy khác chỉ cần:
+
+* Cài Docker Desktop.
+* Tạo và chạy Redis bằng Docker.
+* Khởi động `map-service` như bình thường.
+
+Không cần chỉnh sửa thêm `application.yml`, `application.properties`, Gateway, WebSocket, JWT, Feign Client hay bất kỳ cấu hình nào khác.

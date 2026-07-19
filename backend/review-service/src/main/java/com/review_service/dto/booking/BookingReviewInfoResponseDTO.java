@@ -21,7 +21,7 @@ public class BookingReviewInfoResponseDTO {
     private Long providerId;
     private String providerName;
 
-    private Long staffUserId;
+    private Long staaffUserId;
 
     private Long serviceId;
     private String serviceName;

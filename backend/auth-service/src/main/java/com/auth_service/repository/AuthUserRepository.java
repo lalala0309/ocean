@@ -9,6 +9,9 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.auth_service.entity.AuthUser;
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.jpa.repository.Lock;
 
 @Repository
 public interface AuthUserRepository
@@ -49,6 +52,16 @@ public interface AuthUserRepository
         List<Object[]> findLocationsByAuthIds(@Param("authIds") List<Long> authIds);
 
 
-
+        //Khóa bn ghi khách khi cập nhật điểm
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                SELECT user
+                FROM AuthUser user
+                JOIN FETCH user.role
+                WHERE user.authId = :authId
+                """)
+        Optional<AuthUser> findByIdForUpdate(
+                @Param("authId") Long authId
+        );
 
 }

@@ -116,4 +116,11 @@ public class Booking {
 
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
+
+    @Column(name = "reputation_action")
+    @Enumerated(EnumType.STRING)
+    private ReputationAction reputationAction;
+
+    @Column(name = "reputation_processed_at")
+    private LocalDateTime reputationProcessedAt;
 }

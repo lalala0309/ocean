@@ -142,15 +142,48 @@ public class AuthService {
         /*
          * Lưu vị trí hiện tại của người dùng khi đăng nhập
          */
-        if (request.getLatitude() != null && request.getLongitude() != null) {
-            GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+        // if (request.getLatitude() != null && request.getLongitude() != null) {
+        //     GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
+        //     Point point = geometryFactory.createPoint(
+        //             new Coordinate(
+        //                     request.getLongitude(),
+        //                     request.getLatitude()));
+        //     point.setSRID(4326);
+        //     user.setLocation(point);
+        //     user.setLocationUpdatedAt(LocalDateTime.now());
+        //     authUserRepository.save(user);
+        // }
+        if (request.getLatitude() != null
+                && request.getLongitude() != null) {
+
+            double latitude = request.getLatitude();
+            double longitude = request.getLongitude();
+
+            if (latitude < -90 || latitude > 90) {
+                throw new IllegalArgumentException(
+                        "Vĩ độ không hợp lệ: " + latitude);
+            }
+
+            if (longitude < -180 || longitude > 180) {
+                throw new IllegalArgumentException(
+                        "Kinh độ không hợp lệ: " + longitude);
+            }
+
+            GeometryFactory geometryFactory = new GeometryFactory(
+                    new PrecisionModel(),
+                    4326);
+
             Point point = geometryFactory.createPoint(
                     new Coordinate(
-                            request.getLongitude(),
-                            request.getLatitude()));
+                            longitude, // X = kinh độ
+                            latitude // Y = vĩ độ
+                    ));
+
             point.setSRID(4326);
+
             user.setLocation(point);
             user.setLocationUpdatedAt(LocalDateTime.now());
+
             authUserRepository.save(user);
         }
 

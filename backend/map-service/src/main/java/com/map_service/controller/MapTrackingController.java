@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import com.map_service.dto.ArrivalCheckResponseDTO;
 
 @RestController
 @RequestMapping("/api/map/tracking")
@@ -52,11 +53,34 @@ public class MapTrackingController {
         );
     }
 
+    
+
     @DeleteMapping("/{bookingId}")
-    public ResponseEntity<Void> stopTracking(
-            @PathVariable Long bookingId
-    ) {
-        mapTrackingService.stopTracking(bookingId);
-        return ResponseEntity.noContent().build();
-    }
+        public ResponseEntity<Void> stopTracking(
+                @PathVariable Long bookingId
+        ) {
+                mapTrackingService.stopTracking(bookingId);
+                return ResponseEntity.noContent().build();
+        }
+
+        @GetMapping("/{bookingId}/arrival-check")
+        public ResponseEntity<ArrivalCheckResponseDTO>
+        checkArrivalEligibility(
+                @PathVariable Long bookingId,
+                @AuthenticationPrincipal JwtUser currentUser
+        ) {
+        if (currentUser == null) {
+                throw new SecurityException(
+                        "Bạn chưa đăng nhập"
+                );
+        }
+
+        return ResponseEntity.ok(
+                mapTrackingService
+                        .checkArrivalEligibility(
+                                bookingId,
+                                currentUser.authId()
+                        )
+        );
+        }
 }

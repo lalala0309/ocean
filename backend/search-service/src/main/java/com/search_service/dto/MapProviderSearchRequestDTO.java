@@ -18,4 +18,13 @@ public class MapProviderSearchRequestDTO {
 
     private BigDecimal minPrice;
     private BigDecimal maxPrice;
+
+    // Lọc nhà cung cấp có rating >= minRating
+    private Double minRating;
+
+    // NEAREST, RATING_DESC, PRICE_ASC, PRICE_DESC, BEST_MATCH
+    private String sort;
+
+    // Giới hạn số lượng kết quả, ví dụ top 10
+    private Integer limit;
 }

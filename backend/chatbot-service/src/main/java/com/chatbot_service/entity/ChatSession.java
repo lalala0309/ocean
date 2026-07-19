@@ -30,6 +30,13 @@ public class ChatSession {
     @Column(name = "current_intent", length = 100)
     private String currentIntent;
 
+    // Lưu dữ liệu đặt lịch đang dang dở (providerId, packageId,
+    // latitude, longitude, paymentMethod...) dưới dạng JSON string.
+    // Server merge dần qua từng bước thay vì tin hoàn toàn payload
+    // do frontend tự cộng dồn gửi lại.
+    @Column(name = "draft_data", columnDefinition = "JSON")
+    private String draftData;
+
     @Column(name = "status", nullable = false, length = 30)
     private String status;
 

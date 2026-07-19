@@ -1,18 +1,22 @@
 package com.chatbot_service.service;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.stereotype.Service;
+
 import com.chatbot_service.client.BookingClient;
 import com.chatbot_service.client.FavoriteClient;
 import com.chatbot_service.client.ProviderClient;
 import com.chatbot_service.client.SearchClient;
 import com.chatbot_service.client.ServiceClient;
 import com.chatbot_service.dto.RagAnswerResponseDTO;
+
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
+import lombok.extern.slf4j.Slf4j;
 
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OceanToolRouterService {
@@ -23,8 +27,10 @@ public class OceanToolRouterService {
     private final FavoriteClient favoriteClient;
     private final AiClientService aiClientService;
     private final SearchClient searchClient;
+    private final ConsultingService consultingService;
 
     public Object execute(
+            String sessionId,
             String intent,
             Map<String, Object> params,
             String originalMessage,
@@ -36,14 +42,38 @@ public class OceanToolRouterService {
         return switch (safeIntent) {
 
             case "GENERAL_CHAT" -> Map.of(
-                    "message", "Mình đây ạ. Bạn muốn tìm dịch vụ, tìm nhà cung cấp hay xem lịch đặt của mình?",
-                    "intent", "GENERAL_CHAT"
+                    "message",
+                    "Mình đây ạ. Bạn muốn tìm dịch vụ, "
+                            + "tìm nhà cung cấp hay xem lịch đặt của mình?",
+                    "intent",
+                    "GENERAL_CHAT"
+            );
+
+            case "AI_UNAVAILABLE" -> Map.of(
+                    "message",
+                    "Hệ thống AI đang phản hồi chậm hơn bình thường. "
+                            + "Bạn vui lòng gửi lại tin nhắn sau ít giây nhé.",
+                    "intent",
+                    "AI_UNAVAILABLE",
+                    "retryable",
+                    true
             );
 
             case "UNKNOWN" -> Map.of(
-                    "message", "Mình chưa hiểu rõ yêu cầu của bạn. Bạn có thể nói rõ hơn không ạ?",
-                    "intent", "UNKNOWN"
+                    "message",
+                    "Mình chưa hiểu rõ yêu cầu của bạn. "
+                            + "Bạn có thể nói rõ hơn không ạ?",
+                    "intent",
+                    "UNKNOWN"
             );
+
+            case "SERVICE_CONSULTING" ->
+                    consultingService.handle(
+                            sessionId,
+                            params,
+                            userId,
+                            isAuthenticated
+                    );
 
             case "SEARCH_SERVICES" ->
                     serviceClient.searchServices(getString(params, "keyword"));
@@ -58,30 +88,63 @@ public class OceanToolRouterService {
                 Long serviceCategoryId = getLong(params, "serviceCategoryId");
                 Long minPrice = getLong(params, "minPrice");
                 Long maxPrice = getLong(params, "maxPrice");
+
+                Double minRating = getDouble(params, "minRating");
+                String sort = getString(params, "sort");
+                Integer limit = getInteger(params, "limit");
+
                 if (serviceCategoryId == null && keyword != null && !keyword.isBlank()) {
                     serviceCategoryId = resolveServiceCategoryId(keyword);
                 }
 
-                System.out.println("KEYWORD = " + keyword);
-                System.out.println("RESOLVED CATEGORY ID = " + serviceCategoryId);
-
                 if (latitude != null && longitude != null) {
                     if (keyword != null && !keyword.isBlank() && serviceCategoryId == null) {
-                        System.out.println("Không xác định được category cho keyword = " + keyword);
                         yield List.of();
                     }
+
+                    double currentRadius = radiusKm == null ? 5.0 : radiusKm;
 
                     Map<String, Object> body = new HashMap<>();
                     body.put("latitude", latitude);
                     body.put("longitude", longitude);
-                    body.put("radiusKm", radiusKm == null ? 5.0 : radiusKm);
+                    body.put("radiusKm", currentRadius);
                     body.put("serviceCategoryId", serviceCategoryId);
                     body.put("minPrice", minPrice);
                     body.put("maxPrice", maxPrice);
 
-                    System.out.println("MAP SEARCH BODY = " + body);
+                    body.put("minRating", minRating);
+                    body.put("sort", sort);
+                    body.put("limit", limit);
 
-                    yield searchClient.searchMapProviders(body);
+                    Object result = searchClient.searchMapProviders(body);
+
+                    if (result instanceof List<?> list && list.isEmpty()) {
+                        double suggestedRadius = Math.min(currentRadius * 2, 100.0);
+
+                        Map<String, Object> retryArgs = new HashMap<>();
+                        retryArgs.put("keyword", keyword);
+                        retryArgs.put("latitude", latitude);
+                        retryArgs.put("longitude", longitude);
+                        retryArgs.put("radiusKm", suggestedRadius);
+                        retryArgs.put("serviceCategoryId", serviceCategoryId);
+                        retryArgs.put("minPrice", minPrice);
+                        retryArgs.put("maxPrice", maxPrice);
+                        retryArgs.put("minRating", minRating);
+                        retryArgs.put("sort", sort);
+                        retryArgs.put("limit", limit);
+
+                        yield Map.of(
+                                "message", "Mình chưa tìm thấy nhà cung cấp phù hợp trong bán kính "
+                                        + currentRadius + "km. Bạn có muốn mình mở rộng tìm kiếm lên "
+                                        + suggestedRadius + "km không?",
+                                "action", "SUGGEST_EXPAND_RADIUS",
+                                "currentRadius", currentRadius,
+                                "suggestedRadius", suggestedRadius,
+                                "retryArgs", retryArgs
+                        );
+                    }
+
+                    yield result;
                 }
 
                 yield searchProvidersByServiceKeyword(params);
@@ -118,7 +181,7 @@ public class OceanToolRouterService {
                     );
                 }
 
-                yield bookingClient.getBookingStatus(userId, bookingId);
+                yield fetchBookingWithOwnershipCheck(bookingId, userId);
             }
 
             case "GET_BOOKING_DETAIL" -> {
@@ -138,7 +201,7 @@ public class OceanToolRouterService {
                     );
                 }
 
-                yield bookingClient.getBookingDetail(userId, bookingId);
+                yield fetchBookingWithOwnershipCheck(bookingId, userId);
             }
 
             case "TRACK_BOOKING_MAP" -> {
@@ -158,12 +221,25 @@ public class OceanToolRouterService {
                     );
                 }
 
+                Object ownershipResult = checkBookingOwnershipOnly(bookingId, userId);
+
+                if (ownershipResult != null) {
+                    yield ownershipResult;
+                }
+
                 yield Map.of(
                         "message", "Mình đã sẵn sàng mở bản đồ theo dõi đơn #" + bookingId + ".",
                         "bookingId", bookingId,
                         "action", "OPEN_TRACKING_MAP"
                 );
             }
+
+            case "NAVIGATE_PROVIDER_REGISTER" -> Map.of(
+                    "message", "Bạn có thể đăng ký kinh doanh trên Ocean bằng nút bên dưới.",
+                    "action", "SHOW_NAVIGATION_BUTTON",
+                    "buttonText", "Đăng ký kinh doanh",
+                    "path", "/service-registration"
+            );
 
             case "CANCEL_BOOKING" -> {
                 if (!isAuthenticated || userId == null) {
@@ -205,6 +281,76 @@ public class OceanToolRouterService {
                     "intent", "UNKNOWN"
             );
         };
+    }
+
+    /**
+     * Gọi booking-service lấy chi tiết booking, sau đó tự kiểm tra
+     * customerId trả về có khớp với userId đang đăng nhập không.
+     * booking-service không hỗ trợ lọc theo customerId nên bước này
+     * PHẢI làm ở chatbot-service, không thể bỏ qua.
+     */
+    private Object fetchBookingWithOwnershipCheck(Long bookingId, Long userId) {
+        Object bookingDetail;
+
+        try {
+            bookingDetail = bookingClient.getBookingDetail(bookingId);
+        } catch (Exception e) {
+            log.error("Không lấy được booking #{}: {}", bookingId, e.getMessage());
+            return Map.of(
+                    "message", "Mình không tìm thấy đơn #" + bookingId + ". Bạn vui lòng kiểm tra lại mã đơn nhé."
+            );
+        }
+
+        if (!isOwnedByUser(bookingDetail, userId)) {
+            // Không tiết lộ rằng booking có tồn tại hay không,
+            // tránh lộ thông tin cho người dò mã đơn của người khác.
+            return Map.of(
+                    "message", "Mình không tìm thấy đơn #" + bookingId + " thuộc tài khoản của bạn."
+            );
+        }
+
+        return bookingDetail;
+    }
+
+    /**
+     * Dùng cho các trường hợp chỉ cần biết có được phép hay không
+     * (ví dụ TRACK_BOOKING_MAP), không cần trả nguyên chi tiết booking.
+     * Trả về null nếu hợp lệ, trả về Map lỗi nếu không hợp lệ.
+     */
+    private Object checkBookingOwnershipOnly(Long bookingId, Long userId) {
+        Object bookingDetail;
+
+        try {
+            bookingDetail = bookingClient.getBookingDetail(bookingId);
+        } catch (Exception e) {
+            log.error("Không lấy được booking #{}: {}", bookingId, e.getMessage());
+            return Map.of(
+                    "message", "Mình không tìm thấy đơn #" + bookingId + ". Bạn vui lòng kiểm tra lại mã đơn nhé."
+            );
+        }
+
+        if (!isOwnedByUser(bookingDetail, userId)) {
+            return Map.of(
+                    "message", "Mình không tìm thấy đơn #" + bookingId + " thuộc tài khoản của bạn."
+            );
+        }
+
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private boolean isOwnedByUser(Object bookingDetail, Long userId) {
+        if (!(bookingDetail instanceof Map<?, ?> map)) {
+            return false;
+        }
+
+        Object customerId = map.get("customerId");
+
+        if (customerId == null || userId == null) {
+            return false;
+        }
+
+        return toLong(customerId).equals(userId);
     }
 
     private Long resolveServiceCategoryId(String keyword) {
@@ -398,5 +544,19 @@ public class OceanToolRouterService {
         if (value == null) return null;
 
         return toLong(value);
+    }
+
+
+    private Integer getInteger(Map<String, Object> params, String key) {
+        if (params == null) return null;
+
+        Object value = params.get(key);
+        if (value == null) return null;
+
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+
+        return Integer.parseInt(value.toString());
     }
 }

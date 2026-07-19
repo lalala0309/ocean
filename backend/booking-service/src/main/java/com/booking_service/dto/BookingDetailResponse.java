@@ -69,4 +69,35 @@ public class BookingDetailResponse {
     // Complaint
     private Boolean hasComplaint;
     private Long complaintId;
+
+
+    //booking arrival
+    private LocalDateTime arrivalReportedAt;
+    private LocalDateTime arrivalWaitingDeadline;
+
+    private Double arrivalLatitude;
+    private Double arrivalLongitude;
+    private Double arrivalDistanceMeters;
+    private Double arrivalGpsAccuracyMeters;
+
+    private Boolean customerMetConfirmed;
+    private Boolean staffReportedNotMet;
+    private LocalDateTime customerMetConfirmedAt;
+    private LocalDateTime staffReportedNotMetAt;
+    private LocalDateTime serviceStartedAt;
+
+    private String noShowResult;
+    private LocalDateTime noShowProcessedAt;
+
+    private Boolean customerCancelReported;
+    private LocalDateTime customerCancelReportedAt;
+    private Long customerCancelReportedBy;
+
+    private Boolean customerCancelConfirmed;
+    private LocalDateTime customerCancelConfirmedAt;
+
+    private Integer customerReputationScore;
+    private Boolean customerCodAllowed;
+    private Boolean customerBookingBlocked;
+    private LocalDateTime customerBookingBlockedUntil;
 }

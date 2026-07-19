@@ -1,11 +1,15 @@
 package com.map_service.config;
 
-import com.map_service.security.websocket.JwtStompChannelInterceptor;
-import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
-import org.springframework.web.socket.config.annotation.*;
+import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
+import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
+import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+
+import com.map_service.security.websocket.JwtStompChannelInterceptor;
+
+import lombok.RequiredArgsConstructor;
 
 /**
  * Cấu hình WebSocket STOMP cho Map Live.
@@ -32,7 +36,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .setAllowedOriginPatterns("http://localhost:5173")
 
                 // Dùng SockJS để hỗ trợ fallback nếu WebSocket native lỗi
-                .withSockJS();
+                .withSockJS()
+                .setSuppressCors(true);
     }
 
     /**

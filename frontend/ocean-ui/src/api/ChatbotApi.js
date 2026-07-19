@@ -5,16 +5,18 @@ const getToken = () => {
 };
 
 export const ChatbotApi = {
-  sendMessage: async ({ sessionId, message, latitude, longitude }) => {
+  sendMessage: async (body) => {
     const token = getToken();
 
     const response = await apiClient.post(
       "/api/chatbot/message",
       {
-        sessionId,
-        message,
-        latitude,
-        longitude,
+        sessionId: body.sessionId,
+        message: body.message,
+        latitude: body.latitude,
+        longitude: body.longitude,
+        action: body.action,
+        payload: body.payload,
       },
       {
         headers: token

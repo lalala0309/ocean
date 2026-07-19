@@ -33,4 +33,4 @@ services:
   search-service-url: http://localhost:8080
   booking-service-url: http://localhost:8080
   favorite-service-url: http://localhost:8080
-  map-service-url: http://localhost:8088
+  map-service-url: http://localhost:8080

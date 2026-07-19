@@ -3,8 +3,7 @@ import SockJS from "sockjs-client/dist/sockjs";
 
 let stompClient = null;
 
-// Test trực tiếp map-service, không đi qua gateway để tránh lỗi CORS gateway
-const WS_URL = "http://localhost:8088/ws-map";
+const WS_URL = "http://localhost:8080/ws-map";
 
 export function connectMapSocket({
   token,
@@ -62,18 +61,10 @@ export function sendGpsLocation({
   bookingId,
   latitude,
   longitude,
+  accuracy,
   speed,
   heading,
 }) {
-  console.log("===== SEND GPS =====");
-  console.log({
-    bookingId,
-    latitude,
-    longitude,
-    speed,
-    heading,
-  });
-
   if (!stompClient) {
     console.warn("stompClient null");
     return;
@@ -90,12 +81,11 @@ export function sendGpsLocation({
       bookingId,
       latitude,
       longitude,
+      accuracy,
       speed,
       heading,
     }),
   });
-
-  console.log("Publish thành công");
 }
 
 export function disconnectMapSocket() {

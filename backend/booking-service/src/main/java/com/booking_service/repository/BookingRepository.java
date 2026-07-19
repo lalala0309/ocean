@@ -8,7 +8,13 @@ import org.springframework.stereotype.Repository;
 
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
+import java.util.Optional;
 
+import jakarta.persistence.LockModeType;
+
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 @Repository
 public interface BookingRepository extends JpaRepository<Booking, Long> {
 
@@ -37,4 +43,15 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     boolean existsByProviderIdAndStatusIn(
             Long providerId,
             List<BookingStatus> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                SELECT booking
+                FROM Booking booking
+                WHERE booking.bookingId = :bookingId
+                """)
+        Optional<Booking> findByIdForUpdate(
+                @Param("bookingId")
+                Long bookingId
+        );
 }

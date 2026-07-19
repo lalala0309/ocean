@@ -1,0 +1,44 @@
+Prompt: Chức năng tính điểm uy tín và khóa tạo đơn của khách hàng
+
+Xây dựng chức năng đánh giá uy tín khách hàng dựa trên hành vi sử dụng dịch vụ nhằm hạn chế tình trạng khách hàng BOOM (không tiếp nhận dịch vụ) nhưng vẫn tạo cơ hội để khách hàng phục hồi uy tín sau khi sử dụng dịch vụ nghiêm túc.
+
+Mỗi khách hàng khi tạo tài khoản sẽ được khởi tạo với 100 điểm uy tín (reputationScore = 100). Điểm uy tín có giá trị từ 0 đến 100, không được vượt quá 100 và không được nhỏ hơn 0.
+
+Hệ thống chỉ thay đổi điểm uy tín trong hai trường hợp:
+
+Khi một Booking được backend xác nhận chính thức là BOOM, khách hàng sẽ bị trừ 15 điểm.
+Khi một Booking được hoàn thành thành công (COMPLETED), khách hàng sẽ được cộng 5 điểm.
+
+Việc cộng hoặc trừ điểm chỉ được thực hiện một lần duy nhất cho mỗi Booking, nhằm tránh trường hợp một Booking bị xử lý nhiều lần dẫn đến sai lệch điểm uy tín.
+
+Điểm uy tín cũng được sử dụng để quyết định quyền sử dụng hình thức Thanh toán khi hoàn thành (COD). Nếu điểm uy tín của khách hàng từ 70 điểm trở lên, khách vẫn được phép sử dụng COD như bình thường. Nếu điểm uy tín dưới 70 điểm, hệ thống sẽ tự động vô hiệu hóa COD và khách chỉ được phép sử dụng các hình thức thanh toán trước như SePay, MoMo hoặc các phương thức thanh toán trực tuyến khác.
+
+Ngoài việc ảnh hưởng đến COD, điểm uy tín còn được sử dụng để xác định mức độ xử phạt khi khách hàng tiếp tục BOOM. Sau khi Booking được chuyển sang trạng thái BOOM và đã trừ điểm, backend sẽ kiểm tra điểm uy tín mới để quyết định có cần khóa quyền tạo Booking hay không.
+
+Chính sách xử lý được áp dụng như sau:
+
+Nếu điểm sau khi trừ vẫn từ 50 đến 100, khách hàng không bị khóa tạo Booking.
+Nếu điểm nằm trong khoảng 30 đến 49, hệ thống sẽ khóa quyền tạo Booking trong 5 ngày.
+Nếu điểm nằm trong khoảng 10 đến 29, hệ thống sẽ khóa quyền tạo Booking trong 10 ngày.
+Nếu điểm nhỏ hơn 10, hệ thống sẽ khóa quyền tạo Booking trong 30 ngày.
+
+Khi áp dụng hình phạt, backend sẽ lưu thời điểm hết hạn khóa vào trường bookingBlockedUntil. Trong quá trình tạo Booking mới, hệ thống không kiểm tra trực tiếp điểm uy tín để quyết định khóa, mà chỉ kiểm tra giá trị của bookingBlockedUntil.
+
+Nếu bookingBlockedUntil vẫn lớn hơn thời gian hiện tại, khách hàng sẽ không được phép tạo Booking mới và hệ thống sẽ thông báo thời điểm được phép sử dụng lại. Nếu thời điểm hiện tại đã lớn hơn hoặc bằng bookingBlockedUntil, khách hàng sẽ tự động được phép tạo Booking trở lại mà không cần sự can thiệp của quản trị viên hoặc Scheduler.
+
+Sau khi hết thời gian khóa, điểm uy tín không được tự động phục hồi. Ví dụ, nếu khách hàng đang có 40 điểm và bị khóa tạo Booking trong 5 ngày, sau khi hết 5 ngày khách chỉ được mở lại quyền tạo Booking, nhưng điểm uy tín vẫn giữ nguyên là 40. Muốn lấy lại uy tín, khách hàng phải tiếp tục sử dụng dịch vụ đúng quy trình và hoàn thành các Booking thành công để được cộng lại điểm.
+
+Nếu sau khi được mở khóa khách hàng tiếp tục BOOM, hệ thống sẽ tiếp tục trừ 15 điểm và xác định lại thời gian khóa dựa trên điểm uy tín mới. Điều này giúp hình phạt tăng dần theo mức độ vi phạm nhưng vẫn tạo cơ hội để khách hàng cải thiện uy tín thông qua việc hoàn thành các dịch vụ.
+
+Toàn bộ cơ chế trên phải đảm bảo các nguyên tắc sau:
+
+Chỉ Booking được backend xác nhận chính thức là BOOM mới bị trừ điểm.
+Chỉ Booking hoàn thành (COMPLETED) mới được cộng điểm.
+Một Booking chỉ được cộng hoặc trừ điểm đúng một lần.
+Việc khóa tạo Booking chỉ được xác định tại thời điểm Booking vừa chuyển sang BOOM.
+Hệ thống không được quét điểm định kỳ để khóa lại khách hàng.
+Sau khi hết thời gian khóa, quyền tạo Booking được tự động mở lại.
+Điểm uy tín chỉ thay đổi khi phát sinh BOOM hoặc COMPLETED mới.
+Quyền sử dụng COD luôn được xác định theo điểm uy tín hiện tại của khách hàng.
+
+Chức năng này giúp hệ thống xử lý khách hàng BOOM theo hướng đơn giản, minh bạch và dễ triển khai, đồng thời vẫn đảm bảo khách hàng có cơ hội phục hồi uy tín thông qua quá trình sử dụng dịch vụ đúng quy định.

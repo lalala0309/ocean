@@ -52,6 +52,17 @@ public class OceanReplyBuilderService {
                 yield "Mình đã tìm thấy một số nhà cung cấp phù hợp.";
             }
 
+            case "SERVICE_CONSULTING" -> {
+                if (data instanceof Map<?, ?> map) {
+                    Object message = map.get("message");
+                    if (message != null) {
+                        yield message.toString();
+                    }
+                }
+
+                yield "Mình sẽ tư vấn dịch vụ phù hợp cho bạn.";
+            }
+
             case "HOW_TO_BOOK" ->
                     "Đây là hướng dẫn đặt lịch dịch vụ trên Ocean.";
 

@@ -16,6 +16,7 @@ public class ProviderMapInfoDTO {
     private String avatarUrl;
 
     private Double ratingAvg;
+    private Integer ratingCount;
     private Boolean isOpen;
     private String status;
 

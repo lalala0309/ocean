@@ -94,4 +94,7 @@ public interface ProviderProfileRepository
             """)
     List<ProviderMapInfoDTO> findMapInfoByProfileIds(
             @Param("profileIds") List<Long> profileIds);
+
+
+        Optional<ProviderProfile> findByProfileId(Long profileId);
 }
