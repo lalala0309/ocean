@@ -1,12 +1,10 @@
 package com.chatbot_service.client;
 
-import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
-
-import lombok.RequiredArgsConstructor;
 
 @Component
 @RequiredArgsConstructor
@@ -17,100 +15,67 @@ public class BookingClient {
     @Value("${services.booking-service-url}")
     private String bookingServiceUrl;
 
-    /**
-     * Lấy danh sách booking của khách hàng
-     */
-    public Object getMyBookings(Long userId) {
-        try {
-            System.out.println("BOOKING CLIENT USER = " + userId);
-
-            return webClientBuilder.build()
-                    .get()
-                    .uri(
-                            bookingServiceUrl + "/api/bookings/customer/{customerId}",
-                            userId
-                    )
-                    .retrieve()
-                    .bodyToMono(Object.class)
-                    .block();
-
-        } catch (Exception e) {
-            return Map.of(
-                    "message", "Không thể lấy danh sách lịch đặt lúc này.",
-                    "error", e.getMessage()
-            );
-        }
+    public Object createBooking(Object body) {
+        return webClientBuilder.build()
+                .post()
+                .uri(bookingServiceUrl + "/api/bookings")
+                .bodyValue(body)
+                .retrieve()
+                .bodyToMono(Object.class)
+                .block();
     }
 
-    /**
-     * Lấy trạng thái booking
-     */
-    public Object getBookingStatus(Long userId, Long bookingId) {
-        try {
-            return webClientBuilder.build()
-                    .get()
-                    .uri(
-                            bookingServiceUrl + "/api/bookings/{bookingId}",
-                            bookingId
-                    )
-                    .retrieve()
-                    .bodyToMono(Object.class)
-                    .block();
-
-        } catch (Exception e) {
-            return Map.of(
-                    "message", "Không thể kiểm tra trạng thái đơn lúc này.",
-                    "bookingId", bookingId,
-                    "error", e.getMessage()
-            );
-        }
+    public Object getMyBookings(Long customerId) {
+        return webClientBuilder.build()
+                .get()
+                .uri(bookingServiceUrl + "/api/bookings/customer/{customerId}", customerId)
+                .retrieve()
+                .bodyToMono(Object.class)
+                .block();
     }
 
-    /**
-     * Lấy chi tiết booking
-     */
-    public Object getBookingDetail(Long userId, Long bookingId) {
-        try {
-            return webClientBuilder.build()
-                    .get()
-                    .uri(
-                            bookingServiceUrl + "/api/bookings/{bookingId}",
-                            bookingId
-                    )
-                    .retrieve()
-                    .bodyToMono(Object.class)
-                    .block();
-
-        } catch (Exception e) {
-            return Map.of(
-                    "message", "Không thể lấy chi tiết lịch đặt lúc này.",
-                    "bookingId", bookingId,
-                    "error", e.getMessage()
-            );
-        }
+    public Object getCustomerBookings(Long customerId) {
+        return getMyBookings(customerId);
     }
 
-    /**
-     * Hủy booking
-     */
-    public Object cancelBooking(Long userId, Long bookingId) {
-        try {
-            return webClientBuilder.build()
-                    .put()
-                    .uri(
-                            bookingServiceUrl + "/api/bookings/{bookingId}/cancel",
-                            bookingId
-                    )
-                    .retrieve()
-                    .bodyToMono(Object.class)
-                    .block();
+    // Gửi kèm customerId qua header X-User-Id để booking-service
+    // tự kiểm tra bookingId có thuộc về customerId này không.
+    // QUAN TRỌNG: booking-service PHẢI enforce check này ở phía nó,
+    // nếu không việc gửi header này chỉ mang tính hình thức.
+    public Object getBookingDetail(Long bookingId, Long customerId) {
+        return webClientBuilder.build()
+                .get()
+                .uri(bookingServiceUrl + "/api/bookings/{bookingId}", bookingId)
+                .header("X-User-Id", customerId == null ? "" : String.valueOf(customerId))
+                .retrieve()
+                .bodyToMono(Object.class)
+                .block();
+    }
 
-        } catch (Exception e) {
-            return Map.of(
-                    "message", "Không thể hủy lịch đặt lúc này.",
-                    "bookingId", bookingId,
-                    "error", e.getMessage()
-            );
-        }
+    public Object getBookingDetail(Long bookingId) {
+        return getBookingDetail(bookingId, null);
+    }
+
+    public Object getBookingStatus(Long bookingId, Long customerId) {
+        return getBookingDetail(bookingId, customerId);
+    }
+
+    public Object cancelBooking(Long bookingId) {
+        return webClientBuilder.build()
+                .put()
+                .uri(bookingServiceUrl + "/api/bookings/{bookingId}/cancel", bookingId)
+                .retrieve()
+                .bodyToMono(Object.class)
+                .block();
+    }
+
+    public Object cancelBooking(Long bookingId, Long customerId) {
+        return webClientBuilder.build()
+                .put()
+                .uri(bookingServiceUrl + "/api/bookings/{bookingId}/cancel", bookingId)
+                .header("X-User-Id", customerId == null ? "" : String.valueOf(customerId))
+                .retrieve()
+                .bodyToMono(Object.class)
+                .block();
     }
 }

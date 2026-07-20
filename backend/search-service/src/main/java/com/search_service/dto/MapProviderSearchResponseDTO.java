@@ -23,6 +23,7 @@ public class MapProviderSearchResponseDTO {
 
     private Long minPrice;
     private Double ratingAvg;
+    private Integer ratingCount;
     private Boolean isOpen;
 
     private List<MapPackageSearchDTO> packages;

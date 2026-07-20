@@ -1,0 +1,93 @@
+CREATE TABLE booking_arrivals (
+    arrival_id BIGINT NOT NULL AUTO_INCREMENT,
+    booking_id BIGINT NOT NULL,
+
+    reported_by_user_id BIGINT NOT NULL,
+    reported_at DATETIME(6) NOT NULL,
+
+    reported_latitude DECIMAL(10,7) NOT NULL,
+    reported_longitude DECIMAL(10,7) NOT NULL,
+    distance_meters DECIMAL(10,2) NOT NULL,
+    gps_accuracy_meters DECIMAL(10,2) DEFAULT NULL,
+    gps_updated_at DATETIME(6) NOT NULL,
+
+    waiting_deadline DATETIME(6) NOT NULL,
+
+    customer_met_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    customer_met_confirmed_at DATETIME(6) DEFAULT NULL,
+
+    staff_reported_not_met BOOLEAN NOT NULL DEFAULT FALSE,
+    staff_reported_not_met_at DATETIME(6) DEFAULT NULL,
+
+    service_started_at DATETIME(6) DEFAULT NULL,
+
+    no_show_result VARCHAR(50) DEFAULT NULL,
+    no_show_processed_at DATETIME(6) DEFAULT NULL,
+
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at DATETIME(6) NOT NULL
+        DEFAULT CURRENT_TIMESTAMP(6)
+        ON UPDATE CURRENT_TIMESTAMP(6),
+
+    PRIMARY KEY (arrival_id),
+
+    UNIQUE KEY uk_booking_arrivals_booking_id (booking_id),
+
+    KEY idx_booking_arrivals_deadline (
+        waiting_deadline,
+        no_show_processed_at
+    ),
+
+    CONSTRAINT fk_booking_arrivals_booking
+        FOREIGN KEY (booking_id)
+        REFERENCES bookings (booking_id)
+        ON DELETE CASCADE
+);
+
+
+
+ALTER TABLE booking_arrivals
+    ADD COLUMN customer_cancel_reported BOOLEAN NOT NULL DEFAULT FALSE
+        AFTER no_show_processed_at,
+
+    ADD COLUMN customer_cancel_reported_at DATETIME(6) NULL
+        AFTER customer_cancel_reported,
+
+    ADD COLUMN customer_cancel_reported_by BIGINT NULL
+        AFTER customer_cancel_reported_at,
+
+    ADD COLUMN customer_cancel_confirmed BOOLEAN NOT NULL DEFAULT FALSE
+        AFTER customer_cancel_reported_by,
+
+    ADD COLUMN customer_cancel_confirmed_at DATETIME(6) NULL
+        AFTER customer_cancel_confirmed;
+
+ALTER TABLE booking_arrivals
+    MODIFY COLUMN no_show_result VARCHAR(80) NULL;
+
+USE booking_db;
+
+ALTER TABLE bookings
+ADD COLUMN reputation_action VARCHAR(50) NULL,
+ADD COLUMN reputation_processed_at DATETIME NULL;
+
+
+
+USE booking_db;
+
+ALTER TABLE bookings
+MODIFY COLUMN status ENUM(
+    'ARRIVAL_CONFIRMING',
+    'ARRIVED',
+    'ASSIGNED',
+    'BOOM',
+    'CANCELLED',
+    'COMPLETED',
+    'COMPLETION_CONFIRMING',
+    'CONFIRMED',
+    'IN_PROGRESS',
+    'ON_THE_WAY',
+    'PENDING',
+    'REJECTED',
+    'START_WORK_CONFIRMING'
+) NOT NULL;

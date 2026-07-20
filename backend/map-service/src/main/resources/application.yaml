@@ -22,6 +22,11 @@ app:
   tracking:
     redis-ttl-minutes: 60
 
+    arrival:
+      radius-meters: 300
+      max-accuracy-meters: 100
+      max-gps-age-seconds: 30
+
 services:
   booking-service:
     url: http://localhost:8087

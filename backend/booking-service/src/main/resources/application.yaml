@@ -3,9 +3,12 @@ server:
 
 jwt:
   secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000  # Hết hạn trong 24 giờ
+  expiration-ms: 86400000
 
 spring:
+  application:
+    name: BOOKING-SERVICE
+
   servlet:
     multipart:
       max-file-size: 10MB
@@ -17,8 +20,6 @@ spring:
         - classpath:/static/
         - file:./
 
-  application:
-    name: BOOKING-SERVICE
   datasource:
     url: jdbc:mysql://localhost:3306/booking_db
     username: root
@@ -29,17 +30,23 @@ spring:
       ddl-auto: update
     show-sql: true
 
-
   devtools:
     restart:
       enabled: false
 
+services:
+  gateway-url: http://localhost:8080
+
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka
+      defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
+
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY:ocean-booking-call-secret-2026}

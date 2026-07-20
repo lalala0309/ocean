@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ChatbotApi } from "../../api/ChatbotApi";
+
 import GuestServiceCard from "./cards/GuestServiceCard";
 import GuestProviderCard from "./cards/GuestProviderCard";
 import BookingCard from "./cards/BookingCard";
@@ -8,16 +9,62 @@ import BookingStatusCard from "./cards/BookingStatusCard";
 import BookingDetailCard from "./cards/BookingDetailCard";
 import MapProviderCard from "./cards/MapProviderCard";
 
+import BookingStepCard from "./cards/BookingStepCard";
+import PackageCard from "./cards/PackageCard";
+import LocationRequestCard from "./cards/LocationRequestCard";
+import PaymentMethodCard from "./cards/PaymentMethodCard";
+import BookingConfirmCard from "./cards/BookingConfirmCard";
+import ProviderRegisterButtonCard from "./cards/ProviderRegisterButtonCard";
+
 export default function AiChatWidget({ mode = "guest" }) {
   const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
-  const [sessionId, setSessionId] = useState(null);
+  const SESSION_STORAGE_KEY = "ocean_ai_chat_session_id";
+
+  const [sessionId, setSessionId] = useState(() => {
+    return sessionStorage.getItem(SESSION_STORAGE_KEY);
+  });
+
+  const sessionIdRef = useRef(
+    sessionStorage.getItem(SESSION_STORAGE_KEY)
+  );
+
+  const initialDraft = {
+    provider: null,
+    package: null,
+    location: null,
+    paymentMethod: null,
+  };
+
+  const [bookingDraft, setBookingDraft] = useState(initialDraft);
+  const bookingDraftRef = useRef(initialDraft);
+
+  const updateBookingDraft = (updater) => {
+    const next =
+      typeof updater === "function"
+        ? updater(bookingDraftRef.current)
+        : updater;
+
+    bookingDraftRef.current = next;
+    setBookingDraft(next);
+    return next;
+  };
+
+  const resetBookingDraft = () => {
+    updateBookingDraft({
+      provider: null,
+      package: null,
+      location: null,
+      paymentMethod: null,
+    });
+  };
+
   const [messages, setMessages] = useState([
     {
       role: "ASSISTANT",
       content:
-        "Xin chào, mình là trợ lý AI của Ocean. Mình có thể giúp bạn tìm dịch vụ, nhà cung cấp và hướng dẫn đặt lịch.",
+        "Xin chào, mình là trợ lý AI của Ocean. Mình có thể giúp bạn tìm dịch vụ, nhà cung cấp và đặt gói dịch vụ.",
     },
   ]);
 
@@ -32,6 +79,7 @@ export default function AiChatWidget({ mode = "guest" }) {
   const [textIndex, setTextIndex] = useState(0);
   const [charIndex, setCharIndex] = useState(0);
   const [isDeleting, setIsDeleting] = useState(false);
+  const sendingRef = useRef(false);
 
   const phrases = ["Bạn cần giúp gì?", "Trợ lý Ocean luôn sẵn sàng!"];
 
@@ -41,6 +89,61 @@ export default function AiChatWidget({ mode = "guest" }) {
 
   const closeChat = () => {
     setOpen(false);
+  };
+
+  const addUserMessage = (content) => {
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "USER",
+        content,
+      },
+    ]);
+  };
+
+  const addAssistantMessage = (msg) => {
+    console.log(
+      "CHATBOT RESPONSE:",
+      msg
+    );
+
+    console.log(
+      "CHATBOT DATA ACTION:",
+      msg?.data?.action
+    );
+
+    console.log(
+      "CHATBOT DATA ITEMS:",
+      msg?.data?.items
+    );
+
+    setMessages((prev) => [
+      ...prev,
+      {
+        role: "ASSISTANT",
+        content:
+          msg.reply ||
+          msg.content ||
+          "Mình đã xử lý yêu cầu của bạn.",
+        intent: msg.intent,
+        type: msg.type,
+        step: msg.step,
+        data: msg.data,
+      },
+    ]);
+  };
+
+  const getStoredUser = () => {
+    try {
+      const user =
+        localStorage.getItem("user") ||
+        localStorage.getItem("currentUser") ||
+        localStorage.getItem("authUser");
+
+      return user ? JSON.parse(user) : null;
+    } catch {
+      return null;
+    }
   };
 
   const resetIdleTimer = () => {
@@ -127,6 +230,32 @@ export default function AiChatWidget({ mode = "guest" }) {
     });
   };
 
+  const updateSessionId = (newSessionId) => {
+    if (!newSessionId) return;
+
+    sessionIdRef.current = newSessionId;
+    setSessionId(newSessionId);
+    sessionStorage.setItem(
+      SESSION_STORAGE_KEY,
+      newSessionId
+    );
+  };
+
+  const sendToChatbot = async (body) => {
+    const data = await ChatbotApi.sendMessage({
+      ...body,
+      sessionId: sessionIdRef.current,
+    });
+
+    if (data?.sessionId) {
+      updateSessionId(data.sessionId);
+    }
+
+    addAssistantMessage(data);
+
+    return data;
+  };
+
   const handleViewBookingDetail = (booking) => {
     const bookingId = booking?.bookingId || booking?.id;
     if (!bookingId) return;
@@ -145,17 +274,268 @@ export default function AiChatWidget({ mode = "guest" }) {
 
   const normalizeBookingStatusData = (data) => {
     if (!data) return null;
-
     if (data.bookingId || data.id) return data;
     if (data.booking) return data.booking;
     if (data.data) return data.data;
-
     return data;
   };
 
-  const formatMoney = (value) => {
-    if (value === null || value === undefined || value === "") return null;
-    return Number(value).toLocaleString("vi-VN") + "đ";
+  const getProviderId = (provider) => {
+    return provider?.profileId || provider?.providerId || provider?.id;
+  };
+
+  const getProviderName = (provider) => {
+    return provider?.shopName || provider?.providerName || provider?.name;
+  };
+
+  const getPackageId = (pkg) => {
+    return pkg?.packageId || pkg?.id;
+  };
+
+  const getPackageName = (pkg) => {
+    return pkg?.packageName || pkg?.name;
+  };
+
+  const getPackagePrice = (pkg) => {
+    return pkg?.price || pkg?.basePrice || pkg?.totalPrice || 0;
+  };
+
+  const handleSelectProviderForBooking = async (provider) => {
+    const providerId = getProviderId(provider);
+
+    if (!providerId) {
+      addAssistantMessage({
+        content: "Không lấy được thông tin cửa hàng này.",
+      });
+      return;
+    }
+
+    addUserMessage(`Tôi chọn ${getProviderName(provider) || "cửa hàng này"}`);
+
+    const nextDraft = updateBookingDraft((prev) => ({
+      ...prev,
+      provider,
+    }));
+
+    if (Array.isArray(provider.packages) && provider.packages.length > 0) {
+      addAssistantMessage({
+        reply:
+          "Đây là các gói dịch vụ của cửa hàng. Bạn chọn một gói muốn đặt nhé.",
+        intent: "SHOW_PROVIDER_PACKAGES",
+        type: "PACKAGE_LIST",
+        step: "SELECT_PACKAGE",
+        data: provider.packages,
+      });
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      await sendToChatbot({
+        message: "Tôi chọn cửa hàng này",
+        action: "SELECT_PROVIDER",
+        payload: {
+          providerId,
+          providerName: getProviderName(provider),
+        },
+      });
+    } catch (error) {
+      console.error("SELECT_PROVIDER ERROR:", error);
+      addAssistantMessage({
+        content: "Xin lỗi, mình chưa lấy được danh sách gói dịch vụ.",
+      });
+    } finally {
+      setLoading(false);
+    }
+
+    return nextDraft;
+  };
+
+  const handleSelectPackageForBooking = async (pkg) => {
+    addUserMessage(`Tôi chọn gói ${getPackageName(pkg) || "này"}`);
+
+    const provider = bookingDraftRef.current.provider;
+    const price = getPackagePrice(pkg);
+
+    const nextDraft = updateBookingDraft((prev) => ({
+      ...prev,
+      package: pkg,
+    }));
+
+    setLoading(true);
+
+    try {
+      await sendToChatbot({
+        message: "Tôi chọn gói này",
+        action: "SELECT_PACKAGE",
+        payload: {
+          providerId: getProviderId(provider),
+          serviceId: pkg.serviceId,
+          packageId: getPackageId(pkg),
+          serviceName: pkg.serviceName || "",
+          packageName: getPackageName(pkg),
+          basePrice: price,
+          extraFee: 0,
+          totalPrice: price,
+          serviceCategoryName:
+            provider?.serviceCategoryName || pkg.serviceCategoryName || "",
+          durationMinutes: pkg.durationMinutes || 0,
+        },
+      });
+    } catch (error) {
+      console.error("SELECT_PACKAGE ERROR:", error);
+      addAssistantMessage({
+        content: "Xin lỗi, mình chưa xử lý được gói dịch vụ này.",
+      });
+    } finally {
+      setLoading(false);
+    }
+
+    return nextDraft;
+  };
+
+  const handleSendLocationForBooking = async () => {
+    setLoading(true);
+
+    try {
+      const location = await getCurrentLocation();
+
+      if (!location) {
+        addAssistantMessage({
+          content:
+            "Bạn cần cho phép truy cập vị trí để mình tiếp tục đặt dịch vụ nhé.",
+        });
+        return;
+      }
+
+      addUserMessage("Tôi đã gửi vị trí hiện tại");
+
+      const nextDraft = updateBookingDraft((prev) => ({
+        ...prev,
+        location,
+      }));
+
+      await sendToChatbot({
+        message: "Tôi đã gửi vị trí hiện tại",
+        action: "SEND_LOCATION",
+        latitude: location.latitude,
+        longitude: location.longitude,
+        payload: {
+          latitude: location.latitude,
+          longitude: location.longitude,
+        },
+      });
+
+      return nextDraft;
+    } catch (error) {
+      console.error("SEND_LOCATION ERROR:", error);
+      addAssistantMessage({
+        content: "Xin lỗi, mình chưa lấy được vị trí hiện tại.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectPaymentMethod = async (paymentMethod) => {
+    addUserMessage("Tôi chọn thanh toán khi làm xong");
+
+    const nextDraft = updateBookingDraft((prev) => ({
+      ...prev,
+      paymentMethod,
+    }));
+
+    setLoading(true);
+
+    try {
+      await sendToChatbot({
+        message: "Tôi chọn thanh toán khi làm xong",
+        action: "SELECT_PAYMENT_METHOD",
+        payload: {
+          paymentMethod,
+        },
+      });
+    } catch (error) {
+      console.error("SELECT_PAYMENT_METHOD ERROR:", error);
+      addAssistantMessage({
+        content: "Xin lỗi, mình chưa chọn được phương thức thanh toán.",
+      });
+    } finally {
+      setLoading(false);
+    }
+
+    return nextDraft;
+  };
+
+  const handleConfirmCreateBooking = async () => {
+    const user = getStoredUser();
+
+    const draft = bookingDraftRef.current;
+    const provider = draft.provider;
+    const pkg = draft.package;
+    const location = draft.location;
+    const paymentMethod = draft.paymentMethod;
+
+    if (!provider || !pkg || !location || !paymentMethod) {
+      console.log("BOOKING DRAFT MISSING:", draft);
+
+      addAssistantMessage({
+        content:
+          "Thông tin đặt dịch vụ chưa đủ. Bạn vui lòng chọn cửa hàng, gói dịch vụ, gửi vị trí và chọn thanh toán trước nhé.",
+      });
+      return;
+    }
+
+    addUserMessage("Tôi xác nhận đặt dịch vụ");
+
+    const price = getPackagePrice(pkg);
+
+    const payload = {
+      customerName: user?.fullName || user?.name || user?.customerName || "",
+      customerPhone:
+        user?.phone || user?.phoneNumber || user?.customerPhone || "",
+
+      providerId: getProviderId(provider),
+      serviceId: pkg.serviceId,
+      packageId: getPackageId(pkg),
+
+      serviceName: pkg.serviceName || pkg.serviceNameVi || pkg.name || "",
+      packageName: getPackageName(pkg),
+
+      latitude: location.latitude,
+      longitude: location.longitude,
+
+      note: "",
+      basePrice: price,
+      extraFee: 0,
+      totalPrice: price,
+
+      paymentMethod,
+      serviceCategoryName:
+        provider.serviceCategoryName || pkg.serviceCategoryName || "",
+      durationMinutes: pkg.durationMinutes || 0,
+    };
+
+    setLoading(true);
+
+    try {
+      await sendToChatbot({
+        message: "Tôi xác nhận đặt dịch vụ",
+        action: "CONFIRM_CREATE_BOOKING",
+        payload,
+      });
+
+      resetBookingDraft();
+    } catch (error) {
+      console.error("CONFIRM_CREATE_BOOKING ERROR:", error);
+      addAssistantMessage({
+        content:
+          "Xin lỗi, hiện tại mình chưa tạo được đơn đặt dịch vụ. Bạn kiểm tra lại đăng nhập hoặc thử lại sau nhé.",
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const renderMapProviderResult = (data) => {
@@ -171,16 +551,18 @@ export default function AiChatWidget({ mode = "guest" }) {
 
     return (
       <div className="mt-2 space-y-2">
-        <div className="rounded-xl border border-[#CBD9E6] bg-[#F8FBFD] p-2 text-[11px] text-[#2F416D]">
-          Kết quả gần bạn
-        </div>
-
         {items.slice(0, 4).map((item, index) => (
-          <MapProviderCard
-            key={item.providerId || item.profileId || item.id || index}
-            item={item}
-            onCloseChat={closeChat}
-          />
+          <div key={item.providerId || item.profileId || item.id || index}>
+            <MapProviderCard item={item} onCloseChat={closeChat} />
+
+            <button
+              type="button"
+              onClick={() => handleSelectProviderForBooking(item)}
+              className="mt-2 w-full rounded-xl bg-[#2F416D] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#22345a]"
+            >
+              Xem gói dịch vụ
+            </button>
+          </div>
         ))}
 
         {items.length > 4 && (
@@ -195,9 +577,189 @@ export default function AiChatWidget({ mode = "guest" }) {
   const renderData = (msg) => {
     const data = msg.data;
 
-    if (!data) return null;
+    const isBookingActionStep = [
+      "PACKAGE_LIST",
+      "LOCATION_REQUEST",
+      "PAYMENT_METHOD",
+      "BOOKING_CONFIRM",
+      "BOOKING_CARD",
+    ].includes(msg.type);
 
-    if (data.action === "OPEN_TRACKING_MAP") {
+    const shouldShowBookingStep =
+      msg.step && isBookingActionStep && data?.action !== "SUGGEST_EXPAND_RADIUS";
+
+    if (shouldShowBookingStep) {
+      return (
+        <div className="mt-3">
+          <BookingStepCard currentStep={msg.step} />
+          {renderDataContent(msg)}
+        </div>
+      );
+    }
+
+    return renderDataContent(msg);
+  };
+
+  const renderDataContent = (msg) => {
+    const data = msg.data;
+
+    if (data?.action === "SUGGEST_EXPAND_RADIUS") {
+      return (
+        <div className="mt-3 rounded-xl border border-[#CBD9E6] bg-[#F8FBFD] p-3 text-xs text-[#2F416D]">
+          <button
+            type="button"
+            onClick={async () => {
+              addUserMessage(`Tìm trong bán kính ${data.suggestedRadius}km`);
+              setLoading(true);
+
+              try {
+                await sendToChatbot({
+                  message: `Tìm dịch vụ ${
+                    data.retryArgs?.keyword || ""
+                  } trong bán kính ${data.suggestedRadius}km`,
+                  latitude: data.retryArgs?.latitude,
+                  longitude: data.retryArgs?.longitude,
+                });
+              } finally {
+                setLoading(false);
+              }
+            }}
+            className="mt-3 w-full rounded-xl bg-[#2F416D] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#22345a]"
+          >
+            Mở rộng lên {data.suggestedRadius}km
+          </button>
+        </div>
+      );
+    }
+
+    if (data?.action === "CONSULTING_ASK_MORE") {
+      return null;
+    }
+
+    if (data?.action === "CONSULTING_SHOW_PACKAGES") {
+      console.log(
+        "RENDER CONSULTING_SHOW_PACKAGES:",
+        data
+      );
+      const items = Array.isArray(data?.items)
+        ? data.items
+        : Array.isArray(data?.items?.items)
+          ? data.items.items
+          : Array.isArray(data?.items?.data)
+            ? data.items.data
+            : [];
+
+              console.log(
+                "PACKAGE ITEMS TO RENDER:",
+                items
+              );
+
+      if (items.length === 0) {
+        return (
+          <div className="mt-3 rounded-xl border border-[#CBD9E6] bg-[#F8FBFD] p-3 text-xs text-[#2F416D]">
+            Hiện dịch vụ này chưa có gói khả dụng.
+          </div>
+        );
+      }
+
+      return (
+        <div className="mt-3 space-y-2">
+          {items.slice(0, 6).map((item, index) => (
+            <PackageCard
+              key={
+                item.packageId ||
+                item.id ||
+                `${data.serviceId || "service"}-${index}`
+              }
+              item={item}
+              onSelect={handleSelectPackageForBooking}
+            />
+          ))}
+
+          {items.length > 6 && (
+            <div className="text-[11px] text-[#587C8D]">
+              Còn {items.length - 6} gói dịch vụ khác.
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    if (
+      data?.action ===
+      "CONSULTING_SHOW_PROVIDERS"
+    ) {
+      const items = Array.isArray(data.items)
+        ? data.items
+        : data.items?.items || data.items?.data || [];
+
+      return (
+        <div className="mt-2 space-y-2">
+          {items.slice(0, 4).map((item, index) => (
+            <div key={item.providerId || item.profileId || item.id || index}>
+              <GuestProviderCard item={item} onCloseChat={closeChat} />
+
+              <button
+                type="button"
+                onClick={() => handleSelectProviderForBooking(item)}
+                className="mt-2 w-full rounded-xl bg-[#2F416D] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#22345a]"
+              >
+                Xem gói dịch vụ
+              </button>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    if (data?.action === "SHOW_NAVIGATION_BUTTON") {
+      return (
+        <ProviderRegisterButtonCard
+          data={data}
+          onNavigate={(path) => {
+            setOpen(false);
+            navigate(path);
+          }}
+        />
+      );
+    }
+
+    if (msg.type === "LOCATION_REQUEST") {
+      return (
+        <div className="mt-3">
+          <LocationRequestCard onSendLocation={handleSendLocationForBooking} />
+        </div>
+      );
+    }
+
+    if (msg.type === "PAYMENT_METHOD") {
+      return (
+        <div className="mt-3">
+          <PaymentMethodCard onSelect={handleSelectPaymentMethod} />
+        </div>
+      );
+    }
+
+    if (msg.type === "BOOKING_CONFIRM") {
+      return (
+        <div className="mt-3">
+          <BookingConfirmCard
+            data={bookingDraft}
+            onConfirm={handleConfirmCreateBooking}
+            onCancel={() => {
+              resetBookingDraft();
+
+              addAssistantMessage({
+                content:
+                  "Được rồi, bạn có thể chọn lại cửa hàng hoặc gói dịch vụ nhé.",
+              });
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (data?.action === "OPEN_TRACKING_MAP") {
       return (
         <div className="mt-3">
           <button
@@ -226,12 +788,6 @@ export default function AiChatWidget({ mode = "guest" }) {
               onTrack={handleTrackBooking}
             />
           ))}
-
-          {data.length > 4 && (
-            <div className="mt-2 text-[11px] text-[#587C8D]">
-              Còn {data.length - 4} lịch đặt khác.
-            </div>
-          )}
         </div>
       );
     }
@@ -254,7 +810,35 @@ export default function AiChatWidget({ mode = "guest" }) {
       );
     }
 
-    if (msg.intent === "SEARCH_PROVIDERS") {
+    if (msg.type === "BOOKING_CARD") {
+      return (
+        <div className="mt-3">
+          <BookingCard
+            booking={normalizeBookingStatusData(data)}
+            onViewDetail={handleViewBookingDetail}
+            onTrack={handleTrackBooking}
+          />
+        </div>
+      );
+    }
+
+    if (msg.type === "PACKAGE_LIST") {
+      const items = Array.isArray(data) ? data : data?.items || data?.data || [];
+
+      return (
+        <div className="mt-2 space-y-2">
+          {items.slice(0, 6).map((item, index) => (
+            <PackageCard
+              key={item.packageId || item.id || index}
+              item={item}
+              onSelect={handleSelectPackageForBooking}
+            />
+          ))}
+        </div>
+      );
+    }
+
+    if (msg.type === "PROVIDER_LIST" || msg.intent === "SEARCH_PROVIDERS") {
       if (Array.isArray(data)) {
         const isMapProviderResult =
           data.length > 0 &&
@@ -267,18 +851,18 @@ export default function AiChatWidget({ mode = "guest" }) {
         return (
           <div className="mt-2 space-y-2">
             {data.slice(0, 4).map((item, index) => (
-              <GuestProviderCard
-                key={item.providerId || item.profileId || item.id || index}
-                item={item}
-                onCloseChat={closeChat}
-              />
-            ))}
+              <div key={item.providerId || item.profileId || item.id || index}>
+                <GuestProviderCard item={item} onCloseChat={closeChat} />
 
-            {data.length > 4 && (
-              <div className="mt-2 text-[11px] text-[#587C8D]">
-                Còn {data.length - 4} nhà cung cấp khác.
+                <button
+                  type="button"
+                  onClick={() => handleSelectProviderForBooking(item)}
+                  className="mt-2 w-full rounded-xl bg-[#2F416D] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#22345a]"
+                >
+                  Xem gói dịch vụ
+                </button>
               </div>
-            )}
+            ))}
           </div>
         );
       }
@@ -298,45 +882,42 @@ export default function AiChatWidget({ mode = "guest" }) {
               onCloseChat={closeChat}
             />
           ))}
-
-          {data.length > 4 && (
-            <div className="mt-2 text-[11px] text-[#587C8D]">
-              Còn {data.length - 4} dịch vụ khác.
-            </div>
-          )}
         </div>
       );
     }
 
-    if (typeof data === "object") {
-      if (data.message || data.answer) {
-        return (
-          <div className="mt-3 rounded-xl border border-[#CBD9E6] bg-[#F8FBFD] p-3 text-xs text-[#2F416D]">
-            <div className="whitespace-pre-line leading-relaxed">
-              {data.message || data.answer}
+      if (typeof data === "object" && data !== null) {
+        if (
+          data.answer &&
+          data.answer !== msg.content
+        ) {
+          return (
+            <div className="mt-3 rounded-xl border border-[#CBD9E6] bg-[#F8FBFD] p-3 text-xs text-[#2F416D]">
+              <div className="whitespace-pre-line leading-relaxed">
+                {data.answer}
+              </div>
             </div>
-          </div>
-        );
+          );
+        }
+        return null;
       }
-
-      return null;
-    }
-
     return null;
   };
 
   const handleSend = async () => {
     const text = input.trim();
-    if (!text || loading) return;
 
-    setMessages((prev) => [
-      ...prev,
-      {
-        role: "USER",
-        content: text,
-      },
-    ]);
+    if (
+      !text ||
+      loading ||
+      sendingRef.current
+    ) {
+      return;
+    }
 
+    sendingRef.current = true;
+
+    addUserMessage(text);
     setInput("");
     setLoading(true);
 
@@ -347,55 +928,43 @@ export default function AiChatWidget({ mode = "guest" }) {
         location = await getCurrentLocation();
 
         if (!location) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: "ASSISTANT",
-              content:
-                "Bạn cần cho phép truy cập vị trí để mình tìm nhà cung cấp gần bạn nhé.",
-            },
-          ]);
+          addAssistantMessage({
+            content:
+              "Bạn cần cho phép truy cập vị trí để mình tìm nhà cung cấp gần bạn nhé.",
+          });
           return;
         }
       }
 
-      const data = await ChatbotApi.sendMessage({
-        sessionId,
+      await sendToChatbot({
         message: text,
         latitude: location?.latitude,
         longitude: location?.longitude,
       });
 
-      if (data.sessionId) {
-        setSessionId(data.sessionId);
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "ASSISTANT",
-          content: data.reply || "Mình đã xử lý yêu cầu của bạn.",
-          intent: data.intent,
-          data: data.data,
-        },
-      ]);
     } catch (error) {
-      console.error("CHATBOT ERROR:", error);
+      console.error(
+        "CHATBOT ERROR:",
+        error
+      );
 
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: "ASSISTANT",
-          content: "Xin lỗi, hiện tại mình chưa xử lý được yêu cầu này.",
-        },
-      ]);
+      addAssistantMessage({
+        content:
+          "Xin lỗi, hiện tại mình chưa xử lý được yêu cầu này.",
+      });
+
     } finally {
+      sendingRef.current = false;
       setLoading(false);
     }
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "Enter") {
+    if (
+      e.key === "Enter" &&
+      !e.shiftKey
+    ) {
+      e.preventDefault();
       handleSend();
     }
   };
@@ -403,7 +972,7 @@ export default function AiChatWidget({ mode = "guest" }) {
   return (
     <>
       {!open && (
-        <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end select-none">
+        <div className="fixed bottom-16 right-6 z-50 flex flex-col items-end select-none">
           {showTooltip && (
             <div className="relative mb-3 min-w-[150px] whitespace-nowrap rounded-xl border border-white/40 bg-white/80 px-4 py-2 text-center text-xs font-bold text-[#2F416D] shadow-[0_8px_25px_rgba(47,65,109,0.15)] backdrop-blur-md transition-all duration-300">
               <span className="animate-pulse border-r-2 border-[#2F416D] pr-0.5">
@@ -479,7 +1048,9 @@ export default function AiChatWidget({ mode = "guest" }) {
                       : "rounded-2xl rounded-tl-none border border-[#CBD9E6]/40 bg-white text-[#2F416D]"
                   }`}
                 >
-                  <div className="leading-relaxed">{msg.content}</div>
+                  <div className="whitespace-pre-line leading-relaxed">
+                    {msg.content}
+                  </div>
 
                   {msg.role === "ASSISTANT" && renderData(msg)}
                 </div>

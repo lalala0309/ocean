@@ -1,9 +1,10 @@
 import {
+    AlertTriangle,
     CalendarDays,
     Check,
+    CheckCircle2,
     Clock,
     Map,
-    MapPin,
     MessageSquare,
     Package,
     Phone,
@@ -16,20 +17,23 @@ import {
     XCircle
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState, } from "react";
 import {
+    confirmArrival,
     confirmBooking,
     getProviderBookings,
-    markArrived,
     markArriving,
     rejectBooking,
     requestCompleteBooking,
+    resolveArrivalNoShow,
     startBooking,
 } from "../../api/BookingApi";
+
 import { getProviderProfile } from "../../api/ProviderApi";
+import NoShowResolutionModal from "../../components/booking/NoShowResolutionModal";
+import BookingCallButton from "../../components/call/BookingCallButton";
 import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 import { useAuth } from "../../context/AuthContext";
-
 const STATUS_MAP = {
     PENDING: {
         label: "Chờ xác nhận",
@@ -71,6 +75,10 @@ const STATUS_MAP = {
         label: "Đã hủy",
         style: "bg-gray-50 text-gray-500 border border-gray-100",
     },
+    BOOM: {
+        label: "Khách không tiếp nhận",
+        style: "bg-rose-50 text-rose-600 border border-rose-200",
+    },
 };
 
 const PROCESSING_STATUSES = [
@@ -88,6 +96,7 @@ const TAB_LABELS = [
     { key: "PROCESSING", label: "Đang thực hiện" },
     { key: "COMPLETED", label: "Hoàn thành" },
     { key: "CANCELLED", label: "Đã hủy" },
+    { key: "BOOM", label: "Khách không tiếp nhận" },
 ];
 
 const IMAGE_BASE_URL = "http://localhost:8080";
@@ -115,6 +124,132 @@ const formatDateTime = (value) => {
     });
 };
 
+const isArrivalWaitingExpired = (deadline) => {
+    if (!deadline) {
+        return false;
+    }
+
+    const deadlineTime =
+        new Date(deadline).getTime();
+
+    return (
+        Number.isFinite(deadlineTime)
+        && deadlineTime <= Date.now()
+    );
+};
+const getPaymentMethodLabel = (
+    paymentMethod
+) => {
+    const normalized =
+        String(paymentMethod || "")
+            .trim()
+            .toLowerCase();
+
+    switch (normalized) {
+        case "cod":
+            return "Tiền mặt tại nhà";
+
+        case "momo":
+            return "Ví MoMo";
+
+        case "bank":
+        case "bank_transfer":
+            return "Chuyển khoản ngân hàng";
+
+        default:
+            return "Chưa xác định";
+    }
+};
+
+const getErrorMessage = (error) => {
+    const responseData =
+        error?.response?.data;
+
+    let message = "";
+
+    // Backend trả trực tiếp một chuỗi
+    if (typeof responseData === "string") {
+        message = responseData;
+    }
+
+    // Backend trả object JSON
+    if (
+        responseData
+        && typeof responseData === "object"
+    ) {
+        message =
+            responseData.message
+            || responseData.error
+            || responseData.detail
+            || "";
+    }
+
+    if (!message) {
+        message =
+            error?.message
+            || "Không thể xử lý yêu cầu.";
+    }
+
+    /*
+     * Loại bỏ phần kỹ thuật như:
+     * 409 CONFLICT
+     * 400 BAD_REQUEST
+     */
+    return String(message)
+        .replace(
+            /^\s*\d{3}\s+[A-Z_]+\s*[:\-]?\s*/i,
+            ""
+        )
+        .replace(/^["']|["']$/g, "")
+        .trim();
+};
+
+const isInsufficientEvidence = (error) => {
+    const responseData =
+        error?.response?.data;
+
+    const code = String(
+        responseData?.code || ""
+    ).toUpperCase();
+
+    const message =
+        getErrorMessage(error)
+            .toLowerCase();
+
+    const hasEvidenceMessage =
+        message.includes(
+            "chưa đủ bằng chứng"
+        )
+        || message.includes(
+            "không đủ bằng chứng"
+        )
+        || message.includes(
+            "cần ít nhất 3 cuộc gọi"
+        )
+        || message.includes(
+            "cuộc gọi missed hợp lệ"
+        )
+        || message.includes(
+            "cuộc gọi nhỡ hợp lệ"
+        )
+        || message.includes(
+            "không có cuộc gọi được khách nghe"
+        )
+        || message.includes(
+            "không ghi nhận cuộc gọi"
+        );
+
+    return (
+        code ===
+        "INSUFFICIENT_CALL_EVIDENCE"
+        || code ===
+        "INSUFFICIENT_MISSED_CALLS"
+        || code ===
+        "NO_ACCEPTED_CALL_EVIDENCE"
+        || hasEvidenceMessage
+    );
+};
+
 const mapBookingToOrder = (booking) => ({
     booking_id: booking.bookingId,
     customer_name: booking.customerName || "Chưa có tên khách",
@@ -127,17 +262,78 @@ const mapBookingToOrder = (booking) => ({
     paymentMethod: booking.paymentMethod,
     completionImageUrl: booking.completionImageUrl,
     proofImageUrls: booking.proofImageUrls || [],
+    arrivalReportedAt:
+        booking.arrivalReportedAt || null,
 
+    arrivalWaitingDeadline:
+        booking.arrivalWaitingDeadline || null,
+
+    customerMetConfirmed:
+        booking.customerMetConfirmed === true,
+
+    customerMetConfirmedAt:
+        booking.customerMetConfirmedAt || null,
+
+    staffReportedNotMet:
+        booking.staffReportedNotMet === true,
+
+    staffReportedNotMetAt:
+        booking.staffReportedNotMetAt || null,
+
+    serviceStartedAt:
+        booking.serviceStartedAt || null,
+
+    noShowResult:
+        booking.noShowResult || null,
+
+    noShowProcessedAt:
+        booking.noShowProcessedAt || null,
+
+    customerCancelReported:
+        booking.customerCancelReported === true,
+
+    customerCancelReportedAt:
+        booking.customerCancelReportedAt || null,
+
+    customerCancelConfirmed:
+        booking.customerCancelConfirmed === true,
+
+    customerCancelConfirmedAt:
+        booking.customerCancelConfirmedAt || null,
+
+    customer_reputation_score:
+        booking.customerReputationScore
+        ?? null,
+
+    customer_cod_allowed:
+        booking.customerCodAllowed
+        ?? null,
+
+    customer_booking_blocked:
+        booking.customerBookingBlocked
+        === true,
     service: {
         name: booking.serviceName || "Dịch vụ",
-        category: booking.serviceCategoryName || "Dịch vụ",
-        image_url: resolveImageUrl(booking.serviceImage),
+        category:
+            booking.serviceCategoryName
+            || "Dịch vụ",
+        image_url:
+            resolveImageUrl(
+                booking.serviceImage
+            ),
     },
 
     package: {
-        name: booking.packageName || "Gói dịch vụ",
-        base_price: formatMoney(booking.basePrice),
-        duration_minutes: booking.durationMinutes || "--",
+        name:
+            booking.packageName
+            || "Gói dịch vụ",
+        base_price:
+            formatMoney(
+                booking.basePrice
+            ),
+        duration_minutes:
+            booking.durationMinutes
+            || "--",
         unit: "lần",
     },
 });
@@ -151,10 +347,19 @@ export default function OrderConfirmation() {
     const [activeTab, setActiveTab] = useState("ALL");
     const [completionImages, setCompletionImages] = useState([]);
     const [previewImage, setPreviewImage] = useState(null);
+    const [noShowOrder, setNoShowOrder] = useState(null);
+    const [resolvingNoShow, setResolvingNoShow,] = useState(false);
+    const [toast, setToast] = useState(null);
+    const [noShowWarning, setNoShowWarning] = useState("");
 
     useEffect(() => {
-        loadBookings();
-    }, []);
+        if (
+            user?.authId
+            || localStorage.getItem("authId")
+        ) {
+            loadBookings();
+        }
+    }, [user?.authId]);
 
     const loadBookings = async () => {
         try {
@@ -168,11 +373,48 @@ export default function OrderConfirmation() {
             const mappedOrders = data.map(mapBookingToOrder);
 
             setOrders(mappedOrders);
-            setSelectedOrder(mappedOrders[0] || null);
+
+            setSelectedOrder((previous) => {
+                if (!previous) {
+                    return mappedOrders[0] || null;
+                }
+
+                return mappedOrders.find(
+                    (order) =>
+                        order.booking_id === previous.booking_id
+                ) || mappedOrders[0] || null;
+            });
         } catch (error) {
             console.error("LOAD BOOKING ERROR", error);
         }
     };
+
+    const hasArrivalConfirming =
+        orders.some(
+            (order) =>
+                order.status
+                === "ARRIVAL_CONFIRMING"
+        );
+
+    useEffect(() => {
+        if (!hasArrivalConfirming) {
+            return undefined;
+        }
+
+        const intervalId =
+            window.setInterval(() => {
+                loadBookings();
+            }, 5000);
+
+        return () => {
+            window.clearInterval(
+                intervalId
+            );
+        };
+    }, [
+        hasArrivalConfirming,
+        user?.authId,
+    ]);
 
     const filteredOrders = orders.filter((order) => {
         if (activeTab === "ALL") return true;
@@ -182,7 +424,10 @@ export default function OrderConfirmation() {
         }
 
         if (activeTab === "CANCELLED") {
-            return ["CANCELLED", "REJECTED"].includes(order.status);
+            return [
+                "CANCELLED",
+                "REJECTED",
+            ].includes(order.status);
         }
 
         return order.status === activeTab;
@@ -252,23 +497,187 @@ export default function OrderConfirmation() {
         }
     };
 
-    const handleArrived = async (bookingId) => {
+    const handleConfirmArrival = async (
+        bookingId
+    ) => {
         try {
-            await markArrived(bookingId);
-            updateStatus(bookingId, "ARRIVED");
+            const response =
+                await confirmArrival(
+                    bookingId
+                );
+
+            const nextStatus =
+                response?.status
+                || response?.bookingStatus
+                || "ARRIVAL_CONFIRMING";
+
+            setOrders((previous) =>
+                previous.map((order) =>
+                    Number(order.booking_id)
+                        === Number(bookingId)
+                        ? {
+                            ...order,
+
+                            status:
+                                nextStatus,
+
+                            arrivalReportedAt:
+                                response?.reportedAt
+                                || response?.arrivalReportedAt
+                                || order.arrivalReportedAt,
+
+                            arrivalWaitingDeadline:
+                                response?.waitingDeadline
+                                || response?.arrivalWaitingDeadline
+                                || order.arrivalWaitingDeadline,
+                        }
+                        : order
+                )
+            );
+
+            setSelectedOrder((previous) =>
+                previous
+                    && Number(previous.booking_id)
+                    === Number(bookingId)
+                    ? {
+                        ...previous,
+
+                        status:
+                            nextStatus,
+
+                        arrivalReportedAt:
+                            response?.reportedAt
+                            || response?.arrivalReportedAt
+                            || previous.arrivalReportedAt,
+
+                        arrivalWaitingDeadline:
+                            response?.waitingDeadline
+                            || response?.arrivalWaitingDeadline
+                            || previous.arrivalWaitingDeadline,
+                    }
+                    : previous
+            );
+            await loadBookings();
+
+            return response;
         } catch (error) {
-            console.error("ARRIVED BOOKING ERROR", error);
-            alert(error.response?.data?.message || "Cập nhật trạng thái thất bại");
+            console.error(
+                "CONFIRM ARRIVAL ERROR",
+                {
+                    bookingId,
+                    status:
+                        error?.response?.status,
+                    data:
+                        error?.response?.data,
+                    message:
+                        error?.message,
+                }
+            );
+
+            alert(
+                error?.response?.data?.message
+                || error?.response?.data?.error
+                || error?.message
+                || "Báo đã đến thất bại"
+            );
+
+            throw error;
         }
     };
 
-    const handleStart = async (bookingId) => {
+    const handleStart = async (
+        bookingId
+    ) => {
+        const currentOrder =
+            orders.find(
+                (order) =>
+                    Number(order.booking_id)
+                    === Number(bookingId)
+            );
+
+        if (!currentOrder) {
+            showToast(
+                "Không tìm thấy đơn cần bắt đầu.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            currentOrder.status
+            !== "ARRIVAL_CONFIRMING"
+        ) {
+            showToast(
+                "Đơn không còn ở trạng thái chờ bắt đầu.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            !currentOrder.customerMetConfirmed
+        ) {
+            showToast(
+                "Khách chưa xác nhận đã gặp người thực hiện.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            currentOrder.customerCancelReported
+            || currentOrder.customerCancelConfirmed
+        ) {
+            showToast(
+                "Đơn đã được khách hủy.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            currentOrder.serviceStartedAt
+        ) {
+            showToast(
+                "Dịch vụ đã được bắt đầu.",
+                "error"
+            );
+            return;
+        }
+
         try {
-            await startBooking(bookingId);
-            updateStatus(bookingId, "IN_PROGRESS");
+            const response =
+                await startBooking(
+                    bookingId
+                );
+
+            updateStatus(
+                bookingId,
+                response?.status
+                || response?.bookingStatus
+                || "IN_PROGRESS"
+            );
+
+            await loadBookings();
+
+            showToast(
+                response?.message
+                || "Đã bắt đầu thực hiện dịch vụ."
+            );
         } catch (error) {
-            console.error("START BOOKING ERROR", error);
-            alert(error.response?.data?.message || "Cập nhật trạng thái thất bại");
+            console.error(
+                "START BOOKING ERROR",
+                error
+            );
+
+            showToast(
+                error?.response?.data?.message
+                || error?.response?.data?.error
+                || "Bắt đầu dịch vụ thất bại.",
+                "error"
+            );
+
+            await loadBookings();
         }
     };
 
@@ -303,212 +712,550 @@ export default function OrderConfirmation() {
 
         if (key === "CANCELLED") {
             return orders.filter((order) =>
-                ["CANCELLED", "REJECTED"].includes(order.status)
+                [
+                    "CANCELLED",
+                    "REJECTED",
+                ].includes(order.status)
             ).length;
         }
 
         return orders.filter((order) => order.status === key).length;
     };
 
-    return (
-        <div className="mx-auto p-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm">
-            <div className="flex items-center justify-between pb-2 shrink-0">
-                <div>
-                    <h1 className="text-md font-extrabold text-navy uppercase">
-                        Quản lý đơn
-                    </h1>
-                    <p className="text-[11px] text-teal">
-                        Xem và xử lý nhanh các yêu cầu dịch vụ từ khách hàng.
-                    </p>
-                </div>
+    const showToast = (
+        message,
+        type = "success"
+    ) => {
+        setToast({
+            message,
+            type,
+        });
 
-                <button
-                    onClick={loadBookings}
-                    className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm"
-                >
-                    <RefreshCcw size={12} /> Làm mới
-                </button>
-            </div>
+        window.setTimeout(() => {
+            setToast(null);
+        }, 3500);
+    };
 
-            <section className="bg-white border border-sky rounded-lg flex shadow-sm overflow-hidden shrink-0 mb-3">
-                {TAB_LABELS.map(({ key, label }) => {
-                    const isActive = activeTab === key;
 
-                    return (
-                        <button
-                            key={key}
-                            onClick={() => setActiveTab(key)}
-                            className={`flex-1 text-center py-2 text-xs font-semibold transition-all border-b-2 ${isActive
-                                ? "text-navy border-navy bg-slate-50/50"
-                                : "text-teal border-transparent bg-white hover:text-navy"
-                                }`}
-                        >
-                            {label}
-                            <span className="text-[10px] opacity-60">
-                                {" "}
-                                ({getCount(key)})
-                            </span>
-                        </button>
+    const handleOpenNoShow = (order) => {
+        if (!order?.booking_id) {
+            showToast(
+                "Không tìm thấy mã đơn.",
+                "error"
+            );
+            return;
+        }
+
+        if (
+            order.status
+            !== "ARRIVAL_CONFIRMING"
+        ) {
+            showToast(
+                "Đơn không còn trong trạng thái chờ khách.",
+                "error"
+            );
+            return;
+        }
+
+        const deadlineTime =
+            new Date(
+                order.arrivalWaitingDeadline
+            ).getTime();
+
+        if (!Number.isFinite(deadlineTime)) {
+            showToast(
+                "Không tìm thấy thời hạn chờ hợp lệ.",
+                "error"
+            );
+            return;
+        }
+
+        if (deadlineTime > Date.now()) {
+            showToast(
+                "Thời gian chờ khách chưa kết thúc.",
+                "error"
+            );
+            return;
+        }
+
+        /*
+        * Chỉ khi dịch vụ thật sự đã bắt đầu
+        * thì mới không được xử lý BOOM.
+        *
+        * Không kiểm tra customerMetConfirmed tại đây.
+        */
+        if (order.serviceStartedAt) {
+            showToast(
+                "Dịch vụ đã bắt đầu. Không thể xác nhận không gặp khách.",
+                "error"
+            );
+            return;
+        }
+
+
+        if (order.customerCancelConfirmed) {
+            showToast(
+                "Khách đã xác nhận hủy đơn.",
+                "error"
+            );
+            return;
+        }
+        setNoShowOrder(order);
+        setNoShowWarning("");
+    };
+
+    const handleCloseNoShow = () => {
+        if (resolvingNoShow) {
+            return;
+        }
+        setNoShowOrder(null);
+        setNoShowWarning("");
+    };
+
+    const getCurrentMissedCallCount = (
+        error
+    ) => {
+        const message =
+            getErrorMessage(error);
+
+        const match = message.match(
+            /hiện có\s*(\d+)/i
+        );
+
+        return match
+            ? Number(match[1])
+            : null;
+    };
+
+    const handleResolveNoShow = async (
+        order,
+        resolutionType
+    ) => {
+        setToast(null);
+        setNoShowWarning("");
+
+        const currentOrder =
+            orders.find(
+                (item) =>
+                    Number(item.booking_id)
+                    === Number(order.booking_id)
+            );
+
+        if (!currentOrder) {
+            showToast(
+                "Không tìm thấy đơn hiện tại.",
+                "error"
+            );
+
+            setNoShowOrder(null);
+            setPendingNoShowType(null);
+            return;
+        }
+
+        if (
+            currentOrder.status
+            !== "ARRIVAL_CONFIRMING"
+            || currentOrder.serviceStartedAt
+            || currentOrder.customerCancelReported
+            || currentOrder.customerCancelConfirmed
+        ) {
+            showToast(
+                "Trạng thái đơn đã thay đổi. Vui lòng kiểm tra lại.",
+                "error"
+            );
+
+            setNoShowOrder(null);
+
+            await loadBookings();
+            return;
+        }
+
+        try {
+            setResolvingNoShow(true);
+
+            const response =
+                await resolveArrivalNoShow(
+                    currentOrder.booking_id,
+                    resolutionType
+                );
+
+            const processedAt =
+                response?.processedAt
+                || response?.noShowProcessedAt
+                || currentOrder.noShowProcessedAt
+                || null;
+
+            const noShowResult =
+                response?.noShowResult
+                || resolutionType;
+
+            setOrders((previous) =>
+                previous.map((item) =>
+                    item.booking_id
+                        === currentOrder.booking_id
+                        ? {
+                            ...item,
+                            status:
+                                response?.bookingStatus
+                                || "BOOM",
+                            noShowResult,
+                            noShowProcessedAt:
+                                processedAt,
+                        }
+                        : item
+                )
+            );
+
+            setSelectedOrder(
+                (previous) =>
+                    previous?.booking_id
+                        === currentOrder.booking_id
+                        ? {
+                            ...previous,
+                            status:
+                                response?.bookingStatus
+                                || "BOOM",
+                            noShowResult,
+                            noShowProcessedAt:
+                                processedAt,
+                        }
+                        : previous
+            );
+
+            setNoShowOrder(null);
+            setActiveTab("BOOM");
+
+            showToast(
+                response?.message
+                || "Đơn đã kết thúc do khách không tiếp nhận dịch vụ."
+            );
+
+            await loadBookings();
+        } catch (error) {
+            console.error(
+                "RESOLVE NO SHOW ERROR:",
+                error
+            );
+
+            if (
+                isInsufficientEvidence(error)
+            ) {
+                setToast(null);
+
+                const currentCount =
+                    getCurrentMissedCallCount(
+                        error
                     );
-                })}
-            </section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 overflow-hidden">
-                <section className="lg:col-span-5 space-y-2 overflow-y-auto h-full pr-1 scrollbar-thin">
-                    {filteredOrders.length === 0 ? (
-                        <div className="bg-white border border-sky rounded-xl p-8 text-center text-teal text-xs">
-                            Không tìm thấy đơn hàng nào.
+                setNoShowWarning(
+                    currentCount !== null
+                        ? `Hệ thống mới ghi nhận ${currentCount}/3 cuộc gọi nhỡ hợp lệ.`
+                        : "Hệ thống chưa ghi nhận đủ số cuộc gọi hợp lệ."
+                );
+
+                return;
+            }
+
+            const message =
+                getErrorMessage(error);
+
+            showToast(
+                message,
+                "error"
+            );
+        } finally {
+            setResolvingNoShow(false);
+        }
+    };
+
+    return (
+        <>
+            {toast && (
+                <div className="
+                fixed left-1/2 top-6
+                z-[9999]
+                -translate-x-1/2
+            ">
+                    <div
+                        className={`flex w-[380px] max-w-[calc(100vw-32px)] items-start gap-3 rounded-xl border px-4 py-3 shadow-2xl ${toast.type === "success"
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : toast.type === "warning"
+                                ? "border-amber-200 bg-amber-50 text-amber-800"
+                                : "border-rose-200 bg-rose-50 text-rose-800"
+                            }`}
+                    >
+                        <div className="mt-0.5 shrink-0">
+                            {toast.type === "success" ? (
+                                <CheckCircle2 size={18} />
+                            ) : toast.type === "warning" ? (
+                                <AlertTriangle size={18} />
+                            ) : (
+                                <XCircle size={18} />
+                            )}
                         </div>
-                    ) : (
-                        filteredOrders.map((order) => {
-                            const isSelected =
-                                selectedOrder?.booking_id === order.booking_id;
 
-                            return (
-                                <div
-                                    key={order.booking_id}
-                                    onClick={() => setSelectedOrder(order)}
-                                    className={`border rounded shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
-                                        ? "bg-sky/20 border-sky/30 translate-x-0.5"
-                                        : "bg-white border-sky/70 hover:border-teal/50"
-                                        }`}
-                                >
-                                    <div
-                                        className={`px-3 py-1.5 border-b flex items-center justify-between text-[10px] ${isSelected
-                                            ? "bg-sky/10 border-sky/20"
-                                            : "bg-slate-50/80 border-sky/40"
-                                            }`}
-                                    >
-                                        <span className="font-bold text-navy">
-                                            #{order.booking_id}
-                                        </span>
-                                        <StatusBadge status={order.status} />
-                                    </div>
+                        <p className="min-w-0 flex-1 text-xs leading-5">
+                            {toast.message}
+                        </p>
 
-                                    <div className="p-2.5 flex gap-2.5 items-center">
-                                        <img
-                                            src={order.service.image_url}
-                                            alt={order.service.name}
-                                            className="w-11 h-11 rounded object-cover border border-sky/40 bg-slate-100 shrink-0"
-                                        />
-
-                                        <div className="flex-1 min-w-0 space-y-0.5">
-                                            <h4 className="font-bold text-navy text-xs truncate leading-tight">
-                                                {order.service.name}
-                                            </h4>
-
-                                            <p className="text-[10px] text-teal/80 truncate flex items-center gap-1">
-                                                <Package size={10} /> {order.package.name}
-                                            </p>
-
-                                            <div className="flex items-center gap-1 text-[11px] text-teal">
-                                                <div className="w-3.5 h-3.5 rounded-full bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-[8px] shrink-0">
-                                                    {getInitials(order.customer_name)}
-                                                </div>
-                                                <span className="truncate">
-                                                    {order.customer_name}
-                                                </span>
-                                            </div>
-
-                                            <p className="text-[10px] text-teal/60 truncate flex items-center gap-1">
-                                                <Clock size={10} /> {order.scheduled_at}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`px-3 py-1.5 border-t flex items-center justify-between text-[11px] ${isSelected
-                                            ? "border-sky/20"
-                                            : "bg-slate-50/10 border-sky/20"
-                                            }`}
-                                    >
-                                        <span className="text-teal/70 text-[12px]">
-                                            Tổng thu:
-                                        </span>
-                                        <span className="font-bold text-base text-red-500">
-                                            {order.total_price}
-                                        </span>
-                                    </div>
-                                </div>
-                            );
-                        })
-                    )}
-                </section>
-
-                <section className="lg:col-span-7 bg-white border border-sky rounded shadow-sm h-full overflow-hidden flex flex-col">
-                    {selectedOrder ? (
-                        <OrderDetailPane
-                            order={selectedOrder}
-                            onConfirm={() => handleConfirm(selectedOrder.booking_id)}
-                            onReject={() => handleReject(selectedOrder.booking_id)}
-                            onArriving={() => handleArriving(selectedOrder.booking_id)}
-                            onArrived={() => handleArrived(selectedOrder.booking_id)}
-                            onStart={() => handleStart(selectedOrder.booking_id)}
-                            onComplete={() => handleComplete(selectedOrder.booking_id)}
-                            onOpenRoute={async () => {
-                                if (selectedOrder.status !== "ON_THE_WAY") {
-                                    await handleArriving(selectedOrder.booking_id);
-                                }
-
-                                setRouteOrder({
-                                    ...selectedOrder,
-                                    status: "ON_THE_WAY",
-                                });
-                            }}
-                            completionImages={completionImages}
-                            setCompletionImages={setCompletionImages}
-                            setPreviewImage={setPreviewImage}
-                            getInitials={getInitials}
-                        />
-                    ) : (
-                        <div className="m-auto flex flex-col items-center justify-center text-center p-8 max-w-sm">
-                            <div className="w-14 h-14 rounded-full bg-slate-50 border border-sky/60 flex items-center justify-center text-teal shadow-xs mb-3">
-                                <UserRound size={24} className="opacity-60 text-navy" />
-                            </div>
-
-                            <h3 className="text-xs font-bold text-navy mb-1">
-                                Chưa chọn đơn hàng
-                            </h3>
-
-                            <p className="text-[11px] text-teal/70 leading-normal">
-                                Nhấp chọn một đơn hàng bên trái để xem chi tiết thông tin đặt
-                                lịch và dịch vụ.
-                            </p>
-                        </div>
-                    )}
-                </section>
-            </div>
-
-            {routeOrder && (
-                <RouteModal
-                    order={routeOrder}
-                    onClose={() => setRouteOrder(null)}
-                    onArrived={async () => {
-                        await handleArrived(routeOrder.booking_id);
-                        setRouteOrder(null);
-                    }}
-                />
-            )}
-
-            {previewImage && (
-                <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-                    <div className="bg-white rounded-xl overflow-hidden max-w-3xl w-full relative">
                         <button
-                            onClick={() => setPreviewImage(null)}
-                            className="absolute top-3 right-3 z-10 bg-white rounded-full p-1"
+                            type="button"
+                            onClick={() =>
+                                setToast(null)
+                            }
+                            className="shrink-0 rounded-md p-1 opacity-60 hover:bg-black/5 hover:opacity-100"
                         >
-                            <XCircle size={20} />
+                            <X size={16} />
                         </button>
-
-                        <img
-                            src={previewImage}
-                            alt="Ảnh nghiệm thu"
-                            className="w-full max-h-[80vh] object-contain"
-                        />
                     </div>
                 </div>
             )}
-        </div>
+            <div className="mx-auto p-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm">
+                <div className="flex items-center justify-between pb-2 shrink-0">
+                    <div>
+                        <h1 className="text-md font-extrabold text-navy uppercase">
+                            Quản lý đơn
+                        </h1>
+                        <p className="text-[11px] text-teal">
+                            Xem và xử lý nhanh các yêu cầu dịch vụ từ khách hàng.
+                        </p>
+                    </div>
+
+                    <button
+                        onClick={loadBookings}
+                        className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm"
+                    >
+                        <RefreshCcw size={12} /> Làm mới
+                    </button>
+                </div>
+
+                <section className="bg-white border border-sky rounded-lg flex shadow-sm overflow-hidden shrink-0 mb-3">
+                    {TAB_LABELS.map(({ key, label }) => {
+                        const isActive = activeTab === key;
+
+                        return (
+                            <button
+                                key={key}
+                                onClick={() => setActiveTab(key)}
+                                className={`flex-1 text-center py-2 text-xs font-semibold transition-all border-b-2 ${isActive
+                                    ? "text-navy border-navy bg-slate-50/50"
+                                    : "text-teal border-transparent bg-white hover:text-navy"
+                                    }`}
+                            >
+                                {label}
+                                <span className="text-[10px] opacity-60">
+                                    {" "}
+                                    ({getCount(key)})
+                                </span>
+                            </button>
+                        );
+                    })}
+                </section>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 overflow-hidden">
+                    <section className="lg:col-span-5 space-y-2 overflow-y-auto h-full pr-1 scrollbar-thin">
+                        {filteredOrders.length === 0 ? (
+                            <div className="bg-white border border-sky rounded-xl p-8 text-center text-teal text-xs">
+                                Không tìm thấy đơn hàng nào.
+                            </div>
+                        ) : (
+                            filteredOrders.map((order) => {
+                                const isSelected =
+                                    selectedOrder?.booking_id === order.booking_id;
+
+                                return (
+                                    <div
+                                        key={order.booking_id}
+                                        onClick={() => setSelectedOrder(order)}
+                                        className={`border rounded shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
+                                            ? "bg-sky/20 border-sky/30 translate-x-0.5"
+                                            : "bg-white border-sky/70 hover:border-teal/50"
+                                            }`}
+                                    >
+                                        <div
+                                            className={`px-3 py-1.5 border-b flex items-center justify-between text-[10px] ${isSelected
+                                                ? "bg-sky/10 border-sky/20"
+                                                : "bg-slate-50/80 border-sky/40"
+                                                }`}
+                                        >
+                                            <span className="font-bold text-navy">
+                                                #{order.booking_id}
+                                            </span>
+                                            <StatusBadge status={order.status} />
+                                        </div>
+
+                                        <div className="p-2.5 flex gap-2.5 items-center">
+                                            <img
+                                                src={order.service.image_url}
+                                                alt={order.service.name}
+                                                className="w-11 h-11 rounded object-cover border border-sky/40 bg-slate-100 shrink-0"
+                                            />
+
+                                            <div className="flex-1 min-w-0 space-y-0.5">
+                                                <h4 className="font-bold text-navy text-xs truncate leading-tight">
+                                                    {order.service.name}
+                                                </h4>
+
+                                                <p className="text-[10px] text-teal/80 truncate flex items-center gap-1">
+                                                    <Package size={10} /> {order.package.name}
+                                                </p>
+
+                                                <div className="flex items-center gap-1 text-[11px] text-teal">
+                                                    <div className="w-3.5 h-3.5 rounded-full bg-slate-200 text-slate-700 font-bold flex items-center justify-center text-[8px] shrink-0">
+                                                        {getInitials(order.customer_name)}
+                                                    </div>
+                                                    <span className="truncate">
+                                                        {order.customer_name}
+                                                    </span>
+                                                </div>
+
+                                                <p className="text-[10px] text-teal/60 truncate flex items-center gap-1">
+                                                    <Clock size={10} /> {order.scheduled_at}
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div
+                                            className={`px-3 py-1.5 border-t flex items-center justify-between text-[11px] ${isSelected
+                                                ? "border-sky/20"
+                                                : "bg-slate-50/10 border-sky/20"
+                                                }`}
+                                        >
+                                            <span className="text-teal/70 text-[12px]">
+                                                Tổng thu:
+                                            </span>
+                                            <span className="font-bold text-base text-red-500">
+                                                {order.total_price}
+                                            </span>
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        )}
+                    </section>
+
+                    <section className="lg:col-span-7 bg-white border border-sky rounded shadow-sm h-full overflow-hidden flex flex-col">
+                        {selectedOrder ? (
+                            <OrderDetailPane
+
+                                order={selectedOrder}
+                                onConfirm={() =>
+                                    handleConfirm(
+                                        selectedOrder.booking_id
+                                    )
+                                }
+                                onReject={() =>
+                                    handleReject(
+                                        selectedOrder.booking_id
+                                    )
+                                }
+
+                                onStart={() =>
+                                    handleStart(
+                                        selectedOrder.booking_id
+                                    )
+                                }
+                                onComplete={() =>
+                                    handleComplete(
+                                        selectedOrder.booking_id
+                                    )
+                                }
+
+                                onOpenNoShow={() =>
+                                    handleOpenNoShow(
+                                        selectedOrder
+                                    )
+                                }
+                                onOpenRoute={async () => {
+                                    if (
+                                        selectedOrder.status
+                                        !== "ON_THE_WAY"
+                                    ) {
+                                        await handleArriving(
+                                            selectedOrder.booking_id
+                                        );
+                                    }
+
+                                    setRouteOrder({
+                                        ...selectedOrder,
+                                        status: "ON_THE_WAY",
+                                    });
+                                }}
+                                completionImages={
+                                    completionImages
+                                }
+                                setCompletionImages={
+                                    setCompletionImages
+                                }
+                                setPreviewImage={
+                                    setPreviewImage
+                                }
+                                getInitials={
+                                    getInitials
+                                }
+                            />
+                        ) : (
+                            <div className="m-auto flex flex-col items-center justify-center text-center p-8 max-w-sm">
+                                <div className="w-14 h-14 rounded-full bg-slate-50 border border-sky/60 flex items-center justify-center text-teal shadow-xs mb-3">
+                                    <UserRound size={24} className="opacity-60 text-navy" />
+                                </div>
+
+                                <h3 className="text-xs font-bold text-navy mb-1">
+                                    Chưa chọn đơn hàng
+                                </h3>
+
+                                <p className="text-[11px] text-teal/70 leading-normal">
+                                    Nhấp chọn một đơn hàng bên trái để xem chi tiết thông tin đặt
+                                    lịch và dịch vụ.
+                                </p>
+                            </div>
+                        )}
+                    </section>
+                </div>
+
+                {routeOrder && (
+                    <RouteModal
+                        order={routeOrder}
+                        onClose={() => setRouteOrder(null)}
+                        onReportArrival={async (bookingId) => {
+                            await handleConfirmArrival(bookingId);
+                            setRouteOrder(null);
+                        }}
+                    />
+                )}
+
+                {previewImage && (
+                    <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+                        <div className="bg-white rounded-xl overflow-hidden max-w-3xl w-full relative">
+                            <button
+                                onClick={() => setPreviewImage(null)}
+                                className="absolute top-3 right-3 z-10 bg-white rounded-full p-1"
+                            >
+                                <XCircle size={20} />
+                            </button>
+
+                            <img
+                                src={previewImage}
+                                alt="Ảnh nghiệm thu"
+                                className="w-full max-h-[80vh] object-contain"
+                            />
+                        </div>
+                    </div>
+                )}
+            </div>
+            <NoShowResolutionModal
+                order={noShowOrder}
+                resolving={resolvingNoShow}
+                warning={noShowWarning}
+                onClose={handleCloseNoShow}
+                onConfirm={() =>
+                    handleResolveNoShow(
+                        noShowOrder,
+                        "AUTO"
+                    )
+                }
+            />
+        </>
     );
 }
 
@@ -516,10 +1263,10 @@ function OrderDetailPane({
     order,
     onConfirm,
     onReject,
-    onArrived,
     onStart,
     onComplete,
     onOpenRoute,
+    onOpenNoShow,
     completionImages,
     setCompletionImages,
     setPreviewImage,
@@ -531,7 +1278,51 @@ function OrderDetailPane({
             : order.completionImageUrl
                 ? [order.completionImageUrl]
                 : [];
+    const reputation = order.customer_reputation_score;
 
+    const reputationClass =
+        reputation == null
+            ? "text-slate-500"
+            : reputation >= 70
+                ? "text-emerald-600"
+                : reputation >= 50
+                    ? "text-amber-600"
+                    : "text-red-600";
+    const calculateExpired = () => {
+        if (
+            !order.arrivalWaitingDeadline
+        ) {
+            return false;
+        }
+
+        const deadlineTime =
+            new Date(
+                order.arrivalWaitingDeadline
+            ).getTime();
+
+        return Number.isFinite(
+            deadlineTime
+        ) && deadlineTime <= Date.now();
+    };
+
+    const [
+        arrivalExpired,
+        setArrivalExpired,
+    ] = useState(calculateExpired);
+
+    useEffect(() => {
+        setArrivalExpired(
+            calculateExpired()
+        );
+    }, [
+        order.arrivalWaitingDeadline,
+        order.status,
+    ]);
+
+    const handleArrivalExpired =
+        useCallback(() => {
+            setArrivalExpired(true);
+        }, []);
     return (
         <div className="flex flex-col h-full text-xs">
             <div className="px-4 py-2 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
@@ -579,6 +1370,14 @@ function OrderDetailPane({
                         </div>
 
                         <InfoLine icon={Phone} label="SĐT" value={order.customer_phone} />
+                        <div className="mt-1.5 flex items-center justify-between rounded border border-sky/40 bg-slate-50 px-2 py-1">
+                            <span className="text-[10px] text-teal">
+                                Điểm uy tín
+                            </span>
+                            <span className={`text-[11px] font-bold ${reputationClass}`}>
+                                {reputation ?? "--"}/100
+                            </span>
+                        </div>
                     </InfoCard>
 
                     <InfoCard title="Lịch thực hiện">
@@ -629,13 +1428,9 @@ function OrderDetailPane({
                     <div className="flex flex-row gap-1 text-[11px]">
                         <span className="text-teal">Thanh toán:</span>
                         <span className="font-semibold text-navy">
-                            {order.paymentMethod === "cod"
-                                ? "Tiền mặt tại nhà"
-                                : order.paymentMethod === "momo"
-                                    ? "Ví MoMo"
-                                    : order.paymentMethod === "bank"
-                                        ? "Chuyển khoản ngân hàng"
-                                        : "Chưa xác định"}
+                            {getPaymentMethodLabel(
+                                order.paymentMethod
+                            )}
                         </span>
                     </div>
 
@@ -669,70 +1464,175 @@ function OrderDetailPane({
                             </div>
                         </InfoCard>
                     )}
+                {order.status === "BOOM" && (
+                    <InfoCard title="Kết quả xử lý khách không tiếp nhận">
+                        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2">
+                            <div className="flex items-start gap-2">
+                                <AlertTriangle
+                                    size={14}
+                                    className="mt-0.5 shrink-0 text-rose-600"
+                                />
+
+                                <div className="min-w-0">
+                                    <p className="text-[11px] font-bold text-rose-700">
+                                        Đơn đã kết thúc
+                                    </p>
+
+                                    <p className="mt-1 text-[10px] leading-relaxed text-rose-600">
+                                        {order.noShowResult ===
+                                            "CUSTOMER_UNREACHABLE"
+                                            ? "Không liên hệ được khách. Hệ thống đã xác minh đầy đủ các cuộc gọi nhỡ."
+                                            : order.noShowResult ===
+                                                "CUSTOMER_CONTACTED_BUT_NOT_PRESENT"
+                                                ? "Khách đã nghe máy nhưng không xuất hiện tại điểm hẹn."
+                                                : "Khách không tiếp nhận dịch vụ."}
+                                    </p>
+
+                                    {order.noShowProcessedAt && (
+                                        <p className="mt-1.5 text-[9px] text-rose-500">
+                                            Xử lý lúc:{" "}
+                                            {formatDateTime(
+                                                order.noShowProcessedAt
+                                            )}
+                                        </p>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    </InfoCard>
+                )}
             </div>
 
             <div className="p-2 border-t border-sky bg-slate-50/50 shrink-0">
+                {PROCESSING_STATUSES.includes(order.status) && (
+                    <div className="mb-2 flex justify-end">
+                        <BookingCallButton
+                            bookingId={order.booking_id}
+                            bookingStatus={order.status}
+                            compact
+                        />
+                    </div>
+                )}
+
                 {order.status === "PENDING" && (
                     <div className="grid grid-cols-2 gap-2">
                         <button
+                            type="button"
                             onClick={onReject}
                             className="h-7 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white"
                         >
-                            <X size={12} /> Từ chối
+                            <X size={12} />
+                            Từ chối
                         </button>
 
                         <button
+                            type="button"
                             onClick={onConfirm}
                             className="h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                         >
-                            <Check size={12} /> Xác nhận
+                            <Check size={12} />
+                            Xác nhận
                         </button>
                     </div>
                 )}
 
                 {order.status === "CONFIRMED" && (
                     <button
+                        type="button"
                         onClick={onOpenRoute}
                         className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                     >
-                        <Map size={12} /> Định vị đường đi
+                        <Map size={12} />
+                        Định vị đường đi
                     </button>
                 )}
 
                 {order.status === "ON_THE_WAY" && (
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            onClick={onOpenRoute}
-                            className="h-7 rounded-lg border border-sky bg-white text-navy font-semibold hover:bg-beige transition flex items-center justify-center gap-1 text-xs"
-                        >
-                            <Map size={12} /> Mở Map Live
-                        </button>
-
-                        <button
-                            onClick={onArrived}
-                            className="h-7 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
-                        >
-                            <MapPin size={12} /> Đã tới nơi
-                        </button>
-                    </div>
-                )}
-
-                {order.status === "ARRIVED" && (
                     <button
-                        onClick={onStart}
-                        className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
-                    >
-                        <Check size={12} /> Bắt đầu thực hiện
-                    </button>
-                )}
-
-                {order.status === "ARRIVAL_CONFIRMING" && (
-                    <button
-                        onClick={onArrived}
+                        type="button"
+                        onClick={onOpenRoute}
                         className="w-full h-7 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
                     >
-                        <MapPin size={12} /> Xác nhận đã tới nơi
+                        <Map size={12} />
+                        Bản đồ chỉ đường
                     </button>
+                )}
+                {order.status === "ARRIVAL_CONFIRMING" && (
+                    <div className="space-y-2">
+                        <ArrivalCountdown
+                            deadline={
+                                order.arrivalWaitingDeadline
+                            }
+                            onExpired={
+                                handleArrivalExpired
+                            }
+                        />
+
+                        {order.customerMetConfirmed && (
+                            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-700">
+                                Khách đã xác nhận gặp. Bạn có thể bắt đầu dịch vụ.
+                            </div>
+                        )}
+
+
+                        {/* Luôn hiển thị, chỉ bấm được khi khách xác nhận gặp */}
+                        <button
+                            type="button"
+                            onClick={onStart}
+                            disabled={
+                                !order.customerMetConfirmed
+                                || order.serviceStartedAt
+                                || order.customerCancelReported
+                                || order.customerCancelConfirmed
+                            }
+                            className="
+                                flex h-8 w-full
+                                items-center justify-center gap-1
+                                rounded-lg
+                                bg-navy
+                                text-xs font-semibold text-white
+                                transition hover:bg-teal
+                                disabled:cursor-not-allowed
+                                disabled:bg-slate-300
+                                disabled:text-slate-500
+                            "
+                        >
+                            <Check size={12} />
+
+                            {order.customerMetConfirmed
+                                ? "Bắt đầu dịch vụ"
+                                : "Chờ khách xác nhận gặp"}
+                        </button>
+
+
+                        {/* Luôn hiển thị, hết 15 phút mới bấm được */}
+                        <button
+                            type="button"
+                            onClick={
+                                onOpenNoShow
+                            }
+                            disabled={
+                                !arrivalExpired
+                                || order.serviceStartedAt
+                                || order.customerCancelReported
+                                || order.customerCancelConfirmed
+                            }
+                            className="
+                                flex h-8 w-full
+                                items-center justify-center gap-1
+                                rounded-lg
+                                bg-rose-600
+                                text-xs font-bold text-white
+                                transition hover:bg-rose-700
+                                disabled:cursor-not-allowed
+                                disabled:bg-rose-200
+                                disabled:text-rose-400
+                            "
+                        >
+                            <AlertTriangle size={13} />
+                            Kết thúc đơn
+                        </button>
+                    </div>
                 )}
 
                 {order.status === "IN_PROGRESS" && (
@@ -746,10 +1646,19 @@ function OrderDetailPane({
                                 type="file"
                                 accept="image/*"
                                 multiple
-                                onChange={(e) => {
-                                    const files = Array.from(e.target.files || []);
-                                    setCompletionImages((prev) => [...prev, ...files]);
-                                    e.target.value = "";
+                                onChange={(event) => {
+                                    const files = Array.from(
+                                        event.target.files || []
+                                    );
+
+                                    setCompletionImages(
+                                        (previous) => [
+                                            ...previous,
+                                            ...files,
+                                        ]
+                                    );
+
+                                    event.target.value = "";
                                 }}
                                 className="hidden"
                             />
@@ -759,7 +1668,7 @@ function OrderDetailPane({
                             <div className="grid grid-cols-3 gap-2">
                                 {completionImages.map((file, index) => (
                                     <img
-                                        key={index}
+                                        key={`${file.name}-${index}`}
                                         src={URL.createObjectURL(file)}
                                         alt={`Ảnh nghiệm thu ${index + 1}`}
                                         className="w-full h-20 object-cover rounded-lg border border-sky"
@@ -769,10 +1678,12 @@ function OrderDetailPane({
                         )}
 
                         <button
+                            type="button"
                             onClick={onComplete}
                             className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                         >
-                            <Check size={12} /> Gửi yêu cầu hoàn thành
+                            <Check size={12} />
+                            Gửi yêu cầu hoàn thành
                         </button>
                     </div>
                 )}
@@ -796,14 +1707,168 @@ function OrderDetailPane({
                 )}
 
                 {order.status === "CANCELLED" && (
-                    <div className="h-7 rounded-lg bg-gray-50 text-gray-500 font-medium flex items-center justify-center text-[10px] border border-gray-100">
-                        Đơn này đã bị hủy.
+                    <div className="h-8 rounded-lg bg-yellow-100 border border-yellow-300 text-yellow-800 font-semibold flex items-center justify-center text-xs">
+                        ⚠️ Đơn này đã bị hủy
+                    </div>
+                )}
+
+                {order.status === "BOOM" && (
+                    <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-center text-[10px] font-bold text-rose-700">
+                        Đơn đã kết thúc vì khách không tiếp nhận dịch vụ.
                     </div>
                 )}
             </div>
         </div>
     );
 }
+
+function ArrivalCountdown({
+    deadline,
+    onExpired,
+}) {
+    const calculateRemainingSeconds =
+        () => {
+            if (!deadline) {
+                return 0;
+            }
+
+            const deadlineTime =
+                new Date(
+                    deadline
+                ).getTime();
+
+            if (
+                !Number.isFinite(
+                    deadlineTime
+                )
+            ) {
+                return 0;
+            }
+
+            const remainingMilliseconds =
+                deadlineTime
+                - Date.now();
+
+            return Math.max(
+                0,
+                Math.ceil(
+                    remainingMilliseconds
+                    / 1000
+                )
+            );
+        };
+
+    const [
+        remainingSeconds,
+        setRemainingSeconds,
+    ] = useState(
+        calculateRemainingSeconds
+    );
+
+    useEffect(() => {
+        const updateCountdown = () => {
+            const next =
+                calculateRemainingSeconds();
+
+            setRemainingSeconds(next);
+
+            if (next <= 0) {
+                onExpired?.();
+            }
+
+            return next;
+        };
+
+        const firstValue =
+            updateCountdown();
+
+        if (firstValue <= 0) {
+            return undefined;
+        }
+
+        const intervalId =
+            window.setInterval(() => {
+                const next =
+                    updateCountdown();
+
+                if (next <= 0) {
+                    window.clearInterval(
+                        intervalId
+                    );
+                }
+            }, 1000);
+
+        return () => {
+            window.clearInterval(
+                intervalId
+            );
+        };
+    }, [
+        deadline,
+        onExpired,
+    ]);
+
+    if (!deadline) {
+        return (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-600">
+                <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-bold uppercase">
+                        Đang tải thời gian chờ
+                    </span>
+
+                    <span className="font-mono text-sm font-extrabold">
+                        --:--
+                    </span>
+                </div>
+            </div>
+        );
+    }
+
+    const minutes =
+        Math.floor(
+            remainingSeconds / 60
+        );
+
+    const seconds =
+        remainingSeconds % 60;
+
+    const expired =
+        remainingSeconds <= 0;
+
+    return (
+        <div
+            className={`rounded-lg border px-3 py-2 ${expired
+                ? "border-rose-200 bg-rose-50 text-rose-700"
+                : "border-blue-200 bg-blue-50 text-blue-700"
+                }`}
+        >
+            <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] font-bold uppercase">
+                    {expired
+                        ? "Đã hết thời gian chờ"
+                        : "Thời gian chờ khách"}
+                </span>
+
+                <span className="font-mono text-sm font-extrabold">
+                    {String(
+                        minutes
+                    ).padStart(
+                        2,
+                        "0"
+                    )}
+                    :
+                    {String(
+                        seconds
+                    ).padStart(
+                        2,
+                        "0"
+                    )}
+                </span>
+            </div>
+        </div>
+    );
+}
+
 
 function InfoCard({ title, children }) {
     return (
@@ -841,18 +1906,47 @@ function StatusBadge({ status }) {
     );
 }
 
-function RouteModal({ order, onClose, onArrived }) {
+function RouteModal({
+    order,
+    onClose,
+    onReportArrival,
+}) {
+    const [arrivalInfo, setArrivalInfo] = useState({
+        allowed: false,
+        distanceMeters: null,
+        accuracy: null,
+        updatedAt: null,
+    });
+
+    const [submitting, setSubmitting] = useState(false);
+
     if (!order) return null;
+
+    const handleReportArrival = async () => {
+        if (!arrivalInfo.allowed) {
+            alert("Bạn chưa đủ điều kiện báo đã đến");
+            return;
+        }
+
+        try {
+            setSubmitting(true);
+            await onReportArrival(order.booking_id);
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const footerMessage = arrivalInfo.allowed
+        ? "Bạn đã đủ điều kiện báo đã đến"
+        : arrivalInfo.distanceMeters != null
+            ? "Di chuyển đến gần điểm hẹn để báo đã đến"
+            : "Đang nhận dữ liệu vị trí";
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm animate-fade-in">
             <div className="flex h-[90vh] w-[94vw] max-w-[1200px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
-
-                {/* Header Panel */}
                 <div className="flex shrink-0 items-center justify-between bg-[#2F416D] px-5 py-3.5 text-white shadow-md">
                     <div className="flex flex-col gap-1.5">
-
-                        {/* Tên dịch vụ + Mã đơn */}
                         <div className="flex flex-wrap items-center gap-2">
                             <h3 className="text-sm font-semibold tracking-tight text-white">
                                 {order.service?.name || "Dịch vụ"}
@@ -864,9 +1958,7 @@ function RouteModal({ order, onClose, onArrived }) {
                             </span>
                         </div>
 
-                        {/* Thông tin khách hàng */}
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-white/80">
-
                             <div className="flex items-center gap-1 font-medium">
                                 <User size={12} className="text-white/60" />
                                 <span>{order.customer_name}</span>
@@ -878,11 +1970,11 @@ function RouteModal({ order, onClose, onArrived }) {
                                 <Phone size={12} className="text-white/60" />
                                 <span>{order.customer_phone}</span>
                             </div>
-
                         </div>
                     </div>
 
                     <button
+                        type="button"
                         onClick={onClose}
                         className="rounded-xl p-2 text-white/70 transition-all duration-200 hover:bg-white/10 hover:text-white active:scale-95"
                     >
@@ -890,13 +1982,46 @@ function RouteModal({ order, onClose, onArrived }) {
                     </button>
                 </div>
 
-                {/* Map Content - Vùng hiển thị bản đồ */}
-                <div className="min-h-0 flex-1 overflow-hidden p-3 bg-slate-50/30">
-                    <div className="h-full min-h-0 rounded-xl overflow-hidden border border-slate-200 shadow-sm bg-white">
+                <div className="min-h-0 flex-1 overflow-hidden bg-slate-50/30 p-3">
+                    <div className="h-full min-h-0 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
                         <LiveTrackingMap
                             bookingId={order.booking_id}
                             role="PROVIDER"
+                            onArrivalEligibilityChange={setArrivalInfo}
                         />
+                    </div>
+                </div>
+
+                <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                            <p
+                                className={`text-xs font-semibold ${arrivalInfo.allowed
+                                    ? "text-emerald-600"
+                                    : "text-slate-600"
+                                    }`}
+                            >
+                                {footerMessage}
+                            </p>
+
+                            {arrivalInfo.accuracy != null &&
+                                Number(arrivalInfo.accuracy) > 100 && (
+                                    <p className="mt-1 text-[10px] text-rose-600">
+                                        GPS chưa đủ chính xác, vui lòng đợi tín hiệu ổn định
+                                    </p>
+                                )}
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={handleReportArrival}
+                            disabled={!arrivalInfo.allowed || submitting}
+                            className="rounded-lg bg-[#2F416D] px-4 py-2 text-xs font-bold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-400"
+                        >
+                            {submitting
+                                ? "Đang xác nhận..."
+                                : "Xác nhận đến nơi"}
+                        </button>
                     </div>
                 </div>
             </div>

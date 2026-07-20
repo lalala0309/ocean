@@ -1,0 +1,461 @@
+/* =========================================================
+   1. TẠO DATABASE
+   ========================================================= */
+
+DROP DATABASE IF EXISTS call_db;
+
+CREATE DATABASE call_db
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+USE call_db;
+
+
+/* =========================================================
+   2. BẢNG CALL_SESSIONS
+   Lưu thông tin chính và trạng thái hiện tại của cuộc gọi
+   ========================================================= */
+
+CREATE TABLE call_sessions (
+    /* ID duy nhất của phiên gọi */
+    call_session_id BIGINT NOT NULL AUTO_INCREMENT,
+
+    /*
+     * Booking liên quan đến cuộc gọi.
+     * Không tạo foreign key sang booking_db vì booking-service
+     * và call-service là hai microservice độc lập.
+     */
+    booking_id BIGINT NOT NULL,
+
+    /*
+     * authId của người bắt đầu gọi.
+     * Giá trị được lấy từ JWT, không lấy từ frontend.
+     */
+    caller_id BIGINT NOT NULL,
+
+    /*
+     * authId của người nhận.
+     * Giá trị do Booking Service xác định.
+     */
+    receiver_id BIGINT NOT NULL,
+
+    /*
+     * Loại cuộc gọi:
+     * AUDIO = gọi thoại
+     * VIDEO = gọi video
+     */
+    call_type VARCHAR(20) NOT NULL DEFAULT 'AUDIO',
+
+    /*
+     * Trạng thái hiện tại của cuộc gọi:
+     *
+     * RINGING   : đang đổ chuông
+     * ACCEPTED  : người nhận đã nhận
+     * REJECTED  : người nhận từ chối
+     * MISSED    : hết 30 giây không nhận
+     * CANCELLED : caller hủy khi vẫn đang đổ chuông
+     * ENDED     : cuộc gọi đã được nhận rồi kết thúc
+     */
+    status VARCHAR(30) NOT NULL DEFAULT 'RINGING',
+
+    /*
+     * Thời điểm tạo cuộc gọi và bắt đầu đổ chuông.
+     */
+    started_at DATETIME(6) NOT NULL,
+
+    /*
+     * Thời điểm hết hạn đổ chuông.
+     * Thông thường bằng started_at + 30 giây.
+     */
+    ring_expires_at DATETIME(6) NOT NULL,
+
+    /*
+     * Thời điểm người nhận bấm nhận cuộc gọi.
+     * NULL nếu chưa nhận.
+     */
+    accepted_at DATETIME(6) NULL,
+
+    /*
+     * Thời điểm cuộc gọi kết thúc, bị từ chối,
+     * bị bỏ lỡ hoặc bị hủy.
+     */
+    ended_at DATETIME(6) NULL,
+
+    /*
+     * authId của người kết thúc hoặc từ chối cuộc gọi.
+     *
+     * NULL trong trường hợp hệ thống tự chuyển MISSED.
+     */
+    ended_by_id BIGINT NULL,
+
+    /*
+     * Thời lượng thực tế tính bằng giây.
+     *
+     * Chỉ tính từ accepted_at đến ended_at.
+     * Cuộc gọi chưa được nhận thì để NULL.
+     */
+    duration_seconds BIGINT NULL,
+
+    /*
+     * Thời gian tạo bản ghi.
+     */
+    created_at DATETIME(6) NOT NULL,
+
+    /*
+     * Thời gian cập nhật bản ghi gần nhất.
+     */
+    updated_at DATETIME(6) NOT NULL,
+
+    /*
+     * Dùng với @Version của JPA để chống cập nhật đồng thời.
+     */
+    version BIGINT NOT NULL DEFAULT 0,
+
+    /*
+     * Cột MySQL tự sinh.
+     *
+     * Nếu cuộc gọi đang RINGING hoặc ACCEPTED,
+     * cột này có giá trị bằng booking_id.
+     *
+     * Khi cuộc gọi kết thúc, cột này trở thành NULL.
+     *
+     * Kết hợp với UNIQUE INDEX để bảo đảm một booking
+     * không thể có hai cuộc gọi đang hoạt động.
+     */
+    active_booking_id BIGINT
+        GENERATED ALWAYS AS (
+            CASE
+                WHEN status IN ('RINGING', 'ACCEPTED')
+                THEN booking_id
+                ELSE NULL
+            END
+        ) STORED,
+
+    PRIMARY KEY (call_session_id),
+
+    /* Index phục vụ tìm lịch sử theo booking */
+    INDEX idx_call_session_booking (
+        booking_id
+    ),
+
+    /* Index phục vụ tìm cuộc gọi đi của một user */
+    INDEX idx_call_session_caller (
+        caller_id
+    ),
+
+    /* Index phục vụ tìm cuộc gọi đến của một user */
+    INDEX idx_call_session_receiver (
+        receiver_id
+    ),
+
+    /* Index phục vụ tìm theo trạng thái */
+    INDEX idx_call_session_status (
+        status
+    ),
+
+    /* Dùng cho tiến trình kiểm tra cuộc gọi hết 30 giây */
+    INDEX idx_call_session_ring_expires (
+        ring_expires_at
+    ),
+
+    /* Dùng cho lịch sử sắp xếp mới nhất */
+    INDEX idx_call_session_created_at (
+        created_at
+    ),
+
+    /*
+     * Một booking chỉ có tối đa một cuộc gọi
+     * đang RINGING hoặc ACCEPTED.
+     *
+     * MySQL cho phép nhiều giá trị NULL trong unique index,
+     * nên các cuộc gọi đã kết thúc không xung đột nhau.
+     */
+    UNIQUE INDEX uk_call_session_active_booking (
+        active_booking_id
+    ),
+
+    /*
+     * Không cho phép tự gọi chính mình.
+     */
+    CONSTRAINT chk_call_session_participants
+        CHECK (
+            caller_id <> receiver_id
+        ),
+
+    /*
+     * Chỉ chấp nhận hai loại cuộc gọi hợp lệ.
+     */
+    CONSTRAINT chk_call_session_type
+        CHECK (
+            call_type IN (
+                'AUDIO',
+                'VIDEO'
+            )
+        ),
+
+    /*
+     * Chỉ chấp nhận các trạng thái được định nghĩa.
+     */
+    CONSTRAINT chk_call_session_status
+        CHECK (
+            status IN (
+                'RINGING',
+                'ACCEPTED',
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+        ),
+
+    /*
+     * Thời lượng không được âm.
+     */
+    CONSTRAINT chk_call_session_duration
+        CHECK (
+            duration_seconds IS NULL
+            OR duration_seconds >= 0
+        ),
+
+    /*
+     * Nếu đã ACCEPTED thì accepted_at phải có giá trị.
+     */
+    CONSTRAINT chk_call_session_accepted_time
+        CHECK (
+            status <> 'ACCEPTED'
+            OR accepted_at IS NOT NULL
+        ),
+
+    /*
+     * Các trạng thái kết thúc phải có ended_at.
+     */
+    CONSTRAINT chk_call_session_ended_time
+        CHECK (
+            status NOT IN (
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+            OR ended_at IS NOT NULL
+        )
+);
+
+
+/* =========================================================
+   3. BẢNG CALL_EVENTS
+   Lưu nhật ký vòng đời của từng cuộc gọi
+   ========================================================= */
+
+CREATE TABLE call_events (
+    /*
+     * ID duy nhất của sự kiện.
+     */
+    call_event_id BIGINT NOT NULL AUTO_INCREMENT,
+
+    /*
+     * Phiên gọi mà sự kiện thuộc về.
+     */
+    call_session_id BIGINT NOT NULL,
+
+    /*
+     * Lưu thêm booking_id để tìm lịch sử nhanh mà
+     * không bắt buộc join call_sessions.
+     */
+    booking_id BIGINT NOT NULL,
+
+    /*
+     * Người thực hiện hành động.
+     *
+     * Ví dụ:
+     * - caller tạo cuộc gọi
+     * - receiver nhận hoặc từ chối
+     * - caller/receiver kết thúc
+     *
+     * NULL nếu sự kiện do hệ thống tự tạo, ví dụ MISSED.
+     */
+    actor_user_id BIGINT NULL,
+
+    /*
+     * Người nhận tác động của sự kiện.
+     *
+     * Ví dụ caller tạo call thì target_user_id là receiver.
+     * Không bắt buộc cho mọi loại sự kiện.
+     */
+    target_user_id BIGINT NULL,
+
+    /*
+     * Loại sự kiện:
+     *
+     * CALL_CREATED
+     * CALL_ACCEPTED
+     * CALL_REJECTED
+     * CALL_MISSED
+     * CALL_CANCELLED
+     * CALL_ENDED
+     */
+    event_type VARCHAR(40) NOT NULL,
+
+    /*
+     * Trạng thái trước khi xảy ra sự kiện.
+     *
+     * CALL_CREATED có thể để NULL.
+     */
+    from_status VARCHAR(30) NULL,
+
+    /*
+     * Trạng thái sau khi xảy ra sự kiện.
+     */
+    to_status VARCHAR(30) NOT NULL,
+
+    /*
+     * Mô tả ngắn, phục vụ kiểm tra hoặc quản trị.
+     */
+    message VARCHAR(255) NULL,
+
+    /*
+     * Dữ liệu phụ dạng JSON.
+     *
+     * Có thể lưu:
+     * - nguyên nhân
+     * - client platform
+     * - thông tin debug
+     *
+     * Không dùng để lưu SDP hoặc ICE candidate.
+     */
+    metadata JSON NULL,
+
+    /*
+     * Thời điểm sự kiện xảy ra.
+     */
+    created_at DATETIME(6) NOT NULL,
+
+    PRIMARY KEY (call_event_id),
+
+    INDEX idx_call_event_session (
+        call_session_id
+    ),
+
+    INDEX idx_call_event_booking (
+        booking_id
+    ),
+
+    INDEX idx_call_event_actor (
+        actor_user_id
+    ),
+
+    INDEX idx_call_event_type (
+        event_type
+    ),
+
+    INDEX idx_call_event_created_at (
+        created_at
+    ),
+
+    /*
+     * call_events và call_sessions cùng nằm trong call_db,
+     * nên có thể tạo foreign key.
+     *
+     * RESTRICT tránh xóa call_session khi vẫn còn lịch sử.
+     */
+    CONSTRAINT fk_call_event_session
+        FOREIGN KEY (call_session_id)
+        REFERENCES call_sessions(call_session_id)
+        ON UPDATE CASCADE
+        ON DELETE RESTRICT,
+
+    CONSTRAINT chk_call_event_type
+        CHECK (
+            event_type IN (
+                'CALL_CREATED',
+                'CALL_ACCEPTED',
+                'CALL_REJECTED',
+                'CALL_MISSED',
+                'CALL_CANCELLED',
+                'CALL_ENDED'
+            )
+        ),
+
+    CONSTRAINT chk_call_event_from_status
+        CHECK (
+            from_status IS NULL
+            OR from_status IN (
+                'RINGING',
+                'ACCEPTED',
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+        ),
+
+    CONSTRAINT chk_call_event_to_status
+        CHECK (
+            to_status IN (
+                'RINGING',
+                'ACCEPTED',
+                'REJECTED',
+                'MISSED',
+                'CANCELLED',
+                'ENDED'
+            )
+        )
+);
+
+
+/* =========================================================
+   4. VIEW LỊCH SỬ CUỘC GỌI
+   Giúp truy vấn lịch sử dễ hơn
+   ========================================================= */
+
+CREATE OR REPLACE VIEW v_call_history AS
+SELECT
+    cs.call_session_id,
+    cs.booking_id,
+    cs.caller_id,
+    cs.receiver_id,
+    cs.call_type,
+    cs.status,
+    cs.started_at,
+    cs.ring_expires_at,
+    cs.accepted_at,
+    cs.ended_at,
+    cs.ended_by_id,
+    cs.duration_seconds,
+    cs.created_at,
+    cs.updated_at,
+
+    CASE
+        WHEN cs.status = 'RINGING'
+            THEN 'Đang đổ chuông'
+
+        WHEN cs.status = 'ACCEPTED'
+            THEN 'Đang trong cuộc gọi'
+
+        WHEN cs.status = 'REJECTED'
+            THEN 'Đã từ chối'
+
+        WHEN cs.status = 'MISSED'
+            THEN 'Cuộc gọi nhỡ'
+
+        WHEN cs.status = 'CANCELLED'
+            THEN 'Người gọi đã hủy'
+
+        WHEN cs.status = 'ENDED'
+            THEN 'Đã kết thúc'
+
+        ELSE cs.status
+    END AS status_display
+
+FROM call_sessions cs;
+
+
+/* =========================================================
+   5. KIỂM TRA SAU KHI TẠO
+   ========================================================= */
+
+SHOW TABLES;
+
+DESCRIBE call_sessions;
+
+DESCRIBE call_events;

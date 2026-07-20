@@ -2,11 +2,13 @@ package com.booking_service.controller;
 
 import java.util.List;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -15,13 +17,18 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
+import com.booking_service.dto.BookingRecommendationDTO;
 import com.booking_service.dto.BookingResponseDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.CreateBookingRequestDTO;
-import com.booking_service.dto.BookingRecommendationDTO;
+import com.booking_service.dto.arrival.ArrivalResolutionResponseDTO;
+import com.booking_service.dto.arrival.ResolveArrivalRequestDTO;
 import com.booking_service.entity.Booking;
+import com.booking_service.security.jwt.CurrentUserService;
+import com.booking_service.service.BookingArrivalService;
 import com.booking_service.service.BookingService;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -30,37 +37,40 @@ import lombok.RequiredArgsConstructor;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final BookingArrivalService bookingArrivalService;
+    private final CurrentUserService currentUserService;
 
     /**
-     * Khách hàng tạo booking mới
-     **/
+     * Khách hàng tạo booking.
+     */
     @PostMapping
     public BookingResponseDTO createBooking(
             @RequestBody CreateBookingRequestDTO request) {
-
         Booking booking = bookingService.createBooking(request);
 
-        return toResponse(booking, "Đặt lịch thành công");
+        return toResponse(
+                booking,
+                "Đặt lịch thành công");
     }
 
     /**
-     * Lấy chi tiết một booking theo bookingId
-     **/
+     * Lấy chi tiết booking.
+     */
     @GetMapping("/{bookingId}")
     public BookingDetailResponse getBookingDetail(
             @PathVariable Long bookingId) {
-
-        return bookingService.getBookingDetail(bookingId);
+        return bookingService.getBookingDetail(
+                bookingId);
     }
 
     /**
-     * Lấy danh sách booking của khách hàng
-     **/
+     * Danh sách booking của khách.
+     */
     @GetMapping("/customer/{customerId}")
     public List<BookingDetailResponse> getCustomerBookings(
             @PathVariable Long customerId) {
-
-        return bookingService.getCustomerBookings(customerId);
+        return bookingService.getCustomerBookings(
+                customerId);
     }
 
     /**
@@ -68,9 +78,8 @@ public class BookingController {
      * cho Recommendation Service.
      */
     @GetMapping("/internal/recommendation/customer/{customerId}")
-    public List<BookingRecommendationDTO>
-            getCompletedBookingsForRecommendation(
-                    @PathVariable Long customerId) {
+    public List<BookingRecommendationDTO> getCompletedBookingsForRecommendation(
+            @PathVariable Long customerId) {
 
         return bookingService
                 .getCompletedBookingsForRecommendation(customerId);
@@ -82,228 +91,339 @@ public class BookingController {
     @GetMapping("/provider/{providerId}")
     public List<BookingDetailResponse> getProviderBookings(
             @PathVariable Long providerId) {
-
-        return bookingService.getProviderBookings(providerId);
+        return bookingService.getProviderBookings(
+                providerId);
     }
 
     /**
-     * Lấy danh sách booking của nhân viên
-     **/
+     * Danh sách booking của nhân viên.
+     */
     @GetMapping("/staff/{staffUserId}")
     public List<BookingDetailResponse> getStaffBookings(
             @PathVariable Long staffUserId) {
-
-        return bookingService.getStaffBookings(staffUserId);
+        return bookingService.getStaffBookings(
+                staffUserId);
     }
 
     /**
-     * Provider xác nhận booking
-     * Status: PENDING -> CONFIRMED
-     **/
+     * Provider xác nhận booking.
+     * PENDING -> CONFIRMED
+     */
     @PutMapping("/{bookingId}/confirm")
     public BookingResponseDTO confirmBooking(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.confirmBooking(
+                bookingId);
 
-        Booking booking = bookingService.confirmBooking(bookingId);
-
-        return toResponse(booking, "Xác nhận đơn thành công");
+        return toResponse(
+                booking,
+                "Xác nhận đơn thành công");
     }
 
     /**
-     * Provider từ chối booking
-     * Status: PENDING -> REJECTED
-     **/
+     * Provider từ chối booking.
+     * PENDING -> REJECTED
+     */
     @PutMapping("/{bookingId}/reject")
     public BookingResponseDTO rejectBooking(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.rejectBooking(
+                bookingId);
 
-        Booking booking = bookingService.rejectBooking(bookingId);
-
-        return toResponse(booking, "Đã từ chối đơn");
+        return toResponse(
+                booking,
+                "Đã từ chối đơn");
     }
 
     /**
-     * Khách hàng hủy booking
-     * Status: PENDING -> CANCELLED
-     **/
+     * Khách hủy booking.
+     * PENDING -> CANCELLED
+     */
     @PutMapping("/{bookingId}/cancel")
     public BookingResponseDTO cancelBooking(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.cancelBooking(
+                bookingId);
 
-        Booking booking = bookingService.cancelBooking(bookingId);
-
-        return toResponse(booking, "Hủy đơn thành công");
+        return toResponse(
+                booking,
+                "Hủy đơn thành công");
     }
 
     /**
-     * Provider phân công nhân viên cho booking
-     * Status thường dùng: PENDING/CONFIRMED -> ASSIGNED hoặc ON_THE_WAY
-     **/
+     * Provider phân công nhân viên.
+     */
     @PutMapping("/{bookingId}/assign-staff")
     public BookingResponseDTO assignStaff(
             @PathVariable Long bookingId,
             @RequestBody AssignStaffRequestDTO request) {
+        Booking booking = bookingService.assignStaff(
+                bookingId,
+                request);
 
-        Booking booking = bookingService.assignStaff(bookingId, request);
-
-        return toResponse(booking, "Phân công nhân viên thành công");
+        return toResponse(
+                booking,
+                "Phân công nhân viên thành công");
     }
 
     /**
-     * Kiểm tra danh sách nhân viên đang bận
-     * Dùng nội bộ giữa booking-service và provider-service
-     **/
+     * API nội bộ kiểm tra nhân viên đang bận.
+     */
     @GetMapping("/internal/busy-employees")
     public List<Long> getBusyEmployeeIds(
             @RequestParam List<Long> employeeIds) {
-
-        return bookingService.getBusyEmployeeIds(employeeIds);
+        return bookingService.getBusyEmployeeIds(
+                employeeIds);
     }
 
     /**
-     * Provider/Nhân viên báo đang di chuyển đến chỗ khách
-     * Status: CONFIRMED -> ON_THE_WAY hoặc ARRIVING
-     **/
+     * Provider cá nhân bắt đầu di chuyển.
+     * CONFIRMED -> ON_THE_WAY
+     */
     @PutMapping("/{bookingId}/arriving")
     public BookingResponseDTO markArriving(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.markArriving(
+                bookingId);
 
-        Booking booking = bookingService.markArriving(bookingId);
-
-        return toResponse(booking, "Đã chuyển sang trạng thái đang đến");
+        return toResponse(
+                booking,
+                "Đã chuyển sang trạng thái đang đến");
     }
 
     /**
-     * Provider/Nhân viên báo đã đến điểm hẹn
-     * Status: ON_THE_WAY/ARRIVING -> ARRIVED
-     **/
-    @PutMapping("/{bookingId}/arrived")
-    public BookingResponseDTO markArrived(
-            @PathVariable Long bookingId) {
-
-        Booking booking = bookingService.markArrived(bookingId);
-
-        return toResponse(booking, "Đã báo đến điểm hẹn");
-    }
-
-    /**
-     * Provider/Nhân viên xác nhận đã đến nơi
-     * Status: CONFIRMED/ASSIGNED/ON_THE_WAY -> ARRIVAL_CONFIRMING
-     **/
+     * Người thực hiện báo đã đến nơi.
+     *
+     * Luồng:
+     * 1. Đọc authId từ JWT.
+     * 2. Kiểm tra Authorization header.
+     * 3. Kiểm tra đúng người thực hiện booking.
+     * 4. Gọi Map Service kiểm tra GPS lần cuối.
+     * 5. Lưu bằng chứng đến nơi.
+     * 6. ON_THE_WAY -> ARRIVAL_CONFIRMING.
+     */
     @PutMapping("/{bookingId}/confirm-arrival")
     public BookingResponseDTO confirmArrival(
-            @PathVariable Long bookingId) {
+            @PathVariable Long bookingId,
 
-        Booking booking = bookingService.confirmArrival(bookingId);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authorization) {
+        if (authorization == null
+                || !authorization.startsWith("Bearer ")) {
 
-        return toResponse(booking, "Xác nhận đã đến nơi thành công");
+            throw new SecurityException(
+                    "Thiếu Authorization Bearer token");
+        }
+
+        Long currentUserId = currentUserService.getCurrentUserId();
+
+        Booking booking = bookingArrivalService.confirmArrival(
+                bookingId,
+                currentUserId,
+                authorization);
+
+        return toResponse(
+                booking,
+                "Đã báo đến nơi, đang chờ khách xác nhận");
     }
 
     /**
-     * Provider/Nhân viên bắt đầu thực hiện dịch vụ
-     * Status: ARRIVED hoặc START_WORK_CONFIRMING -> IN_PROGRESS
-     **/
+     * Người thực hiện bắt đầu dịch vụ.
+     *
+     * Chỉ cho phép khi:
+     * - booking đang ARRIVAL_CONFIRMING;
+     * - khách đã xác nhận gặp;
+     * - đúng người thực hiện.
+     */
     @PutMapping("/{bookingId}/start")
     public BookingResponseDTO startBooking(
             @PathVariable Long bookingId) {
+        Long currentUserId = currentUserService
+                .getCurrentUserId();
 
-        Booking booking = bookingService.startBooking(bookingId);
+        Booking booking = bookingArrivalService
+                .startServiceAfterArrival(
+                        bookingId,
+                        currentUserId);
 
-        return toResponse(booking, "Đã bắt đầu thực hiện dịch vụ");
+        return toResponse(
+                booking,
+                "Đã bắt đầu thực hiện dịch vụ");
     }
 
     /**
-     * Upload một ảnh hoàn thành dịch vụ
-     * API này giữ lại để tương thích với frontend cũ
-     **/
+     * Upload một ảnh hoàn thành.
+     */
     @PostMapping(value = "/{bookingId}/completion-image", consumes = "multipart/form-data")
     public BookingResponseDTO uploadCompletionImage(
             @PathVariable Long bookingId,
             @RequestParam("image") MultipartFile image) {
-
         Booking booking = bookingService.uploadCompletionImage(
                 bookingId,
                 image);
 
-        return toResponse(booking, "Upload ảnh hoàn thành thành công");
+        return toResponse(
+                booking,
+                "Upload ảnh hoàn thành thành công");
     }
 
     /**
-     * Provider gửi yêu cầu khách hàng xác nhận hoàn thành
-     * Dùng sau khi đã upload ảnh qua API /completion-image
-     **/
+     * Gửi yêu cầu hoàn thành sau khi đã upload ảnh.
+     */
     @PutMapping("/{bookingId}/request-completion")
     public BookingResponseDTO requestCompletion(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.requestCompletion(
+                bookingId);
 
-        Booking booking = bookingService.requestCompletion(bookingId);
-
-        return toResponse(booking, "Đã gửi yêu cầu khách hàng xác nhận hoàn thành");
+        return toResponse(
+                booking,
+                "Đã gửi yêu cầu khách hàng xác nhận hoàn thành");
     }
 
     /**
-     * Provider/Nhân viên gửi yêu cầu hoàn thành kèm nhiều ảnh nghiệm thu
-     * Status: IN_PROGRESS/ARRIVED/... -> COMPLETION_CONFIRMING
-     **/
+     * Gửi yêu cầu hoàn thành kèm nhiều ảnh.
+     */
     @PostMapping(value = "/{bookingId}/complete-request", consumes = "multipart/form-data")
     public BookingResponseDTO requestCompleteBooking(
             @PathVariable Long bookingId,
-            @RequestParam(value = "staffId", required = false) Long staffId,
-            @RequestPart("images") List<MultipartFile> images) {
 
+            @RequestParam(value = "staffId", required = false) Long staffId,
+
+            @RequestPart("images") List<MultipartFile> images) {
         Booking booking = bookingService.requestCompleteBooking(
                 bookingId,
                 staffId,
                 images);
 
-        return toResponse(booking, "Đã gửi yêu cầu xác nhận hoàn thành");
+        return toResponse(
+                booking,
+                "Đã gửi yêu cầu xác nhận hoàn thành");
     }
 
     /**
-     * Khách hàng xác nhận hoàn thành dịch vụ
-     * Status: COMPLETION_CONFIRMING -> COMPLETED
-     **/
+     * Khách xác nhận hoàn thành.
+     */
     @PutMapping("/{bookingId}/customer-confirm-complete")
     public BookingResponseDTO customerConfirmComplete(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.customerConfirmComplete(
+                bookingId);
 
-        Booking booking = bookingService.customerConfirmComplete(bookingId);
-
-        return toResponse(booking, "Khách hàng đã xác nhận hoàn thành");
+        return toResponse(
+                booking,
+                "Khách hàng đã xác nhận hoàn thành");
     }
 
     /**
-     * Khách hàng xác nhận hoàn thành dịch vụ
-     * API alias để tương thích frontend nhánh cũ
-     **/
+     * Alias cho frontend cũ.
+     */
     @PutMapping("/{bookingId}/confirm-completion")
     public BookingResponseDTO confirmCompletion(
             @PathVariable Long bookingId) {
+        Booking booking = bookingService.customerConfirmComplete(
+                bookingId);
 
-        Booking booking = bookingService.customerConfirmComplete(bookingId);
-
-        return toResponse(booking, "Khách hàng đã xác nhận hoàn thành dịch vụ");
+        return toResponse(
+                booking,
+                "Khách hàng đã xác nhận hoàn thành dịch vụ");
     }
 
     /**
-     * Hàm dùng chung để trả response thống nhất cho các API đổi trạng thái booking
-     **/
+     * Booking hoàn thành phục vụ review nhân viên.
+     */
+    @GetMapping("/staff/{staffUserId}/review-info")
+    public List<BookingReviewInfoResponseDTO> getStaffReviewBookings(
+            @PathVariable Long staffUserId) {
+        return bookingService.getStaffReviewBookings(
+                staffUserId);
+    }
+
     private BookingResponseDTO toResponse(
             Booking booking,
             String message) {
-
         return BookingResponseDTO.builder()
-                .bookingId(booking.getBookingId())
-                .status(booking.getStatus().name())
-                .paymentStatus(booking.getPaymentStatus().name())
+                .bookingId(
+                        booking.getBookingId())
+                .status(
+                        booking.getStatus().name())
+                .paymentStatus(
+                        booking.getPaymentStatus().name())
                 .message(message)
                 .build();
     }
 
-    @GetMapping("/staff/{staffUserId}/review-info")
-    public List<BookingReviewInfoResponseDTO> getStaffReviewBookings(
-            @PathVariable Long staffUserId) {
+    /**
+     * Khách hàng xác nhận đã gặp người thực hiện.
+     */
+    @PutMapping("/{bookingId}/customer-confirm-met")
+    public BookingResponseDTO confirmCustomerMet(
+            @PathVariable Long bookingId) {
+        Long currentUserId = currentUserService
+                .getCurrentUserId();
 
-        return bookingService.getStaffReviewBookings(staffUserId);
+        Booking booking = bookingArrivalService
+                .confirmCustomerMet(
+                        bookingId,
+                        currentUserId);
+
+        return toResponse(
+                booking,
+                "Đã xác nhận gặp người thực hiện");
     }
+
+    /**
+     * Người thực hiện báo chưa gặp được khách.
+     */
+    @PutMapping("/{bookingId}/arrival/report-not-met")
+    public BookingResponseDTO reportCustomerNotMet(
+            @PathVariable Long bookingId) {
+        Long currentUserId = currentUserService.getCurrentUserId();
+
+        Booking booking = bookingArrivalService.reportCustomerNotMet(
+                bookingId,
+                currentUserId);
+
+        return toResponse(
+                booking,
+                "Đã ghi nhận chưa gặp được khách");
+    }
+
+    /**
+     * Sau khi hết 15 phút, người thực hiện chọn tình huống.
+     * Backend đối chiếu Call Service rồi mới quyết định BOOM.
+     */
+    @PostMapping("/{bookingId}/arrival/resolve")
+    public ArrivalResolutionResponseDTO resolveArrival(
+            @PathVariable Long bookingId,
+
+            @Valid @RequestBody ResolveArrivalRequestDTO request) {
+        Long currentUserId = currentUserService.getCurrentUserId();
+
+        return bookingArrivalService.resolveNoShow(
+                bookingId,
+                currentUserId,
+                request.resolutionType());
+    }
+
+    /**
+     * Khách chủ động hủy đơn trong thời gian chờ
+     * sau khi người thực hiện đã xác nhận đến nơi.
+     */
+    @PutMapping("/{bookingId}/arrival/customer-cancel")
+    public BookingResponseDTO customerCancelDuringWaiting(
+            @PathVariable Long bookingId) {
+        Long currentUserId = currentUserService
+                .getCurrentUserId();
+
+        Booking booking = bookingArrivalService
+                .customerCancelDuringArrivalWaiting(
+                        bookingId,
+                        currentUserId);
+
+        return toResponse(
+                booking,
+                "Hủy đơn thành công. "
+                        + "Điểm uy tín của bạn đã bị trừ 5 điểm.");
+    }
+
 }

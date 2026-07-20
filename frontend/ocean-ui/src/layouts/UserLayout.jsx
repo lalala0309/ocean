@@ -1,34 +1,33 @@
 import { Outlet, useLocation } from "react-router-dom";
 
-
+import AiChatWidget from "../components/ai/AiChatWidget";
 import ChatToastContainer from "../components/chat/ChatToastContainer";
+import FloatingChatButton from "../components/chat/FloatingChatButton";
 import Footer from "../components/layouts/public/Footer";
 import Topbar from "../components/layouts/user/Topbar";
 
 const UserLayout = () => {
     const location = useLocation();
 
-    const hideFooter =
-        location.pathname === "/user/chat";
+    const isChatPage = location.pathname === "/user/chat";
+    const hideFooter = isChatPage;
 
-    const isChatPage =
-        location.pathname === "/user/chat";
     return (
-        <div className="min-h-screen overflow-x-clip relative bg-white">
+        <div className="relative min-h-screen overflow-x-clip bg-white">
+            <Topbar />
 
-
-            < Topbar />
-
-            <ChatToastContainer />
             <main>
                 <Outlet />
             </main>
 
-            {/* {!isChatPage && <FloatingChatButton />} */}
+            <ChatToastContainer />
+
+            {!isChatPage && <FloatingChatButton />}
+
+            {!isChatPage && <AiChatWidget mode="user" />}
+
             {!hideFooter && <Footer />}
-
-
-        </div >
+        </div>
     );
 };
 

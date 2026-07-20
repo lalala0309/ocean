@@ -1,0 +1,69 @@
+SET SQL_SAFE_UPDATES = 0;
+
+
+/* =========================================================
+   RESET CALL SERVICE
+   ========================================================= */
+
+USE call_db;
+
+DELETE FROM call_events
+WHERE call_session_id IN (
+    SELECT call_session_id
+    FROM call_sessions
+    WHERE booking_id = 2
+);
+
+DELETE FROM call_sessions
+WHERE booking_id = 2;
+
+
+/* =========================================================
+   RESET BOOKING SERVICE
+   ========================================================= */
+
+USE booking_db;
+
+DELETE FROM booking_proof_images
+WHERE booking_id = 2;
+
+DELETE FROM booking_cancellations
+WHERE booking_id = 2;
+
+DELETE FROM booking_arrivals
+WHERE booking_id = 2;
+
+DELETE FROM booking_status_logs
+WHERE booking_id = 2;
+
+/*
+ * Giữ booking thuộc:
+ * customer_id = 36
+ * provider_id = 8
+ */
+UPDATE bookings
+SET
+    customer_id = 36,
+    provider_id = 8,
+    status = 'CONFIRMED',
+    completion_image_url = NULL,
+    reputation_action = NULL,
+    reputation_processed_at = NULL,
+    updated_at = NOW(6)
+WHERE booking_id = 2;
+
+
+/* =========================================================
+   RESET ĐIỂM UY TÍN KHÁCH 36
+   ========================================================= */
+
+USE auth_db;
+
+UPDATE auth_users
+SET
+    reputation_score = 100,
+    booking_blocked_until = NULL
+WHERE auth_id = 36;
+
+
+SET SQL_SAFE_UPDATES = 1;

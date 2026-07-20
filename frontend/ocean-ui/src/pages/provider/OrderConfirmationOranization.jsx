@@ -37,7 +37,7 @@ const PROCESSING_STATUSES = [
     "IN_PROGRESS",
     "COMPLETION_CONFIRMING",
 ];
-const REJECTED_STATUSES = ["REJECTED", "CANCELLED"];
+const REJECTED_STATUSES = ["REJECTED", "CANCELLED",];
 
 const STATUS_MAP = {
     PENDING: {
@@ -80,6 +80,11 @@ const STATUS_MAP = {
         label: "Đã huỷ",
         style: "bg-red-50 text-red-500 border border-red-100"
     },
+    BOOM: {
+        label: "Khách không tiếp nhận",
+        style:
+            "bg-rose-50 text-rose-600 border border-rose-200",
+    },
 };
 
 const TAB_LABELS = [
@@ -88,6 +93,7 @@ const TAB_LABELS = [
     { key: "PROCESSING", label: "Đang thực hiện" },
     { key: "COMPLETED", label: "Hoàn thành" },
     { key: "REJECTED_GROUP", label: "Từ chối / Huỷ" },
+    { key: "BOOM", label: "Khách không tiếp nhận" },
 ];
 
 const IMAGE_BASE_URL = "http://localhost:8080";
@@ -113,7 +119,31 @@ const formatDateTime = (value) => {
         year: "numeric",
     });
 };
+const getPaymentMethodLabel = (
+    paymentMethod
+) => {
+    const normalized =
+        String(
+            paymentMethod || ""
+        )
+            .trim()
+            .toLowerCase();
 
+    switch (normalized) {
+        case "cod":
+            return "Tiền mặt tại nhà";
+
+        case "momo":
+            return "Ví MoMo";
+
+        case "bank":
+        case "bank_transfer":
+            return "Chuyển khoản ngân hàng";
+
+        default:
+            return "Chưa xác định";
+    }
+};
 const mapBookingToOrder = (booking) => ({
     booking_id: booking.bookingId,
     customer_name: booking.customerName || "Chưa có tên khách",
@@ -137,6 +167,17 @@ const mapBookingToOrder = (booking) => ({
     customer_note: booking.note || "",
     total_price: formatMoney(booking.totalPrice),
     paymentMethod: booking.paymentMethod,
+    customer_reputation_score:
+        booking.customerReputationScore
+        ?? null,
+
+    customer_cod_allowed:
+        booking.customerCodAllowed
+        ?? null,
+
+    customer_booking_blocked:
+        booking.customerBookingBlocked
+        === true,
     service: {
         name: booking.serviceName || "Dịch vụ",
         category: booking.serviceCategoryName || "Dịch vụ",
@@ -160,59 +201,146 @@ export default function OrderConfirmation() {
     const [activeTab, setActiveTab] = useState("ALL");
 
     useEffect(() => {
-        loadBookings();
-    }, []);
+        if (
+            user?.authId
+            || localStorage.getItem("authId")
+        ) {
+            loadBookings();
+        }
+    }, [user?.authId]);
 
     const loadBookings = async () => {
         try {
-            const authId = user?.authId || localStorage.getItem("authId");
+            const authId =
+                user?.authId
+                || localStorage.getItem("authId");
+
             if (!authId) return;
 
-            const profile = await getProviderProfile(authId);
-            const data = await getProviderBookings(profile.profileId);
-            const mappedOrders = data.map(mapBookingToOrder);
+            const profile =
+                await getProviderProfile(authId);
+
+            const data =
+                await getProviderBookings(
+                    profile.profileId
+                );
+
+            const mappedOrders =
+                data.map(mapBookingToOrder);
 
             setOrders(mappedOrders);
-            setSelectedOrder(mappedOrders[0] || null);
+
+            setSelectedOrder((previous) => {
+                if (!previous) {
+                    return mappedOrders[0] || null;
+                }
+
+                return mappedOrders.find(
+                    (order) =>
+                        Number(order.booking_id)
+                        === Number(previous.booking_id)
+                ) || mappedOrders[0] || null;
+            });
+
         } catch (error) {
-            console.error("LOAD BOOKING ERROR", error);
+            console.error(
+                "LOAD BOOKING ERROR",
+                error
+            );
         }
     };
 
     const loadEmployees = async () => {
         try {
             setLoadingEmployees(true);
-            const authId = user?.authId || localStorage.getItem("authId");
+
+            const authId =
+                user?.authId
+                || localStorage.getItem("authId");
+
             if (!authId) return;
 
-            const data = await getProviderEmployees(authId);
+            const data =
+                await getProviderEmployees(authId);
+
             setEmployees(data || []);
+
         } catch (error) {
-            console.error("LOAD EMPLOYEES ERROR", error);
+            console.error(
+                "LOAD EMPLOYEES ERROR",
+                error
+            );
+
             setEmployees([]);
+
         } finally {
             setLoadingEmployees(false);
         }
     };
 
     const filteredOrders = orders.filter((order) => {
-        if (activeTab === "ALL") return true;
-        if (activeTab === "PROCESSING") return PROCESSING_STATUSES.includes(order.status);
-        if (activeTab === "REJECTED_GROUP") return REJECTED_STATUSES.includes(order.status);
+        if (activeTab === "ALL") {
+            return true;
+        }
+
+        if (activeTab === "PROCESSING") {
+            return PROCESSING_STATUSES.includes(
+                order.status
+            );
+        }
+
+        if (activeTab === "REJECTED_GROUP") {
+            return REJECTED_STATUSES.includes(
+                order.status
+            );
+        }
+
         return order.status === activeTab;
     });
 
     const getCount = (key) => {
-        if (key === "ALL") return orders.length;
-        if (key === "PROCESSING") return orders.filter((o) => PROCESSING_STATUSES.includes(o.status)).length;
-        if (key === "REJECTED_GROUP") return orders.filter((o) => REJECTED_STATUSES.includes(o.status)).length;
-        return orders.filter((o) => o.status === key).length;
+        if (key === "ALL") {
+            return orders.length;
+        }
+
+        if (key === "PROCESSING") {
+            return orders.filter(
+                (order) =>
+                    PROCESSING_STATUSES.includes(
+                        order.status
+                    )
+            ).length;
+        }
+
+        if (key === "REJECTED_GROUP") {
+            return orders.filter(
+                (order) =>
+                    REJECTED_STATUSES.includes(
+                        order.status
+                    )
+            ).length;
+        }
+
+        return orders.filter(
+            (order) => order.status === key
+        ).length;
     };
 
     useEffect(() => {
         if (!selectedOrder) return;
-        const still = filteredOrders.find((o) => o.booking_id === selectedOrder.booking_id);
-        setSelectedOrder(still || null);
+
+        const stillExists =
+            filteredOrders.find(
+                (order) =>
+                    Number(order.booking_id)
+                    === Number(
+                        selectedOrder.booking_id
+                    )
+            );
+
+        setSelectedOrder(
+            stillExists || null
+        );
     }, [activeTab, orders]);
 
     const handleOpenAssign = async () => {
@@ -224,40 +352,78 @@ export default function OrderConfirmation() {
         setAssigningOrder(selectedOrder);
     };
 
-    const handleAssignStaff = async (bookingId, staff) => {
+    const handleAssignStaff = async (
+        bookingId,
+        staff
+    ) => {
         try {
-            await assignStaffToBooking(bookingId, {
-                employeeId: staff.employeeId,
-                staffUserId: staff.userId,
-                staffName: staff.name,
-                staffPhone: staff.phone,
-            });
+            await assignStaffToBooking(
+                bookingId,
+                {
+                    employeeId: staff.employeeId,
+                    staffUserId: staff.userId,
+                    staffName: staff.name,
+                    staffPhone: staff.phone,
+                }
+            );
 
             setAssigningOrder(null);
             setActiveTab("PROCESSING");
+
             await loadBookings();
+
             alert("Phân công nhân viên thành công");
+
         } catch (error) {
-            console.error("ASSIGN STAFF ERROR", error);
-            alert(error.response?.data?.message || "Không thể phân công nhân viên");
+            console.error(
+                "ASSIGN STAFF ERROR",
+                error
+            );
+
+            alert(
+                error.response?.data?.message
+                || "Không thể phân công nhân viên"
+            );
         }
     };
 
     const handleReject = async () => {
+        if (!selectedOrder?.booking_id) {
+            return;
+        }
+
         try {
-            await rejectBooking(selectedOrder.booking_id);
-            await loadBookings();
-            setSelectedOrder(null);
+            await rejectBooking(
+                selectedOrder.booking_id
+            );
+
             setActiveTab("REJECTED_GROUP");
+
+            await loadBookings();
+
             alert("Đã từ chối đơn thành công");
+
         } catch (error) {
-            console.error("REJECT BOOKING ERROR", error);
-            alert(error.response?.data?.message || "Không thể từ chối đơn");
+            console.error(
+                "REJECT BOOKING ERROR",
+                error
+            );
+
+            alert(
+                error.response?.data?.message
+                || "Không thể từ chối đơn"
+            );
         }
     };
 
     const getInitials = (name) =>
-        name ? name.split(" ").pop().charAt(0).toUpperCase() : "?";
+        name
+            ? name
+                .split(" ")
+                .pop()
+                .charAt(0)
+                .toUpperCase()
+            : "?";
 
     return (
         <div className="mx-auto p-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm relative">
@@ -266,6 +432,7 @@ export default function OrderConfirmation() {
                     <h1 className="text-md font-extrabold text-navy uppercase">
                         Quản lý đơn tập thể
                     </h1>
+
                     <p className="text-[11px] text-teal">
                         Nhận đơn, phân công nhân viên và theo dõi tiến độ thực hiện.
                     </p>
@@ -275,7 +442,8 @@ export default function OrderConfirmation() {
                     onClick={loadBookings}
                     className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm"
                 >
-                    <RefreshCcw size={12} /> Làm mới
+                    <RefreshCcw size={12} />
+                    Làm mới
                 </button>
             </div>
 
@@ -289,7 +457,10 @@ export default function OrderConfirmation() {
                             : "text-teal border-transparent bg-white hover:text-navy"
                             }`}
                     >
-                        {label} <span className="text-[10px] opacity-60">({getCount(key)})</span>
+                        {label}{" "}
+                        <span className="text-[10px] opacity-60">
+                            ({getCount(key)})
+                        </span>
                     </button>
                 ))}
             </section>
@@ -302,20 +473,29 @@ export default function OrderConfirmation() {
                         </div>
                     ) : (
                         filteredOrders.map((order) => {
-                            const isSelected = selectedOrder?.booking_id === order.booking_id;
+                            const isSelected =
+                                selectedOrder?.booking_id
+                                === order.booking_id;
 
                             return (
                                 <div
                                     key={order.booking_id}
-                                    onClick={() => setSelectedOrder(order)}
+                                    onClick={() =>
+                                        setSelectedOrder(order)
+                                    }
                                     className={`border rounded shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
                                         ? "bg-sky/20 border-sky/30 translate-x-0.5"
                                         : "bg-white border-sky/70 hover:border-teal/50"
                                         }`}
                                 >
                                     <div className="px-3 py-1.5 border-b flex items-center justify-between text-[10px] bg-slate-50/80 border-sky/40">
-                                        <span className="font-bold text-navy">#{order.booking_id}</span>
-                                        <StatusBadge status={order.status} />
+                                        <span className="font-bold text-navy">
+                                            #{order.booking_id}
+                                        </span>
+
+                                        <StatusBadge
+                                            status={order.status}
+                                        />
                                     </div>
 
                                     <div className="p-2.5 flex gap-2.5 items-center">
@@ -329,23 +509,34 @@ export default function OrderConfirmation() {
                                             <h4 className="font-bold text-navy text-xs truncate leading-tight">
                                                 {order.service.name}
                                             </h4>
+
                                             <p className="text-[10px] text-teal/80 truncate flex items-center gap-1">
-                                                <Package size={10} /> {order.package.name}
+                                                <Package size={10} />
+                                                {order.package.name}
                                             </p>
+
                                             <p className="text-[10px] text-teal/60 truncate flex items-center gap-1">
-                                                <Clock size={10} /> {order.scheduled_at}
+                                                <Clock size={10} />
+                                                {order.scheduled_at}
                                             </p>
+
                                             {order.assigned_staff && (
                                                 <p className="text-[10px] text-blue-600 truncate font-semibold">
-                                                    NV: {order.assigned_staff.name}
+                                                    NV:{" "}
+                                                    {order.assigned_staff.name}
                                                 </p>
                                             )}
                                         </div>
                                     </div>
 
                                     <div className="px-3 py-1.5 border-t flex items-center justify-between text-[11px] bg-slate-50/10 border-sky/20">
-                                        <span className="text-teal/70 text-[12px]">Tổng thu:</span>
-                                        <span className="font-bold text-base text-red-500">{order.total_price}</span>
+                                        <span className="text-teal/70 text-[12px]">
+                                            Tổng thu:
+                                        </span>
+
+                                        <span className="font-bold text-base text-red-500">
+                                            {order.total_price}
+                                        </span>
                                     </div>
                                 </div>
                             );
@@ -364,9 +555,16 @@ export default function OrderConfirmation() {
                     ) : (
                         <div className="m-auto flex flex-col items-center justify-center text-center p-8 max-w-sm">
                             <div className="w-14 h-14 rounded-full bg-slate-50 border border-sky/60 flex items-center justify-center text-teal shadow-xs mb-3">
-                                <UserRound size={24} className="opacity-60 text-navy" />
+                                <UserRound
+                                    size={24}
+                                    className="opacity-60 text-navy"
+                                />
                             </div>
-                            <h3 className="text-xs font-bold text-navy mb-1">Chưa chọn đơn hàng</h3>
+
+                            <h3 className="text-xs font-bold text-navy mb-1">
+                                Chưa chọn đơn hàng
+                            </h3>
+
                             <p className="text-[11px] text-teal/70 leading-normal">
                                 Nhấp chọn một đơn hàng bên trái để xem chi tiết.
                             </p>
@@ -380,177 +578,237 @@ export default function OrderConfirmation() {
                     order={assigningOrder}
                     employees={employees}
                     loadingEmployees={loadingEmployees}
-                    onClose={() => setAssigningOrder(null)}
-                    onSelectStaff={(staff) => handleAssignStaff(assigningOrder.booking_id, staff)}
+                    onClose={() =>
+                        setAssigningOrder(null)
+                    }
+                    onSelectStaff={(staff) =>
+                        handleAssignStaff(
+                            assigningOrder.booking_id,
+                            staff
+                        )
+                    }
                 />
             )}
         </div>
     );
 }
-
 function OrderDetailPane({ order, onConfirmClick, onReject, getInitials }) {
     const [previewImage, setPreviewImage] = useState(null);
-    const isProcessing = PROCESSING_STATUSES.includes(order.status);
     const isRejected = REJECTED_STATUSES.includes(order.status);
 
     return (
-        <div className="flex flex-col h-full text-xs overflow-hidden">
-            <div className="px-4 py-2 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
-                <div>
-                    <h2 className="text-xs font-bold text-navy">Chi tiết đơn #{order.booking_id}</h2>
-                    <p className="text-[10px] text-teal">Đặt lúc: {order.booked_at}</p>
+        <>
+            <div className="flex flex-col h-full text-xs overflow-hidden">
+                <div className="px-4 py-2 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
+                    <div>
+                        <h2 className="text-xs font-bold text-navy">Chi tiết đơn #{order.booking_id}</h2>
+                        <p className="text-[10px] text-teal">Đặt lúc: {order.booked_at}</p>
+                    </div>
+                    <StatusBadge status={order.status} />
                 </div>
-                <StatusBadge status={order.status} />
-            </div>
 
-            <div className="p-3 flex-1 flex flex-col gap-2 overflow-y-auto">
-                <div className="relative h-16 w-full rounded-lg overflow-hidden border border-sky/50 shadow-xs shrink-0">
-                    <img src={order.service.image_url} alt={order.service.name} className="w-full h-full object-cover" />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center p-2.5">
-                        <div>
-                            <p className="text-white/80 text-[9px] mb-0.5">{order.service.category}</p>
-                            <h3 className="text-white font-bold text-xs truncate drop-shadow-xs">{order.service.name}</h3>
+                <div className="p-3 flex-1 flex flex-col gap-2 overflow-y-auto">
+                    <div className="relative h-16 w-full rounded-lg overflow-hidden border border-sky/50 shadow-xs shrink-0">
+                        <img src={order.service.image_url} alt={order.service.name} className="w-full h-full object-cover" />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center p-2.5">
+                            <div>
+                                <p className="text-white/80 text-[9px] mb-0.5">{order.service.category}</p>
+                                <h3 className="text-white font-bold text-xs truncate drop-shadow-xs">{order.service.name}</h3>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
-                    <InfoCard title="Khách hàng">
-                        <div className="flex items-center gap-2 mb-1">
-                            <div className="w-5 h-5 rounded-full bg-navy text-white font-bold flex items-center justify-center text-[9px] shrink-0">
-                                {getInitials(order.customer_name)}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 shrink-0">
+                        <InfoCard title="Khách hàng">
+                            <div className="flex items-center gap-2 mb-1">
+                                <div className="w-5 h-5 rounded-full bg-navy text-white font-bold flex items-center justify-center text-[9px] shrink-0">
+                                    {getInitials(order.customer_name)}
+                                </div>
+                                <p className="font-bold text-navy text-[11px] truncate">{order.customer_name}</p>
                             </div>
-                            <p className="font-bold text-navy text-[11px] truncate">{order.customer_name}</p>
+                            <InfoLine icon={Phone} label="SĐT" value={order.customer_phone} />
+                            <div className="mt-1.5 flex items-center justify-between rounded border border-sky/40 bg-slate-50 px-2 py-1">
+                                <span className="text-[10px] text-teal">
+                                    Điểm uy tín
+                                </span>
+
+                                <span
+                                    className={`text-[11px] font-bold ${order.customer_reputation_score >= 70
+                                        ? "text-emerald-600"
+                                        : order.customer_reputation_score >= 50
+                                            ? "text-amber-600"
+                                            : "text-red-600"
+                                        }`}
+                                >
+                                    {order.customer_reputation_score ?? "--"}/100
+                                </span>
+                            </div>
+                        </InfoCard >
+
+                        <InfoCard title={order.assigned_staff ? "Nhân viên phụ trách" : "Lịch thực hiện"}>
+                            {order.assigned_staff ? (
+                                <div className="space-y-1">
+                                    <p className="font-bold text-teal text-[11px] truncate">
+                                        {order.assigned_staff.name}
+                                    </p>
+                                    <InfoLine icon={Phone} label="SĐT NV" value={order.assigned_staff.phone} />
+                                </div>
+                            ) : (
+                                <div className="space-y-1">
+                                    <InfoLine icon={CalendarDays} label="Hẹn lúc" value={order.scheduled_at} />
+                                    <InfoLine icon={Timer} label="Thời lượng" value={`${order.package.duration_minutes} phút`} />
+                                </div>
+                            )}
+                        </InfoCard>
+                    </div >
+
+                    <InfoCard title="Thông tin gói dịch vụ">
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
+                            <InfoLine icon={Package} label="Tên gói" value={order.package.name} />
+                            <InfoLine icon={Tag} label="Danh mục" value={order.service.category} />
+                            <InfoLine icon={Timer} label="Thời lượng" value={`${order.package.duration_minutes}m / ${order.package.unit}`} />
+                            <InfoLine icon={Tag} label="Giá gói" value={order.package.base_price} />
                         </div>
-                        <InfoLine icon={Phone} label="SĐT" value={order.customer_phone} />
                     </InfoCard>
 
-                    <InfoCard title={order.assigned_staff ? "Nhân viên phụ trách" : "Lịch thực hiện"}>
-                        {order.assigned_staff ? (
-                            <div className="space-y-1">
-                                <p className="font-bold text-teal text-[11px] truncate">
-                                    {order.assigned_staff.name}
-                                </p>
-                                <InfoLine icon={Phone} label="SĐT NV" value={order.assigned_staff.phone} />
+                    <InfoCard title="Ghi chú của khách">
+                        <div className="flex items-center gap-1.5">
+                            <MessageSquare size={11} className="text-teal shrink-0" />
+                            <p className="text-[11px] text-navy truncate flex-1">
+                                {order.customer_note?.trim()
+                                    ? order.customer_note
+                                    : <span className="text-teal/40 italic">Không có ghi chú.</span>}
+                            </p>
+                        </div>
+                    </InfoCard>
+
+                    <InfoCard title="Ảnh nghiệm thu">
+                        {order.proofImages?.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5">
+                                {order.proofImages.map((src, index) => (
+                                    <button
+                                        key={index}
+                                        type="button"
+                                        onClick={() => setPreviewImage(src)}
+                                        className="relative w-14 h-14 rounded overflow-hidden border border-sky bg-slate-50 group"
+                                    >
+                                        <img src={src} alt={`Ảnh nghiệm thu ${index + 1}`} className="w-full h-full object-cover" />
+                                        <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                                            <ZoomIn size={13} className="text-white" />
+                                        </div>
+                                    </button>
+                                ))}
                             </div>
                         ) : (
-                            <div className="space-y-1">
-                                <InfoLine icon={CalendarDays} label="Hẹn lúc" value={order.scheduled_at} />
-                                <InfoLine icon={Timer} label="Thời lượng" value={`${order.package.duration_minutes} phút`} />
+                            <div className="flex items-center gap-1.5 text-[10px] text-teal/70">
+                                <ImageOff size={12} />
+                                Chưa có ảnh nghiệm thu.
                             </div>
                         )}
                     </InfoCard>
-                </div>
 
-                <InfoCard title="Thông tin gói dịch vụ">
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-                        <InfoLine icon={Package} label="Tên gói" value={order.package.name} />
-                        <InfoLine icon={Tag} label="Danh mục" value={order.service.category} />
-                        <InfoLine icon={Timer} label="Thời lượng" value={`${order.package.duration_minutes}m / ${order.package.unit}`} />
-                        <InfoLine icon={Tag} label="Giá gói" value={order.package.base_price} />
-                    </div>
-                </InfoCard>
+                    <div className="border border-sky rounded-lg p-2 bg-slate-50 flex items-center justify-between shrink-0">
+                        <span className="text-teal">
+                            Thanh toán:{" "}
+                            <b className="text-navy">
+                                {getPaymentMethodLabel(
+                                    order.paymentMethod
+                                )}
+                            </b>
+                        </span>
+                        <span className="text-sm font-bold text-red-500">{order.total_price}</span>
+                    </div >
+                </div >
 
-                <InfoCard title="Ghi chú của khách">
-                    <div className="flex items-center gap-1.5">
-                        <MessageSquare size={11} className="text-teal shrink-0" />
-                        <p className="text-[11px] text-navy truncate flex-1">
-                            {order.customer_note?.trim()
-                                ? order.customer_note
-                                : <span className="text-teal/40 italic">Không có ghi chú.</span>}
-                        </p>
-                    </div>
-                </InfoCard>
-
-                <InfoCard title="Ảnh nghiệm thu">
-                    {order.proofImages?.length > 0 ? (
-                        <div className="flex flex-wrap gap-1.5">
-                            {order.proofImages.map((src, index) => (
-                                <button
-                                    key={index}
-                                    type="button"
-                                    onClick={() => setPreviewImage(src)}
-                                    className="relative w-14 h-14 rounded overflow-hidden border border-sky bg-slate-50 group"
-                                >
-                                    <img src={src} alt={`Ảnh nghiệm thu ${index + 1}`} className="w-full h-full object-cover" />
-                                    <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                                        <ZoomIn size={13} className="text-white" />
-                                    </div>
-                                </button>
-                            ))}
-                        </div>
-                    ) : (
-                        <div className="flex items-center gap-1.5 text-[10px] text-teal/70">
-                            <ImageOff size={12} />
-                            Chưa có ảnh nghiệm thu.
+                <div className="p-2 border-t border-sky bg-slate-50/50 shrink-0">
+                    {order.status === "PENDING" && (
+                        <div className="grid grid-cols-2 gap-2">
+                            <button onClick={onReject} className="h-7 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white">
+                                <X size={12} /> Từ chối
+                            </button>
+                            <button onClick={onConfirmClick} className="h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs">
+                                <Check size={12} /> Nhận & Phân công
+                            </button>
                         </div>
                     )}
-                </InfoCard>
 
-                <div className="border border-sky rounded-lg p-2 bg-slate-50 flex items-center justify-between shrink-0">
-                    <span className="text-teal">Thanh toán: <b className="text-navy">Tiền mặt tại nhà</b></span>
-                    <span className="text-sm font-bold text-red-500">{order.total_price}</span>
+                    {order.status === "CONFIRMED" && (
+                        <button
+                            onClick={onConfirmClick}
+                            className="h-7 w-full rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
+                        >
+                            <UserCheck size={12} />
+                            Phân công nhân viên
+                        </button>
+                    )}
+
+                    {order.status === "ON_THE_WAY" && (
+                        <div className="h-7 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
+                            Nhân viên đã được phân công và đang di chuyển.
+                        </div>
+                    )}
+
+                    {["ARRIVAL_CONFIRMING", "ARRIVED", "IN_PROGRESS", "COMPLETION_CONFIRMING"].includes(order.status) && (
+                        <div className="h-7 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
+                            Đơn đang được nhân viên xử lý.
+                        </div>
+                    )}
+
+                    {order.status === "COMPLETED" && (
+                        <div className="h-7 rounded-lg bg-green-50 text-green-600 font-semibold flex items-center justify-center text-[10px] border border-green-100">
+                            Đơn đã hoàn thành thành công.
+                        </div>
+                    )}
+
+
+                    {isRejected && (
+                        <div className="h-8 rounded-lg bg-yellow-100 border border-yellow-300 text-yellow-800 font-semibold flex items-center justify-center text-xs">
+                            {order.status === "CANCELLED"
+                                ? "Đơn này đã bị huỷ."
+                                : "Đơn này đã bị từ chối."}
+                        </div>
+                    )}
+
+                    {order.status === "BOOM" && (
+                        <div className="h-8 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-semibold flex items-center justify-center text-[10px]">
+                            Đơn kết thúc vì khách không tiếp nhận dịch vụ.
+                        </div>
+                    )}
                 </div>
-            </div>
-
-            <div className="p-2 border-t border-sky bg-slate-50/50 shrink-0">
-                {order.status === "PENDING" && (
-                    <div className="grid grid-cols-2 gap-2">
-                        <button onClick={onReject} className="h-7 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white">
-                            <X size={12} /> Từ chối
-                        </button>
-                        <button onClick={onConfirmClick} className="h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs">
-                            <Check size={12} /> Nhận & Phân công
-                        </button>
-                    </div>
-                )}
-
-                {order.status === "CONFIRMED" && (
-                    <button
-                        onClick={onConfirmClick}
-                        className="h-7 w-full rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
-                    >
-                        <UserCheck size={12} />
-                        Phân công nhân viên
-                    </button>
-                )}
-
-                {order.status === "ON_THE_WAY" && (
-                    <div className="h-7 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
-                        Nhân viên đã được phân công và đang di chuyển.
-                    </div>
-                )}
-
-                {["ARRIVAL_CONFIRMING", "ARRIVED", "IN_PROGRESS", "COMPLETION_CONFIRMING"].includes(order.status) && (
-                    <div className="h-7 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
-                        Đơn đang được nhân viên xử lý.
-                    </div>
-                )}
-
-                {order.status === "COMPLETED" && (
-                    <div className="h-7 rounded-lg bg-green-50 text-green-600 font-semibold flex items-center justify-center text-[10px] border border-green-100">
-                        Đơn đã hoàn thành thành công.
-                    </div>
-                )}
-
-                {isRejected && (
-                    <div className="h-7 rounded-lg bg-red-50/50 text-red-400 font-medium flex items-center justify-center text-[10px] border border-red-100">
-                        {order.status === "CANCELLED" ? "Đơn này đã bị huỷ." : "Đơn này đã bị từ chối."}
-                    </div>
-                )}
             </div>
 
             {previewImage && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4" onClick={() => setPreviewImage(null)}>
-                    <div className="relative max-w-3xl w-full" onClick={(e) => e.stopPropagation()}>
-                        <button onClick={() => setPreviewImage(null)} className="absolute -top-3 -right-3 bg-white rounded-full p-1.5 shadow-lg text-navy">
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+                    onClick={() =>
+                        setPreviewImage(null)
+                    }
+                >
+                    <div
+                        className="relative max-w-3xl w-full"
+                        onClick={(event) =>
+                            event.stopPropagation()
+                        }
+                    >
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setPreviewImage(null)
+                            }
+                            className="absolute -top-3 -right-3 bg-white rounded-full p-1.5 shadow-lg text-navy"
+                        >
                             <X size={16} />
                         </button>
-                        <img src={previewImage} alt="Ảnh nghiệm thu" className="max-h-[85vh] w-auto max-w-full rounded-xl object-contain shadow-2xl mx-auto" />
+
+                        <img
+                            src={previewImage}
+                            alt="Ảnh nghiệm thu"
+                            className="max-h-[85vh] w-auto max-w-full rounded-xl object-contain shadow-2xl mx-auto"
+                        />
                     </div>
                 </div>
             )}
-        </div>
+        </>
     );
 }
 

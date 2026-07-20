@@ -24,4 +24,8 @@ public class ProfileResponseDTO {
     private String        status;
     private LocalDateTime updatedAt;
     private LocalDateTime createdAt;
+    private Integer reputationScore;
+    private Boolean codAllowed;
+    private Boolean bookingBlocked;
+    private LocalDateTime bookingBlockedUntil;
 }

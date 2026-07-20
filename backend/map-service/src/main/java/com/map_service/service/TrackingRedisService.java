@@ -2,6 +2,7 @@ package com.map_service.service;
 
 import java.time.Duration;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -17,48 +18,69 @@ public class TrackingRedisService {
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
 
+    @Value("${app.tracking.redis-ttl-minutes:60}")
+    private long redisTtlMinutes;
+
     private String redisKey(Long bookingId) {
         return "tracking:booking:" + bookingId;
     }
 
-    /**
-     * Lưu vị trí mới nhất vào Redis.
-     */
-    public void saveLatestLocation(TrackingLocationDTO location) {
-
+    public void saveLatestLocation(
+            TrackingLocationDTO location
+    ) {
         try {
+            String json =
+                    objectMapper.writeValueAsString(location);
 
-            String json = objectMapper.writeValueAsString(location);
-
-            stringRedisTemplate.opsForValue().set(
-                    redisKey(location.getBookingId()),
-                    json,
-                    Duration.ofMinutes(60));
+            stringRedisTemplate
+                    .opsForValue()
+                    .set(
+                            redisKey(location.getBookingId()),
+                            json,
+                            Duration.ofMinutes(
+                                    redisTtlMinutes
+                            )
+                    );
 
         } catch (Exception e) {
-
-            throw new RuntimeException("Không thể lưu GPS vào Redis", e);
+            throw new RuntimeException(
+                    "Không thể lưu GPS vào Redis",
+                    e
+            );
         }
-
     }
 
-    /**
-     * Đọc GPS mới nhất.
-     */
     public String getLatestLocation(Long bookingId) {
-
         return stringRedisTemplate
                 .opsForValue()
                 .get(redisKey(bookingId));
     }
 
-    /**
-     * Xóa GPS khi booking hoàn thành.
-     */
-    public void deleteTracking(Long bookingId) {
+    public TrackingLocationDTO getLatestLocationObject(
+            Long bookingId
+    ) {
+        String json = getLatestLocation(bookingId);
 
-        stringRedisTemplate.delete(redisKey(bookingId));
+        if (json == null || json.isBlank()) {
+            return null;
+        }
 
+        try {
+            return objectMapper.readValue(
+                    json,
+                    TrackingLocationDTO.class
+            );
+        } catch (Exception e) {
+            throw new RuntimeException(
+                    "Không thể đọc dữ liệu GPS từ Redis",
+                    e
+            );
+        }
     }
 
+    public void deleteTracking(Long bookingId) {
+        stringRedisTemplate.delete(
+                redisKey(bookingId)
+        );
+    }
 }

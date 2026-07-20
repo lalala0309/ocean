@@ -104,9 +104,10 @@ public class BookingChatInfoService {
                 .build();
     }
 
-    private boolean isClosedStatus(String status) {
-        return "COMPLETED".equalsIgnoreCase(status)
-                || "CANCELLED".equalsIgnoreCase(status)
-                || "REJECTED".equalsIgnoreCase(status);
-    }
+        private boolean isClosedStatus(String status) {
+                return "COMPLETED".equalsIgnoreCase(status)
+                        || "CANCELLED".equalsIgnoreCase(status)
+                        || "REJECTED".equalsIgnoreCase(status)
+                        || "BOOM".equalsIgnoreCase(status);
+                }
 }

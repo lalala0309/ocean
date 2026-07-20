@@ -2,12 +2,18 @@ package com.booking_service.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
+
+import jakarta.persistence.LockModeType;
 
 @Repository
 public interface BookingRepository
@@ -42,4 +48,13 @@ public interface BookingRepository
     boolean existsByProviderIdAndStatusIn(
             Long providerId,
             List<BookingStatus> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT booking
+            FROM Booking booking
+            WHERE booking.bookingId = :bookingId
+            """)
+    Optional<Booking> findByIdForUpdate(
+            @Param("bookingId") Long bookingId);
 }

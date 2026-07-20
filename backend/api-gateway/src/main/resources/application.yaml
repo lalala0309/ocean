@@ -149,6 +149,7 @@ spring:
           uri: lb://COMPLAINT-SERVICE
           predicates:
             - Path=/uploads/complaints/**
+            
         - id: map-service
           uri: lb://MAP-SERVICE
           predicates:
@@ -158,6 +159,16 @@ spring:
           uri: lb://CHATBOT-SERVICE
           predicates:
             - Path=/api/chatbot/**
+
+        - id: call-service-websocket
+          uri: lb:ws://CALL-SERVICE
+          predicates:
+            - Path=/ws-call,/ws-call/**
+
+        - id: call-service-rest
+          uri: lb://CALL-SERVICE
+          predicates:
+            - Path=/api/calls/**
 
 eureka:
   client:

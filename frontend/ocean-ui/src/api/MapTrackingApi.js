@@ -24,3 +24,19 @@ export const getTrackingInit = async (bookingId) => {
 
   return response.data;
 };
+
+//Kiểm tra báo đến
+export const checkArrivalEligibility = async (
+  bookingId
+) => {
+  const token = localStorage.getItem("token");
+
+  const response = await apiClient.get(
+    `/api/map/tracking/${bookingId}/arrival-check`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+
+  return response.data;
+};

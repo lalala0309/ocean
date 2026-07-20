@@ -139,7 +139,17 @@ export default function UserProfile() {
                         : "Chưa xác định",
                 };
 
-                setUserData(prev => ({ ...prev, ...updated }));
+                setUserData(prev => ({
+                    ...prev,
+                    ...updated,
+
+                    stats: {
+                        ...prev.stats,
+
+                        reputation_score:
+                            d.reputationScore ?? 100,
+                    },
+                }));
                 setBasicForm(prev => ({ ...prev, ...updated }));
 
             } catch (err) {

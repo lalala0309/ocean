@@ -78,4 +78,13 @@ public class AuthUser {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    @Column(
+        name = "reputation_score",
+        nullable = false
+    )
+    private Integer reputationScore = 100;
+
+    @Column(name = "booking_blocked_until")
+    private LocalDateTime bookingBlockedUntil;
 }

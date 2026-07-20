@@ -62,9 +62,12 @@ const normalizeStatus = (rawStatus = "") => {
         case "CANCELLED":
             return "cancelled";
 
+        case "BOOM":
+            return "boom";
+
         default:
             return "unknown";
-    }
+            }
 };
 
 const getStatusConfig = (status) => {
@@ -109,6 +112,13 @@ const getStatusConfig = (status) => {
                 label: "Đã hủy",
                 bg: "bg-rose-50 text-rose-600 border-rose-200",
                 dotBg: "bg-rose-500",
+            };
+
+        case "boom":
+            return {
+                label: "Khách không tiếp nhận",
+                bg: "bg-rose-50 text-rose-700 border-rose-200",
+                dotBg: "bg-rose-600",
             };
 
         default:
@@ -201,6 +211,7 @@ const TABS = [
     { id: "inprogress", label: "Đang thực hiện" },
     { id: "completed", label: "Đã hoàn thành" },
     { id: "cancelled", label: "Đã hủy" },
+    { id: "boom", label: "Khách không tiếp nhận" },
 ];
 
 function BookingCardSkeleton() {
@@ -649,7 +660,11 @@ export default function BookingHistory() {
                                                 </button>
                                             )}
 
-                                            {(status === "completed" || status === "cancelled") && (
+                                            {(
+                                                status === "completed"
+                                                || status === "cancelled"
+                                                || status === "boom"
+                                            ) && (
                                                 <button className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 bg-navy hover:bg-teal text-white text-[10px] lg:text-[9px] font-bold rounded transition-colors shadow-sm">
                                                     <RefreshCw size={11} />
                                                     Đặt lại
@@ -827,6 +842,39 @@ function BookingDetail({ booking, onClose }) {
                             {getStatusConfig(status).label}
                         </span>
                     </div>
+                    {status === "boom" && (
+                        <div className="
+                            rounded-md
+                            border border-rose-200
+                            bg-rose-50
+                            p-3
+                            text-[10px]
+                            text-rose-700
+                        ">
+                            <p className="font-bold">
+                                Đơn đã kết thúc do khách không tiếp nhận dịch vụ
+                            </p>
+
+                            <p className="mt-1 leading-relaxed">
+                                {booking.noShowResult ===
+                                "CUSTOMER_UNREACHABLE"
+                                    ? "Người thực hiện không liên hệ được với khách sau các lần gọi hợp lệ."
+                                    : booking.noShowResult ===
+                                    "CUSTOMER_CONTACTED_BUT_NOT_PRESENT"
+                                        ? "Khách đã nghe máy nhưng không xuất hiện tại địa điểm hẹn."
+                                        : "Hệ thống đã xác minh khách không tiếp nhận dịch vụ."}
+                            </p>
+
+                            {booking.noShowProcessedAt && (
+                                <p className="mt-1 text-[9px] text-rose-500">
+                                    Xử lý lúc:{" "}
+                                    {new Date(
+                                        booking.noShowProcessedAt
+                                    ).toLocaleString("vi-VN")}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {paymentCfg && (
                         <div className="flex justify-between items-center">

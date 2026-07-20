@@ -1,4 +1,6 @@
-import apiClient from "./apiClient";
+import apiClient, {
+    authHeaders,
+} from "./apiClient";
 
 /**
  * Tạo booking mới
@@ -115,38 +117,71 @@ export const markArriving = async (bookingId) => {
   return response.data;
 };
 
-/**
- * Provider/Nhân viên báo đã đến địa điểm
- **/
-export const markArrived = async (bookingId) => {
-  const response = await apiClient.put(
-    `/api/bookings/${bookingId}/arrived`
-  );
+  /**
+   * Người thực hiện báo đã đến nơi.
+   *
+   * Backend sẽ:
+   * - đọc authId từ JWT;
+   * - kiểm tra đúng người thực hiện;
+   * - gọi Map Service kiểm tra GPS;
+   * - chuyển ON_THE_WAY -> ARRIVAL_CONFIRMING.
+   */
+  export const confirmArrival = async (
+    bookingId
+  ) => {
+    if (
+      bookingId === undefined
+      || bookingId === null
+      || bookingId === ""
+    ) {
+      throw new Error(
+        "bookingId không hợp lệ"
+      );
+    }
 
-  return response.data;
-};
+    const token =
+      localStorage.getItem("token");
 
-/**
- * Provider/Nhân viên xác nhận đã đến nơi
- **/
-export const confirmArrival = async (bookingId) => {
-  const response = await apiClient.put(
-    `/api/bookings/${bookingId}/confirm-arrival`
-  );
+    if (!token) {
+      throw new Error(
+        "Người dùng chưa đăng nhập"
+      );
+    }
 
-  return response.data;
-};
+    const response =
+      await apiClient.put(
+        `/api/bookings/${Number(
+          bookingId
+        )}/confirm-arrival`,
+        null,
+        {
+          headers: authHeaders(token),
+        }
+      );
+
+    return response.data;
+  };
 
 /**
  * Bắt đầu thực hiện dịch vụ
  **/
-export const startBooking = async (bookingId) => {
-  const response = await apiClient.put(
-    `/api/bookings/${bookingId}/start`
-  );
+export const startBooking =
+    async (bookingId) => {
+        const token =
+            localStorage.getItem("token");
 
-  return response.data;
-};
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/start`,
+                null,
+                {
+                    headers:
+                        authHeaders(token),
+                }
+            );
+
+        return response.data;
+    };
 
 /**
  * Upload một ảnh hoàn thành dịch vụ
@@ -228,4 +263,199 @@ export const confirmCompletion = async (bookingId) => {
   );
 
   return response.data;
+};
+
+/**
+ * Kiểm tra quyền gọi theo booking.
+ */
+export const getBookingCallAccess = async (
+    bookingId
+) => {
+    if (
+        bookingId === undefined
+        || bookingId === null
+        || bookingId === ""
+    ) {
+        throw new Error(
+            "bookingId không hợp lệ"
+        );
+    }
+
+    const token =
+        localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
+    }
+
+    const response = await apiClient.get(
+        `/api/bookings/${Number(bookingId)}/call-access`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+
+/**
+ * Khách xác nhận đã gặp người thực hiện.
+ */
+export const customerConfirmMet =
+  async (bookingId) => {
+    if (!bookingId) {
+      throw new Error(
+        "Thiếu bookingId"
+      );
+    }
+
+    const token =
+      localStorage.getItem(
+        "token"
+      );
+
+    if (!token) {
+      throw new Error(
+        "Người dùng chưa đăng nhập"
+      );
+    }
+
+    const response =
+      await apiClient.put(
+        `/api/bookings/${Number(
+          bookingId
+        )}/customer-confirm-met`,
+        null,
+        {
+          headers:
+            authHeaders(token),
+        }
+      );
+
+    return response.data;
+  };
+
+
+/**
+ * Hết 15 phút, người thực hiện chọn tình huống thực tế.
+ *
+ * resolutionType:
+ * - CUSTOMER_UNREACHABLE
+ * - CUSTOMER_CONTACTED_BUT_NOT_PRESENT
+ *
+ * Backend sẽ kiểm tra Call Service rồi mới quyết định BOOM.
+ */
+export const resolveArrivalNoShow =
+    async (
+        bookingId,
+        resolutionType
+    ) => {
+        if (!bookingId) {
+            throw new Error(
+                "Thiếu bookingId"
+            );
+        }
+
+        if (!resolutionType) {
+            throw new Error(
+                "Thiếu lý do xử lý"
+            );
+        }
+
+        const token =
+            localStorage.getItem("token");
+
+        if (!token) {
+            throw new Error(
+                "Người dùng chưa đăng nhập"
+            );
+        }
+
+        const response =
+            await apiClient.post(
+                `/api/bookings/${Number(
+                    bookingId
+                )}/arrival/resolve`,
+                {
+                    resolutionType,
+                },
+                {
+                    headers:
+                        authHeaders(token),
+                }
+            );
+
+        return response.data;
+    };
+
+
+/**
+ * Khách chủ động hủy đơn trong thời gian chờ
+ * sau khi người thực hiện đã xác nhận đến nơi.
+ *
+ * Điều kiện backend:
+ * - đúng khách của đơn;
+ * - status ARRIVAL_CONFIRMING;
+ * - chưa hết waitingDeadline;
+ * - dịch vụ chưa bắt đầu;
+ * - chưa xử lý BOOM.
+ */
+export const customerCancelDuringWaiting =
+    async (bookingId) => {
+        if (
+            bookingId === undefined
+            || bookingId === null
+            || bookingId === ""
+        ) {
+            throw new Error(
+                "bookingId không hợp lệ"
+            );
+        }
+
+        const token =
+            localStorage.getItem("token");
+
+        if (!token) {
+            throw new Error(
+                "Người dùng chưa đăng nhập"
+            );
+        }
+
+        const response =
+            await apiClient.put(
+                `/api/bookings/${Number(
+                    bookingId
+                )}/arrival/customer-cancel`,
+                null,
+                {
+                    headers:
+                        authHeaders(token),
+                }
+            );
+
+        return response.data;
+    };
+
+/**
+ * Lấy điểm uy tín và quyền đặt dịch vụ của khách hàng.
+ */
+export const getCustomerReputation = async (
+    customerId
+) => {
+    if (!customerId) {
+        throw new Error(
+            "Thiếu customerId"
+        );
+    }
+
+    const response = await apiClient.get(
+        `/api/auth/internal/customers/${Number(
+            customerId
+        )}/reputation`
+    );
+
+    return response.data;
 };

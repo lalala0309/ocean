@@ -11,5 +11,10 @@ public enum BookingStatus {
     COMPLETION_CONFIRMING,
     COMPLETED,
     REJECTED,
-    CANCELLED
+    CANCELLED,
+        /*
+     * Khách không tiếp nhận dịch vụ sau khi người thực hiện
+     * đã đến hợp lệ và backend đã kiểm tra đủ bằng chứng.
+     */
+    BOOM
 }

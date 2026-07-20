@@ -496,6 +496,23 @@ public class UserService {
                 .status(user.getStatus())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
+                .reputationScore(
+                    user.getReputationScore() == null
+                            ? 100
+                            : user.getReputationScore()
+                )
+                .codAllowed(
+                        user.getReputationScore() == null
+                                || user.getReputationScore() >= 70
+                )
+                .bookingBlocked(
+                        user.getBookingBlockedUntil() != null
+                                && user.getBookingBlockedUntil()
+                                        .isAfter(LocalDateTime.now())
+                )
+                .bookingBlockedUntil(
+                        user.getBookingBlockedUntil()
+                )
                 .build();
     }
 

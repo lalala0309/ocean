@@ -15,9 +15,12 @@ import java.util.stream.Collectors;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.booking_service.client.AuthReputationClient;
 import com.booking_service.client.ComplaintClient;
 import com.booking_service.client.ProviderClient;
 import com.booking_service.client.RecommendationClient;
@@ -33,11 +36,15 @@ import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.ServiceResponseDTO;
 import com.booking_service.dto.client.BookingCompletedStatisticsRequest;
 import com.booking_service.dto.client.ProviderBookingCompletedRequest;
+import com.booking_service.dto.reputation.CustomerReputationResponseDTO;
 import com.booking_service.entity.Booking;
+import com.booking_service.entity.BookingArrival;
 import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingProofImage;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.PaymentStatus;
+import com.booking_service.entity.ReputationAction;
+import com.booking_service.repository.BookingArrivalRepository;
 import com.booking_service.repository.BookingAssignmentRepository;
 import com.booking_service.repository.BookingProofImageRepository;
 import com.booking_service.repository.BookingRepository;
@@ -52,17 +59,45 @@ public class BookingService {
     private final GeometryFactory geometryFactory;
     private final BookingAssignmentRepository bookingAssignmentRepository;
     private final BookingProofImageRepository bookingProofImageRepository;
+    private final BookingArrivalRepository bookingArrivalRepository;
 
     private final ProviderClient providerClient;
     private final ServiceClient serviceClient;
     private final ComplaintClient complaintClient;
     private final RecommendationClient recommendationClient;
+    private final AuthReputationClient authReputationClient;
 
     /**
      * Khách hàng tạo booking mới
      * Status mặc định: PENDING
      **/
-    public Booking createBooking(CreateBookingRequestDTO request) {
+    public Booking createBooking(
+            CreateBookingRequestDTO request) {
+        CustomerReputationResponseDTO reputation = getCustomerReputationOrThrow(
+                request.getCustomerId());
+
+        if (Boolean.TRUE.equals(
+                reputation.getBookingBlocked())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Tài khoản đang bị tạm khóa tạo đơn đến "
+                            + reputation.getBookingBlockedUntil());
+        }
+
+        boolean isCod = request.getPaymentMethod() != null
+                && "cod".equalsIgnoreCase(
+                        request.getPaymentMethod().trim());
+
+        if (isCod
+                && !Boolean.TRUE.equals(
+                        reputation.getCodAllowed())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Điểm uy tín hiện tại là "
+                            + reputation.getReputationScore()
+                            + ". Bạn cần ít nhất 70 điểm "
+                            + "để sử dụng thanh toán khi hoàn thành.");
+        }
 
         Point customerLocation = geometryFactory.createPoint(
                 new Coordinate(
@@ -587,6 +622,11 @@ public class BookingService {
                         ? booking.getAssignments().get(0)
                         : null;
 
+        BookingArrival arrival = bookingArrivalRepository
+                .findByBooking_BookingId(
+                        booking.getBookingId())
+                .orElse(null);
+
         List<String> proofImageUrls = bookingProofImageRepository
                 .findByBooking_BookingId(booking.getBookingId())
                 .stream()
@@ -600,6 +640,19 @@ public class BookingService {
                     booking.getBookingId());
         } catch (Exception e) {
             complaintInfo = null;
+        }
+
+        CustomerReputationResponseDTO customerReputation;
+
+        try {
+            customerReputation = authReputationClient.getReputation(
+                    booking.getCustomerId());
+        } catch (Exception exception) {
+            /*
+             * Không làm hỏng toàn bộ danh sách booking
+             * nếu Auth Service tạm thời lỗi.
+             */
+            customerReputation = null;
         }
 
         return BookingDetailResponse.builder()
@@ -627,6 +680,26 @@ public class BookingService {
                 .customerId(booking.getCustomerId())
                 .customerName(booking.getCustomerName())
                 .customerPhone(booking.getCustomerPhone())
+                .customerReputationScore(
+                        customerReputation != null
+                                ? customerReputation
+                                        .getReputationScore()
+                                : null)
+                .customerCodAllowed(
+                        customerReputation != null
+                                ? customerReputation
+                                        .getCodAllowed()
+                                : null)
+                .customerBookingBlocked(
+                        customerReputation != null
+                                ? customerReputation
+                                        .getBookingBlocked()
+                                : null)
+                .customerBookingBlockedUntil(
+                        customerReputation != null
+                                ? customerReputation
+                                        .getBookingBlockedUntil()
+                                : null)
                 .createdAt(booking.getCreatedAt())
                 .completedAt(booking.getCompletedAt())
 
@@ -645,6 +718,89 @@ public class BookingService {
                 .hasComplaint(complaintInfo != null && Boolean.TRUE.equals(complaintInfo.getHasComplaint()))
                 .complaintId(complaintInfo != null ? complaintInfo.getComplaintId() : null)
 
+                .arrivalReportedAt(
+                        arrival != null
+                                ? arrival.getReportedAt()
+                                : null)
+                .arrivalWaitingDeadline(
+                        arrival != null
+                                ? arrival.getWaitingDeadline()
+                                : null)
+                .arrivalLatitude(
+                        arrival != null
+                                && arrival.getReportedLatitude() != null
+                                        ? arrival.getReportedLatitude()
+                                                .doubleValue()
+                                        : null)
+                .arrivalLongitude(
+                        arrival != null
+                                && arrival.getReportedLongitude() != null
+                                        ? arrival.getReportedLongitude()
+                                                .doubleValue()
+                                        : null)
+                .arrivalDistanceMeters(
+                        arrival != null
+                                && arrival.getDistanceMeters() != null
+                                        ? arrival.getDistanceMeters()
+                                                .doubleValue()
+                                        : null)
+                .arrivalGpsAccuracyMeters(
+                        arrival != null
+                                && arrival.getGpsAccuracyMeters() != null
+                                        ? arrival.getGpsAccuracyMeters()
+                                                .doubleValue()
+                                        : null)
+                .customerMetConfirmed(
+                        arrival != null
+                                && Boolean.TRUE.equals(
+                                        arrival.getCustomerMetConfirmed()))
+                .staffReportedNotMet(
+                        arrival != null
+                                && Boolean.TRUE.equals(
+                                        arrival.getStaffReportedNotMet()))
+                .customerMetConfirmedAt(
+                        arrival != null
+                                ? arrival.getCustomerMetConfirmedAt()
+                                : null)
+                .staffReportedNotMetAt(
+                        arrival != null
+                                ? arrival.getStaffReportedNotMetAt()
+                                : null)
+                .serviceStartedAt(
+                        arrival != null
+                                ? arrival.getServiceStartedAt()
+                                : null)
+
+                .noShowResult(
+                        arrival != null
+                                && arrival.getNoShowResult() != null
+                                        ? arrival.getNoShowResult().name()
+                                        : null)
+                .noShowProcessedAt(
+                        arrival != null
+                                ? arrival.getNoShowProcessedAt()
+                                : null)
+                .customerCancelReported(
+                        arrival != null
+                                && Boolean.TRUE.equals(
+                                        arrival.getCustomerCancelReported()))
+                .customerCancelReportedAt(
+                        arrival != null
+                                ? arrival.getCustomerCancelReportedAt()
+                                : null)
+                .customerCancelReportedBy(
+                        arrival != null
+                                ? arrival.getCustomerCancelReportedBy()
+                                : null)
+                .customerCancelConfirmed(
+                        arrival != null
+                                && Boolean.TRUE.equals(
+                                        arrival.getCustomerCancelConfirmed()))
+                .customerCancelConfirmedAt(
+                        arrival != null
+                                ? arrival.getCustomerCancelConfirmedAt()
+                                : null)
+
                 .build();
     }
 
@@ -662,19 +818,21 @@ public class BookingService {
      * Hàm này là nơi duy nhất nên xử lý nghiệp vụ hoàn thành booking,
      * nhằm tránh có luồng COMPLETED nhưng quên tăng bookingCount.
      */
-    private Booking completeAndSyncStatistics(Booking booking) {
+    private Booking completeAndSyncStatistics(
+            Booking booking) {
 
         /*
-         * Nếu booking đã COMPLETED, vẫn gọi lại Service Service.
-         *
-         * Việc gọi lại an toàn vì Service Service đã chống cộng trùng
-         * bằng bookingId trong bảng statistic_events.
-         *
-         * Điều này cũng giúp đồng bộ lại thống kê nếu lần gọi Feign trước
-         * bị lỗi mạng sau khi booking đã được lưu COMPLETED.
+         * Nếu đã COMPLETED thì chỉ thử đồng bộ lại.
+         * Các hàm bên dưới cần có cơ chế chống xử lý trùng.
          */
         if (booking.getStatus() == BookingStatus.COMPLETED) {
+
+            processCompletedReputation(booking);
+
             syncBookingCompletedStatistics(booking);
+
+            syncProviderBookingCompletedStatistics(booking);
+
             return booking;
         }
 
@@ -686,7 +844,10 @@ public class BookingService {
 
         Booking savedBooking = bookingRepository.save(booking);
 
+        processCompletedReputation(savedBooking);
+
         syncBookingCompletedStatistics(savedBooking);
+
         syncProviderBookingCompletedStatistics(savedBooking);
 
         return savedBooking;
@@ -695,30 +856,56 @@ public class BookingService {
     /**
      * Gửi sự kiện booking hoàn thành sang Service Service.
      */
-    private void syncBookingCompletedStatistics(Booking booking) {
+    private void syncBookingCompletedStatistics(
+            Booking booking) {
 
-        serviceClient.recordBookingCompleted(
-                BookingCompletedStatisticsRequest.builder()
-                        .bookingId(booking.getBookingId())
-                        .serviceId(booking.getServiceId())
-                        .packageId(booking.getPackageId())
-                        .build());
+        try {
+            serviceClient.recordBookingCompleted(
+                    BookingCompletedStatisticsRequest.builder()
+                            .bookingId(booking.getBookingId())
+                            .serviceId(booking.getServiceId())
+                            .packageId(booking.getPackageId())
+                            .build());
+
+        } catch (feign.FeignException exception) {
+
+            /*
+             * Đồng bộ thống kê là tác vụ phụ.
+             * Không làm thất bại toàn bộ thao tác hoàn thành booking.
+             */
+            System.err.println(
+                    "SYNC BOOKING COMPLETED STATISTICS FAILED"
+                            + " | bookingId="
+                            + booking.getBookingId()
+                            + " | serviceId="
+                            + booking.getServiceId()
+                            + " | status="
+                            + exception.status()
+                            + " | response="
+                            + exception.contentUTF8());
+
+        } catch (Exception exception) {
+
+            System.err.println(
+                    "SYNC BOOKING COMPLETED STATISTICS ERROR"
+                            + " | bookingId="
+                            + booking.getBookingId()
+                            + " | message="
+                            + exception.getMessage());
+        }
 
         try {
             recommendationClient.sendInteraction(
-
                     InteractionSignalRequestDTO.builder()
                             .source("BOOKING")
                             .count(1)
-                            .build()
+                            .build());
 
-            );
-
-        } catch (Exception e) {
+        } catch (Exception exception) {
 
             System.err.println(
                     "Không thể đồng bộ interaction tới Recommendation Service: "
-                            + e.getMessage());
+                            + exception.getMessage());
         }
     }
 
@@ -804,12 +991,111 @@ public class BookingService {
                 ? assignment.getEmployeeId()
                 : null;
 
-        providerClient.recordBookingCompleted(
-                ProviderBookingCompletedRequest.builder()
-                        .bookingId(booking.getBookingId())
-                        .providerId(booking.getProviderId())
-                        .employeeId(employeeId)
-                        .build());
+        try {
+            providerClient.recordBookingCompleted(
+                    ProviderBookingCompletedRequest.builder()
+                            .bookingId(booking.getBookingId())
+                            .providerId(booking.getProviderId())
+                            .employeeId(employeeId)
+                            .build());
+
+        } catch (Exception exception) {
+            System.err.println(
+                    "Không thể đồng bộ lượt đặt provider/employee"
+                            + " | bookingId="
+                            + booking.getBookingId()
+                            + " | message="
+                            + exception.getMessage());
+        }
+    }
+
+    /* Hàm ấy quyền khách hàng */
+    /**
+     * Lấy thông tin uy tín khách hàng.
+     */
+    private CustomerReputationResponseDTO getCustomerReputationOrThrow(
+            Long customerId) {
+
+        if (customerId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Thiếu customerId");
+        }
+
+        try {
+            CustomerReputationResponseDTO reputation = authReputationClient.getReputation(
+                    customerId);
+
+            if (reputation == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY,
+                        "Auth Service không trả thông tin uy tín");
+            }
+
+            return reputation;
+
+        } catch (feign.FeignException.NotFound exception) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy khách hàng: "
+                            + customerId,
+                    exception);
+
+        } catch (feign.FeignException exception) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Không thể kiểm tra uy tín khách hàng. HTTP "
+                            + exception.status()
+                            + ": "
+                            + exception.contentUTF8(),
+                    exception);
+        }
+    }
+
+    /**
+     * Cộng điểm uy tín khi booking hoàn thành.
+     */
+    private void processCompletedReputation(
+            Booking booking) {
+
+        if (booking.getReputationProcessedAt() != null) {
+
+            if (booking.getReputationAction() != ReputationAction.COMPLETED_REWARD) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Booking đã có xử lý uy tín khác: "
+                                + booking.getReputationAction());
+            }
+
+            return;
+        }
+
+        try {
+            authReputationClient.applyCompletedReward(
+                    booking.getCustomerId());
+
+            booking.setReputationAction(
+                    ReputationAction.COMPLETED_REWARD);
+
+            booking.setReputationProcessedAt(
+                    LocalDateTime.now());
+
+            bookingRepository.save(booking);
+
+        } catch (feign.FeignException exception) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_GATEWAY,
+                    "Đã hoàn thành booking nhưng không thể "
+                            + "cộng điểm uy tín. HTTP "
+                            + exception.status()
+                            + ": "
+                            + exception.contentUTF8(),
+                    exception);
+        }
     }
 
 }

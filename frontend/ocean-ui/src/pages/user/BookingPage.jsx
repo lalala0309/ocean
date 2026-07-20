@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { createBooking } from "../../api/BookingApi";
+import { createBooking, getCustomerReputation, } from "../../api/BookingApi";
 import { useAuth } from "../../context/AuthContext";
 
 const PAYMENT_METHODS = [
@@ -51,7 +51,12 @@ export default function BookingPage() {
 
 
     const shopDiscountPercent = shopDiscount || 0;
-    const priceNum = parseInt((finalPrice || "0").replace(/\D/g, ""));
+    const priceNum =
+        Number(
+            String(
+                finalPrice || 0
+        ).replace(/\D/g, "")
+    ) || 0;
 
     // THÔNG TIN LIÊN HỆ: Lấy tự động từ Database
     const [name, setName] = useState("");
@@ -64,18 +69,95 @@ export default function BookingPage() {
         setEmail(user?.email || "");
     }, [user]);
 
+    useEffect(() => {
+        const loadReputation = async () => {
+            if (!user?.authId) {
+                setReputationLoading(false);
+
+                setBookingError(
+                    "Không tìm thấy thông tin tài khoản."
+                );
+
+                return;
+            }
+
+            try {
+                setReputationLoading(true);
+                setBookingError("");
+
+                const data =
+                    await getCustomerReputation(
+                        user.authId
+                    );
+
+                setReputation(data);
+
+                if (
+                    data?.codAllowed === false
+                    && payMethod === "cod"
+                ) {
+                    setPayMethod("bank");
+                }
+            } catch (error) {
+                console.error(
+                    "LOAD REPUTATION ERROR",
+                    error
+                );
+
+                setReputation(null);
+
+                setBookingError(
+                    "Không thể kiểm tra quyền đặt dịch vụ"
+                );
+            } finally {
+                setReputationLoading(false);
+            }
+        };
+        loadReputation();
+    }, [user?.authId]);
+
     const [payMethod, setPayMethod] = useState("cod");
+    const [reputation, setReputation] = useState(null);
+    const [reputationLoading, setReputationLoading] = useState(true);
+    const [bookingError, setBookingError] = useState("");
     const [petNote, setPetNote] = useState(note || "");
     const [agreed, setAgreed] = useState(false);
     const [submitted, setSubmitted] = useState(false);
 
     const shopDiscountAmount = shopDiscountPercent > 0 ? Math.round(priceNum * shopDiscountPercent) : 0;
     const totalFinal = priceNum - shopDiscountAmount;
+    const isBookingBlocked = reputation?.bookingBlocked === true;
 
-    const canSubmit = name && phone && email && agreed;
+    const isCodAllowed = reputation?.codAllowed !== false;
+    const canSubmit = name && phone && email && agreed && !reputationLoading && !isBookingBlocked;
     const [bookingResult, setBookingResult] = useState(null);
     const handleSubmit = async () => {
         if (!canSubmit) return;
+        if (isBookingBlocked) {
+            alert(
+                `Tài khoản đang bị khóa tạo đơn đến ${
+                    reputation?.bookingBlockedUntil
+                        ? new Date(
+                            reputation.bookingBlockedUntil
+                        ).toLocaleString("vi-VN")
+                        : "thời điểm được thông báo"
+                }`
+            );
+
+            return;
+        }
+
+        if (
+            payMethod === "cod"
+            && !isCodAllowed
+        ) {
+            alert(
+                "Điểm uy tín dưới 70. "
+                + "Vui lòng thanh toán trước."
+            );
+
+            return;
+        }
 
         if (!location) {
             alert("Không tìm thấy vị trí hiện tại");
@@ -122,7 +204,14 @@ export default function BookingPage() {
 
         } catch (error) {
             console.error(error);
-            alert("Không thể tạo đơn");
+            const message =
+                error?.response?.data?.message
+                || error?.response?.data?.detail
+                || error?.response?.data?.error
+                || error?.message
+                || "Không thể tạo đơn";
+
+            alert(message);
         }
     };
 
@@ -134,7 +223,7 @@ export default function BookingPage() {
                 <span className="text-[#CBD9E6] mx-2 text-sm">|</span>
                 <span className="font-semibold text-sm text-[#587C8D]">Đặt dịch vụ</span>
             </div>
-<div className="flex-1 flex justify-center pt-6 pb-40 px-4">
+            <div className="flex-1 flex justify-center pt-6 pb-40 px-4">
                 <div className="bg-white rounded-sm border border-[#CBD9E6] p-10 max-w-lg w-full text-center space-y-3 shadow-sm">
                     <div className="w-20 h-20 rounded-full bg-blue-50 border-2 border-blue-400 flex items-center justify-center mx-auto">
                         <Clock size={36} className="text-blue-400" strokeWidth={2} />
@@ -291,7 +380,27 @@ export default function BookingPage() {
                         </p>
                     </div>
                 </div>
-
+                {bookingError && (
+                    <div
+                        className="bg-red-50 border border-red-200 rounded-sm px-4 py-3 text-xs font-semibold text-red-700">
+                        {bookingError}
+                    </div>
+                )}
+                {reputationLoading && (
+                    <div
+                        className="
+                            rounded-sm
+                            border border-blue-200
+                            bg-blue-50
+                            px-4 py-3
+                            text-xs
+                            font-semibold
+                            text-blue-700
+                        "
+                    >
+                        Đang kiểm tra điểm uy tín...
+                    </div>
+                )}
                 {/* PHƯƠNG THỨC THANH TOÁN */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm">
                     <div className="px-6 py-4 border-b border-[#F5EFEB]">
@@ -300,17 +409,77 @@ export default function BookingPage() {
                     <div className="px-6 py-4 flex flex-wrap gap-2">
                         {PAYMENT_METHODS.map(m => {
                             const Icon = m.icon;
+                            const disabled = m.id === "cod" && !isCodAllowed;
                             return (
-                                <button key={m.id} onClick={() => setPayMethod(m.id)}
-                                    className={`flex items-center gap-2 px-4 py-2.5 border rounded-sm text-xs font-semibold transition-all ${payMethod === m.id ? "border-red-500 text-red-500 bg-red-50" : "border-[#CBD9E6] text-[#587C8D] hover:border-[#587C8D]"}`}>
+                                <button
+                                    key={m.id}
+                                    type="button"
+                                    disabled={disabled}
+                                    onClick={() => {
+                                        if (!disabled) {
+                                            setPayMethod(m.id);
+                                        }
+                                    }}
+                                    className={`
+                                        flex items-center gap-2
+                                        px-4 py-2.5 border rounded-sm
+                                        text-xs font-semibold transition-all
+
+                                        ${
+                                            disabled
+                                                ? "cursor-not-allowed opacity-40 bg-gray-100 border-gray-200 text-gray-400"
+                                                : payMethod === m.id
+                                                    ? "border-red-500 text-red-500 bg-red-50"
+                                                    : "border-[#CBD9E6] text-[#587C8D] hover:border-[#587C8D]"
+                                        }
+                                    `}
+                                >
                                     <Icon size={14} />
                                     {m.label}
-                                    {payMethod === m.id && <Check size={11} className="text-red-500" />}
-                                </button>
+                                    {payMethod === m.id && !disabled && (
+                                        <Check size={11} className="text-red-500"/>
+                                    )}
+                                </button> 
                             );
                         })}
+                        {!isCodAllowed && (
+                            <p className="w-full text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-sm px-3 py-2">
+                                Điểm uy tín hiện tại của bạn là{" "}
+                                <strong>
+                                    {reputation?.reputationScore ?? "--"}/100
+                                </strong>.
+                                Bạn cần ít nhất 70 điểm để sử dụng
+                                thanh toán khi hoàn thành.
+                            </p>
+                        )}
                     </div>
                 </div>
+
+                {isBookingBlocked && (
+                    <div className="bg-red-50 border border-red-200 rounded-sm px-4 py-3 text-xs text-red-700">
+                        <p className="font-bold">
+                            Tài khoản đang bị tạm khóa tạo đơn
+                        </p>
+
+                        <p className="mt-1">
+                            Bạn có thể tạo đơn trở lại sau:{" "}
+                            <strong>
+                                {reputation?.bookingBlockedUntil
+                                    ? new Date(
+                                        reputation.bookingBlockedUntil
+                                    ).toLocaleString("vi-VN")
+                                    : "Chưa xác định"}
+                            </strong>
+                        </p>
+
+                        <p className="mt-1">
+                            Điểm uy tín hiện tại:{" "}
+                            <strong>
+                                {reputation?.reputationScore ?? "--"}/100
+                            </strong>
+                        </p>
+                    </div>
+                )}
 
                 {/* TỔNG KẾT & XÁC NHẬN */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm">

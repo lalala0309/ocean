@@ -1,0 +1,49 @@
+server:
+  port: 8095
+
+spring:
+  application:
+    name: CALL-SERVICE
+
+  datasource:
+    url: jdbc:mysql://localhost:3306/call_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
+    username: root
+    password: 123456
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+    open-in-view: false
+
+    properties:
+      hibernate:
+        format_sql: true
+
+    show-sql: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+    register-with-eureka: true
+    fetch-registry: true
+
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+jwt:
+  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
+  expiration-ms: 86400000
+
+services:
+  booking-service-url: http://localhost:8080
+
+logging:
+  level:
+    com.call_service: DEBUG
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY:ocean-booking-call-secret-2026}
