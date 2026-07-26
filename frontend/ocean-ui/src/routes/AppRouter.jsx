@@ -29,6 +29,7 @@ import UserProfile from "../pages/user/UserProfile";
 import ComplaintManagement from "../pages/admin/ComplaintManagement";
 import DashboardManagement from "../pages/admin/DashboardManagement";
 import ModerationTest from "../pages/admin/ModerationTest";
+import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
 import ProviderApproval from "../pages/admin/ProviderApproval";
 import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
 import UserManagement from "../pages/admin/UserManagement";
@@ -99,6 +100,7 @@ const AppRouter = () => {
                     <Route path="approvals" element={<ProviderApproval />} />
                     <Route path="complaints" element={<ComplaintManagement />} />
                     <Route path="moderation-test" element={<ModerationTest />} />
+                    <Route path="refunds" element={<PaymentRefundManagement />} />
                 </Route>
 
                 <Route path="/provider" element={<ProviderLayout />}>

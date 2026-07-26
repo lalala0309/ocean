@@ -19,6 +19,8 @@ import com.booking_service.dto.BookingResponseDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.BookingRecommendationDTO;
+import com.booking_service.dto.payment.PaymentDetailResponseDTO;
+import com.booking_service.dto.payment.PaymentQrResponseDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.service.BookingService;
 
@@ -51,6 +53,39 @@ public class BookingController {
             @PathVariable Long bookingId) {
 
         return bookingService.getBookingDetail(bookingId);
+    }
+
+    /**
+    * Lấy thông tin thanh toán của booking
+    */
+    @GetMapping("/{bookingId}/payment")
+    public PaymentDetailResponseDTO getPaymentByBookingId(
+            @PathVariable Long bookingId
+    ) {
+
+        return bookingService.getPaymentByBookingId(
+                bookingId
+        );
+    }
+
+    @GetMapping("/{bookingId}/payment/qr")
+    public PaymentQrResponseDTO getPaymentQrByBookingId(
+            @PathVariable Long bookingId
+    ) {
+
+        return bookingService.getPaymentQrByBookingId(
+                bookingId
+        );
+    }
+
+    /**
+     * Payment Service thông báo booking đã thanh toán thành công.
+     */
+    @PutMapping("/internal/{bookingId}/payment-paid")
+    public void markPaymentPaid(
+            @PathVariable Long bookingId) {
+
+        bookingService.markPaymentPaid(bookingId);
     }
 
     /**

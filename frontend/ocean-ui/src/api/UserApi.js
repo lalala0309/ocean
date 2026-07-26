@@ -59,3 +59,26 @@ export const getUserInfoById = async (authId) => {
 
   return response.data;
 };
+
+export const getRefundAccount = async (token, authId) => {
+  const response = await apiClient.get(
+    `${USER_BASE}/internal/${authId}/refund-account`,
+    {
+      headers: authHeaders(token),
+    }
+  );
+
+  return response.data;
+};
+
+export const updateRefundAccount = async (token, payload) => {
+  const response = await apiClient.put(
+    `${USER_BASE}/refund-account`,
+    payload,
+    {
+      headers: authHeaders(token),
+    }
+  );
+
+  return response.data;
+};

@@ -22,6 +22,7 @@ import com.booking_service.client.ComplaintClient;
 import com.booking_service.client.ProviderClient;
 import com.booking_service.client.ServiceClient;
 import com.booking_service.client.RecommendationClient;
+import com.booking_service.client.PaymentServiceClient;
 import com.booking_service.dto.InteractionSignalRequestDTO;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
@@ -31,7 +32,10 @@ import com.booking_service.dto.ComplaintBookingResponse;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.ServiceResponseDTO;
+import com.booking_service.dto.payment.CreatePaymentRequestDTO;
+import com.booking_service.dto.payment.PaymentDetailResponseDTO;
 import com.booking_service.dto.client.BookingCompletedStatisticsRequest;
+import com.booking_service.dto.payment.PaymentQrResponseDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingProofImage;
@@ -56,6 +60,7 @@ public class BookingService {
     private final ServiceClient serviceClient;
     private final ComplaintClient complaintClient;
     private final RecommendationClient recommendationClient;
+    private final PaymentServiceClient paymentServiceClient;
 
     /**
      * Khách hàng tạo booking mới
@@ -92,17 +97,107 @@ public class BookingService {
                 .paymentStatus(PaymentStatus.UNPAID)
                 .build();
 
-        return bookingRepository.save(booking);
+        Booking savedBooking = bookingRepository.save(booking);
+
+        CreatePaymentRequestDTO paymentRequest =
+                CreatePaymentRequestDTO.builder()
+                        .bookingId(savedBooking.getBookingId())
+                        .customerId(savedBooking.getCustomerId())
+                        .providerId(savedBooking.getProviderId())
+                        .amount(savedBooking.getTotalPrice())
+                        .paymentMethod(mapPaymentMethod(savedBooking.getPaymentMethod()))
+                        .build();
+
+        try {
+
+            System.out.println("========== SEND PAYMENT ==========");
+            System.out.println(paymentRequest);
+            System.out.println("==================================");
+
+            paymentServiceClient.createPayment(paymentRequest);
+        } catch (Exception e) {
+            System.err.println(
+                    "========== CREATE PAYMENT FAILED =========="
+            );
+            e.printStackTrace();
+        }
+
+        return savedBooking;
     }
 
     /**
      * Lấy chi tiết booking
      **/
     public BookingDetailResponse getBookingDetail(Long bookingId) {
+        Booking booking = getBookingOrThrow(bookingId);
+        return toResponse(booking);
+    }
+
+    /**
+    * Lấy thông tin thanh toán theo bookingId
+    */
+    public PaymentDetailResponseDTO getPaymentByBookingId(
+            Long bookingId
+    ) {
+        // Kiểm tra booking có tồn tại trong Booking Service
+        getBookingOrThrow(bookingId);
+        // Gọi Payment Service qua OpenFeign
+        return paymentServiceClient.getPaymentByBookingId(
+                bookingId
+        );
+    }
+
+    public PaymentQrResponseDTO getPaymentQrByBookingId(
+            Long bookingId
+    ) {
+        getBookingOrThrow(bookingId);
+        return paymentServiceClient.getPaymentQrByBookingId(
+                bookingId
+        );
+    }
+
+     /**
+     * Payment Service cập nhật trạng thái thanh toán của Booking.
+     *
+     * Có tính idempotent:
+     * nếu trạng thái hiện tại đã giống trạng thái mới thì không lưu lại.
+     */
+    public Booking updatePaymentStatus(
+            Long bookingId,
+            PaymentStatus paymentStatus
+    ) {
+        if (bookingId == null) {
+            throw new IllegalArgumentException(
+                    "bookingId không được để trống"
+            );
+        }
+
+        if (paymentStatus == null) {
+            throw new IllegalArgumentException(
+                    "paymentStatus không được để trống"
+            );
+        }
 
         Booking booking = getBookingOrThrow(bookingId);
 
-        return toResponse(booking);
+        if (booking.getPaymentStatus() == paymentStatus) {
+            return booking;
+        }
+
+        booking.setPaymentStatus(paymentStatus);
+
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Giữ lại method cũ để luồng webhook PAID hiện tại
+     * không bị ảnh hưởng.
+     */
+    public Booking markPaymentPaid(Long bookingId) {
+        return updatePaymentStatus(
+                bookingId,
+                PaymentStatus.PAID
+        );
     }
 
     /**
@@ -203,7 +298,32 @@ public class BookingService {
 
         booking.setStatus(BookingStatus.REJECTED);
 
-        return bookingRepository.save(booking);
+        Booking savedBooking = bookingRepository.save(booking);
+
+        PaymentDetailResponseDTO payment =
+                paymentServiceClient.getPaymentByBookingId(
+                        savedBooking.getBookingId()
+                );
+
+        boolean isSepay =
+                payment != null
+                        && "SEPAY".equalsIgnoreCase(
+                                payment.getPaymentMethod()
+                        );
+
+        boolean isPaid =
+                payment != null
+                        && "PAID".equalsIgnoreCase(
+                                payment.getStatus()
+                        );
+
+        if (isSepay && isPaid) {
+            paymentServiceClient.createRefund(
+                    payment.getPaymentId()
+            );
+        }
+
+        return savedBooking;
     }
 
     /**
@@ -789,6 +909,30 @@ public class BookingService {
                             .build();
                 })
                 .toList();
+    }
+
+    /**
+     * Chuyển phương thức thanh toán của Booking
+     * sang giá trị mà Payment Service chấp nhận.
+     */
+    private String mapPaymentMethod(String bookingPaymentMethod) {
+
+        if (bookingPaymentMethod == null
+                || bookingPaymentMethod.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Phương thức thanh toán không được để trống");
+        }
+
+        return switch (bookingPaymentMethod.trim().toLowerCase()) {
+
+            case "cod", "cash" -> "CASH";
+
+            case "bank", "bank_transfer", "sepay" -> "SEPAY";
+
+            default -> throw new IllegalArgumentException(
+                    "Phương thức thanh toán chưa được hỗ trợ: "
+                            + bookingPaymentMethod);
+        };
     }
 
 }

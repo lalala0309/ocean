@@ -229,3 +229,14 @@ export const confirmCompletion = async (bookingId) => {
 
   return response.data;
 };
+
+/**
+ * Lấy thông tin QR thanh toán theo booking
+ **/
+export const getPaymentQrByBookingId = async (bookingId) => {
+  const response = await apiClient.get(
+    `/api/bookings/${bookingId}/payment/qr`
+  );
+
+  return response.data;
+};

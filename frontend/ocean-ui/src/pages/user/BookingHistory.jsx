@@ -2,6 +2,7 @@ import {
     AlertCircle,
     CheckCircle2,
     ChevronRight,
+    CreditCard,
     FileText,
     MessageSquare,
     RefreshCw,
@@ -23,10 +24,13 @@ import {
     createStoreCustomerRoom,
 } from "../../api/ChatApi";
 
+import { repayPayment } from "../../api/PaymentApi";
+
 import { useAuth } from "../../context/AuthContext";
 
 import ComplaintDetailModal from "../../components/complaint/ComplaintDetailModal";
 import ComplaintModal from "../../components/complaint/ComplaintModal";
+import PaymentQrModal from "../../components/payment/PaymentQrModal";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
 
@@ -128,30 +132,43 @@ const getPaymentStatusConfig = (rawPaymentStatus = "") => {
                 bg: "bg-rose-50 text-rose-600 border-rose-200",
                 dotBg: "bg-rose-500",
             };
+
+        case "PENDING":
         case "PENDING_PAYMENT":
             return {
-                label: "Đang xử lý",
-                bg: "bg-amber-50 text-amber-600 border-amber-200",
-                dotBg: "bg-amber-400",
+                label: "Chờ thanh toán",
+                bg: "bg-amber-50 text-amber-700 border-amber-200",
+                dotBg: "bg-amber-500",
             };
+
         case "PAID":
             return {
                 label: "Đã thanh toán",
-                bg: "bg-emerald-50 text-emerald-600 border-emerald-200",
+                bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
                 dotBg: "bg-emerald-500",
             };
+
         case "FAILED":
             return {
                 label: "Thanh toán thất bại",
                 bg: "bg-rose-50 text-rose-700 border-rose-200",
                 dotBg: "bg-rose-600",
             };
+
+        case "EXPIRED":
+            return {
+                label: "Thanh toán đã hết hạn",
+                bg: "bg-slate-100 text-slate-600 border-slate-300",
+                dotBg: "bg-slate-500",
+            };
+
         case "REFUNDED":
             return {
                 label: "Đã hoàn tiền",
-                bg: "bg-indigo-50 text-indigo-600 border-indigo-200",
+                bg: "bg-indigo-50 text-indigo-700 border-indigo-200",
                 dotBg: "bg-indigo-500",
             };
+
         default:
             return null;
     }
@@ -178,6 +195,35 @@ const formatScheduledTime = (isoString) => {
 
 const formatVND = (amount) =>
     amount != null ? Number(amount).toLocaleString("vi-VN") + "đ" : "—";
+
+const canOpenPaymentQr = (booking) => {
+    const paymentMethod =
+        booking.paymentMethod?.toUpperCase();
+
+    const paymentStatus =
+        booking.paymentStatus?.toUpperCase();
+
+    const bookingStatus =
+        booking.status?.toUpperCase();
+
+    const payablePaymentStatuses = [
+        "UNPAID",
+        "PENDING",
+        "PENDING_PAYMENT",
+    ];
+
+    const closedBookingStatuses = [
+        "CANCELLED",
+        "REJECTED",
+        "COMPLETED",
+    ];
+
+    return (
+        paymentMethod === "BANK" &&
+        payablePaymentStatuses.includes(paymentStatus) &&
+        !closedBookingStatuses.includes(bookingStatus)
+    );
+};
 
 const canComplain = (booking) => {
     if (booking.status?.toUpperCase() !== "COMPLETED") {
@@ -245,6 +291,8 @@ export default function BookingHistory() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [showComplaintModal, setShowComplaintModal] = useState(false);
+    const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+    const [paymentBookingId, setPaymentBookingId] = useState(null);
     const [showComplaintDetailModal, setShowComplaintDetailModal] = useState(false);
     const [selectedComplaintId, setSelectedComplaintId] = useState(null);
     const [selectedComplaintBooking, setSelectedComplaintBooking] = useState(null);
@@ -377,6 +425,29 @@ export default function BookingHistory() {
         } catch (error) {
             console.error(error);
             alert(error.response?.data?.message || "Hủy đơn thất bại");
+        }
+    };
+
+    const openPaymentModal = (bookingId) => {
+        setPaymentBookingId(bookingId);
+        setPaymentModalOpen(true);
+    };
+
+    const handleRepay = async (bookingId) => {
+        try {
+            await repayPayment(bookingId, token);
+
+            setPaymentBookingId(bookingId);
+            setPaymentModalOpen(true);
+
+            await loadBookings();
+        } catch (error) {
+            console.error(error);
+
+            alert(
+                error.response?.data?.message ||
+                "Không thể tạo lại yêu cầu thanh toán."
+            );
         }
     };
 
@@ -598,6 +669,32 @@ export default function BookingHistory() {
                                                 Xem đơn
                                             </button>
 
+                                            {booking.paymentStatus?.toUpperCase() === "EXPIRED" ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleRepay(booking.bookingId)
+                                                    }
+                                                    className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
+                                                >
+                                                    <RefreshCw size={11} />
+                                                    Thanh toán lại
+                                                </button>
+                                            ) : (
+                                                canOpenPaymentQr(booking) && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() =>
+                                                            openPaymentModal(booking.bookingId)
+                                                        }
+                                                        className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-green-200 bg-green-50 hover:bg-green-100 text-green-700 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
+                                                    >
+                                                        <CreditCard size={11} />
+                                                        Thanh toán ngay
+                                                    </button>
+                                                )
+                                            )}
+
                                             {status === "pending" && (
                                                 <button
                                                     onClick={() => handleCancelBooking(booking.bookingId)}
@@ -721,6 +818,18 @@ export default function BookingHistory() {
                     }}
                 />
             )}
+
+            <PaymentQrModal
+                open={paymentModalOpen}
+                bookingId={paymentBookingId}
+                onPaid={async () => {
+                    await loadBookings();
+                }}
+                onClose={() => {
+                    setPaymentModalOpen(false);
+                    setPaymentBookingId(null);
+                }}
+            />
 
         </div>
     );

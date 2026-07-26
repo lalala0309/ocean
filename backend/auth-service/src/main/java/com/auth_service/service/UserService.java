@@ -20,6 +20,9 @@ import com.auth_service.dto.UpdateProfileRequestDTO;
 import com.auth_service.dto.UpdateUserInfoRequestDTO;
 import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
+import com.auth_service.dto.UpdateRefundAccountRequest;
+import com.auth_service.dto.RefundAccountResponse;
+
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
 
@@ -562,5 +565,49 @@ public class UserService {
         } catch (IOException e) {
             throw new RuntimeException("Lỗi khi lưu ảnh nhân viên.");
         }
+    }
+
+    public void updateRefundAccount(
+            Long authId,
+            UpdateRefundAccountRequest request) {
+
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"));
+
+        user.setRefundBankCode(
+                request.getBankCode().trim().toUpperCase());
+
+        user.setRefundAccountNumber(
+                request.getAccountNumber().trim());
+
+        user.setRefundAccountName(
+                request.getAccountName().trim().toUpperCase());
+
+        user.setUpdatedAt(LocalDateTime.now());
+
+        authUserRepository.save(user);
+    }
+
+    public RefundAccountResponse getRefundAccount(Long authId) {
+
+        AuthUser user = authUserRepository.findById(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"));
+
+        boolean hasRefundAccount =
+                user.getRefundBankCode() != null
+                        && !user.getRefundBankCode().isBlank()
+                        && user.getRefundAccountNumber() != null
+                        && !user.getRefundAccountNumber().isBlank()
+                        && user.getRefundAccountName() != null
+                        && !user.getRefundAccountName().isBlank();
+
+        return RefundAccountResponse.builder()
+                .hasRefundAccount(hasRefundAccount)
+                .bankCode(user.getRefundBankCode())
+                .accountNumber(user.getRefundAccountNumber())
+                .accountName(user.getRefundAccountName())
+                .build();
     }
 }

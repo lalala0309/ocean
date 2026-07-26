@@ -12,6 +12,7 @@ import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createBooking } from "../../api/BookingApi";
 import { useAuth } from "../../context/AuthContext";
+import PaymentQrModal from "../../components/payment/PaymentQrModal";
 
 const PAYMENT_METHODS = [
     { id: "cod", label: "Thanh toán khi hoàn thành", icon: Wallet, desc: "Trả tiền mặt sau khi nhân viên hoàn tất" },
@@ -74,6 +75,9 @@ export default function BookingPage() {
 
     const canSubmit = name && phone && email && agreed;
     const [bookingResult, setBookingResult] = useState(null);
+    
+    const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+    
     const handleSubmit = async () => {
         if (!canSubmit) return;
 
@@ -165,11 +169,34 @@ export default function BookingPage() {
                     <p className="text-[10px] text-[#587C8D]">
                         Hệ thống sẽ chỉ đường đến vị trí của bạn khi nhà cung cấp xác nhận đơn.
                     </p>
-                    <button onClick={() => navigate("/")} className="w-full py-3 bg-[#2F416D] text-white font-bold text-sm rounded-sm hover:bg-[#2F416D]/90 transition-all">
-                        Về trang chủ
-                    </button>
+                    <div className="space-y-2">
+                        {payMethod === "bank" && (
+                            <button
+                                type="button"
+                                onClick={() => setPaymentModalOpen(true)}
+                                className="w-full rounded-sm bg-red-500 py-3 text-sm font-bold text-white transition hover:bg-red-600"
+                            >
+                                Thanh toán ngay
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={() => navigate("/")}
+                            className="w-full rounded-sm bg-[#2F416D] py-3 text-sm font-bold text-white transition hover:bg-[#2F416D]/90"
+                        >
+                            Về trang chủ
+                        </button>
+                    </div>
                 </div>
             </div>
+
+            <PaymentQrModal
+                open={paymentModalOpen}
+                bookingId={bookingResult?.bookingId}
+                onClose={() => setPaymentModalOpen(false)}
+            />       
+
         </div>
     );
 
