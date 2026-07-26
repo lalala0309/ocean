@@ -22,6 +22,7 @@ import lombok.Setter;
 @Getter
 @Setter
 public class AuthUser {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long authId;
@@ -31,6 +32,7 @@ public class AuthUser {
     private Role role;
 
     private String email;
+
     private String phone;
 
     @Column(name = "password_hash")
@@ -73,16 +75,40 @@ public class AuthUser {
     @Column(name = "location_updated_at")
     private LocalDateTime locationUpdatedAt;
 
+    /**
+     * Mã ngân hàng dùng để nhận hoàn tiền.
+     *
+     * Ví dụ:
+     * VCB, MB, ACB, BIDV...
+     *
+     * Có thể null nếu khách chưa thiết lập.
+     */
+    @Column(name = "refund_bank_code", length = 50)
+    private String refundBankCode;
+
+    /**
+     * Số tài khoản nhận hoàn tiền.
+     *
+     * Có thể null nếu khách chưa thiết lập.
+     */
+    @Column(name = "refund_account_number", length = 50)
+    private String refundAccountNumber;
+
+    /**
+     * Tên chủ tài khoản nhận hoàn tiền.
+     *
+     * Có thể null nếu khách chưa thiết lập.
+     */
+    @Column(name = "refund_account_name", length = 150)
+    private String refundAccountName;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    @Column(
-        name = "reputation_score",
-        nullable = false
-    )
+    @Column(name = "reputation_score", nullable = false)
     private Integer reputationScore = 100;
 
     @Column(name = "booking_blocked_until")

@@ -1,5 +1,8 @@
 package com.recommendation_service.service;
 
+import com.recommendation_service.entity.ServiceView;
+import com.recommendation_service.repository.ServiceViewRepository;
+
 import com.recommendation_service.client.AIRecommendationClient;
 import com.recommendation_service.client.ProviderServiceClient;
 import com.recommendation_service.client.ServiceServiceClient;
@@ -45,7 +48,8 @@ public class RecommendationService {
     private final BookingServiceClient bookingServiceClient;
     private final FavoriteServiceClient favoriteServiceClient;
     private final SearchServiceClient searchServiceClient;
-
+    private final ServiceViewRepository serviceViewRepository;
+         
     public String trainSample() {
         TrainRequestDTO request = new TrainRequestDTO(
                 List.of(
@@ -159,72 +163,146 @@ public class RecommendationService {
     }
 
         /**
-         * Gom dữ liệu hành vi của một người dùng
-         * từ Booking, Favorite và Search.
-         *
-         * Hiện tại Booking và Favorite được chuyển thành interaction.
-         * Search mới chỉ được lấy ra, phần keyword -> serviceId sẽ làm ở bước sau.
-         */
-    private List<InteractionDataDTO> buildInteractions(Long userId) {
-
+        * Gom dữ liệu hành vi của một người dùng
+        * từ Booking, Favorite và View.
+        *
+        * Search chỉ được lấy để log/thống kê,
+        * không gửi sang AI vì không có serviceId cụ thể.
+        */
+    private List<InteractionDataDTO> buildInteractions(
+                Long userId
+        ) {
         List<InteractionDataDTO> interactions =
-                new java.util.ArrayList<>();
+                new ArrayList<>();
 
+        /*
+        * BOOKING
+        * Trọng số:
+        * 3.0 x số lần hoàn thành
+        */
         List<BookingRecommendationDTO> bookings =
                 bookingServiceClient
-                        .getCompletedBookingsForRecommendation(userId);
+                        .getCompletedBookingsForRecommendation(
+                                userId
+                        );
 
-        for (BookingRecommendationDTO booking : bookings) {
-
-                if (booking.getServiceId() == null
-                        || booking.getCompletedCount() == null
-                        || booking.getCompletedCount() <= 0) {
+        for (
+                BookingRecommendationDTO booking :
+                bookings
+        ) {
+                if (
+                booking.getServiceId() == null ||
+                booking.getCompletedCount() == null ||
+                booking.getCompletedCount() <= 0
+                ) {
                 continue;
                 }
 
                 double bookingWeight =
-                        booking.getCompletedCount() * 5.0;
+                        booking.getCompletedCount()
+                                * 3.0;
 
                 interactions.add(
                         new InteractionDataDTO(
                                 userId.intValue(),
-                                booking.getServiceId().intValue(),
+                                booking
+                                        .getServiceId()
+                                        .intValue(),
                                 InteractionType.BOOKING,
                                 bookingWeight
                         )
                 );
         }
 
+        /*
+        * FAVORITE
+        * Trọng số cố định: 2.0
+        */
         List<FavoriteRecommendationDTO> favorites =
                 favoriteServiceClient
-                        .getFavoriteServicesForRecommendation(userId);
+                        .getFavoriteServicesForRecommendation(
+                                userId
+                        );
 
-        for (FavoriteRecommendationDTO favorite : favorites) {
-
-                if (favorite.getServiceId() == null) {
+        for (
+                FavoriteRecommendationDTO favorite :
+                favorites
+        ) {
+                if (
+                favorite.getServiceId() == null
+                ) {
                 continue;
                 }
 
                 interactions.add(
                         new InteractionDataDTO(
                                 userId.intValue(),
-                                favorite.getServiceId().intValue(),
+                                favorite
+                                        .getServiceId()
+                                        .intValue(),
                                 InteractionType.FAVORITE,
-                                3.0
+                                2.0
                         )
                 );
         }
 
+        /*
+        * VIEW
+        * Mỗi bản ghi View hợp lệ có trọng số 1.0.
+        *
+        * Do backend đã chống trùng cùng user-service
+        * trong 30 phút nên refresh liên tục
+        * không tạo quá nhiều interaction.
+        */
+        List<ServiceView> views =
+                serviceViewRepository
+                        .findByUserId(
+                                userId
+                        );
+
+        for (
+                ServiceView view :
+                views
+        ) {
+                if (
+                view.getServiceId() == null
+                ) {
+                continue;
+                }
+
+                interactions.add(
+                        new InteractionDataDTO(
+                                userId.intValue(),
+                                view.getServiceId()
+                                        .intValue(),
+                                InteractionType.VIEW,
+                                1.0
+                        )
+                );
+        }
+
+        /*
+        * Search vẫn lấy để log/thống kê,
+        * nhưng không thêm vào interactions.
+        */
         List<SearchRecommendationDTO> searches =
                 searchServiceClient
-                        .getSearchHistoryForRecommendation(userId);
+                        .getSearchHistoryForRecommendation(
+                                userId
+                        );
 
         System.out.println(
                 "Interactions user=" + userId
-                        + ", booking=" + bookings.size()
-                        + ", favorite=" + favorites.size()
-                        + ", search=" + searches.size()
-                        + ", created=" + interactions.size()
+                        + ", booking="
+                        + bookings.size()
+                        + ", favorite="
+                        + favorites.size()
+                        + ", view="
+                        + views.size()
+                        + ", search="
+                        + searches.size()
+                        + ", created="
+                        + interactions.size()
         );
 
         return interactions;

@@ -1,5 +1,7 @@
 package com.search_service.controller;
 
+import java.util.List;
+
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -11,20 +13,14 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 
 import com.search_service.dto.SearchHistoryResponseDTO;
+import com.search_service.dto.SearchRecommendationDTO;
 import com.search_service.dto.SearchRequestDTO;
 import com.search_service.dto.SearchResultDTO;
-import com.search_service.dto.SearchRecommendationDTO;
-
 import com.search_service.service.SearchService;
 
 import lombok.RequiredArgsConstructor;
-
-import java.util.List;
-
 
 @RestController
 @RequestMapping("/api/search")
@@ -122,13 +118,11 @@ public class SearchController {
      * cho Recommendation Service.
      */
     @GetMapping("/internal/recommendation/{userId}")
-    public ResponseEntity<List<SearchRecommendationDTO>>
-            getSearchHistoryForRecommendation(
-                    @PathVariable Long userId) {
+    public ResponseEntity<List<SearchRecommendationDTO>> getSearchHistoryForRecommendation(
+            @PathVariable Long userId) {
 
         return ResponseEntity.ok(
                 searchService
-                        .getSearchHistoryForRecommendation(userId)
-        );
+                        .getSearchHistoryForRecommendation(userId));
     }
 }

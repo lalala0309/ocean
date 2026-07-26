@@ -8,14 +8,24 @@ import {
     Phone,
     ShieldCheck
 } from "lucide-react";
+
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
     getProfile,
     updateProfile,
     uploadAvatar,
-    uploadCover
+    uploadCover,
+    getRefundAccount,
+    updateRefundAccount
 } from "../../api/UserApi";
+
+import {
+    refreshRefundBankAccount,
+    refreshMyRefundBankAccounts,
+} from "../../api/PaymentRefundApi";
+
 export default function UserProfile() {
     const navigate = useNavigate();
     const mapGender = (g) => ({
@@ -99,6 +109,7 @@ export default function UserProfile() {
     const [showFullPhone, setShowFullPhone] = useState(false);
     const [basicForm, setBasicForm] = useState({ ...userData });
     const [loading, setLoading] = useState(false);
+    const [refundForm, setRefundForm] = useState({bankCode: "", accountNumber: "", accountName: "",});
     const [avatarFile, setAvatarFile] = useState(null);
     const [coverFile, setCoverFile] = useState(null);
 
@@ -116,6 +127,13 @@ export default function UserProfile() {
                 }
 
                 const d = await getProfile(token);
+
+                const authId = Number(localStorage.getItem("authId"));
+
+                const refund = await getRefundAccount(
+                    token,
+                    authId
+                );
 
                 const updated = {
                     full_name: d.fullName || localStorage.getItem("userName") || "",
@@ -152,6 +170,12 @@ export default function UserProfile() {
                 }));
                 setBasicForm(prev => ({ ...prev, ...updated }));
 
+                setRefundForm({
+                    bankCode: refund.bankCode || "",
+                    accountNumber: refund.accountNumber || "",
+                    accountName: refund.accountName || "",
+                });
+                
             } catch (err) {
                 if (err.response?.status === 401 || err.response?.status === 403) {
                     localStorage.clear();
@@ -283,6 +307,31 @@ export default function UserProfile() {
             setLoading(false);
         }
     };
+
+    const handleSaveRefundAccount = async () => {
+        try {
+            const token = localStorage.getItem("token");
+
+            await updateRefundAccount(token, {
+                bankCode: refundForm.bankCode,
+                accountNumber: refundForm.accountNumber,
+                accountName: refundForm.accountName,
+            });
+
+            // Đồng bộ tất cả refund đang WAITING_BANK_INFO
+            await refreshMyRefundBankAccounts();
+
+            alert("Đã cập nhật tài khoản hoàn tiền thành công.");
+        } catch (error) {
+            console.error(error);
+
+            alert(
+                error.response?.data?.message ||
+                "Cập nhật thất bại."
+            );
+        }
+    };
+
     return (
         <div className="w-full min-h-screen bg-[#f8fafc] text-navy pb-12">
 
@@ -508,6 +557,17 @@ export default function UserProfile() {
                             >
                                 Vi phạm & Cảnh báo
                             </button>
+
+                            <button
+                                onClick={() => setActiveTab("refund")}
+                                className={`py-2 px-3.5 font-bold text-xs transition-all rounded-md whitespace-nowrap ${
+                                    activeTab === "refund"
+                                        ? "bg-navy text-white shadow-xs"
+                                        : "text-teal hover:bg-sky/5"
+                                }`}
+                            >
+                                Tài khoản hoàn tiền
+                            </button>
                         </div>
 
                         {/* --- TAB 1: TRẠNG THÁI TÀI KHOẢN --- */}
@@ -621,8 +681,92 @@ export default function UserProfile() {
                                 </div>
                             </div>
                         )}
-                    </div>
 
+                        {/* --- TAB 4: TÀI KHOẢN HOÀN TIỀN --- */}
+                        {activeTab === "refund" && (
+                            <div className="bg-white border border-sky/15 rounded-xl p-5 shadow-xs animate-fadeIn">
+                                <div className="border-b border-sky/10 pb-3">
+                                    <h3 className="text-sm font-black text-navy">
+                                        Tài khoản nhận hoàn tiền
+                                    </h3>
+
+                                    <p className="text-[11px] text-navy/50 mt-1 leading-relaxed">
+                                        Tài khoản này sẽ được Ocean sử dụng khi hoàn tiền cho
+                                        các đơn đã thanh toán trực tuyến.
+                                    </p>
+                                </div>
+
+                                <div className="mt-4 space-y-3 text-[11px]">
+                                    <div>
+                                        <label className="text-[9px] font-bold text-teal uppercase block mb-1">
+                                            Ngân hàng
+                                        </label>
+
+                                        <input
+                                            type="text"
+                                            value={refundForm.bankCode}
+                                            onChange={(e) =>
+                                                setRefundForm({
+                                                    ...refundForm,
+                                                    bankCode: e.target.value,
+                                                })
+                                            }
+                                            placeholder="Ví dụ: BIDV"
+                                            className="w-full bg-slate-50 border border-sky/20 rounded-lg p-2.5 text-navy font-semibold focus:outline-none focus:border-teal"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[9px] font-bold text-teal uppercase block mb-1">
+                                            Số tài khoản
+                                        </label>
+
+                                        <input
+                                            type="text"
+                                            value={refundForm.accountNumber}
+                                            onChange={(e) =>
+                                                setRefundForm({
+                                                    ...refundForm,
+                                                    accountNumber: e.target.value,
+                                                })
+                                            }
+                                            placeholder="Nhập số tài khoản"
+                                            className="w-full bg-slate-50 border border-sky/20 rounded-lg p-2.5 text-navy font-semibold focus:outline-none focus:border-teal"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="text-[9px] font-bold text-teal uppercase block mb-1">
+                                            Tên chủ tài khoản
+                                        </label>
+
+                                        <input
+                                            type="text"
+                                            value={refundForm.accountName}
+                                            onChange={(e) =>
+                                                setRefundForm({
+                                                    ...refundForm,
+                                                    accountName: e.target.value.toUpperCase(),
+                                                })
+                                            }
+                                            placeholder="NGUYEN VAN A"
+                                            className="w-full bg-slate-50 border border-sky/20 rounded-lg p-2.5 text-navy font-semibold uppercase focus:outline-none focus:border-teal"
+                                        />
+                                    </div>
+
+                                    <div className="flex justify-end pt-2">
+                                        <button
+                                            type="button"
+                                            onClick={handleSaveRefundAccount}
+                                            className="bg-navy hover:bg-teal text-white text-[11px] font-bold px-5 py-2.5 rounded-lg transition-colors"
+                                        >
+                                            Lưu tài khoản
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

@@ -23,7 +23,10 @@ import com.auth_service.dto.UpdateUserInfoRequestDTO;
 import com.auth_service.dto.UserInfoResponseDTO;
 import com.auth_service.dto.UserResponseDTO;
 import com.auth_service.service.UserService;
+import com.auth_service.dto.UpdateRefundAccountRequest;
+import com.auth_service.dto.RefundAccountResponse;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -120,10 +123,47 @@ public class UserController {
         }
     }
 
+    @PutMapping("/refund-account")
+    public ResponseEntity<?> updateRefundAccount(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody UpdateRefundAccountRequest request) {
+
+        try {
+            if (userDetails == null) {
+                return ResponseEntity.status(401)
+                        .body(Map.of("error", "Chưa đăng nhập"));
+            }
+
+            ProfileResponseDTO profile =
+                    userService.getProfile(userDetails.getUsername());
+
+            userService.updateRefundAccount(
+                    profile.getAuthId(),
+                    request);
+
+            return ResponseEntity.ok(
+                    Map.of(
+                            "message",
+                            "Cập nhật tài khoản nhận hoàn tiền thành công"));
+
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("error", e.getMessage()));
+        }
+    }
+
     @GetMapping("/internal/{authId}")
     public ResponseEntity<UserInfoResponseDTO> getUserInfoById(
             @PathVariable Long authId) {
         return ResponseEntity.ok(userService.getUserInfoById(authId));
+    }
+
+    @GetMapping("/internal/{authId}/refund-account")
+    public ResponseEntity<RefundAccountResponse> getRefundAccount(
+            @PathVariable Long authId) {
+
+        return ResponseEntity.ok(
+                userService.getRefundAccount(authId));
     }
 
     @PutMapping("/internal/{authId}")

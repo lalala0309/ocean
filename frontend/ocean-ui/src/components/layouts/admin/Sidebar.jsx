@@ -1,4 +1,4 @@
-import { Layers, LayoutDashboard, LogOut, ShieldAlert, Store, Users } from "lucide-react";
+import { Layers, LayoutDashboard, LogOut, ShieldAlert, Store, Users, Wallet } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 
 import Logo from "../../../assets/images/logo.png";
@@ -19,6 +19,7 @@ const Sidebar = () => {
     { path: "/admin/services", label: "Quản lý loại dịch vụ", icon: <Layers size={17} /> },
     { path: "/admin/approvals", label: "Duyệt đối tác", icon: <Store size={17} /> },
     { path: "/admin/complaints", label: "Quản lý khiếu nại", icon: <ShieldAlert size={17} /> },
+    { path: "/admin/refunds", label: "Quản lý hoàn tiền", icon: <Wallet size={17} /> },
   ];
 
   return (

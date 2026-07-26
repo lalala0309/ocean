@@ -10,6 +10,7 @@ import {
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createBooking, getCustomerReputation, } from "../../api/BookingApi";
+import PaymentQrModal from "../../components/payment/PaymentQrModal";
 import { useAuth } from "../../context/AuthContext";
 
 const PAYMENT_METHODS = [
@@ -202,6 +203,9 @@ export default function BookingPage() {
         && hasValidBookingData
         && !submitting;
     const [bookingResult, setBookingResult] = useState(null);
+
+    const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+
     const handleSubmit = async () => {
         if (!hasValidBookingData) {
             alert(
@@ -339,16 +343,38 @@ export default function BookingPage() {
                     <p className="text-[10px] text-[#587C8D]">
                         Hệ thống sẽ chỉ đường đến vị trí của bạn khi nhà cung cấp xác nhận đơn.
                     </p>
-                    <button
-                        onClick={() =>
-                            navigate(`/user/booking-detail/${bookingResult.bookingId}`)
-                        }
-                        className="w-full py-3 bg-[#2F416D] text-white font-bold text-sm rounded-sm hover:bg-[#2F416D]/90 transition-all"
-                    >
-                        Xem chi tiết đơn đặt
-                    </button>
+                    <div className="space-y-2">
+
+                        {payMethod === "SEPAY" && (
+                            <button
+                                type="button"
+                                onClick={() => setPaymentModalOpen(true)}
+                                className="w-full rounded-sm bg-red-500 py-3 text-sm font-bold text-white transition hover:bg-red-600"
+                            >
+                                Thanh toán ngay
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            onClick={() =>
+                                navigate(`/user/booking-detail/${bookingResult.bookingId}`)
+                            }
+                            className="w-full rounded-sm bg-[#2F416D] py-3 text-sm font-bold text-white transition hover:bg-[#2F416D]/90"
+                        >
+                            Xem chi tiết đơn đặt
+                        </button>
+
+                    </div>
                 </div>
             </div>
+
+            <PaymentQrModal
+                open={paymentModalOpen}
+                bookingId={bookingResult?.bookingId}
+                onClose={() => setPaymentModalOpen(false)}
+            />
+
         </div>
     );
 

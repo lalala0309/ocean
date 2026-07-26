@@ -24,6 +24,7 @@ import apiClient from "../../api/ApiClient";
 import { createStoreCustomerRoom } from "../../api/ChatApi";
 import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";
+import { recordServiceView } from "../../api/RecommendationApi";
 import {
     getReviewsByServiceId, markReviewHelpful,
     unmarkReviewHelpful
@@ -152,7 +153,6 @@ const getDiscountEndAt = (pkg) => {
     }
 
     const endAt = new Date(rawValue);
-
     return Number.isNaN(endAt.getTime())
         ? null
         : endAt;
@@ -284,6 +284,50 @@ export default function ServiceDetail() {
 
                 setServiceDetail(data);
 
+                /*
+                * Chỉ ghi nhận VIEW khi:
+                * - tải dịch vụ thành công;
+                * - người dùng đã đăng nhập;
+                * - có userId;
+                * - có serviceId hợp lệ.
+                *
+                * Backend chịu trách nhiệm chống trùng 30 phút.
+                */
+                const currentUserId =
+                    user?.authId ??
+                    localStorage.getItem("authId");
+
+                const viewedServiceId =
+                    data?.serviceId ??
+                    id;
+
+                if (
+                    currentUserId &&
+                    viewedServiceId
+                ) {
+                    try {
+                        const viewResult =
+                            await recordServiceView(
+                                currentUserId,
+                                viewedServiceId
+                            );
+
+                        console.log(
+                            "RECORD SERVICE VIEW:",
+                            viewResult
+                        );
+                    } catch (viewError) {
+                        /*
+                        * VIEW lỗi không được làm hỏng
+                        * việc hiển thị trang chi tiết.
+                        */
+                        console.error(
+                            "Record service view failed:",
+                            viewError
+                        );
+                    }
+                }
+
                 if (data.providerId) {
                     const providerData =
                         await getPublicProviderProfile(
@@ -346,7 +390,7 @@ export default function ServiceDetail() {
         if (id) {
             fetchService();
         }
-    }, [id]);
+    }, [id, user?.authId]);
 
     useEffect(() => {
         const loadFavoriteStatus = async () => {
