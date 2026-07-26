@@ -21,7 +21,21 @@ public class BookingDetailResponse {
     private String note;
 
     private BigDecimal basePrice;
+
+    private Boolean hasDiscount;
+
+    private String discountScope;
+
+    private String discountType;
+
+    private BigDecimal discountValue;
+
+    private BigDecimal discountAmount;
+
+    private BigDecimal finalPrice;
+
     private BigDecimal extraFee;
+
     private BigDecimal totalPrice;
 
     // Provider
@@ -70,8 +84,7 @@ public class BookingDetailResponse {
     private Boolean hasComplaint;
     private Long complaintId;
 
-
-    //booking arrival
+    // booking arrival
     private LocalDateTime arrivalReportedAt;
     private LocalDateTime arrivalWaitingDeadline;
 

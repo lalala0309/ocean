@@ -25,40 +25,51 @@ public class TrackingRedisService {
         return "tracking:booking:" + bookingId;
     }
 
+    /**
+     * Lưu kết quả GPS mới nhất đã được Map Service xử lý.
+     *
+     * Redis không quyết định arrivalAllowed. MapTrackingService quyết định,
+     * sau đó lưu toàn bộ kết quả vào Redis để:
+     * - khôi phục marker khi reload;
+     * - kiểm tra lại khi bấm báo đã đến;
+     * - không phụ thuộc WebSocket đang kết nối hay không.
+     */
     public void saveLatestLocation(
-            TrackingLocationDTO location
-    ) {
+            TrackingLocationDTO location) {
+        if (location == null
+                || location.getBookingId() == null) {
+            throw new IllegalArgumentException(
+                    "Dữ liệu GPS lưu Redis không hợp lệ");
+        }
+
         try {
-            String json =
-                    objectMapper.writeValueAsString(location);
+            String json = objectMapper.writeValueAsString(
+                    location);
 
             stringRedisTemplate
                     .opsForValue()
                     .set(
-                            redisKey(location.getBookingId()),
+                            redisKey(
+                                    location.getBookingId()),
                             json,
                             Duration.ofMinutes(
-                                    redisTtlMinutes
-                            )
-                    );
-
+                                    redisTtlMinutes));
         } catch (Exception e) {
             throw new RuntimeException(
                     "Không thể lưu GPS vào Redis",
-                    e
-            );
+                    e);
         }
     }
 
-    public String getLatestLocation(Long bookingId) {
+    public String getLatestLocation(
+            Long bookingId) {
         return stringRedisTemplate
                 .opsForValue()
                 .get(redisKey(bookingId));
     }
 
     public TrackingLocationDTO getLatestLocationObject(
-            Long bookingId
-    ) {
+            Long bookingId) {
         String json = getLatestLocation(bookingId);
 
         if (json == null || json.isBlank()) {
@@ -68,19 +79,17 @@ public class TrackingRedisService {
         try {
             return objectMapper.readValue(
                     json,
-                    TrackingLocationDTO.class
-            );
+                    TrackingLocationDTO.class);
         } catch (Exception e) {
             throw new RuntimeException(
                     "Không thể đọc dữ liệu GPS từ Redis",
-                    e
-            );
+                    e);
         }
     }
 
-    public void deleteTracking(Long bookingId) {
+    public void deleteTracking(
+            Long bookingId) {
         stringRedisTemplate.delete(
-                redisKey(bookingId)
-        );
+                redisKey(bookingId));
     }
 }

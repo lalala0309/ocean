@@ -8,7 +8,6 @@ import {
     ImageOff,
     MapPinned,
     MessageCircle,
-    Smartphone,
     Star,
     Wallet,
     X,
@@ -104,15 +103,13 @@ const STATUS_CONFIG = {
 const STEPS = ["Chờ xác nhận", "Đang thực hiện", "Hoàn thành"];
 
 const PAY_LABEL = {
-    cod: "Thanh toán khi hoàn thành",
-    momo: "Ví MoMo",
-    bank: "Chuyển khoản ngân hàng",
+    CASH: "Thanh toán khi hoàn thành",
+    SEPAY: "Chuyển khoản ngân hàng qua SePay",
 };
 
 const PAY_ICON = {
-    cod: Wallet,
-    momo: Smartphone,
-    bank: CreditCard,
+    CASH: Wallet,
+    SEPAY: CreditCard,
 };
 
 export default function BookingDetailPage() {
@@ -501,10 +498,11 @@ export default function BookingDetailPage() {
 
     const paymentMethod =
         String(
-            booking.paymentMethod || "cod"
+            booking.paymentMethod || "CASH"
         )
             .trim()
-            .toLowerCase();
+            .toUpperCase();
+
     const PayIcon = PAY_ICON[paymentMethod] || Wallet;
 
     const colorMap = {
@@ -517,7 +515,37 @@ export default function BookingDetailPage() {
     const proofImages = booking.proofImageUrls?.length > 0
         ? booking.proofImageUrls.map(resolveImageUrl)
         : [];
+    const originalPrice = Number(
+        booking.basePrice ?? 0
+    );
 
+    const finalPrice = Number(
+        booking.finalPrice
+        ?? booking.totalPrice
+        ?? originalPrice
+    );
+
+    const extraFee = Number(
+        booking.extraFee ?? 0
+    );
+
+    const totalPrice = Number(
+        booking.totalPrice
+        ?? finalPrice + extraFee
+    );
+
+    const discountAmount = Number(
+        booking.discountAmount
+        ?? Math.max(
+            0,
+            originalPrice - finalPrice
+        )
+    );
+
+    const hasDiscount =
+        Boolean(booking.hasDiscount)
+        && discountAmount > 0
+        && originalPrice > finalPrice;
 
     const isWaitingCustomerConfirm =
         booking.status === "COMPLETION_CONFIRMING";
@@ -712,7 +740,7 @@ export default function BookingDetailPage() {
                     <span className="font-semibold text-sm text-[#587C8D]">Chi tiết đơn dịch vụ</span>
 
                     <span className="ml-auto text-[10px] font-mono text-[#587C8D] bg-[#F5EFEB] px-2 py-1 rounded-sm border border-[#CBD9E6]">
-                        #{booking.bookingId}
+                        Mã đơn: #SO{booking.bookingId}
                     </span>
                 </div>
             </div>
@@ -804,6 +832,21 @@ export default function BookingDetailPage() {
                                 {booking.packageName && (
                                     <span className="text-[10px] px-2 py-0.5 bg-[#F5EFEB] border border-[#CBD9E6] rounded-sm text-[#2F416D] font-semibold">
                                         {booking.packageName}
+                                    </span>
+                                )}
+                                {hasDiscount && (
+                                    <span
+                                        className="
+            rounded-sm
+            border border-red-200
+            bg-red-50
+            px-2 py-0.5
+            text-[10px]
+            font-bold
+            text-red-600
+        "
+                                    >
+                                        Đã áp dụng ưu đãi
                                     </span>
                                 )}
                                 {booking.serviceCategoryName && (
@@ -1196,29 +1239,114 @@ export default function BookingDetailPage() {
 
                 {/* ── Payment ────────────────────────────────────────────── */}
                 <div className="bg-white rounded-sm border border-[#CBD9E6] shadow-sm px-6 py-5">
-                    <p className="text-xs font-bold text-[#2F416D] mb-3">Thanh toán</p>
+                    <div className="mb-4 flex items-start justify-between gap-4">
+                        <div>
+                            <p className="text-xs font-bold text-[#2F416D]">
+                                Thanh toán
+                            </p>
 
-                    <div className="flex items-center gap-2 mb-4 text-xs text-[#587C8D]">
-                        <PayIcon size={14} />
-                        <span>
-                            {PAY_LABEL[paymentMethod]
-                                || "Chưa xác định"}
-                        </span>
+                            <div className="mt-2 flex items-center gap-2 text-xs text-[#587C8D]">
+                                <PayIcon size={14} />
+
+                                <span>
+                                    {PAY_LABEL[paymentMethod]
+                                        || "Chưa xác định"}
+                                </span>
+                            </div>
+                        </div>
+
+                        {hasDiscount && (
+                            <span
+                                className="
+                    shrink-0
+                    rounded-sm
+                    border border-red-200
+                    bg-red-50
+                    px-2.5 py-1
+                    text-[10px]
+                    font-bold
+                    text-red-600
+                "
+                            >
+                                Đã giảm {formatVND(discountAmount)}
+                            </span>
+                        )}
                     </div>
 
                     <div className="space-y-2 text-xs">
-                        <div className="flex justify-between">
-                            <span className="text-[#587C8D]">Giá dịch vụ</span>
-                            <span className="font-semibold text-[#2F416D]">{formatVND(booking.basePrice)}</span>
+                        <div className="flex justify-between gap-4">
+                            <span className="text-[#587C8D]">
+                                Giá gốc dịch vụ
+                            </span>
+
+                            <span
+                                className={
+                                    hasDiscount
+                                        ? "font-semibold text-gray-400 line-through"
+                                        : "font-semibold text-[#2F416D]"
+                                }
+                            >
+                                {formatVND(originalPrice)}
+                            </span>
                         </div>
-                        <div className="flex justify-between">
-                            <span className="text-[#587C8D]">Phí phát sinh</span>
-                            <span className="font-semibold text-[#2F416D]">{formatVND(booking.extraFee || 0)}</span>
+
+                        {hasDiscount && (
+                            <>
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-[#587C8D]">
+                                        Loại ưu đãi
+                                    </span>
+
+                                    <span className="font-semibold text-[#2F416D]">
+                                        {booking.discountType === "PERCENT"
+                                            ? `Giảm ${Number(
+                                                booking.discountValue ?? 0
+                                            ).toLocaleString("vi-VN")}%`
+                                            : booking.discountType === "FIXED_AMOUNT"
+                                                ? "Giảm theo số tiền"
+                                                : "Ưu đãi từ nhà cung cấp"}
+                                    </span>
+                                </div>
+
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-[#587C8D]">
+                                        Số tiền được giảm
+                                    </span>
+
+                                    <span className="font-bold text-red-500">
+                                        -{formatVND(discountAmount)}
+                                    </span>
+                                </div>
+
+                                <div className="flex justify-between gap-4">
+                                    <span className="text-[#587C8D]">
+                                        Giá sau ưu đãi
+                                    </span>
+
+                                    <span className="font-bold text-[#2F416D]">
+                                        {formatVND(finalPrice)}
+                                    </span>
+                                </div>
+                            </>
+                        )}
+
+                        <div className="flex justify-between gap-4">
+                            <span className="text-[#587C8D]">
+                                Phí phát sinh
+                            </span>
+
+                            <span className="font-semibold text-[#2F416D]">
+                                {formatVND(extraFee)}
+                            </span>
                         </div>
-                        <div className="border-t border-[#F5EFEB] pt-2 flex justify-between items-baseline">
-                            <span className="text-[#587C8D] font-semibold">Tổng thanh toán</span>
+
+                        <div className="border-t border-[#F5EFEB] pt-3 flex justify-between items-baseline gap-4">
+                            <span className="font-semibold text-[#587C8D]">
+                                Tổng thanh toán
+                            </span>
+
                             <span className="text-2xl font-black text-red-500">
-                                {formatVND(booking.totalPrice)}
+                                {formatVND(totalPrice)}
                             </span>
                         </div>
                     </div>
@@ -1249,7 +1377,7 @@ export default function BookingDetailPage() {
                                 disabled:opacity-40
                             "
                         >
-                            <CheckCircle2 size={16} />
+
                             Xác nhận hoàn thành dịch vụ
                         </button>
                     )
@@ -1611,7 +1739,7 @@ export default function BookingDetailPage() {
                                 <div className="flex justify-between">
                                     <span>Tổng thanh toán</span>
                                     <span className="font-black text-red-500 text-base">
-                                        {formatVND(booking.totalPrice)}
+                                        {formatVND(totalPrice)}
                                     </span>
                                 </div>
                                 <div className="flex justify-between">

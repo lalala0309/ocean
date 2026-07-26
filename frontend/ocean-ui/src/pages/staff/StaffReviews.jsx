@@ -12,38 +12,38 @@ import { useAuth } from "../../context/AuthContext";
 
 
 export default function StaffReviews() {
-const { user } = useAuth();
+    const { user } = useAuth();
     const [reviews, setReviews] = useState([]);
     const totalReviews = reviews.length;
 
 
     const formatReviewDate = (date) => {
-    if (!date) return "";
+        if (!date) return "";
 
-    return new Date(date).toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-    });
-};
-useEffect(() => {
-  const loadStaffReviews = async () => {
-    try {
-      const token = localStorage.getItem("token");
-      const staffUserId = user?.authId || localStorage.getItem("authId");
+        return new Date(date).toLocaleDateString("vi-VN", {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+        });
+    };
+    useEffect(() => {
+        const loadStaffReviews = async () => {
+            try {
+                const token = localStorage.getItem("token");
+                const staffUserId = user?.authId || localStorage.getItem("authId");
 
-      if (!staffUserId) return;
+                if (!staffUserId) return;
 
-      const data = await getStaffReviews(token, staffUserId);
-      setReviews(data || []);
-    } catch (error) {
-      console.error("LOAD STAFF REVIEWS ERROR", error);
-      setReviews([]);
-    }
-  };
+                const data = await getStaffReviews(token, staffUserId);
+                setReviews(data || []);
+            } catch (error) {
+                console.error("LOAD STAFF REVIEWS ERROR", error);
+                setReviews([]);
+            }
+        };
 
-  loadStaffReviews();
-}, [user?.authId]);
+        loadStaffReviews();
+    }, [user?.authId]);
 
     // Quản lý trạng thái bộ lọc sao và trạng thái phản hồi
     const [selectedStars, setSelectedStars] = useState("all"); // "all", "5", "4", "3", "2", "1"
@@ -60,12 +60,12 @@ useEffect(() => {
     });
 
     const averageRating =
-    reviews.length === 0
-        ? 0
-        : (
-              reviews.reduce((sum, review) => sum + review.rating, 0) /
-              reviews.length
-          ).toFixed(1);
+        reviews.length === 0
+            ? 0
+            : (
+                reviews.reduce((sum, review) => sum + review.rating, 0) /
+                reviews.length
+            ).toFixed(1);
 
     return (
         <div className="space-y-2 max-w-7xl mx-auto px-4 bg-[#F5EFEB]/30 rounded-2xl select-none animate-in fade-in duration-300">
@@ -83,9 +83,9 @@ useEffect(() => {
                 <div className="flex items-center gap-3 bg-white border border-[#CBD9E6]/60 rounded-xl px-3 py-1.5 shadow-sm shrink-0">
                     <div className="text-right">
                         <span className="text-[9px] font-extrabold uppercase text-[#587C8D] block">Điểm trung bình</span>
-                      <span className="text-sm font-black text-[#2F416D]">
-    {averageRating} / 5.0
-</span>
+                        <span className="text-sm font-black text-[#2F416D]">
+                            {averageRating} / 5.0
+                        </span>
                     </div>
                     <div className="rounded-lg p-2 text-amber-600">
                         <Star size={16} fill="currentColor" className="stroke-amber-600" />
@@ -129,21 +129,19 @@ useEffect(() => {
                                     <button
                                         key={starTab.id}
                                         onClick={() => setSelectedStars(starTab.id)}
-                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all duration-200 ${
-                                            isActive
-                                            ? "bg-[#2F416D] text-white shadow-sm scale-[1.02]"
-                                            : "bg-[#F5EFEB] text-[#587C8D] hover:bg-[#CBD9E6]/40"
-                                        }`}
+                                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all duration-200 ${isActive
+                                                ? "bg-[#2F416D] text-white shadow-sm scale-[1.02]"
+                                                : "bg-[#F5EFEB] text-[#587C8D] hover:bg-[#CBD9E6]/40"
+                                            }`}
                                     >
                                         <span>{starTab.label}</span>
                                         {starTab.id !== "all" && (
                                             <Star
                                                 size={11}
-                                                className={`transition-colors ${
-                                                    isActive
-                                                    ? "fill-yellow-400 text-yellow-400"
-                                                    : "text-[#587C8D]"
-                                                }`}
+                                                className={`transition-colors ${isActive
+                                                        ? "fill-yellow-400 text-yellow-400"
+                                                        : "text-[#587C8D]"
+                                                    }`}
                                             />
                                         )}
                                     </button>
@@ -166,11 +164,10 @@ useEffect(() => {
                                 <button
                                     key={statusTab.id}
                                     onClick={() => setSelectedStatus(statusTab.id)}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 ${
-                                        selectedStatus === statusTab.id
-                                        ? "bg-[#2F416D] text-white shadow-sm scale-[1.02]"
-                                        : "bg-[#F5EFEB] text-[#587C8D] hover:bg-[#CBD9E6]/40"
-                                    }`}
+                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all duration-200 ${selectedStatus === statusTab.id
+                                            ? "bg-[#2F416D] text-white shadow-sm scale-[1.02]"
+                                            : "bg-[#F5EFEB] text-[#587C8D] hover:bg-[#CBD9E6]/40"
+                                        }`}
                                 >
                                     {statusTab.label}
                                 </button>
@@ -204,17 +201,17 @@ useEffect(() => {
                                         {/* 1. Người gửi & số sao */}
                                         <div className="flex items-center justify-between gap-2">
                                             <div className="flex items-center gap-2.5">
-<div className="w-9 h-9 rounded-full bg-[#2F416D] text-white flex items-center justify-center font-black text-sm shrink-0">
-    {(review.customerName || "K").charAt(0).toUpperCase()}
-</div>
+                                                <div className="w-9 h-9 rounded-full bg-[#2F416D] text-white flex items-center justify-center font-black text-sm shrink-0">
+                                                    {(review.customerName || "K").charAt(0).toUpperCase()}
+                                                </div>
                                                 <div>
                                                     <div className="flex items-center gap-1.5">
                                                         <h3 className="font-extrabold text-xs sm:text-sm text-[#2F416D]">{review.customerName}</h3>
                                                         <span className="text-[9px] font-bold uppercase text-[#587C8D] bg-[#F5EFEB] px-1.5 py-0.5 rounded">
-                                                            Mã đơn: SO-{review.bookingId}
+                                                            Mã đơn: #SO{review.bookingId}
                                                         </span>
                                                     </div>
-                                                                                                   </div>
+                                                </div>
                                             </div>
 
                                             {/* Số sao nhận được */}
@@ -249,7 +246,7 @@ useEffect(() => {
 
                                     {/* Mốc thời gian đặt bên dưới cùng cột trái */}
                                     <div className="flex items-center gap-1 text-[10px] font-bold text-slate-400 pt-1.5 border-t border-slate-100/60">
-                                       {formatReviewDate(review.createdAt)}
+                                        {formatReviewDate(review.createdAt)}
                                     </div>
                                 </div>
 
@@ -264,23 +261,23 @@ useEffect(() => {
                                         </div>
                                         <div className="flex items-center gap-2.5 bg-[#F5EFEB]/50 border border-[#CBD9E6]/40 p-2 rounded-xl">
                                             <div className="w-14 h-14 rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-100 shrink-0">
-                                              <img
-  src={review.serviceImage?.startsWith("http") ? review.serviceImage : `http://localhost:8080${review.serviceImage}`}
-  alt="Gói dịch vụ"
-  className="w-full h-full object-cover"
-/>
+                                                <img
+                                                    src={review.serviceImage?.startsWith("http") ? review.serviceImage : `http://localhost:8080${review.serviceImage}`}
+                                                    alt="Gói dịch vụ"
+                                                    className="w-full h-full object-cover"
+                                                />
                                             </div>
-                                          <div className="min-w-0 flex-1">
+                                            <div className="min-w-0 flex-1">
 
-    <p className="text-[11px] font-extrabold text-[#2F416D] leading-tight">
-        {review.serviceName}
-    </p>
+                                                <p className="text-[11px] font-extrabold text-[#2F416D] leading-tight">
+                                                    {review.serviceName}
+                                                </p>
 
-    <p className="text-[10px] text-[#587C8D] font-bold mt-0.5">
-        {review.packageName}
-    </p>
+                                                <p className="text-[10px] text-[#587C8D] font-bold mt-0.5">
+                                                    {review.packageName}
+                                                </p>
 
-</div>
+                                            </div>
                                         </div>
                                     </div>
 
@@ -291,23 +288,23 @@ useEffect(() => {
                                             <span>Ảnh nghiệm thu của khách:</span>
                                         </div>
 
-{review.reviewImages && review.reviewImages.length > 0 ? (
-  <div className="grid grid-cols-5 gap-2">
-    {review.reviewImages.map((imgUrl, idx) => (
-      <div key={idx} className="aspect-square rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-50 relative group">
-        <img
-          src={imgUrl.startsWith("http") ? imgUrl : `http://localhost:8080${imgUrl}`}
-          alt={`Ảnh đánh giá ${idx + 1}`}
-          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-        />
-      </div>
-    ))}
-  </div>
-) : (
-  <div className="text-[10px] font-extrabold text-slate-400 bg-slate-50 border border-dashed border-[#CBD9E6] rounded-xl py-3 text-center">
-    Khách hàng không đính kèm hình ảnh
-  </div>
-)}
+                                        {review.reviewImages && review.reviewImages.length > 0 ? (
+                                            <div className="grid grid-cols-5 gap-2">
+                                                {review.reviewImages.map((imgUrl, idx) => (
+                                                    <div key={idx} className="aspect-square rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-50 relative group">
+                                                        <img
+                                                            src={imgUrl.startsWith("http") ? imgUrl : `http://localhost:8080${imgUrl}`}
+                                                            alt={`Ảnh đánh giá ${idx + 1}`}
+                                                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                        />
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="text-[10px] font-extrabold text-slate-400 bg-slate-50 border border-dashed border-[#CBD9E6] rounded-xl py-3 text-center">
+                                                Khách hàng không đính kèm hình ảnh
+                                            </div>
+                                        )}
                                     </div>
 
                                 </div>

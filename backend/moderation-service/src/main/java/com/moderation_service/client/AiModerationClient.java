@@ -9,14 +9,19 @@ import com.moderation_service.dto.ai.AiImageScanResponseDTO;
 import com.moderation_service.dto.ai.AiTextScanRequestDTO;
 import com.moderation_service.dto.ai.AiTextScanResponseDTO;
 
-@FeignClient(name = "ai-moderation-service", url = "${ai-moderation.url:http://localhost:9000}")
+@FeignClient(
+        name = "ai-moderation-service",
+        url = "${ai-moderation.url:http://localhost:9000}"
+)
 public interface AiModerationClient {
 
     @PostMapping("/ai/moderation/text/scan")
     AiTextScanResponseDTO scanText(
-            @RequestBody AiTextScanRequestDTO request);
+            @RequestBody AiTextScanRequestDTO request
+    );
 
-    @PostMapping("/ai/moderation/image/scan")
+    @PostMapping("/ai/moderation/image/url")
     AiImageScanResponseDTO scanImage(
-            @RequestBody AiImageScanRequestDTO request);
+            @RequestBody AiImageScanRequestDTO request
+    );
 }

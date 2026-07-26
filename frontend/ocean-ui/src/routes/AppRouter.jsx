@@ -10,7 +10,6 @@ import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
 import ProviderStore from "../pages/user/ProviderStore";
 
-
 import ForgotPassword from "../pages/public/ForgotPassword";
 import Index from "../pages/public/Index";
 import Login from "../pages/public/Login";

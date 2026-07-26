@@ -5,7 +5,6 @@ import {
     CreditCard,
     PenLine,
     ShieldCheck,
-    Smartphone,
     Wallet
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -14,18 +13,28 @@ import { createBooking, getCustomerReputation, } from "../../api/BookingApi";
 import { useAuth } from "../../context/AuthContext";
 
 const PAYMENT_METHODS = [
-    { id: "cod", label: "Thanh toán khi hoàn thành", icon: Wallet, desc: "Trả tiền mặt sau khi nhân viên hoàn tất" },
-    { id: "momo", label: "Ví MoMo", icon: Smartphone, desc: "Thanh toán qua ví điện tử MoMo" },
-    { id: "bank", label: "Chuyển khoản ngân hàng", icon: CreditCard, desc: "ATM / Internet Banking / QR Code" },
+    {
+        id: "CASH",
+        label: "Thanh toán khi hoàn thành",
+        icon: Wallet,
+        desc: "Trả tiền mặt sau khi dịch vụ hoàn tất",
+    },
+    {
+        id: "SEPAY",
+        label: "Chuyển khoản ngân hàng",
+        icon: CreditCard,
+        desc: "Quét mã QR và chuyển khoản qua SePay",
+    },
 ];
 
 export default function BookingPage() {
     useEffect(() => {
-            window.scrollTo(0, 0);
-        }, []);
+        window.scrollTo(0, 0);
+    }, []);
     const navigate = useNavigate();
     const { state } = useLocation();
     const { user, location } = useAuth();
+    const [submitting, setSubmitting] = useState(false);
 
     const {
         serviceId,
@@ -38,25 +47,74 @@ export default function BookingPage() {
         packageId,
         packageName,
         packageDescription,
+
         packagePrice,
+        finalPrice,
+
+        hasDiscount: stateHasDiscount,
+        discountScope,
+        discountType,
+        discountValue,
+        discountAmount: stateDiscountAmount,
 
         serviceCategoryName,
         durationMinutes,
 
-        shopDiscount,
-
         note,
-        finalPrice
     } = state || {};
 
+    console.log("=== BOOKING STATE ===");
+    console.log("Toàn bộ state:", state);
+    console.log("packageId:", packageId);
+    console.log("packageName:", packageName);
+    console.log("packagePrice:", packagePrice);
+    console.log("finalPrice:", finalPrice);
+    console.log("hasDiscount:", stateHasDiscount);
+    console.log("discountType:", discountType);
+    console.log("discountValue:", discountValue);
+    console.log("discountAmount:", stateDiscountAmount);
+    const parsePrice = (value) => {
+        if (
+            value === null
+            || value === undefined
+            || value === ""
+        ) {
+            return 0;
+        }
 
-    const shopDiscountPercent = shopDiscount || 0;
-    const priceNum =
-        Number(
-            String(
-                finalPrice || 0
-        ).replace(/\D/g, "")
-    ) || 0;
+        if (typeof value === "number") {
+            return Number.isFinite(value)
+                ? value
+                : 0;
+        }
+
+        const parsedValue = Number(
+            String(value).replace(/\D/g, "")
+        );
+
+        return Number.isFinite(parsedValue)
+            ? parsedValue
+            : 0;
+    };
+
+    const originalPrice = parsePrice(packagePrice);
+
+    const discountedPrice = parsePrice(finalPrice);
+
+    const hasDiscount =
+        Boolean(stateHasDiscount)
+        && originalPrice > discountedPrice
+        && discountedPrice >= 0;
+
+    const totalFinal =
+        hasDiscount
+            ? discountedPrice
+            : originalPrice;
+
+    const discountAmount =
+        hasDiscount
+            ? originalPrice - totalFinal
+            : 0;
 
     // THÔNG TIN LIÊN HỆ: Lấy tự động từ Database
     const [name, setName] = useState("");
@@ -92,11 +150,12 @@ export default function BookingPage() {
 
                 setReputation(data);
 
-                if (
-                    data?.codAllowed === false
-                    && payMethod === "cod"
-                ) {
-                    setPayMethod("bank");
+                if (data?.codAllowed === false) {
+                    setPayMethod((currentMethod) =>
+                        currentMethod === "CASH"
+                            ? "SEPAY"
+                            : currentMethod
+                    );
                 }
             } catch (error) {
                 console.error(
@@ -116,7 +175,7 @@ export default function BookingPage() {
         loadReputation();
     }, [user?.authId]);
 
-    const [payMethod, setPayMethod] = useState("cod");
+    const [payMethod, setPayMethod] = useState("CASH");
     const [reputation, setReputation] = useState(null);
     const [reputationLoading, setReputationLoading] = useState(true);
     const [bookingError, setBookingError] = useState("");
@@ -124,23 +183,41 @@ export default function BookingPage() {
     const [agreed, setAgreed] = useState(false);
     const [submitted, setSubmitted] = useState(false);
 
-    const shopDiscountAmount = shopDiscountPercent > 0 ? Math.round(priceNum * shopDiscountPercent) : 0;
-    const totalFinal = priceNum - shopDiscountAmount;
     const isBookingBlocked = reputation?.bookingBlocked === true;
 
     const isCodAllowed = reputation?.codAllowed !== false;
-    const canSubmit = name && phone && email && agreed && !reputationLoading && !isBookingBlocked;
+    const hasValidBookingData =
+        Boolean(serviceId)
+        && Boolean(providerId)
+        && Boolean(packageId)
+        && totalFinal > 0;
+
+    const canSubmit =
+        Boolean(name)
+        && Boolean(phone)
+        && Boolean(email)
+        && agreed
+        && !reputationLoading
+        && !isBookingBlocked
+        && hasValidBookingData
+        && !submitting;
     const [bookingResult, setBookingResult] = useState(null);
     const handleSubmit = async () => {
+        if (!hasValidBookingData) {
+            alert(
+                "Thông tin dịch vụ hoặc giá không hợp lệ. "
+                + "Vui lòng quay lại chọn gói dịch vụ."
+            );
+            return;
+        }
         if (!canSubmit) return;
         if (isBookingBlocked) {
             alert(
-                `Tài khoản đang bị khóa tạo đơn đến ${
-                    reputation?.bookingBlockedUntil
-                        ? new Date(
-                            reputation.bookingBlockedUntil
-                        ).toLocaleString("vi-VN")
-                        : "thời điểm được thông báo"
+                `Tài khoản đang bị khóa tạo đơn đến ${reputation?.bookingBlockedUntil
+                    ? new Date(
+                        reputation.bookingBlockedUntil
+                    ).toLocaleString("vi-VN")
+                    : "thời điểm được thông báo"
                 }`
             );
 
@@ -148,7 +225,7 @@ export default function BookingPage() {
         }
 
         if (
-            payMethod === "cod"
+            payMethod === "CASH"
             && !isCodAllowed
         ) {
             alert(
@@ -165,8 +242,8 @@ export default function BookingPage() {
         }
 
         try {
-            console.log("serviceCategoryName =", serviceCategoryName);
-            console.log("durationMinutes =", durationMinutes);
+            setSubmitting(true);
+
             const payload = {
                 customerId: user.authId,
 
@@ -182,7 +259,6 @@ export default function BookingPage() {
                 serviceCategoryName,
                 durationMinutes,
 
-
                 scheduledTime: new Date().toISOString(),
 
                 latitude: location.latitude,
@@ -190,20 +266,27 @@ export default function BookingPage() {
 
                 note: petNote,
 
-                basePrice: totalFinal,
+                basePrice: originalPrice,
+
+                hasDiscount,
+                discountScope: discountScope ?? null,
+                discountType: discountType ?? null,
+                discountValue: Number(discountValue ?? 0),
+                discountAmount,
+
+                finalPrice: totalFinal,
+
                 extraFee: 0,
                 totalPrice: totalFinal,
 
-                paymentMethod: payMethod
+                paymentMethod: payMethod,
             };
-
             const result = await createBooking(payload);
-
             setBookingResult(result);
             setSubmitted(true);
-
         } catch (error) {
             console.error(error);
+
             const message =
                 error?.response?.data?.message
                 || error?.response?.data?.detail
@@ -212,6 +295,8 @@ export default function BookingPage() {
                 || "Không thể tạo đơn";
 
             alert(message);
+        } finally {
+            setSubmitting(false);
         }
     };
 
@@ -254,8 +339,13 @@ export default function BookingPage() {
                     <p className="text-[10px] text-[#587C8D]">
                         Hệ thống sẽ chỉ đường đến vị trí của bạn khi nhà cung cấp xác nhận đơn.
                     </p>
-                    <button onClick={() => navigate("/")} className="w-full py-3 bg-[#2F416D] text-white font-bold text-sm rounded-sm hover:bg-[#2F416D]/90 transition-all">
-                        Về trang chủ
+                    <button
+                        onClick={() =>
+                            navigate(`/user/booking-detail/${bookingResult.bookingId}`)
+                        }
+                        className="w-full py-3 bg-[#2F416D] text-white font-bold text-sm rounded-sm hover:bg-[#2F416D]/90 transition-all"
+                    >
+                        Xem chi tiết đơn đặt
                     </button>
                 </div>
             </div>
@@ -307,23 +397,34 @@ export default function BookingPage() {
                     <div className="px-6 py-5">
                         <div className="flex items-start gap-2 mb-1 text-xs font-semibold text-[#587C8D]">
                             <ShieldCheck size={13} className="text-[#2F416D] mt-0.5" />
-                         <span>{providerName}</span>
-                            {shopDiscountPercent > 0 && (
-                                <span className="ml-2 bg-red-100 text-red-600 text-[10px] px-1.5 py-0.5 rounded-sm font-bold">
-                                    Shop giảm {shopDiscountPercent * 100}%
+                            <span>{providerName}</span>
+                            {hasDiscount && (
+                                <span
+                                    className="
+            ml-2
+            bg-red-100
+            text-red-600
+            text-[10px]
+            px-1.5
+            py-0.5
+            rounded-sm
+            font-bold
+        "
+                                >
+                                    Đang giảm giá
                                 </span>
                             )}
                         </div>
                         <div className="grid grid-cols-12 items-start gap-3 py-3 border-t border-[#F5EFEB]">
                             <div className="col-span-8 flex gap-3 items-start">
-                               <img src={serviceImage} alt="" className="w-16 h-16 rounded-sm object-cover border border-[#CBD9E6] shrink-0" />
+                                <img src={serviceImage} alt="" className="w-16 h-16 rounded-sm object-cover border border-[#CBD9E6] shrink-0" />
                                 <div className="space-y-1">
                                     <p className="text-xs font-semibold text-[#2F416D] leading-snug line-clamp-3">{serviceName}</p>
                                     <span className="text-[10px] text-[#587C8D]">Phân loại: {packageName}</span>
                                 </div>
                             </div>
                             <div className="col-span-2 text-center">
-                               <div className="text-[10px] text-[#2F416D] bg-[#F5EFEB] px-2 py-1 rounded-sm border border-[#CBD9E6] leading-relaxed">
+                                <div className="text-[10px] text-[#2F416D] bg-[#F5EFEB] px-2 py-1 rounded-sm border border-[#CBD9E6] leading-relaxed">
                                     <span className="font-semibold">{packageName}</span>
                                     {packageDescription && (
                                         <span className="text-[#587C8D]">
@@ -333,7 +434,27 @@ export default function BookingPage() {
                                 </div>
                             </div>
                             <div className="col-span-2 text-right">
-                                <span className="text-sm font-bold text-red-500">{finalPrice}</span>
+                                {hasDiscount && (
+                                    <div
+                                        className="
+                text-[10px]
+                text-gray-400
+                line-through
+            "
+                                    >
+                                        {originalPrice.toLocaleString("vi-VN")}đ
+                                    </div>
+                                )}
+
+                                <span
+                                    className="
+            text-sm
+            font-bold
+            text-red-500
+        "
+                                >
+                                    {totalFinal.toLocaleString("vi-VN")}đ
+                                </span>
                             </div>
                         </div>
 
@@ -409,7 +530,9 @@ export default function BookingPage() {
                     <div className="px-6 py-4 flex flex-wrap gap-2">
                         {PAYMENT_METHODS.map(m => {
                             const Icon = m.icon;
-                            const disabled = m.id === "cod" && !isCodAllowed;
+                            const disabled =
+                                m.id === "CASH"
+                                && !isCodAllowed;
                             return (
                                 <button
                                     key={m.id}
@@ -425,21 +548,20 @@ export default function BookingPage() {
                                         px-4 py-2.5 border rounded-sm
                                         text-xs font-semibold transition-all
 
-                                        ${
-                                            disabled
-                                                ? "cursor-not-allowed opacity-40 bg-gray-100 border-gray-200 text-gray-400"
-                                                : payMethod === m.id
-                                                    ? "border-red-500 text-red-500 bg-red-50"
-                                                    : "border-[#CBD9E6] text-[#587C8D] hover:border-[#587C8D]"
+                                        ${disabled
+                                            ? "cursor-not-allowed opacity-40 bg-gray-100 border-gray-200 text-gray-400"
+                                            : payMethod === m.id
+                                                ? "border-red-500 text-red-500 bg-red-50"
+                                                : "border-[#CBD9E6] text-[#587C8D] hover:border-[#587C8D]"
                                         }
                                     `}
                                 >
                                     <Icon size={14} />
                                     {m.label}
                                     {payMethod === m.id && !disabled && (
-                                        <Check size={11} className="text-red-500"/>
+                                        <Check size={11} className="text-red-500" />
                                     )}
-                                </button> 
+                                </button>
                             );
                         })}
                         {!isCodAllowed && (
@@ -496,18 +618,42 @@ export default function BookingPage() {
                         <div className="border-t border-[#F5EFEB] pt-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                             <div className="text-xs text-[#587C8D] space-y-1">
                                 <div className="flex gap-6">
-                                    <span>Tổng tiền dịch vụ:</span>
-                                    <span className="text-[#2F416D] font-semibold">{priceNum.toLocaleString("vi-VN")}đ</span>
+                                    <span>Giá dịch vụ:</span>
+
+                                    <span className="text-[#2F416D] font-semibold">
+                                        {originalPrice.toLocaleString("vi-VN")}đ
+                                    </span>
                                 </div>
-                                {shopDiscountAmount > 0 && (
-                                    <div className="flex gap-6 text-red-500 font-medium">
-                                        <span>Ưu đãi từ Shop ({shopDiscountPercent * 100}%):</span>
-                                        <span>-{shopDiscountAmount.toLocaleString("vi-VN")}đ</span>
+
+                                {hasDiscount && (
+                                    <div
+                                        className="
+                flex
+                gap-6
+                text-red-500
+                font-medium
+            "
+                                    >
+                                        <span>Ưu đãi từ nhà cung cấp:</span>
+
+                                        <span>
+                                            -{discountAmount.toLocaleString("vi-VN")}đ
+                                        </span>
                                     </div>
                                 )}
+
                                 <div className="flex gap-6 items-baseline">
                                     <span>Tổng thanh toán:</span>
-                                    <span className="text-2xl font-black text-red-500">{totalFinal.toLocaleString("vi-VN")}đ</span>
+
+                                    <span
+                                        className="
+                text-2xl
+                font-black
+                text-red-500
+            "
+                                    >
+                                        {totalFinal.toLocaleString("vi-VN")}đ
+                                    </span>
                                 </div>
                             </div>
 
@@ -516,7 +662,10 @@ export default function BookingPage() {
                                 disabled={!canSubmit}
                                 className="px-12 py-3.5 bg-red-500 hover:bg-red-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-bold text-sm rounded-sm transition-all shadow-sm active:scale-[0.98] whitespace-nowrap"
                             >
-                                Gửi yêu cầu ({totalFinal.toLocaleString("vi-VN")}đ)
+                                {submitting
+                                    ? "Đang gửi yêu cầu..."
+                                    : `Gửi yêu cầu (${totalFinal.toLocaleString("vi-VN")}đ)`
+                                }
                             </button>
                         </div>
 

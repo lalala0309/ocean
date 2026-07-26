@@ -34,6 +34,18 @@ public class CreateBookingRequestDTO {
 
     private BigDecimal basePrice;
 
+    private Boolean hasDiscount;
+
+    private String discountScope;
+
+    private String discountType;
+
+    private BigDecimal discountValue;
+
+    private BigDecimal discountAmount;
+
+    private BigDecimal finalPrice;
+
     private BigDecimal extraFee;
 
     private BigDecimal totalPrice;

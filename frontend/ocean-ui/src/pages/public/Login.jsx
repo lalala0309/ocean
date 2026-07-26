@@ -84,7 +84,7 @@ export default function Login() {
         } else if (role === "STAFF") {
             navigate("/staff");
         } else {
-            navigate("/user");
+            navigate("/user/booking-map");
         }
     };
 
@@ -130,7 +130,7 @@ export default function Login() {
             } else if (data.roleName === "STAFF") {
                 navigate("/staff");
             } else {
-                navigate("/user");
+                navigate("/user/booking-map");
             }
 
         } catch (error) {

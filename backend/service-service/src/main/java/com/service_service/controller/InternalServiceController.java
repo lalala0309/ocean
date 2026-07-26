@@ -1,17 +1,21 @@
 package com.service_service.controller;
 
-import com.service_service.dto.ServiceRecommendationDTO;
-import com.service_service.service.ServiceManagementService;
-
-import lombok.RequiredArgsConstructor;
+import java.util.Collections;
+import java.util.List;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
+import com.service_service.dto.ServiceDiscountSourceDTO;
+import com.service_service.dto.ServiceRecommendationDTO;
+import com.service_service.service.ServiceHomeDiscountService;
+import com.service_service.service.ServiceManagementService;
+
+import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequiredArgsConstructor
@@ -19,6 +23,7 @@ import java.util.List;
 public class InternalServiceController {
 
     private final ServiceManagementService serviceManagementService;
+    private final ServiceHomeDiscountService homeDiscountService;
 
     @GetMapping("/recommendations/test")
     public String testRecommendationInternalApi() {
@@ -40,9 +45,20 @@ public class InternalServiceController {
      */
     @PostMapping("/recommendations/by-ids")
     public List<ServiceRecommendationDTO> getServicesForRecommendationByIds(
-            @RequestBody List<Long> serviceIds
-    ) {
+            @RequestBody List<Long> serviceIds) {
         return serviceManagementService
                 .getRecommendationServicesByIds(serviceIds);
+    }
+
+    @PostMapping("/random-discounted")
+    public List<ServiceDiscountSourceDTO> getRandomDiscountedServices(
+            @RequestParam(value = "limit", defaultValue = "6") Integer limit,
+            @RequestBody(required = false) List<Long> excludedServiceIds) {
+
+        return homeDiscountService.getRandomDiscountedServices(
+                limit,
+                excludedServiceIds != null
+                        ? excludedServiceIds
+                        : Collections.emptyList());
     }
 }

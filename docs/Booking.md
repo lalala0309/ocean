@@ -265,96 +265,84 @@ Mọi thay đổi trạng thái đều phải:
 
 ---
 
-## 4. Luồng xử lý
+## 4. Luồng xử lý đặt dịch vụ theo logic hiện tại của project
 
 ### Bước 1. Khách hàng tạo Booking
 
-Booking được tạo với trạng thái:
+Khi khách hàng đặt dịch vụ, hệ thống tạo một Booking mới với các thông tin cơ bản:
 
-PENDING
+* khách hàng
+* nhà cung cấp
+* dịch vụ và gói dịch vụ
+* thời gian dự kiến
+* vị trí đặt dịch vụ (tọa độ latitude/longitude)
+* giá và phương thức thanh toán
 
----
+Booking được tạo ban đầu với trạng thái:
 
-### Bước 2. Nhà cung cấp xác nhận
+* status = PENDING
+* paymentStatus = UNPAID
 
-Nhà cung cấp mở màn hình chi tiết Booking.
-
-Có hai lựa chọn:
-
-* Accept
-* Reject
-
-Nếu Reject
-
-Booking chuyển sang:
-
-REJECTED
-
-Nếu Accept
-
-Booking chuyển sang:
-
-CONFIRMED
-
-Sau đó kiểm tra loại nhà cung cấp.
+Đây là bước khởi tạo cho cả hai luồng: đặt đơn cho nhà cung cấp cá nhân và đặt đơn cho nhà cung cấp tổ chức.
 
 ---
 
-## 5. Nhà cung cấp cá nhân (INDIVIDUAL)
+### Bước 2. Nhà cung cấp xác nhận Booking
 
-Một thời điểm chỉ được xử lý một Booking đang hoạt động.
+Sau khi khách hàng tạo đơn, nhà cung cấp mở chi tiết Booking và chọn một trong hai hành động:
 
-Booking đang hoạt động gồm:
+* Accept → chấp nhận đơn
+* Reject → từ chối đơn
 
-* CONFIRMED
-* ON_THE_WAY
-* ARRIVAL_CONFIRMING
-* ARRIVED
-* START_WORK_CONFIRMING
-* IN_PROGRESS
-* COMPLETION_CONFIRMING
+Nếu chọn Reject:
 
-Nếu đã có một Booking đang hoạt động thì không được nhận thêm.
+* Booking chuyển sang trạng thái REJECTED
 
-Trả về thông báo phù hợp.
+Nếu chọn Accept:
 
-Nếu được phép nhận:
-
-Booking chuyển sang:
-
-ON_THE_WAY
+* Booking chuyển sang trạng thái CONFIRMED
+* Hệ thống tiếp tục kiểm tra loại nhà cung cấp để quyết định bước tiếp theo
 
 ---
 
-## 6. Nhà cung cấp tập thể (ORGANIZATION)
+## 5. Luồng đặt đơn cho nhà cung cấp cá nhân (INDIVIDUAL)
 
-Nhà cung cấp có cửa tiệm cố định có nhiều nhân viên.
+Đây là luồng dành cho nhà cung cấp là cá nhân, ví dụ chủ cửa hàng trực tiếp làm dịch vụ.
 
-Số Booking được xử lý đồng thời không được vượt quá số nhân viên đang hoạt động.
+Quy trình:
 
-Kiểm tra:
+1. Khách hàng tạo Booking ở trạng thái PENDING.
+2. Nhà cung cấp cá nhân xem đơn và chọn Accept.
+3. Booking chuyển sang CONFIRMED.
+4. Nếu nhà cung cấp chưa có Booking đang hoạt động thì đơn được phép tiếp tục.
+5. Booking chuyển tiếp sang ON_THE_WAY.
+6. Từ đây, chính nhà cung cấp cá nhân là người thực hiện các bước tiếp theo: đến nơi, bắt đầu làm việc, hoàn thành công việc.
 
-Số nhân viên active
+Ràng buộc quan trọng:
 
-và
+* Một nhà cung cấp cá nhân chỉ được xử lý một Booking đang hoạt động tại một thời điểm.
+* Nếu đã có Booking ở các trạng thái CONFIRMED, ON_THE_WAY, ARRIVAL_CONFIRMING, ARRIVED, START_WORK_CONFIRMING, IN_PROGRESS hoặc COMPLETION_CONFIRMING thì không được nhận thêm booking mới.
 
-Số Booking đang hoạt động.
+---
 
-Nếu vượt quá giới hạn thì từ chối nhận Booking.
+## 6. Luồng đặt đơn cho nhà cung cấp tổ chức (ORGANIZATION)
 
-Nếu hợp lệ:
+Đây là luồng dành cho nhà cung cấp có nhiều nhân viên, ví dụ cửa hàng hoặc đơn vị có đội ngũ thực hiện dịch vụ.
 
-Booking chuyển sang:
+Quy trình:
 
-ASSIGNED
+1. Khách hàng tạo Booking ở trạng thái PENDING.
+2. Nhà cung cấp tổ chức xem đơn và chọn Accept.
+3. Booking chuyển sang CONFIRMED.
+4. Quản lý hoặc hệ thống phân công một nhân viên thực hiện booking.
+5. Nếu nhân viên được phân công đang bận hoặc số booking đang hoạt động đã vượt giới hạn thì việc tiếp nhận bị từ chối.
+6. Nếu phân công thành công thì Booking chuyển sang ASSIGNED và sau đó sang ON_THE_WAY.
+7. Từ đây, chỉ nhân viên được phân công mới có quyền thực hiện các bước tiếp theo như xác nhận đã đến nơi, bắt đầu làm việc và hoàn thành công việc.
 
-Quản lý chọn nhân viên thực hiện.
+Ràng buộc quan trọng:
 
-Sau khi phân công thành công:
-
-Booking chuyển sang:
-
-ON_THE_WAY
+* Số Booking đang xử lý đồng thời không được vượt quá năng lực nhân sự hoạt động của tổ chức.
+* Hệ thống cần kiểm tra tình trạng nhân viên active và số Booking đang hoạt động trước khi tiếp nhận đơn mới.
 
 ---
 

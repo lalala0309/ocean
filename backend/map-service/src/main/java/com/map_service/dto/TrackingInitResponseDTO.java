@@ -1,6 +1,10 @@
 package com.map_service.dto;
 
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 /**
  * DTO trả về cho frontend khi mở màn hình Map Live.

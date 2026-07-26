@@ -49,7 +49,10 @@ public class ChatRoomService {
     public ChatRoomResponse createOrOpenInternalStore(CreateInternalStoreRoomRequest request) {
 
         ProviderChatInfoResponse provider = providerClient.getProviderChatInfo(request.getProviderId());
-
+        System.out.println("=== DEBUG chat-service nhận được ===");
+        System.out.println("providerId = " + provider.getProviderId());
+        System.out.println("providerType = [" + provider.getProviderType() + "]");
+        System.out.println("=====================================");
         if (!"ORGANIZATION".equals(provider.getProviderType())) {
             throw new RuntimeException("Chỉ cửa hàng tổ chức mới có phòng INTERNAL_STORE");
         }

@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import com.area_service.dto.AddressLookupResponse;
 import com.area_service.dto.AddressResponse;
 import com.area_service.dto.CommuneResponse;
 import com.area_service.dto.ProvinceResponse;
@@ -164,5 +165,22 @@ public class AreaService {
                 .provinceCode(commune.getProvince().getCode())
                 .provinceName(commune.getProvince().getName())
                 .build();
+    }
+
+    public List<AddressLookupResponse> getAddresses(
+            List<String> communeCodes) {
+
+        if (communeCodes == null || communeCodes.isEmpty()) {
+            return List.of();
+        }
+
+        return communeCodes.stream()
+                .filter(code -> code != null && !code.isBlank())
+                .distinct()
+                .map(code -> AddressLookupResponse.builder()
+                        .communeCode(code)
+                        .address(getAddress(code))
+                        .build())
+                .toList();
     }
 }

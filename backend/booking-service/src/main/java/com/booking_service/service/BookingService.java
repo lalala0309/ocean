@@ -84,11 +84,11 @@ public class BookingService {
                             + reputation.getBookingBlockedUntil());
         }
 
-        boolean isCod = request.getPaymentMethod() != null
-                && "cod".equalsIgnoreCase(
+        boolean isCash = request.getPaymentMethod() != null
+                && "CASH".equalsIgnoreCase(
                         request.getPaymentMethod().trim());
 
-        if (isCod
+        if (isCash
                 && !Boolean.TRUE.equals(
                         reputation.getCodAllowed())) {
             throw new ResponseStatusException(
@@ -119,6 +119,13 @@ public class BookingService {
                 .customerLocation(customerLocation)
                 .note(request.getNote())
                 .basePrice(request.getBasePrice())
+                .hasDiscount(Boolean.TRUE.equals(
+                        request.getHasDiscount()))
+                .discountScope(request.getDiscountScope())
+                .discountType(request.getDiscountType())
+                .discountValue(request.getDiscountValue())
+                .discountAmount(request.getDiscountAmount())
+                .finalPrice(request.getFinalPrice())
                 .extraFee(request.getExtraFee())
                 .totalPrice(request.getTotalPrice())
                 .paymentMethod(request.getPaymentMethod())
@@ -662,9 +669,14 @@ public class BookingService {
                 .scheduledTime(booking.getScheduledTime())
                 .note(booking.getNote())
                 .basePrice(booking.getBasePrice())
+                .hasDiscount(booking.getHasDiscount())
+                .discountScope(booking.getDiscountScope())
+                .discountType(booking.getDiscountType())
+                .discountValue(booking.getDiscountValue())
+                .discountAmount(booking.getDiscountAmount())
+                .finalPrice(booking.getFinalPrice())
                 .extraFee(booking.getExtraFee())
                 .totalPrice(booking.getTotalPrice())
-
                 .providerId(provider.getProfileId())
                 .providerName(provider.getShopName())
                 .providerAvatar(provider.getAvatarUrl())

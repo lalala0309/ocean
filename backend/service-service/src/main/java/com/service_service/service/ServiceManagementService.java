@@ -2,7 +2,11 @@ package com.service_service.service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
@@ -488,6 +492,57 @@ public class ServiceManagementService {
                             .build();
 
                 })
+                .toList();
+    }
+
+    @Transactional
+    public List<ServiceResponseDTO> getRandomDiscountedServices(
+            Integer limit,
+            List<Long> excludedServiceIds) {
+
+        int safeLimit = limit == null
+                ? 6
+                : Math.max(1, Math.min(limit, 30));
+
+        Set<Long> excludedIds = excludedServiceIds == null
+                ? Set.of()
+                : Set.copyOf(excludedServiceIds);
+
+        /*
+         * DISTINCT trong JPQL có thể vẫn tạo trùng trong một số trường hợp
+         * do nhiều package và nhiều discount, nên tiếp tục khử trùng theo ID.
+         */
+        Map<Long, com.service_service.entity.Service> uniqueServices = new LinkedHashMap<>();
+
+        for (com.service_service.entity.Service service : serviceRepository.findServicesHavingEffectiveDiscount()) {
+
+            if (service == null
+                    || service.getServiceId() == null
+                    || excludedIds.contains(service.getServiceId())) {
+                continue;
+            }
+
+            uniqueServices.putIfAbsent(
+                    service.getServiceId(),
+                    service);
+        }
+
+        List<com.service_service.entity.Service> candidates = new ArrayList<>(uniqueServices.values());
+
+        /*
+         * Xáo trộn thật, không nhân bản dữ liệu giả.
+         */
+        Collections.shuffle(candidates);
+
+        return candidates.stream()
+                /*
+                 * Kiểm tra lại bằng logic tính giá chuẩn.
+                 * Tránh trường hợp discount tồn tại nhưng không làm giá giảm.
+                 */
+                .map(this::toDTO)
+                .filter(dto -> Boolean.TRUE.equals(dto.getHasDiscount()))
+                .filter(dto -> dto.getDiscountedMinPrice() != null)
+                .limit(safeLimit)
                 .toList();
     }
 }

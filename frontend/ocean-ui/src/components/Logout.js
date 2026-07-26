@@ -8,4 +8,7 @@ export const logout = () => {
     localStorage.removeItem("role");
     localStorage.removeItem("roleDisplay");
     localStorage.removeItem("userAvatar");
+
+    localStorage.removeItem("providerId");
+    localStorage.removeItem("profileId");
 };

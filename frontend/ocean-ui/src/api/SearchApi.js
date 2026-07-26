@@ -179,3 +179,35 @@ export const clearSearchHistory = async () => {
         }
     );
 };
+
+// ======================
+// HOME - DISCOUNTED SERVICES
+// ======================
+
+export const getHomeDiscountedServices = async ({
+    limit = 6,
+    excludedServiceIds = [],
+} = {}) => {
+    const params = {
+        limit,
+    };
+
+    if (
+        Array.isArray(excludedServiceIds) &&
+        excludedServiceIds.length > 0
+    ) {
+        params.excludedServiceIds =
+            excludedServiceIds.join(",");
+    }
+
+    const response = await apiClient.get(
+        "/api/search/home/discounted-services",
+        {
+            params,
+        }
+    );
+
+    return Array.isArray(response.data)
+        ? response.data
+        : [];
+};

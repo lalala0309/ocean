@@ -20,6 +20,7 @@ import {
     ThumbsUp,
     Trash2,
     UploadCloud,
+    User,
     X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -92,7 +93,7 @@ const emptyDiscount = {
 };
 
 const SERVER_URL = "http://localhost:8082";
-const REVIEW_SERVER_URL = "http://localhost:8088";
+const REVIEW_SERVER_URL = "http://localhost:8091";
 
 const resolveUrl = (url) =>
     url?.startsWith("http") ? url : `${SERVER_URL}${url}`;
@@ -419,29 +420,42 @@ function ReviewView({ service, onBack }) {
                             <div className="col-span-12 md:col-span-7 space-y-3">
                                 {/* HEADER REVIEW */}
                                 <div className="flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <div className="flex items-center gap-2 flex-wrap">
-                                            <span className="text-xs font-bold text-navy">
-                                                {review.customerName}
-                                            </span>
-
-                                            <span className="text-[10px] text-slate-400 font-medium">
-                                                {formatDate(review.createdAt)}
-                                            </span>
+                                    <div className="flex items-start gap-3">
+                                        <div className="w-9 h-9 rounded-full bg-slate-100 border border-sky/50 flex items-center justify-center shrink-0">
+                                            <User
+                                                size={18}
+                                                className="text-slate-500"
+                                            />
                                         </div>
 
-                                        <div className="flex items-center gap-2 mt-0.5">
-                                            <StarDisplay rating={review.rating} size={11} />
-                                            <span className="text-[10px] font-bold text-amber-500">
-                                                {review.rating}/5
-                                            </span>
-                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2 flex-wrap">
+                                                <span className="text-xs font-bold text-navy">
+                                                    {review.customerName}
+                                                </span>
 
-                                        <div className="mt-1">
-                                            <span className="inline-flex items-center gap-1 bg-sky/50 text-navy text-[10px] font-bold px-2 py-0.5 rounded-full">
-                                                <Tag size={9} />
-                                                {review.packageName}
-                                            </span>
+                                                <span className="text-[10px] text-slate-400 font-medium">
+                                                    {formatDate(review.createdAt)}
+                                                </span>
+                                            </div>
+
+                                            <div className="flex items-center gap-2 mt-0.5">
+                                                <StarDisplay
+                                                    rating={review.rating}
+                                                    size={11}
+                                                />
+
+                                                <span className="text-[10px] font-bold text-amber-500">
+                                                    {review.rating}/5
+                                                </span>
+                                            </div>
+
+                                            <div className="mt-1">
+                                                <span className="inline-flex items-center gap-1 bg-sky/50 text-navy text-[10px] font-bold px-2 py-0.5 rounded-full">
+                                                    <Tag size={9} />
+                                                    {review.packageName}
+                                                </span>
+                                            </div>
                                         </div>
                                     </div>
 

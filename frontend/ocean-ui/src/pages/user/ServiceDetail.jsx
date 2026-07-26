@@ -2,6 +2,7 @@ import {
     ArrowLeft,
     Award,
     ChevronLeft, ChevronRight,
+    Clock,
     CornerDownRight,
     CreditCard,
     FileText,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import apiClient from "../../api/ApiClient";
 import { createStoreCustomerRoom } from "../../api/ChatApi";
 import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";
@@ -26,12 +28,41 @@ import {
     getReviewsByServiceId, markReviewHelpful,
     unmarkReviewHelpful
 } from "../../api/ReviewApi";
-import { useAuth } from "../../context/AuthContext";
 import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
+import { useAuth } from "../../context/AuthContext";
 
 import SimilarServices from "../../components/service/SimilarServices";
 
 const BASE_URL = "http://localhost:8080";
+
+const getAddressByCommuneCode = async (communeCode) => {
+    if (!communeCode) {
+        return null;
+    }
+
+    const response = await apiClient.get(
+        `/api/areas/address/${communeCode}`
+    );
+
+    return response.data || null;
+};
+
+const buildProviderAreaLocation = (address) => {
+    const communeName =
+        address?.commune?.name?.trim();
+
+    const provinceName =
+        address?.province?.name?.trim();
+
+    const location = [
+        communeName,
+        provinceName
+    ]
+        .filter(Boolean)
+        .join(", ");
+
+    return location || "Đang cập nhật khu vực";
+};
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
 const MOCK_PET_SERVICE = {
     id: 4,
@@ -105,6 +136,88 @@ const formatCount = (value) => {
     return count.toLocaleString("vi-VN");
 };
 
+
+const getDiscountEndAt = (pkg) => {
+    const rawValue =
+        pkg?.discountEndAt ??
+        pkg?.discountEndsAt ??
+        pkg?.discountEndDate ??
+        pkg?.discountEndTime ??
+        pkg?.promotionEndAt ??
+        pkg?.endAt ??
+        null;
+
+    if (!rawValue) {
+        return null;
+    }
+
+    const endAt = new Date(rawValue);
+
+    return Number.isNaN(endAt.getTime())
+        ? null
+        : endAt;
+};
+
+const formatDiscountRemainingTime = (
+    endAt,
+    currentTime
+) => {
+    if (!endAt) {
+        return null;
+    }
+
+    const remainingMilliseconds =
+        endAt.getTime() -
+        currentTime.getTime();
+
+    if (remainingMilliseconds <= 0) {
+        return "Đã kết thúc";
+    }
+
+    const totalSeconds = Math.floor(
+        remainingMilliseconds / 1000
+    );
+
+    const days = Math.floor(
+        totalSeconds / 86400
+    );
+
+    const hours = Math.floor(
+        (totalSeconds % 86400) / 3600
+    );
+
+    const minutes = Math.floor(
+        (totalSeconds % 3600) / 60
+    );
+
+    const seconds =
+        totalSeconds % 60;
+
+    if (days > 0) {
+        return `${days} ngày ${String(hours).padStart(
+            2,
+            "0"
+        )}:${String(minutes).padStart(
+            2,
+            "0"
+        )}:${String(seconds).padStart(
+            2,
+            "0"
+        )}`;
+    }
+
+    return `${String(hours).padStart(
+        2,
+        "0"
+    )}:${String(minutes).padStart(
+        2,
+        "0"
+    )}:${String(seconds).padStart(
+        2,
+        "0"
+    )}`;
+};
+
 const getStarClassName = (star, rating) => {
     if (rating >= star) {
         return "fill-amber-500 text-amber-500";
@@ -123,18 +236,33 @@ export default function ServiceDetail() {
     const service = MOCK_PET_SERVICE;
     const [serviceDetail, setServiceDetail] = useState(null);
     const [activeImg, setActiveImg] = useState("");
-    const [bookingDate, setBookingDate] = useState("");
-    const [bookingTime, setBookingTime] = useState("");
     const [note, setNote] = useState("");
     const [isLiked, setIsLiked] = useState(false);
     const [packages, setPackages] = useState([]);
     const [selectedOpt, setSelectedOpt] = useState(null);
     const [provider, setProvider] = useState(null);
+    const [
+        providerAreaLocation,
+        setProviderAreaLocation
+    ] = useState("Đang cập nhật khu vực");
     const [reviews, setReviews] = useState([]);
+    const [currentTime, setCurrentTime] = useState(
+        () => new Date()
+    );
     const { user, token } = useAuth();
 
     useEffect(() => {
         window.scrollTo(0, 0);
+    }, []);
+
+    useEffect(() => {
+        const timerId = window.setInterval(() => {
+            setCurrentTime(new Date());
+        }, 1000);
+
+        return () => {
+            window.clearInterval(timerId);
+        };
     }, []);
 
     // load dữ liệu theo id
@@ -157,8 +285,40 @@ export default function ServiceDetail() {
                 setServiceDetail(data);
 
                 if (data.providerId) {
-                    const providerData = await getPublicProviderProfile(data.providerId);
+                    const providerData =
+                        await getPublicProviderProfile(
+                            data.providerId
+                        );
+
                     setProvider(providerData);
+
+                    if (providerData?.communeCode) {
+                        try {
+                            const address =
+                                await getAddressByCommuneCode(
+                                    providerData.communeCode
+                                );
+
+                            setProviderAreaLocation(
+                                buildProviderAreaLocation(
+                                    address
+                                )
+                            );
+                        } catch (areaError) {
+                            console.error(
+                                "Load provider area failed",
+                                areaError
+                            );
+
+                            setProviderAreaLocation(
+                                "Đang cập nhật khu vực"
+                            );
+                        }
+                    } else {
+                        setProviderAreaLocation(
+                            "Đang cập nhật khu vực"
+                        );
+                    }
                 }
 
                 if (data.imageUrl) {
@@ -168,10 +328,14 @@ export default function ServiceDetail() {
                 // load package
                 const packageData = await getPackagesByService(id);
 
-                setPackages(packageData);
+                const packageList = Array.isArray(packageData)
+                    ? packageData
+                    : [];
 
-                if (packageData.length > 0) {
-                    setSelectedOpt(packageData[0].packageId);
+                setPackages(packageList);
+
+                if (packageList.length > 0) {
+                    setSelectedOpt(packageList[0].packageId);
                 }
 
             } catch (err) {
@@ -317,17 +481,52 @@ export default function ServiceDetail() {
     };
 
     const selectedPackage =
-        packages.find(p => p.packageId === selectedOpt);
+        packages.find(
+            (p) => Number(p.packageId) === Number(selectedOpt)
+        );
 
-    const ratingAvg = Number(serviceDetail?.ratingAvg ?? 0);
-    const ratingCount = Number(serviceDetail?.ratingCount ?? 0);
-    const bookingCount = Number(serviceDetail?.bookingCount ?? 0);
+    const selectedDiscountEndAt =
+        getDiscountEndAt(selectedPackage);
 
-    const finalPrice =
-        selectedPackage?.basePrice
-            ? Number(selectedPackage.basePrice).toLocaleString("vi-VN") + "đ"
-            : "0đ";
+    const discountRemainingText =
+        formatDiscountRemainingTime(
+            selectedDiscountEndAt,
+            currentTime
+        );
 
+    const isDiscountExpired =
+        selectedDiscountEndAt != null &&
+        selectedDiscountEndAt.getTime() <=
+        currentTime.getTime();
+
+    const originalPrice = Number(
+        selectedPackage?.originalPrice
+        ?? selectedPackage?.basePrice
+        ?? 0
+    );
+
+    const discountedPrice = Number(
+        selectedPackage?.discountedPrice
+        ?? selectedPackage?.basePrice
+        ?? 0
+    );
+
+    const hasDiscount =
+        Boolean(selectedPackage?.hasDiscount)
+        && originalPrice > discountedPrice
+        && !isDiscountExpired;
+
+    const ratingAvg =
+        Number(serviceDetail?.ratingAvg ?? 0);
+
+    const ratingCount =
+        Number(serviceDetail?.ratingCount ?? 0);
+
+    const bookingCount =
+        Number(serviceDetail?.bookingCount ?? 0);
+
+    const formattedFinalPrice =
+        `${discountedPrice.toLocaleString("vi-VN")}đ`;
     const bookingData = {
         serviceId: serviceDetail?.serviceId,
         serviceName: serviceDetail?.name,
@@ -342,21 +541,35 @@ export default function ServiceDetail() {
         packageId: selectedPackage?.packageId,
         packageName: selectedPackage?.name,
         packageDescription: selectedPackage?.description,
-        packagePrice: selectedPackage?.basePrice,
+
+        packagePrice: originalPrice,
+        finalPrice: discountedPrice,
+
+        hasDiscount,
+
+        discountScope:
+            selectedPackage?.discountScope ?? null,
+
+        discountType:
+            selectedPackage?.discountType ?? null,
+
+        discountValue:
+            Number(selectedPackage?.discountValue ?? 0),
+
+        discountAmount:
+            Number(selectedPackage?.discountAmount ?? 0),
 
         serviceCategoryName:
-            serviceDetail?.serviceName ||
-            serviceDetail?.name ||
-            "Dịch vụ",
+            serviceDetail?.categoryName
+            ?? serviceDetail?.name
+            ?? "Dịch vụ",
 
         durationMinutes:
             selectedPackage?.durationMinutes,
 
-        shopDiscount: provider?.shopDiscount ?? 0,
-
         note,
-        finalPrice
     };
+
     console.log("BOOKING DATA", bookingData);
     console.log("SERVICE DETAIL", serviceDetail);
     console.log("SELECTED PACKAGE", selectedPackage);
@@ -513,18 +726,69 @@ export default function ServiceDetail() {
                                 </div>
 
                                 {/* Khung hiển thị giá */}
-                                <div className="bg-[#F5EFEB] p-4 rounded-md border border-[#CBD9E6]/50">
+                                <div className="flex items-center gap-3">
+                                    {hasDiscount && (
+                                        <span className="text-sm text-[#587C8D] line-through">
+                                            {originalPrice.toLocaleString("vi-VN")}đ
+                                        </span>
+                                    )}
+
                                     <span className="text-red-500 text-2xl sm:text-3xl font-bold">
-                                        {finalPrice}
+                                        {formattedFinalPrice}
                                     </span>
+
+                                    {hasDiscount && (
+                                        <span className="rounded bg-red-500 px-2 py-1 text-[10px] font-bold text-white">
+                                            {selectedPackage?.discountType === "PERCENT"
+                                                ? `-${Number(selectedPackage.discountValue)}%`
+                                                : `-${Number(
+                                                    selectedPackage.discountAmount
+                                                ).toLocaleString("vi-VN")}đ`}
+                                        </span>
+                                    )}
                                 </div>
+
+                                {hasDiscount &&
+                                    selectedDiscountEndAt &&
+                                    discountRemainingText && (
+                                        <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs">
+                                            <Clock
+                                                size={15}
+                                                className="shrink-0 text-red-500"
+                                            />
+
+                                            <span className="text-[#587C8D]">
+                                                Ưu đãi kết thúc sau:
+                                            </span>
+
+                                            <strong className="font-bold tabular-nums text-red-500">
+                                                {discountRemainingText}
+                                            </strong>
+
+                                            <span className="ml-auto text-[10px] text-[#587C8D]">
+                                                Hết hạn lúc{" "}
+                                                {selectedDiscountEndAt.toLocaleString(
+                                                    "vi-VN",
+                                                    {
+                                                        day: "2-digit",
+                                                        month: "2-digit",
+                                                        year: "numeric",
+                                                        hour: "2-digit",
+                                                        minute: "2-digit"
+                                                    }
+                                                )}
+                                            </span>
+                                        </div>
+                                    )}
 
                                 {/* Hỗ trợ khu vực & Cam kết */}
                                 <div className="space-y-2 text-xs py-1 border-b border-[#F5EFEB] pb-4">
                                     <div className="flex items-center gap-2 text-[#2F416D]">
                                         <MapPin size={15} className="text-[#587C8D]" />
                                         <span className="text-[#587C8D]">Khu vực hỗ trợ: </span>
-                                        <strong className="text-[#2F416D] font-semibold">{service.location}</strong>
+                                        <strong className="text-[#2F416D] font-semibold">
+                                            {providerAreaLocation}
+                                        </strong>
                                     </div>
 
                                 </div>
@@ -538,7 +802,7 @@ export default function ServiceDetail() {
                                                 key={pkg.packageId}
                                                 onClick={() => setSelectedOpt(pkg.packageId)}
                                                 className={`grid grid-cols-12 items-center cursor-pointer border border-[#CBD9E6] rounded transition-all
-                                                ${selectedOpt === pkg.packageId
+                                                ${Number(selectedOpt) === Number(pkg.packageId)
                                                         ? "bg-[#F5EFEB]"
                                                         : "hover:bg-gray-50"
                                                     }
@@ -578,9 +842,23 @@ export default function ServiceDetail() {
                                                 <div className="col-span-2 text-center text-xs text-[#587C8D]">
                                                     {pkg.durationMinutes} phút
                                                 </div>
+                                                <div className="col-span-3 pr-3 text-right">
+                                                    {pkg.hasDiscount
+                                                        && Number(pkg.discountedPrice) < Number(pkg.basePrice) ? (
+                                                        <div>
+                                                            <div className="text-[11px] text-[#587C8D] line-through">
+                                                                {Number(pkg.basePrice).toLocaleString("vi-VN")}đ
+                                                            </div>
 
-                                                <div className="col-span-3 text-right pr-3 font-bold text-red-500">
-                                                    {Number(pkg.basePrice).toLocaleString("vi-VN")}đ
+                                                            <div className="font-bold text-red-500">
+                                                                {Number(pkg.discountedPrice).toLocaleString("vi-VN")}đ
+                                                            </div>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="font-bold text-red-500">
+                                                            {Number(pkg.basePrice).toLocaleString("vi-VN")}đ
+                                                        </div>
+                                                    )}
                                                 </div>
                                             </div>
                                         ))}
@@ -607,7 +885,17 @@ export default function ServiceDetail() {
                             <div className="pt-4 border-t border-dashed border-[#CBD9E6] flex flex-wrap items-center justify-between gap-4">
                                 <div className="flex items-baseline gap-1.5">
                                     <span className="text-xs font-medium text-[#587C8D]">Tổng thanh toán:</span>
-                                    <span className="text-2xl font-black text-red-500">{finalPrice}</span>
+                                    <div className="text-right">
+                                        {hasDiscount && (
+                                            <div className="text-xs text-[#587C8D] line-through">
+                                                {originalPrice.toLocaleString("vi-VN")}đ
+                                            </div>
+                                        )}
+
+                                        <span className="text-2xl font-black text-red-500">
+                                            {formattedFinalPrice}
+                                        </span>
+                                    </div>
                                 </div>
                                 <div className="flex items-center gap-3 w-full sm:w-auto">
                                     <button

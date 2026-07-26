@@ -25,6 +25,7 @@ public class ProviderSearchItemDTO {
     private String status;
 
     private Boolean isOpen;
+
     private BigDecimal ratingAvg;
     private Integer ratingCount;
 

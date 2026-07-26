@@ -9,10 +9,13 @@ import {
 
 import { useEffect, useState } from "react";
 
-import ServiceCard from "../../components/card/ServiceCard";
 import AiChatWidget from "../../components/ai/AiChatWidget";
+import ServiceCard from "../../components/card/ServiceCard";
 
+import apiClient from "../../api/ApiClient";
 import { getPersonalizedRecommendations } from "../../api/RecommendationApi";
+import { getHomeDiscountedServices } from "../../api/SearchApi";
+
 
 // Dữ liệu mẫu gốc cho các gói dịch vụ TẠI NHÀ kèm thông tin chi tiết nhà cung cấp (Provider)
 const MOCK_SERVICES = [
@@ -170,6 +173,266 @@ const getInfiniteServices = (baseServices, limit) => {
     return result;
 };
 
+
+const API_BASE_URL =
+    import.meta.env.VITE_API_BASE_URL ||
+    "http://localhost:8080";
+
+const getAddressByCommuneCode = async (communeCode) => {
+    if (!communeCode) {
+        return null;
+    }
+
+    const response = await apiClient.get(
+        `/api/areas/address/${communeCode}`
+    );
+
+    return response.data || null;
+};
+
+const buildAssetUrl = (url, fallback) => {
+    if (!url) return fallback;
+
+    if (
+        url.startsWith("http://") ||
+        url.startsWith("https://") ||
+        url.startsWith("blob:") ||
+        url.startsWith("data:")
+    ) {
+        return url;
+    }
+
+    return `${API_BASE_URL}${url}`;
+};
+
+const formatCurrency = (value) => {
+    if (value == null) return "Liên hệ";
+
+    const numberValue = Number(value);
+
+    if (!Number.isFinite(numberValue)) {
+        return "Liên hệ";
+    }
+
+    return `${numberValue.toLocaleString("vi-VN")}đ`;
+};
+
+const getDiscountPercent = (service) => {
+    const discountValue = Number(service.discountValue);
+
+    if (
+        service.discountType === "PERCENT" &&
+        Number.isFinite(discountValue)
+    ) {
+        return discountValue;
+    }
+
+    const originalPrice = Number(service.originalMinPrice);
+    const discountedPrice = Number(service.discountedMinPrice);
+
+    if (
+        Number.isFinite(originalPrice) &&
+        originalPrice > 0 &&
+        Number.isFinite(discountedPrice) &&
+        discountedPrice < originalPrice
+    ) {
+        return Math.round(
+            ((originalPrice - discountedPrice) /
+                originalPrice) *
+            100
+        );
+    }
+
+    return 0;
+};
+
+const mapDiscountedServiceToCard = (
+    service,
+    areaLocation
+) => {
+    const originalPrice = Number(
+        service.originalMinPrice
+    );
+
+    const discountedPrice = Number(
+        service.discountedMinPrice
+    );
+
+    const discountValue = Number(
+        service.discountValue
+    );
+
+    const validOriginalPrice =
+        Number.isFinite(originalPrice)
+            ? originalPrice
+            : null;
+
+    const validDiscountedPrice =
+        Number.isFinite(discountedPrice)
+            ? discountedPrice
+            : null;
+
+    const validDiscountValue =
+        Number.isFinite(discountValue)
+            ? discountValue
+            : null;
+
+    const discountAmount =
+        validOriginalPrice != null &&
+            validDiscountedPrice != null
+            ? Math.max(
+                validOriginalPrice -
+                validDiscountedPrice,
+                0
+            )
+            : 0;
+
+    return {
+        id: service.serviceId,
+        serviceId: service.serviceId,
+
+        title:
+            service.serviceName ||
+            "Dịch vụ",
+
+        image: buildAssetUrl(
+            service.serviceImage,
+            "/service/default-service.png"
+        ),
+
+        badge:
+            service.categoryName ||
+            "Dịch vụ",
+
+        /*
+         * Chỉ hiển thị:
+         * xã/phường + tỉnh/thành.
+         *
+         * Không dùng service.addressText.
+         */
+        location:
+            areaLocation ||
+            "Đang cập nhật vị trí",
+
+        rating: Number(
+            service.serviceRatingAvg ??
+            service.providerRatingAvg ??
+            0
+        ),
+
+        reviewCount:
+            service.serviceRatingCount ??
+            service.providerRatingCount ??
+            0,
+
+        bookingCount:
+            service.serviceBookingCount ??
+            0,
+
+        /*
+         * Chuỗi dùng để hiển thị.
+         */
+        price: formatCurrency(
+            validDiscountedPrice
+        ),
+
+        oldPrice: formatCurrency(
+            validOriginalPrice
+        ),
+
+        /*
+         * Giá trị số dùng để tính toán.
+         * Không được lấy price và oldPrice để trừ,
+         * vì hai trường đó là chuỗi có ký hiệu "đ".
+         */
+        priceValue:
+            validDiscountedPrice,
+
+        oldPriceValue:
+            validOriginalPrice,
+
+        originalPrice:
+            validOriginalPrice,
+
+        discountedPrice:
+            validDiscountedPrice,
+
+        isDiscount:
+            Boolean(service.hasDiscount),
+
+        discountScope:
+            service.discountScope,
+
+        discountType:
+            service.discountType,
+
+        discountValue:
+            validDiscountValue,
+
+        discountAmount,
+
+        discountPercent:
+            getDiscountPercent(service),
+
+        providerStatus:
+            service.providerStatus,
+
+        isOpen:
+            service.providerOpen,
+
+        provinceCode:
+            service.provinceCode,
+
+        communeCode:
+            service.communeCode,
+
+        provider: {
+            profileId:
+                service.providerId,
+
+            name:
+                service.providerName ||
+                "Nhà cung cấp",
+
+            avatar: buildAssetUrl(
+                service.providerAvatar,
+                "/avata-provider/default-avatar.png"
+            ),
+
+            phone:
+                service.providerPhone,
+
+            status:
+                service.providerStatus,
+
+            isOpen:
+                service.providerOpen,
+
+            verified:
+                service.providerStatus ===
+                "APPROVED" ||
+                service.providerStatus ===
+                "ACTIVE"
+        }
+    };
+};
+
+const buildAreaLocation = (address) => {
+    const communeName =
+        address?.commune?.name?.trim();
+
+    const provinceName =
+        address?.province?.name?.trim();
+
+    return [
+        communeName,
+        provinceName
+    ]
+        .filter(Boolean)
+        .join(", ") ||
+        "Đang cập nhật vị trí";
+};
+
 const ServiceSection = ({
     title,
     icon: Icon,
@@ -240,9 +503,12 @@ export default function Home() {
     const [personalizedPage, setPersonalizedPage] = useState(0);
     const [hasMorePersonalized, setHasMorePersonalized] = useState(false);
 
-    useEffect(() => {
-        loadPersonalizedServices();
-    }, []);
+    // Dữ liệu giảm giá thật từ search-service
+    const [discountedServices, setDiscountedServices] = useState([]);
+    const [loadingDiscounted, setLoadingDiscounted] = useState(true);
+    const [loadingMoreDiscounted, setLoadingMoreDiscounted] = useState(false);
+    const [hasMoreDiscounted, setHasMoreDiscounted] = useState(true);
+
 
     const loadPersonalizedServices = async (
         page = 0,
@@ -263,8 +529,6 @@ export default function Home() {
             );
 
             console.log("Personalized =", result);
-
-            const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
 
             const mappedServices = (result.content || []).map((service) => ({
                 id: service.serviceId,
@@ -329,6 +593,206 @@ export default function Home() {
         }
     };
 
+
+    const loadDiscountedServices = async (
+        append = false
+    ) => {
+        if (
+            append &&
+            loadingMoreDiscounted
+        ) {
+            return;
+        }
+
+        try {
+            if (append) {
+                setLoadingMoreDiscounted(true);
+            } else {
+                setLoadingDiscounted(true);
+            }
+
+            /*
+             * Khi bấm xem thêm:
+             * gửi các serviceId đã hiển thị
+             * để backend không trả trùng.
+             */
+            const excludedServiceIds = append
+                ? discountedServices
+                    .map(
+                        item =>
+                            item.serviceId
+                    )
+                    .filter(Boolean)
+                : [];
+
+            /*
+             * Gọi search-service lấy dịch vụ giảm giá.
+             */
+            const result =
+                await getHomeDiscountedServices({
+                    limit: 6,
+                    excludedServiceIds
+                });
+
+            const rawServices =
+                Array.isArray(result)
+                    ? result
+                    : [];
+
+            /*
+             * Lấy danh sách communeCode không trùng.
+             *
+             * Ví dụ nhiều dịch vụ cùng communeCode
+             * thì chỉ gọi area-service một lần.
+             */
+            const communeCodes = [
+                ...new Set(
+                    rawServices
+                        .map(
+                            service =>
+                                service.communeCode
+                        )
+                        .filter(Boolean)
+                )
+            ];
+
+            /*
+             * Gọi area-service cho từng communeCode.
+             */
+            const addressEntries =
+                await Promise.all(
+                    communeCodes.map(
+                        async (
+                            communeCode
+                        ) => {
+                            try {
+                                const address =
+                                    await getAddressByCommuneCode(
+                                        communeCode
+                                    );
+
+                                return [
+                                    String(
+                                        communeCode
+                                    ),
+                                    address
+                                ];
+                            } catch (error) {
+                                console.error(
+                                    `Không lấy được địa chỉ communeCode=${communeCode}`,
+                                    error
+                                );
+
+                                return [
+                                    String(
+                                        communeCode
+                                    ),
+                                    null
+                                ];
+                            }
+                        }
+                    )
+                );
+
+            /*
+             * Chuyển danh sách địa chỉ thành Map:
+             *
+             * {
+             *   "31135" => AddressResponse
+             * }
+             */
+            const addressMap =
+                new Map(addressEntries);
+
+            /*
+             * Ghép dữ liệu dịch vụ với tên địa phương.
+             */
+            const mappedServices =
+                rawServices.map(
+                    service => {
+                        const address =
+                            addressMap.get(
+                                String(
+                                    service.communeCode
+                                )
+                            );
+
+                        const areaLocation =
+                            buildAreaLocation(
+                                address
+                            );
+
+                        return mapDiscountedServiceToCard(
+                            service,
+                            areaLocation
+                        );
+                    }
+                );
+
+            if (append) {
+                setDiscountedServices(
+                    previousServices => {
+                        const existingIds =
+                            new Set(
+                                previousServices.map(
+                                    item =>
+                                        item.serviceId
+                                )
+                            );
+
+                        const newItems =
+                            mappedServices.filter(
+                                item =>
+                                    !existingIds.has(
+                                        item.serviceId
+                                    )
+                            );
+
+                        return [
+                            ...previousServices,
+                            ...newItems
+                        ];
+                    }
+                );
+            } else {
+                setDiscountedServices(
+                    mappedServices
+                );
+            }
+
+            /*
+             * Backend trả tối đa 6.
+             * Ít hơn 6 nghĩa là hết dữ liệu.
+             */
+            setHasMoreDiscounted(
+                mappedServices.length === 6
+            );
+        } catch (error) {
+            console.error(
+                "Load discounted services failed",
+                error
+            );
+
+            if (!append) {
+                setDiscountedServices([]);
+            }
+
+            setHasMoreDiscounted(false);
+        } finally {
+            setLoadingDiscounted(false);
+            setLoadingMoreDiscounted(false);
+        }
+    };
+
+    useEffect(() => {
+        loadPersonalizedServices();
+        loadDiscountedServices();
+    }, []);
+
+    const loadMoreDiscounted = () => {
+        loadDiscountedServices(true);
+    };
+
     const loadMorePersonalized = () => {
         loadPersonalizedServices(
             personalizedPage + 1,
@@ -372,15 +836,35 @@ export default function Home() {
                         onLoadMore={handleLoadMore}
                     />
 
-                    {/* 3. DANH MỤC: ĐANG GIẢM GIÁ SỐC */}
-                    <ServiceSection
-                        title="Đang giảm giá"
-                        icon={Percent}
-                        services={MOCK_SERVICES.filter(s => s.isDiscount)}
-                        categoryKey="flashSale"
-                        currentLimit={visibleLimits.flashSale}
-                        onLoadMore={handleLoadMore}
-                    />
+                    {/* 3. DANH MỤC: ĐANG GIẢM GIÁ */}
+                    {!loadingDiscounted && (
+                        <ServiceSection
+                            title="Đang giảm giá"
+                            icon={Percent}
+                            services={discountedServices}
+                            categoryKey="flashSale"
+                            currentLimit={discountedServices.length}
+                            onLoadMore={loadMoreDiscounted}
+                            useInfinite={false}
+                            showLoadMore={
+                                hasMoreDiscounted &&
+                                !loadingMoreDiscounted
+                            }
+                        />
+                    )}
+
+                    {loadingDiscounted && (
+                        <section className="w-full bg-white rounded-2xl shadow-sm border border-sky/20 p-5 mb-6">
+                            <div className="flex items-center gap-2">
+                                <div className="p-1.5 bg-sky/20 rounded-xl text-navy">
+                                    <Percent size={20} className="stroke-[2.5]" />
+                                </div>
+                                <p className="text-sm font-bold text-navy">
+                                    Đang tải dịch vụ giảm giá...
+                                </p>
+                            </div>
+                        </section>
+                    )}
 
                     {/* 4. DANH MỤC: DỊCH VỤ HOT */}
                     <ServiceSection

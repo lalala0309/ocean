@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import com.service_service.dto.ServiceMinPriceDTO;
+import com.service_service.dto.ServicePackageDiscountResponseDTO;
 import com.service_service.dto.ServicePackageRequestDTO;
 import com.service_service.dto.ServicePackageResponseDTO;
 import com.service_service.entity.Service;
@@ -22,6 +23,7 @@ public class ServicePackageService {
 
     private final ServicePackageRepository packageRepository;
     private final ServiceRepository serviceRepository;
+    private final ServicePackageDiscountService discountService;
 
     public List<ServicePackageResponseDTO> getByServiceId(Long serviceId) {
         return packageRepository.findByService_ServiceIdOrderByCreatedAtAsc(serviceId)
@@ -88,7 +90,37 @@ public class ServicePackageService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy gói dịch vụ"));
     }
 
-    private ServicePackageResponseDTO toDTO(ServicePackage p) {
+    private ServicePackageResponseDTO toDTO(
+            ServicePackage p) {
+
+        BigDecimal originalPrice = p.getBasePrice() != null
+                ? p.getBasePrice()
+                : BigDecimal.ZERO;
+
+        ServicePackageDiscountResponseDTO activeDiscount = discountService
+                .getActiveByPackageId(
+                        p.getPackageId())
+                .orElse(null);
+
+        boolean hasDiscount = activeDiscount != null
+                && Boolean.TRUE.equals(
+                        activeDiscount
+                                .getCurrentlyEffective())
+                && activeDiscount
+                        .getFinalPrice() != null
+                && activeDiscount
+                        .getFinalPrice()
+                        .compareTo(originalPrice) < 0;
+
+        BigDecimal discountAmount = hasDiscount
+                && activeDiscount.getDiscountAmount() != null
+                        ? activeDiscount.getDiscountAmount()
+                        : BigDecimal.ZERO;
+
+        BigDecimal discountedPrice = hasDiscount
+                && activeDiscount.getFinalPrice() != null
+                        ? activeDiscount.getFinalPrice()
+                        : originalPrice;
 
         return ServicePackageResponseDTO.builder()
                 .packageId(p.getPackageId())
@@ -105,8 +137,53 @@ public class ServicePackageService {
 
                 .name(p.getName())
                 .description(p.getDescription())
-                .basePrice(p.getBasePrice())
-                .durationMinutes(p.getDurationMinutes())
+
+                .basePrice(originalPrice)
+
+                // ===== GIÁ SAU GIẢM =====
+
+                .hasDiscount(hasDiscount)
+
+                .discountScope(
+                        hasDiscount
+                                && activeDiscount.getScope() != null
+                                        ? activeDiscount
+                                                .getScope()
+                                                .name()
+                                        : null)
+
+                .discountType(
+                        hasDiscount
+                                && activeDiscount
+                                        .getDiscountType() != null
+                                                ? activeDiscount
+                                                        .getDiscountType()
+                                                        .name()
+                                                : null)
+
+                .discountValue(
+                        hasDiscount
+                                ? activeDiscount.getValue()
+                                : null)
+
+                .originalPrice(originalPrice)
+
+                .discountAmount(discountAmount)
+
+                .discountedPrice(discountedPrice)
+                .discountStartAt(
+                        hasDiscount
+                                ? activeDiscount.getStartAt()
+                                : null)
+
+                .discountEndAt(
+                        hasDiscount
+                                ? activeDiscount.getEndAt()
+                                : null)
+
+                .durationMinutes(
+                        p.getDurationMinutes())
+
                 .unit(p.getUnit())
 
                 .bookingCount(

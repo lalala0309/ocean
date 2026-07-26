@@ -34,4 +34,20 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
             """)
     Optional<Service> findByIdForUpdate(
             @Param("serviceId") Long serviceId);
+
+    @Query("""
+            SELECT DISTINCT s
+            FROM Service s
+            JOIN ServicePackage p
+                ON p.service = s
+            JOIN ServicePackageDiscount d
+                ON d.service = s
+                OR d.servicePackage = p
+            WHERE s.isActive = true
+              AND p.isActive = true
+              AND d.isActive = true
+              AND d.startAt <= CURRENT_TIMESTAMP
+              AND d.endAt >= CURRENT_TIMESTAMP
+            """)
+    List<Service> findServicesHavingEffectiveDiscount();
 }

@@ -13,6 +13,7 @@ import com.search_service.dto.PublicCategorySearchDTO;
 import com.search_service.dto.PublicPackageSearchDTO;
 import com.search_service.dto.ServiceMinPriceDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
+import com.search_service.dto.external.ServiceDiscountSourceDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 
 @FeignClient(name = "SERVICE-SERVICE", contextId = "serviceClient")
@@ -55,4 +56,9 @@ public interface ServiceClient {
 
     @PostMapping("/api/service-packages/min-price/by-service-ids")
     List<ServiceMinPriceDTO> getMinPriceByServiceIds(@RequestBody List<Long> serviceIds);
+
+    @PostMapping("/api/services/internal/random-discounted")
+    List<ServiceDiscountSourceDTO> getRandomDiscountedServices(
+            @RequestParam("limit") Integer limit,
+            @RequestBody List<Long> excludedServiceIds);
 }

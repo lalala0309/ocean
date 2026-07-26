@@ -1,5 +1,6 @@
 package com.provider_service.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -16,8 +17,7 @@ public interface ProviderAddressRepository
         extends JpaRepository<ProviderAddress, Long> {
 
     Optional<ProviderAddress> findByProvider_ProfileIdAndIsPrimaryTrue(
-            Long profileId
-    );
+            Long profileId);
 
     @Query("""
             SELECT DISTINCT new com.provider_service.dto.ProviderSearchItemDTO(
@@ -51,8 +51,7 @@ public interface ProviderAddressRepository
             """)
     List<ProviderSearchItemDTO> searchProvidersByLocation(
             @Param("provinceCode") String provinceCode,
-            @Param("communeCode") String communeCode
-    );
+            @Param("communeCode") String communeCode);
 
     @Query("""
             SELECT new com.provider_service.dto.ProviderSearchItemDTO(
@@ -79,6 +78,11 @@ public interface ProviderAddressRepository
               AND a.isPrimary = true
             """)
     List<ProviderSearchItemDTO> findProviderSearchItemsByIds(
-            @Param("ids") List<Long> ids
-    );
+            @Param("ids") List<Long> ids);
+
+    Optional<ProviderAddress> findFirstByProvider_ProfileIdAndIsPrimaryTrue(
+            Long profileId);
+
+    List<ProviderAddress> findByProvider_ProfileIdInAndIsPrimaryTrue(
+            Collection<Long> profileIds);
 }

@@ -72,6 +72,25 @@ public class Booking {
     @Column(name = "base_price", nullable = false)
     private BigDecimal basePrice;
 
+    @Column(name = "has_discount", nullable = false)
+    @Builder.Default
+    private Boolean hasDiscount = false;
+
+    @Column(name = "discount_scope", length = 50)
+    private String discountScope;
+
+    @Column(name = "discount_type", length = 50)
+    private String discountType;
+
+    @Column(name = "discount_value", precision = 15, scale = 2)
+    private BigDecimal discountValue;
+
+    @Column(name = "discount_amount", precision = 15, scale = 2)
+    private BigDecimal discountAmount;
+
+    @Column(name = "final_price", nullable = false, precision = 15, scale = 2)
+    private BigDecimal finalPrice;
+
     @Column(name = "extra_fee")
     private BigDecimal extraFee;
 

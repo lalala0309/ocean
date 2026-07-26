@@ -1,47 +1,16 @@
-import {
-    AlertCircle,
-    Bell,
-    CalendarDays,
-    ChevronDown,
-    Heart,
-    House,
-    LogOut,
-    Map,
-    MapPin,
-    MessageCircleMore,
-    Search,
-    SlidersHorizontal,
-    Star,
-    Truck,
-    X
-} from "lucide-react";
+import { AlertCircle, Bell, CalendarDays, ChevronDown, Heart, House, LogOut, Map, MapPin, MessageCircleMore, Search, SlidersHorizontal, Star, Truck, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
-import {
-    getAllProvinces,
-    getCommunesByProvince
-} from "../../../api/AreaApi";
+import { getAllProvinces, getCommunesByProvince } from "../../../api/AreaApi";
 import { getMyChatRooms } from "../../../api/ChatApi";
-import {
-    clearSearchHistory,
-    deleteSearchHistory,
-    getMySearchHistory,
-} from "../../../api/SearchApi";
+import { clearSearchHistory, deleteSearchHistory, getMySearchHistory, } from "../../../api/SearchApi";
 import Logo from "../../../assets/images/logo.png";
 import { createChatClient } from "../../../websocket/chatSocket";
 import { logout } from "../../Logout";
 import NotificationSidebar from "./NotificationSidebar";
 
 export default function Topbar() {
-    const navigate = useNavigate();
-    const location = useLocation();
-    const [searchQuery, setSearchQuery] = useState("");
-    const fullName = localStorage.getItem("fullName");
-    const [unreadChatCount, setUnreadChatCount] = useState(0);
-    const chatClientRef = useRef(null);
-    const [searchHistory, setSearchHistory] = useState([]);
-    const [showSearchHistory, setShowSearchHistory] = useState(false);
-    const [loadingSearchHistory, setLoadingSearchHistory] = useState(false);
+    const navigate = useNavigate(); const location = useLocation(); const [searchQuery, setSearchQuery] = useState(""); const fullName = localStorage.getItem("fullName"); const [unreadChatCount, setUnreadChatCount] = useState(0); const chatClientRef = useRef(null); const [searchHistory, setSearchHistory] = useState([]); const [showSearchHistory, setShowSearchHistory] = useState(false); const [loadingSearchHistory, setLoadingSearchHistory] = useState(false);
 
     const [searchHistoryPage, setSearchHistoryPage] = useState(0);
     const [hasMoreSearchHistory, setHasMoreSearchHistory] = useState(true);
@@ -544,20 +513,48 @@ export default function Topbar() {
 
                     {/* Điều hướng Desktop */}
                     <nav className="hidden md:flex items-center gap-1.5">
-                        <NavLink to="/user" end className={navClass}><House size={16} />Trang chủ</NavLink>
-                        <NavLink to="/user/booking-map" className={navClass}><Map size={16} />Bản đồ</NavLink>
-                        <NavLink to="/user/booking-history" className={navClass}><CalendarDays size={16} />Lịch sử đặt</NavLink>
+                        <NavLink to="/user/booking-map" end className={navClass}>
+                            <House size={16} />
+                            Trang chủ
+                        </NavLink>
+
+                        <NavLink to="/user" end className={navClass}>
+                            <Map size={16} />
+                            Dịch vụ
+                        </NavLink>
+
+                        <NavLink to="/user/booking-history" className={navClass}>
+                            <CalendarDays size={16} />
+                            Lịch sử đặt
+                        </NavLink>
                     </nav>
 
                     {/* Điều hướng Mobile */}
+                    {/* Mobile */}
                     <nav className="flex md:hidden items-center gap-0.5">
-                        <NavLink to="/user" end className={mobileNavClass} title="Trang chủ">
+                        <NavLink
+                            to="/user/booking-map"
+                            end
+                            className={mobileNavClass}
+                            title="Trang chủ"
+                        >
                             <House size={18} />
                         </NavLink>
-                        <NavLink to="/user/booking-map" className={mobileNavClass} title="Bản đồ">
+
+                        <NavLink
+                            to="/user"
+                            end
+                            className={mobileNavClass}
+                            title="Dịch vụ"
+                        >
                             <Map size={18} />
                         </NavLink>
-                        <NavLink to="/user/booking-history" className={mobileNavClass} title="Lịch sử đặt">
+
+                        <NavLink
+                            to="/user/booking-history"
+                            className={mobileNavClass}
+                            title="Lịch sử đặt"
+                        >
                             <CalendarDays size={18} />
                         </NavLink>
                     </nav>
@@ -1171,25 +1168,26 @@ export default function Topbar() {
 
             {/* Khung hiệu ứng keyframes và tùy chỉnh thanh cuộn nội bộ */}
             <style>{`
-                @keyframes slideDown {
-                    from { opacity: 0; transform: translateY(-8px); }
-                    to   { opacity: 1; transform: translateY(0); }
-                }
-                .custom-scrollbar::-webkit-scrollbar {
-                    width: 4px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-track {
-                    background: rgba(20, 110, 120, 0.05);
-                    border-radius: 4px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-thumb {
-                    background: rgba(20, 110, 120, 0.2);
-                    border-radius: 4px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-                    background: rgba(20, 110, 120, 0.4);
-                }
-            `}</style>
+            @keyframes slideDown {
+                from { opacity: 0; transform: translateY(-8px); }
+                to   { opacity: 1; transform: translateY(0); }
+            }
+            .custom-scrollbar::-webkit-scrollbar {
+                width: 4px;
+            }
+            .custom-scrollbar::-webkit-scrollbar-track {
+                background: rgba(20, 110, 120, 0.05);
+                border-radius: 4px;
+            }
+            .custom-scrollbar::-webkit-scrollbar-thumb {
+                background: rgba(20, 110, 120, 0.2);
+                border-radius: 4px;
+            }
+            .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+                background: rgba(20, 110, 120, 0.4);
+            }
+        `}</style>
         </header>
     );
+
 }

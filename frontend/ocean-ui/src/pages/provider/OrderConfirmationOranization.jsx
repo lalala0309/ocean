@@ -127,70 +127,206 @@ const getPaymentMethodLabel = (
             paymentMethod || ""
         )
             .trim()
-            .toLowerCase();
+            .toUpperCase();
 
     switch (normalized) {
-        case "cod":
-            return "Tiền mặt tại nhà";
+        case "CASH":
+            return "Thanh toán khi hoàn thành";
 
-        case "momo":
-            return "Ví MoMo";
-
-        case "bank":
-        case "bank_transfer":
-            return "Chuyển khoản ngân hàng";
+        case "SEPAY":
+            return "Chuyển khoản ngân hàng qua SePay";
 
         default:
             return "Chưa xác định";
     }
 };
-const mapBookingToOrder = (booking) => ({
-    booking_id: booking.bookingId,
-    customer_name: booking.customerName || "Chưa có tên khách",
-    customer_phone: booking.customerPhone || "Chưa có SĐT",
-    scheduled_at: formatDateTime(booking.scheduledTime),
-    booked_at: formatDateTime(booking.createdAt),
-    status: booking.status,
-    proofImages: booking.proofImageUrls?.length
-        ? booking.proofImageUrls.map(resolveImageUrl)
-        : booking.completionImageUrl
-            ? [resolveImageUrl(booking.completionImageUrl)]
-            : [],
-    assigned_staff: booking.staffName
-        ? {
-            employeeId: booking.employeeId,
-            staffUserId: booking.staffUserId,
-            name: booking.staffName,
-            phone: booking.staffPhone || "Chưa có SĐT",
-        }
-        : null,
-    customer_note: booking.note || "",
-    total_price: formatMoney(booking.totalPrice),
-    paymentMethod: booking.paymentMethod,
-    customer_reputation_score:
-        booking.customerReputationScore
-        ?? null,
 
-    customer_cod_allowed:
-        booking.customerCodAllowed
-        ?? null,
+const toSafeNumber = (value) => {
+    const number = Number(value);
 
-    customer_booking_blocked:
-        booking.customerBookingBlocked
-        === true,
-    service: {
-        name: booking.serviceName || "Dịch vụ",
-        category: booking.serviceCategoryName || "Dịch vụ",
-        image_url: resolveImageUrl(booking.serviceImage),
-    },
-    package: {
-        name: booking.packageName || "Gói dịch vụ",
-        base_price: formatMoney(booking.basePrice),
-        duration_minutes: booking.durationMinutes || "--",
-        unit: "lần",
-    },
-});
+    return Number.isFinite(number)
+        ? number
+        : 0;
+};
 
+const getBookingPriceInfo = (booking) => {
+    const originalPrice =
+        toSafeNumber(
+            booking?.basePrice
+        );
+
+    const discountAmount =
+        toSafeNumber(
+            booking?.discountAmount
+        );
+
+    const finalPrice =
+        toSafeNumber(
+            booking?.finalPrice
+        );
+
+    const extraFee =
+        toSafeNumber(
+            booking?.extraFee
+        );
+
+    /*
+     * totalPrice là tổng tiền snapshot
+     * do Booking Service trả về.
+     *
+     * Frontend chỉ hiển thị,
+     * không tự cộng lại để tránh sai dữ liệu.
+     */
+    const totalPrice =
+        toSafeNumber(
+            booking?.totalPrice
+        );
+
+    const hasDiscount =
+        booking?.hasDiscount === true
+        && discountAmount > 0;
+
+    return {
+        originalPrice,
+        discountAmount,
+        finalPrice,
+        extraFee,
+        totalPrice,
+        hasDiscount,
+    };
+};
+
+const mapBookingToOrder = (booking) => {
+    const priceInfo =
+        getBookingPriceInfo(booking);
+
+    return {
+        booking_id: booking.bookingId,
+
+        customer_name:
+            booking.customerName
+            || "Chưa có tên khách",
+
+        customer_phone:
+            booking.customerPhone
+            || "Chưa có SĐT",
+
+        scheduled_at:
+            formatDateTime(
+                booking.scheduledTime
+            ),
+
+        booked_at:
+            formatDateTime(
+                booking.createdAt
+            ),
+
+        status: booking.status,
+
+        proofImages:
+            booking.proofImageUrls?.length
+                ? booking.proofImageUrls.map(
+                    resolveImageUrl
+                )
+                : booking.completionImageUrl
+                    ? [
+                        resolveImageUrl(
+                            booking.completionImageUrl
+                        ),
+                    ]
+                    : [],
+
+        assigned_staff:
+            booking.staffName
+                ? {
+                    employeeId:
+                        booking.employeeId,
+
+                    staffUserId:
+                        booking.staffUserId,
+
+                    name:
+                        booking.staffName,
+
+                    phone:
+                        booking.staffPhone
+                        || "Chưa có SĐT",
+                }
+                : null,
+
+        customer_note:
+            booking.note || "",
+
+        original_price:
+            priceInfo.originalPrice,
+
+        has_discount:
+            priceInfo.hasDiscount,
+
+        discount_scope:
+            booking.discountScope,
+
+        discount_type:
+            booking.discountType,
+
+        discount_value:
+            booking.discountValue,
+
+        discount_amount:
+            priceInfo.discountAmount,
+
+        final_price:
+            priceInfo.finalPrice,
+
+        extra_fee:
+            priceInfo.extraFee,
+
+        total_price:
+            priceInfo.totalPrice,
+
+        paymentMethod:
+            booking.paymentMethod,
+
+        customer_reputation_score:
+            booking.customerReputationScore
+            ?? null,
+
+        customer_cod_allowed:
+            booking.customerCodAllowed
+            ?? null,
+
+        customer_booking_blocked:
+            booking.customerBookingBlocked
+            === true,
+
+        service: {
+            name:
+                booking.serviceName
+                || "Dịch vụ",
+
+            category:
+                booking.serviceCategoryName
+                || "Dịch vụ",
+
+            image_url:
+                resolveImageUrl(
+                    booking.serviceImage
+                ),
+        },
+
+        package: {
+            name:
+                booking.packageName
+                || "Gói dịch vụ",
+
+            duration_minutes:
+                booking.durationMinutes
+                || "--",
+
+            unit: "lần",
+        },
+    };
+};
 export default function OrderConfirmation() {
     const { user } = useAuth();
     const [orders, setOrders] = useState([]);
@@ -224,6 +360,31 @@ export default function OrderConfirmation() {
                 await getProviderBookings(
                     profile.profileId
                 );
+
+            console.table(
+                data.map((booking) => ({
+                    bookingId:
+                        booking.bookingId,
+
+                    basePrice:
+                        booking.basePrice,
+
+                    hasDiscount:
+                        booking.hasDiscount,
+
+                    discountAmount:
+                        booking.discountAmount,
+
+                    finalPrice:
+                        booking.finalPrice,
+
+                    extraFee:
+                        booking.extraFee,
+
+                    totalPrice:
+                        booking.totalPrice,
+                }))
+            );
 
             const mappedOrders =
                 data.map(mapBookingToOrder);
@@ -490,7 +651,7 @@ export default function OrderConfirmation() {
                                 >
                                     <div className="px-3 py-1.5 border-b flex items-center justify-between text-[10px] bg-slate-50/80 border-sky/40">
                                         <span className="font-bold text-navy">
-                                            #{order.booking_id}
+                                            #SO{order.booking_id}
                                         </span>
 
                                         <StatusBadge
@@ -529,14 +690,26 @@ export default function OrderConfirmation() {
                                         </div>
                                     </div>
 
-                                    <div className="px-3 py-1.5 border-t flex items-center justify-between text-[11px] bg-slate-50/10 border-sky/20">
+                                    <div className="px-3 py-1.5 border-t flex items-center justify-between gap-3 text-[11px] bg-slate-50/10 border-sky/20">
                                         <span className="text-teal/70 text-[12px]">
                                             Tổng thu:
                                         </span>
 
-                                        <span className="font-bold text-base text-red-500">
-                                            {order.total_price}
-                                        </span>
+                                        <div className="flex items-baseline gap-1.5">
+                                            {order.has_discount && (
+                                                <span className="text-[10px] font-semibold text-slate-400 line-through">
+                                                    {formatMoney(
+                                                        order.original_price
+                                                    )}
+                                                </span>
+                                            )}
+
+                                            <span className="font-bold text-base text-red-500">
+                                                {formatMoney(
+                                                    order.total_price
+                                                )}
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             );
@@ -601,7 +774,7 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials }) {
             <div className="flex flex-col h-full text-xs overflow-hidden">
                 <div className="px-4 py-2 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                     <div>
-                        <h2 className="text-xs font-bold text-navy">Chi tiết đơn #{order.booking_id}</h2>
+                        <h2 className="text-xs font-bold text-navy">Chi tiết đơn #SO{order.booking_id}</h2>
                         <p className="text-[10px] text-teal">Đặt lúc: {order.booked_at}</p>
                     </div>
                     <StatusBadge status={order.status} />
@@ -664,11 +837,84 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials }) {
 
                     <InfoCard title="Thông tin gói dịch vụ">
                         <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
-                            <InfoLine icon={Package} label="Tên gói" value={order.package.name} />
-                            <InfoLine icon={Tag} label="Danh mục" value={order.service.category} />
-                            <InfoLine icon={Timer} label="Thời lượng" value={`${order.package.duration_minutes}m / ${order.package.unit}`} />
-                            <InfoLine icon={Tag} label="Giá gói" value={order.package.base_price} />
+                            <InfoLine
+                                icon={Package}
+                                label="Tên gói"
+                                value={order.package.name}
+                            />
+
+                            <InfoLine
+                                icon={Tag}
+                                label="Danh mục"
+                                value={order.service.category}
+                            />
+
+                            <InfoLine
+                                icon={Timer}
+                                label="Thời lượng"
+                                value={
+                                    `${order.package.duration_minutes}m / `
+                                    + order.package.unit
+                                }
+                            />
+
+                            <InfoLine
+                                icon={Tag}
+                                label="Giá gốc"
+                                value={formatMoney(
+                                    order.original_price
+                                )}
+                            />
                         </div>
+
+                        {order.has_discount && (
+                            <div className="mt-2 rounded border border-rose-200 bg-rose-50 px-2 py-1.5 text-[10px]">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-rose-600">
+                                        Loại ưu đãi
+                                    </span>
+
+                                    <span className="font-bold text-rose-700">
+                                        {order.discount_type ===
+                                            "PERCENT"
+                                            ? `Giảm ${Number(
+                                                order.discount_value
+                                                ?? 0
+                                            ).toLocaleString(
+                                                "vi-VN"
+                                            )}%`
+                                            : order.discount_type ===
+                                                "FIXED_AMOUNT"
+                                                ? "Giảm theo số tiền"
+                                                : "Ưu đãi từ nhà cung cấp"}
+                                    </span>
+                                </div>
+
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                    <span className="text-rose-600">
+                                        Số tiền giảm
+                                    </span>
+
+                                    <span className="font-bold text-rose-700">
+                                        -{formatMoney(
+                                            order.discount_amount
+                                        )}
+                                    </span>
+                                </div>
+
+                                <div className="mt-1 flex items-center justify-between gap-3 border-t border-rose-200 pt-1">
+                                    <span className="text-rose-600">
+                                        Giá sau ưu đãi
+                                    </span>
+
+                                    <span className="font-black text-rose-700">
+                                        {formatMoney(
+                                            order.final_price
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
                     </InfoCard>
 
                     <InfoCard title="Ghi chú của khách">
@@ -707,17 +953,99 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials }) {
                         )}
                     </InfoCard>
 
-                    <div className="border border-sky rounded-lg p-2 bg-slate-50 flex items-center justify-between shrink-0">
-                        <span className="text-teal">
-                            Thanh toán:{" "}
-                            <b className="text-navy">
-                                {getPaymentMethodLabel(
-                                    order.paymentMethod
-                                )}
-                            </b>
-                        </span>
-                        <span className="text-sm font-bold text-red-500">{order.total_price}</span>
-                    </div >
+                    <div className="shrink-0 rounded-lg border border-sky bg-slate-50 p-2">
+                        <div className="flex items-center justify-between gap-3 border-b border-sky/40 pb-1.5">
+                            <span className="text-teal">
+                                Thanh toán:{" "}
+                                <b className="text-navy">
+                                    {getPaymentMethodLabel(
+                                        order.paymentMethod
+                                    )}
+                                </b>
+                            </span>
+
+                            {order.has_discount && (
+                                <span className="rounded border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600">
+                                    Đã giảm{" "}
+                                    {formatMoney(
+                                        order.discount_amount
+                                    )}
+                                </span>
+                            )}
+                        </div>
+
+                        <div className="mt-1.5 space-y-1 text-[10px]">
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-teal/70">
+                                    Giá gốc dịch vụ
+                                </span>
+
+                                <span className="font-semibold text-navy">
+                                    {formatMoney(
+                                        order.original_price
+                                    )}
+                                </span>
+                            </div>
+
+                            {order.has_discount && (
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-teal/70">
+                                        Giảm giá
+                                    </span>
+
+                                    <span className="font-bold text-rose-600">
+                                        -{formatMoney(
+                                            order.discount_amount
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-teal/70">
+                                    Giá sau ưu đãi
+                                </span>
+
+                                <span className="font-bold text-navy">
+                                    {formatMoney(
+                                        order.final_price
+                                    )}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-teal/70">
+                                    Phí phát sinh
+                                </span>
+
+                                <span
+                                    className={
+                                        order.extra_fee > 0
+                                            ? "font-semibold text-orange-600"
+                                            : "font-semibold text-emerald-600"
+                                    }
+                                >
+                                    {order.extra_fee > 0
+                                        ? `+${formatMoney(
+                                            order.extra_fee
+                                        )}`
+                                        : "0đ"}
+                                </span>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-3 border-t border-sky/40 pt-1.5">
+                                <span className="font-bold text-navy">
+                                    Tổng thanh toán
+                                </span>
+
+                                <span className="text-sm font-black text-red-500">
+                                    {formatMoney(
+                                        order.total_price
+                                    )}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
                 </div >
 
                 <div className="p-2 border-t border-sky bg-slate-50/50 shrink-0">
@@ -877,7 +1205,7 @@ function AssignStaffModal({
                 <div className="px-4 py-2.5 border-b border-sky bg-[#EEF5FB] flex items-center justify-between shrink-0">
                     <div>
                         <h2 className="text-xs font-bold text-navy flex items-center gap-1.5">
-                            <UserCheck size={14} /> Phân công đơn #{order.booking_id}
+                            <UserCheck size={14} /> Phân công đơn #SO{order.booking_id}
                         </h2>
                         <p className="text-[10px] text-teal">
                             Chỉ chọn nhân viên đang sẵn sàng để tránh trùng lịch.

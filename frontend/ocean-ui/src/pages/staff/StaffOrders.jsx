@@ -42,8 +42,25 @@ const resolveImageUrl = (path) => {
     return `${IMAGE_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
-const fmt = (n) =>
-    n?.toLocaleString("vi-VN", { style: "currency", currency: "VND" }) ?? "—";
+const fmt = (value) => {
+    if (
+        value === null
+        || value === undefined
+        || value === ""
+    ) {
+        return "0đ";
+    }
+
+    const number = Number(value);
+
+    if (!Number.isFinite(number)) {
+        return "0đ";
+    }
+
+    return number.toLocaleString(
+        "vi-VN"
+    ) + "đ";
+};
 
 const fmtDate = (iso) => {
     if (!iso) return "—";
@@ -321,10 +338,150 @@ function ActiveOrderCard({
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-1.5 text-[10px]">
-                            <MiniStat label="Giá gói" value={fmt(order.packagePrice)} />
-                            <MiniStat label="Tổng tiền" value={fmt(order.totalPrice)} highlight />
-                            <MiniStat label="Thời lượng" value={`${order.durationMinutes} phút`} />
-                            <MiniStat label="Nhà cung cấp" value={order.providerName} />
+                            <MiniStat
+                                label="Giá gốc"
+                                value={fmt(
+                                    order.basePrice
+                                )}
+                            />
+
+                            <MiniStat
+                                label="Tổng thanh toán"
+                                value={fmt(
+                                    order.totalPrice
+                                )}
+                                highlight
+                            />
+
+                            <MiniStat
+                                label="Thời lượng"
+                                value={
+                                    `${order.durationMinutes} phút`
+                                }
+                            />
+
+                            <MiniStat
+                                label="Nhà cung cấp"
+                                value={order.providerName}
+                            />
+                        </div>
+
+                        {order.hasDiscount && (
+                            <div className="mt-2 rounded-lg border border-rose-200 bg-rose-50 p-2 text-[10px]">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-rose-600">
+                                        Ưu đãi
+                                    </span>
+
+                                    <span className="font-bold text-rose-700">
+                                        {order.discountType ===
+                                            "PERCENT"
+                                            ? `Giảm ${Number(
+                                                order.discountValue
+                                                ?? 0
+                                            ).toLocaleString(
+                                                "vi-VN"
+                                            )}%`
+                                            : order.discountType ===
+                                                "FIXED_AMOUNT"
+                                                ? "Giảm theo số tiền"
+                                                : "Ưu đãi dịch vụ"}
+                                    </span>
+                                </div>
+
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                    <span className="text-rose-600">
+                                        Số tiền giảm
+                                    </span>
+
+                                    <span className="font-bold text-rose-700">
+                                        -{fmt(
+                                            order.discountAmount
+                                        )}
+                                    </span>
+                                </div>
+
+                                <div className="mt-1 flex items-center justify-between gap-3 border-t border-rose-200 pt-1">
+                                    <span className="text-rose-600">
+                                        Giá sau ưu đãi
+                                    </span>
+
+                                    <span className="font-extrabold text-rose-700">
+                                        {fmt(
+                                            order.finalPrice
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+                        <div className="mt-2 rounded-lg border border-[#CBD9E6] bg-white p-2 text-[10px]">
+                            <div className="flex items-center justify-between gap-3">
+                                <span className="text-[#587C8D]">
+                                    Giá gốc dịch vụ
+                                </span>
+
+                                <span className="font-bold text-[#2F416D]">
+                                    {fmt(order.basePrice)}
+                                </span>
+                            </div>
+
+                            {order.hasDiscount && (
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                    <span className="text-[#587C8D]">
+                                        Giảm giá
+                                    </span>
+
+                                    <span className="font-bold text-rose-600">
+                                        -{fmt(
+                                            order.discountAmount
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="mt-1 flex items-center justify-between gap-3">
+                                <span className="text-[#587C8D]">
+                                    Giá sau ưu đãi
+                                </span>
+
+                                <span className="font-bold text-[#2F416D]">
+                                    {fmt(
+                                        order.finalPrice
+                                    )}
+                                </span>
+                            </div>
+
+                            <div className="mt-1 flex items-center justify-between gap-3">
+                                <span className="text-[#587C8D]">
+                                    Phí phát sinh
+                                </span>
+
+                                <span
+                                    className={
+                                        order.extraFee > 0
+                                            ? "font-bold text-orange-600"
+                                            : "font-bold text-emerald-600"
+                                    }
+                                >
+                                    {order.extraFee > 0
+                                        ? `+${fmt(
+                                            order.extraFee
+                                        )}`
+                                        : "0đ"}
+                                </span>
+                            </div>
+
+                            <div className="mt-1.5 flex items-center justify-between gap-3 border-t border-[#CBD9E6] pt-1.5">
+                                <span className="font-extrabold text-[#2F416D]">
+                                    Tổng thanh toán
+                                </span>
+
+                                <span className="text-xs font-extrabold text-red-500">
+                                    {fmt(
+                                        order.totalPrice
+                                    )}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -629,10 +786,133 @@ function CompletedOrderDetail({ order }) {
                             </div>
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
-                            <MiniStat label="Giá gói" value={fmt(order.packagePrice)} />
-                            <MiniStat label="Tổng tiền" value={fmt(order.totalPrice)} highlight />
-                            <MiniStat label="Thời lượng" value={`${order.durationMinutes} phút`} />
-                            <MiniStat label="Nhà cung cấp" value={order.providerName} />
+                            <MiniStat
+                                label="Giá gốc"
+                                value={fmt(
+                                    order.basePrice
+                                )}
+                            />
+
+                            <MiniStat
+                                label="Tổng thanh toán"
+                                value={fmt(
+                                    order.totalPrice
+                                )}
+                                highlight
+                            />
+
+                            <MiniStat
+                                label="Thời lượng"
+                                value={
+                                    `${order.durationMinutes} phút`
+                                }
+                            />
+
+                            <MiniStat
+                                label="Nhà cung cấp"
+                                value={order.providerName}
+                            />
+                        </div>
+
+                        {order.hasDiscount && (
+                            <div className="rounded-lg border border-rose-200 bg-rose-50 p-2 text-[10px]">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-rose-600">
+                                        Ưu đãi
+                                    </span>
+
+                                    <span className="font-bold text-rose-700">
+                                        {order.discountType ===
+                                            "PERCENT"
+                                            ? `Giảm ${Number(
+                                                order.discountValue
+                                                ?? 0
+                                            ).toLocaleString(
+                                                "vi-VN"
+                                            )}%`
+                                            : order.discountType ===
+                                                "FIXED_AMOUNT"
+                                                ? "Giảm theo số tiền"
+                                                : "Ưu đãi dịch vụ"}
+                                    </span>
+                                </div>
+
+                                <div className="mt-1 flex items-center justify-between gap-3">
+                                    <span className="text-rose-600">
+                                        Số tiền giảm
+                                    </span>
+
+                                    <span className="font-bold text-rose-700">
+                                        -{fmt(
+                                            order.discountAmount
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="rounded-lg border border-[#CBD9E6] bg-[#F5EFEB]/40 p-2 text-[10px]">
+                            <div className="flex items-center justify-between">
+                                <span className="text-[#587C8D]">
+                                    Giá gốc
+                                </span>
+
+                                <span className="font-bold text-[#2F416D]">
+                                    {fmt(order.basePrice)}
+                                </span>
+                            </div>
+
+                            {order.hasDiscount && (
+                                <div className="mt-1 flex items-center justify-between">
+                                    <span className="text-[#587C8D]">
+                                        Giảm giá
+                                    </span>
+
+                                    <span className="font-bold text-rose-600">
+                                        -{fmt(
+                                            order.discountAmount
+                                        )}
+                                    </span>
+                                </div>
+                            )}
+
+                            <div className="mt-1 flex items-center justify-between">
+                                <span className="text-[#587C8D]">
+                                    Giá sau ưu đãi
+                                </span>
+
+                                <span className="font-bold text-[#2F416D]">
+                                    {fmt(
+                                        order.finalPrice
+                                    )}
+                                </span>
+                            </div>
+
+                            <div className="mt-1 flex items-center justify-between">
+                                <span className="text-[#587C8D]">
+                                    Phí phát sinh
+                                </span>
+
+                                <span className="font-bold text-[#2F416D]">
+                                    {order.extraFee > 0
+                                        ? `+${fmt(
+                                            order.extraFee
+                                        )}`
+                                        : "0đ"}
+                                </span>
+                            </div>
+
+                            <div className="mt-1.5 flex items-center justify-between border-t border-[#CBD9E6] pt-1.5">
+                                <span className="font-extrabold text-[#2F416D]">
+                                    Tổng thanh toán
+                                </span>
+
+                                <span className="text-xs font-extrabold text-red-500">
+                                    {fmt(
+                                        order.totalPrice
+                                    )}
+                                </span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1255,7 +1535,7 @@ export default function StaffOrders() {
             const data = await getStaffBookings(authId);
 
             const mapped = data.map((booking) => ({
-                id: `SO-${booking.bookingId}`,
+                id: `#SO${booking.bookingId}`,
                 bookingId: booking.bookingId,
                 status: booking.status,
 
@@ -1264,11 +1544,53 @@ export default function StaffOrders() {
 
                 serviceName: booking.serviceName,
                 serviceImage: resolveImageUrl(booking.serviceImage),
-                packageName: booking.packageName,
-                packagePrice: booking.basePrice,
-                totalPrice: booking.totalPrice,
-                durationMinutes: booking.durationMinutes,
-                providerName: booking.providerName,
+                packageName:
+                    booking.packageName,
+
+                basePrice:
+                    Number(
+                        booking.basePrice ?? 0
+                    ),
+
+                hasDiscount:
+                    booking.hasDiscount === true,
+
+                discountScope:
+                    booking.discountScope || null,
+
+                discountType:
+                    booking.discountType || null,
+
+                discountValue:
+                    Number(
+                        booking.discountValue ?? 0
+                    ),
+
+                discountAmount:
+                    Number(
+                        booking.discountAmount ?? 0
+                    ),
+
+                finalPrice:
+                    Number(
+                        booking.finalPrice ?? 0
+                    ),
+
+                extraFee:
+                    Number(
+                        booking.extraFee ?? 0
+                    ),
+
+                totalPrice:
+                    Number(
+                        booking.totalPrice ?? 0
+                    ),
+
+                durationMinutes:
+                    booking.durationMinutes,
+
+                providerName:
+                    booking.providerName,
 
                 scheduledAt: booking.scheduledTime,
                 completedAt: booking.completedAt || null,

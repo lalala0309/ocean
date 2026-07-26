@@ -117,23 +117,23 @@ public class ServicePackageDiscountService {
     }
 
     @Transactional
-    public ServiceDiscountSummaryDTO getServiceDiscountSummary(Long serviceId) {
+    public ServiceDiscountSummaryDTO getServiceDiscountSummary(
+            Long serviceId) {
+
         getServiceOrThrow(serviceId);
 
-        List<ServicePackage> packages = packageRepository
-                .findByService_ServiceIdOrderByCreatedAtAsc(
-                        serviceId)
+        LocalDateTime now = LocalDateTime.now();
+
+        List<ServicePackage> activePackages = packageRepository
+                .findByService_ServiceIdOrderByCreatedAtAsc(serviceId)
                 .stream()
-                .filter(packageItem -> Boolean.TRUE.equals(
-                        packageItem.getIsActive()))
-                .filter(packageItem -> packageItem.getBasePrice() != null
-                        && packageItem
-                                .getBasePrice()
-                                .compareTo(
-                                        BigDecimal.ZERO) >= 0)
+                .filter(servicePackage -> Boolean.TRUE.equals(servicePackage.getIsActive()))
+                .filter(servicePackage -> servicePackage.getBasePrice() != null
+                        && servicePackage.getBasePrice()
+                                .compareTo(BigDecimal.ZERO) >= 0)
                 .toList();
 
-        if (packages.isEmpty()) {
+        if (activePackages.isEmpty()) {
             return ServiceDiscountSummaryDTO.builder()
                     .serviceId(serviceId)
                     .hasDiscount(false)
@@ -142,64 +142,51 @@ public class ServicePackageDiscountService {
                     .build();
         }
 
-        LocalDateTime now = LocalDateTime.now();
-
-        List<PackagePriceResult> priceResults = packages.stream()
-                .map(packageItem -> calculatePackagePriceResult(
-                        packageItem,
+        /*
+         * Chỉ giữ lại những package đang thực sự có giảm giá.
+         */
+        List<PackagePriceResult> discountedPackages = activePackages
+                .stream()
+                .map(servicePackage -> calculatePackagePriceResult(
+                        servicePackage,
                         now))
+                .filter(result -> result.discount() != null)
+                .filter(result -> result.finalPrice()
+                        .compareTo(result.originalPrice()) < 0)
                 .toList();
 
         /*
-         * Package có giá cuối thấp nhất.
+         * Không có package nào đang giảm.
          */
-        PackagePriceResult cheapestResult = priceResults.stream()
-                .min(
-                        Comparator.comparing(
-                                PackagePriceResult::finalPrice))
-                .orElse(null);
-
-        if (cheapestResult == null) {
+        if (discountedPackages.isEmpty()) {
             return ServiceDiscountSummaryDTO.builder()
                     .serviceId(serviceId)
                     .hasDiscount(false)
+                    .originalMinPrice(null)
+                    .discountedMinPrice(null)
                     .build();
         }
 
-        ServicePackageDiscount appliedDiscount = cheapestResult.discount();
+        /*
+         * Chọn package có giá SAU GIẢM thấp nhất.
+         */
+        PackagePriceResult cheapestDiscountedPackage = discountedPackages.stream()
+                .min(Comparator.comparing(
+                        PackagePriceResult::finalPrice))
+                .orElseThrow();
 
-        boolean hasDiscount = appliedDiscount != null
-                && cheapestResult
-                        .finalPrice()
-                        .compareTo(
-                                cheapestResult.originalPrice()) < 0;
+        ServicePackageDiscount appliedDiscount = cheapestDiscountedPackage.discount();
 
         return ServiceDiscountSummaryDTO.builder()
                 .serviceId(serviceId)
-
-                .hasDiscount(hasDiscount)
-
-                .discountScope(
-                        hasDiscount
-                                ? appliedDiscount.getScope()
-                                : null)
-
-                .discountType(
-                        hasDiscount
-                                ? appliedDiscount.getDiscountType()
-                                : null)
-
-                .discountValue(
-                        hasDiscount
-                                ? appliedDiscount.getValue()
-                                : null)
-
+                .hasDiscount(true)
+                .discountScope(appliedDiscount.getScope())
+                .discountType(appliedDiscount.getDiscountType())
+                .discountValue(appliedDiscount.getValue())
                 .originalMinPrice(
-                        cheapestResult.originalPrice())
-
+                        cheapestDiscountedPackage.originalPrice())
                 .discountedMinPrice(
-                        cheapestResult.finalPrice())
-
+                        cheapestDiscountedPackage.finalPrice())
                 .build();
     }
 

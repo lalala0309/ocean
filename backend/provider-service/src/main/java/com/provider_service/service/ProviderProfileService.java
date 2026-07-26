@@ -315,12 +315,12 @@ public class ProviderProfileService {
             } catch (Exception ignored) {
             }
 
-            fullAddress = String.join(", ",
-                    List.of(
+            fullAddress = String.join(
+                    ", ",
+                    java.util.stream.Stream.of(
                             addressDetail,
                             communeName,
                             provinceName)
-                            .stream()
                             .filter(StringUtils::hasText)
                             .toList());
         }
