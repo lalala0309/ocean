@@ -148,6 +148,20 @@ public class ServiceManagementService {
                 .getServiceDiscountSummary(
                         s.getServiceId());
 
+        System.out.println(
+                "DISCOUNT SUMMARY => serviceId="
+                        + s.getServiceId()
+                        + ", hasDiscount="
+                        + discountSummary.getHasDiscount()
+                        + ", originalMinPrice="
+                        + discountSummary.getOriginalMinPrice()
+                        + ", discountedMinPrice="
+                        + discountSummary.getDiscountedMinPrice()
+                        + ", discountType="
+                        + discountSummary.getDiscountType()
+                        + ", discountValue="
+                        + discountSummary.getDiscountValue());
+
         return ServiceResponseDTO.builder()
                 .serviceId(s.getServiceId())
 

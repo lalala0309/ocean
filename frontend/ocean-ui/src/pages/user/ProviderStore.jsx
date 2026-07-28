@@ -2,10 +2,10 @@ import {
     ChevronDown,
     ChevronLeft,
     ChevronRight,
+    Flame,
     Grid2X2,
     MessageCircle,
     Plus,
-    ShieldCheck,
     Star
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -18,64 +18,13 @@ import {
 
 import { getPublicProviderProfile } from "../../api/ProviderApi";
 
-import ServiceCard from "../../components/card/ServiceCard";
+import ProviderServiceCard from "../../components/card/ProviderServiceCard";
 
 import {
     addFavoriteService,
     getFavoriteServices,
     removeFavoriteService,
 } from "../../api/FavoriteApi";
-
-const aiSuggestions = [
-    {
-        id: 2,
-        label: "Phù hợp nhất",
-        name: "Vệ sinh tổng quát",
-        desc: "Làm sạch toàn bộ không gian nhà cửa của bạn.",
-        price: "500.000đ",
-        rating: 4.9,
-        booked: 318,
-        image: "/service/dondep.jpg",
-        color: "from-violet-50 to-blue-50",
-        badge: "bg-violet-500",
-    },
-    {
-        id: 5,
-        label: "Được đặt nhiều",
-        name: "Khử khuẩn nhà cửa",
-        desc: "Phun khử khuẩn, bảo vệ sức khỏe gia đình.",
-        price: "300.000đ",
-        rating: 4.8,
-        booked: 98,
-        image: "/service/dondep.jpg",
-        color: "from-blue-50 to-sky-50",
-        badge: "bg-blue-500",
-    },
-    {
-        id: 3,
-        label: "Tiết kiệm thời gian",
-        name: "Vệ sinh theo giờ",
-        desc: "Linh hoạt theo thời gian bạn chọn.",
-        price: "120.000đ/giờ",
-        rating: 4.7,
-        booked: 156,
-        image: "/service/dondep.jpg",
-        color: "from-emerald-50 to-teal-50",
-        badge: "bg-emerald-500",
-    },
-    {
-        id: 6,
-        label: "Khách hàng mới chọn",
-        name: "Vệ sinh máy lạnh",
-        desc: "Làm sạch dàn lạnh, kiểm tra và bảo dưỡng.",
-        price: "180.000đ",
-        rating: 4.8,
-        booked: 120,
-        image: "/service/maylanh.jpg",
-        color: "from-orange-50 to-amber-50",
-        badge: "bg-orange-500",
-    },
-];
 
 const API_BASE_URL = "http://localhost:8080";
 
@@ -84,6 +33,7 @@ function getImageUrl(url) {
     if (url.startsWith("http")) return url;
     return `${API_BASE_URL}${url}`;
 }
+
 
 export default function ProviderStore() {
     const { profileId } = useParams();
@@ -94,10 +44,9 @@ export default function ProviderStore() {
     const [store, setStore] = useState(null);
     const [categories, setCategories] = useState([]);
     const [services, setServices] = useState([]);
+    const [allProviderServices, setAllProviderServices] = useState([]);
     const [serviceCounts, setServiceCounts] = useState({});
-    const [packages, setPackages] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [favorites, setFavorites] = useState([]);
 
     const filterServicesByProvider = (list) => {
         return list.filter(
@@ -112,48 +61,114 @@ export default function ProviderStore() {
     useEffect(() => {
         const loadStore = async () => {
             try {
-                const data = await getPublicProviderProfile(profileId)
+                const [providerProfile, providerCategories] = await Promise.all([
+                    getPublicProviderProfile(profileId),
+                    getStoreCategoriesByProvider(profileId),
+                ]);
 
-                setStore(data);
-
-                const providerCategories = await getStoreCategoriesByProvider(profileId);
+                setStore(providerProfile);
                 setCategories(providerCategories);
+                setSelectedService("all");
+                setCategoryPage(0);
 
-                const counts = {};
-
-                for (const category of providerCategories) {
-                    const serviceData = await getStoreServicesByCategory(
-                        category.categoryId
-                    );
-
-                    counts[category.categoryId] =
-                        filterServicesByProvider(serviceData).length;
+                if (providerCategories.length === 0) {
+                    setServiceCounts({});
+                    setAllProviderServices([]);
+                    setServices([]);
+                    return;
                 }
+
+                /*
+                 * Mỗi danh mục chỉ gọi API một lần.
+                 * Kết quả này được dùng đồng thời để:
+                 * - đếm số dịch vụ theo danh mục;
+                 * - tạo danh sách tất cả dịch vụ;
+                 * - lấy các dịch vụ đang giảm giá.
+                 */
+                const categoryResults = await Promise.all(
+                    providerCategories.map(async (category) => {
+                        const categoryServices = await getStoreServicesByCategory(
+                            category.categoryId
+                        );
+
+                        return {
+                            categoryId: category.categoryId,
+                            services: filterServicesByProvider(categoryServices),
+                        };
+                    })
+                );
+
+                const counts = Object.fromEntries(
+                    categoryResults.map(({ categoryId, services }) => [
+                        categoryId,
+                        services.length,
+                    ])
+                );
+
+                /*
+                 * Loại trùng trong trường hợp một dịch vụ xuất hiện
+                 * ở nhiều response danh mục.
+                 */
+                const uniqueServices = Array.from(
+                    new Map(
+                        categoryResults
+                            .flatMap(({ services }) => services)
+                            .map((service) => [service.serviceId, service])
+                    ).values()
+                );
 
                 setServiceCounts(counts);
-
-                // mặc định load tất cả dịch vụ của cửa hàng
-                setSelectedService("all");
-
-                if (providerCategories.length > 0) {
-                    const allServices = await Promise.all(
-                        providerCategories.map((category) =>
-                            getStoreServicesByCategory(category.categoryId)
-                        )
-                    );
-
-                    setServices(filterServicesByProvider(allServices.flat()));
-                }
-
+                setAllProviderServices(uniqueServices);
+                setServices(uniqueServices);
             } catch (error) {
                 console.error("Load store failed:", error);
+                setServiceCounts({});
+                setAllProviderServices([]);
+                setServices([]);
             } finally {
                 setLoading(false);
             }
         };
 
+        setLoading(true);
         loadStore();
     }, [profileId]);
+
+    const discountServices = allProviderServices.filter(
+        (service) =>
+            service?.hasDiscount === true &&
+            service?.isActive !== false &&
+            service?.discountedMinPrice != null
+    );
+
+    const mapServiceToCardItem = (item) => ({
+        id: item.serviceId,
+        serviceId: item.serviceId,
+        title: item.name,
+        image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
+        rating: item.ratingAvg ?? item.rating ?? store?.ratingAvg ?? 0,
+        reviewCount: item.ratingCount ?? store?.ratingCount ?? 0,
+        bookingCount: item.bookingCount ?? item.booked ?? 0,
+        categoryName: item.categoryName?.trim(),
+        parentCategoryName: item.parentCategoryName?.trim(),
+        price: item.hasDiscount
+            ? `${Number(item.discountedMinPrice ?? 0).toLocaleString("vi-VN")}đ`
+            : item.originalMinPrice != null
+                ? `${Number(item.originalMinPrice).toLocaleString("vi-VN")}đ`
+                : item.price || "Liên hệ",
+        oldPrice:
+            item.hasDiscount && item.originalMinPrice != null
+                ? `${Number(item.originalMinPrice).toLocaleString("vi-VN")}đ`
+                : item.oldPrice,
+        badge: item.tag,
+        providerStatus: store?.status,
+        isOpen: store?.isOpen,
+        providerProfileId: profileId,
+        isDiscount: item.hasDiscount ?? item.isDiscount,
+        discountType: item.discountType,
+        discountPercent: item.discountPercent,
+        discountValue: item.discountValue,
+    });
 
     const categoryItems = [
         { id: "all", name: "Tất cả dịch vụ", count: null, image: null },
@@ -165,9 +180,6 @@ export default function ProviderStore() {
         })),
     ];
 
-    const handleViewService = (service) => {
-        navigate(`/user/provider-store/${profileId}/service/${service.serviceId}`);
-    };
 
     const ITEMS_PER_PAGE = 5;
 
@@ -231,11 +243,11 @@ export default function ProviderStore() {
 
     return (
         <div className="min-h-screen bg-beige/50 pb-8 select-none">
-            <main className="mx-auto w-full max-w-[1780px] px-4 sm:px-6 xl:px-8 pt-3">
+            <main className="mx-auto w-full max-w-[1780px] px-4 sm:px-6 xl:px-40 pt-3">
                 <div className="rounded-md border border-sky/20 bg-white p-4 shadow-sm">
                     {/* Shop header */}
                     <section className="overflow-hidden rounded-md border border-sky/25 bg-white shadow-sm">
-                        <div className="relative h-[150px] overflow-hidden">
+                        <div className="relative h-[250px] overflow-hidden">
                             <img
                                 src={getImageUrl(store?.coverUrl) || "/service/dondep.jpg"}
                                 alt={store?.shopName || "Cửa hàng"}
@@ -256,10 +268,6 @@ export default function ProviderStore() {
                                     </div>
 
                                     <div className="pt-7">
-                                        <div className="mb-1.5 inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-600">
-                                            <ShieldCheck size={12} />
-                                            Đã xác minh
-                                        </div>
 
                                         <h1 className="text-[24px] font-extrabold leading-tight text-navy">
                                             {store?.shopName || "Cửa hàng"}
@@ -388,13 +396,7 @@ export default function ProviderStore() {
                                                 setSelectedService(item.id);
 
                                                 if (item.id === "all") {
-                                                    const allServices = await Promise.all(
-                                                        categories.map((category) =>
-                                                            getStoreServicesByCategory(category.categoryId)
-                                                        )
-                                                    );
-
-                                                    setServices(filterServicesByProvider(allServices.flat()));
+                                                    setServices(allProviderServices);
                                                     return;
                                                 }
 
@@ -445,6 +447,33 @@ export default function ProviderStore() {
                         </section>
 
 
+                        {/* Dịch vụ giảm giá lấy từ dữ liệu thật của provider */}
+                        {discountServices.length > 0 && (
+                            <section className="mt-5 rounded-2xl border border-red-100 bg-gradient-to-r from-red-50/80 via-white to-orange-50/70 p-4 shadow-sm">
+                                <div className="mb-4 flex items-center justify-between border-b border-red-100 pb-3">
+                                    <h2 className="flex items-center gap-2 text-[18px] font-extrabold text-red-600">
+                                        <Flame className="fill-red-500 text-red-500" size={20} />
+                                        Dịch vụ đang giảm giá
+                                    </h2>
+
+                                    <span className="text-[12px] font-semibold text-red-500/80">
+                                        {discountServices.length} ưu đãi
+                                    </span>
+                                </div>
+
+                                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                                    {discountServices.map((item) => (
+                                        <ProviderServiceCard
+                                            key={item.serviceId}
+                                            item={mapServiceToCardItem(item)}
+                                            isFavorite={favoriteIds.has(item.serviceId)}
+                                            onToggleFavorite={handleToggleFavorite}
+                                        />
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+
                         {/* Packages */}
                         <section className="mt-5 rounded-2xl border border-sky/20 bg-white p-4 shadow-sm">
                             <div className="mb-4 flex items-center justify-between">
@@ -463,32 +492,11 @@ export default function ProviderStore() {
                                 </button>
                             </div>
 
-                            <div className="grid grid-cols-5 gap-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                                 {services.map((item) => (
-                                    <ServiceCard
+                                    <ProviderServiceCard
                                         key={item.serviceId}
-                                        item={{
-                                            id: item.serviceId,
-                                            serviceId: item.serviceId,
-                                            title: item.name,
-                                            image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
-                                            location: store?.shopName || "Cửa hàng",
-                                            rating: item.rating ?? store?.ratingAvg ?? 0,
-                                            reviewCount: item.booked ?? store?.ratingCount ?? 0,
-                                            price: item.price || "Liên hệ",
-                                            oldPrice: item.oldPrice,
-                                            badge: item.tag,
-                                            providerStatus: store?.status,
-                                            isOpen: store?.isOpen,
-                                            provider: {
-                                                profileId: profileId,
-                                                name: store?.shopName || "Cửa hàng",
-                                                avatar: getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg",
-                                                verified: true,
-                                                status: store?.status,
-                                                isOpen: store?.isOpen,
-                                            },
-                                        }}
+                                        item={mapServiceToCardItem(item)}
                                         isFavorite={favoriteIds.has(item.serviceId)}
                                         onToggleFavorite={handleToggleFavorite}
                                     />

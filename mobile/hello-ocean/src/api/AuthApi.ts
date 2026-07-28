@@ -1,0 +1,65 @@
+import apiClient from "./apiClient";
+
+const AUTH_BASE = "/api/auth";
+
+export type LoginRequest = {
+    email: string;
+    password: string;
+    latitude?: number;
+    longitude?: number;
+};
+
+export type RegisterRequest = {
+    fullName: string;
+    email: string;
+    phone: string;
+    dateOfBirth: string;
+    gender: "Nam" | "Nữ";
+    password: string;
+};
+
+export type GoogleLoginRequest = {
+    idToken: string;
+    latitude?: number;
+    longitude?: number;
+};
+
+export type AuthResponse = {
+    accessToken?: string;
+    refreshToken?: string;
+    token?: string;
+    message?: string;
+    user?: unknown;
+};
+
+export async function login(
+    payload: LoginRequest,
+): Promise<AuthResponse> {
+    const response = await apiClient.post<AuthResponse>(
+        `${AUTH_BASE}/login`,
+        payload,
+    );
+
+    return response.data;
+}
+
+export async function loginWithGoogle(
+    payload: GoogleLoginRequest,
+): Promise<AuthResponse> {
+    const response = await apiClient.post<AuthResponse>(
+        `${AUTH_BASE}/google`,
+        payload,
+    );
+
+    return response.data;
+}
+
+export async function register(
+    payload: RegisterRequest,
+): Promise<AuthResponse | string> {
+    const response = await apiClient.post<
+        AuthResponse | string
+    >(`${AUTH_BASE}/register`, payload);
+
+    return response.data;
+}

@@ -142,35 +142,54 @@ public class ServicePackageDiscountService {
                     .build();
         }
 
-        /*
-         * Chỉ giữ lại những package đang thực sự có giảm giá.
-         */
-        List<PackagePriceResult> discountedPackages = activePackages
+        List<PackagePriceResult> results = activePackages
                 .stream()
                 .map(servicePackage -> calculatePackagePriceResult(
                         servicePackage,
                         now))
-                .filter(result -> result.discount() != null)
-                .filter(result -> result.finalPrice()
-                        .compareTo(result.originalPrice()) < 0)
                 .toList();
 
         /*
-         * Không có package nào đang giảm.
+         * Giá gốc thấp nhất của tất cả package.
          */
-        if (discountedPackages.isEmpty()) {
+        BigDecimal minimumOriginalPrice = results
+                .stream()
+                .map(PackagePriceResult::originalPrice)
+                .min(BigDecimal::compareTo)
+                .orElse(null);
+
+        /*
+         * Các package thực sự đang giảm giá.
+         */
+        List<PackagePriceResult> discountedResults = results
+                .stream()
+                .filter(result -> result.discount() != null)
+                .filter(result -> result.finalPrice()
+                        .compareTo(
+                                result.originalPrice()) < 0)
+                .toList();
+
+        /*
+         * Không có giảm giá:
+         * vẫn trả giá gốc để frontend hiển thị.
+         */
+        if (discountedResults.isEmpty()) {
             return ServiceDiscountSummaryDTO.builder()
                     .serviceId(serviceId)
                     .hasDiscount(false)
-                    .originalMinPrice(null)
-                    .discountedMinPrice(null)
+                    .discountScope(null)
+                    .discountType(null)
+                    .discountValue(null)
+                    .originalMinPrice(minimumOriginalPrice)
+                    .discountedMinPrice(minimumOriginalPrice)
                     .build();
         }
 
         /*
-         * Chọn package có giá SAU GIẢM thấp nhất.
+         * Trong các package đang giảm,
+         * lấy package có giá sau giảm thấp nhất.
          */
-        PackagePriceResult cheapestDiscountedPackage = discountedPackages.stream()
+        PackagePriceResult cheapestDiscountedPackage = discountedResults.stream()
                 .min(Comparator.comparing(
                         PackagePriceResult::finalPrice))
                 .orElseThrow();
@@ -180,9 +199,12 @@ public class ServicePackageDiscountService {
         return ServiceDiscountSummaryDTO.builder()
                 .serviceId(serviceId)
                 .hasDiscount(true)
-                .discountScope(appliedDiscount.getScope())
-                .discountType(appliedDiscount.getDiscountType())
-                .discountValue(appliedDiscount.getValue())
+                .discountScope(
+                        appliedDiscount.getScope())
+                .discountType(
+                        appliedDiscount.getDiscountType())
+                .discountValue(
+                        appliedDiscount.getValue())
                 .originalMinPrice(
                         cheapestDiscountedPackage.originalPrice())
                 .discountedMinPrice(

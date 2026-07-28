@@ -7,7 +7,10 @@ python -m uvicorn app.main:app --reload --port 8000
 chạy redis
 docker run --name ocean-redis -p 6379:6379 -d redis:7
 
-chạy ai-moderation-service tại cỏng 9000
+Chạy dự án mobile
+npx expo start --port 9999
+
+chạy ai-moderation-service tại cổng 9000
 python run.py
 
 Thư viện map frontend
