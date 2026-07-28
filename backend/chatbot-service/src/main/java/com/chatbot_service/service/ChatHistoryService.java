@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.chatbot_service.dto.ChatHistoryItemDTO;
 import com.chatbot_service.entity.ChatMessage;
 import com.chatbot_service.entity.ChatSession;
+import com.chatbot_service.enums.ChatSenderType;
 import com.chatbot_service.repository.ChatMessageRepository;
 import com.chatbot_service.repository.ChatSessionRepository;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -26,48 +27,15 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ChatHistoryService {
 
-    private static final String CONSULTING_KEY = "consulting";
-    private static final String BOOKING_KEY = "booking";
+    private static final String CONSULTING_KEY =
+            "consulting";
+
+    private static final String BOOKING_KEY =
+            "booking";
 
     private final ChatSessionRepository chatSessionRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ObjectMapper objectMapper;
-
-    @Transactional
-    public ChatSession getOrCreateSession(
-            String sessionId,
-            Long userId,
-            boolean isAuthenticated
-    ) {
-        return chatSessionRepository.findBySessionId(sessionId)
-                .map(session -> {
-                    /*
-                     * Không xóa userId cũ nếu request anonymous tạm thời.
-                     * Chỉ cập nhật userId khi thực sự có tài khoản đăng nhập.
-                     */
-                    if (userId != null) {
-                        session.setUserId(userId);
-                    }
-
-                    session.setAuthenticated(isAuthenticated);
-                    session.setUpdatedAt(LocalDateTime.now());
-
-                    return chatSessionRepository.save(session);
-                })
-                .orElseGet(() ->
-                        chatSessionRepository.save(
-                                ChatSession.builder()
-                                        .sessionId(sessionId)
-                                        .userId(userId)
-                                        .authenticated(isAuthenticated)
-                                        .status("ACTIVE")
-                                        .draftData("{}")
-                                        .createdAt(LocalDateTime.now())
-                                        .updatedAt(LocalDateTime.now())
-                                        .build()
-                        )
-                );
-    }
 
     @Transactional
     public void updateCurrentIntent(
@@ -78,25 +46,19 @@ public class ChatHistoryService {
                 .findBySessionId(sessionId)
                 .ifPresent(session -> {
                     session.setCurrentIntent(intent);
-                    session.setUpdatedAt(LocalDateTime.now());
+                    session.setUpdatedAt(
+                            LocalDateTime.now()
+                    );
 
                     chatSessionRepository.save(session);
                 });
     }
 
-    /**
-     * Đọc toàn bộ draft_data.
-     *
-     * Cấu trúc:
-     * {
-     *   "consulting": {},
-     *   "booking": {}
-     * }
-     */
     public Map<String, Object> getDraftData(
             String sessionId
     ) {
-        ChatSession session = getSession(sessionId);
+        ChatSession session =
+                getSession(sessionId);
 
         if (session == null
                 || session.getDraftData() == null
@@ -107,23 +69,22 @@ public class ChatHistoryService {
         try {
             return objectMapper.readValue(
                     session.getDraftData(),
-                    new TypeReference<LinkedHashMap<String, Object>>() {
+                    new TypeReference<
+                            LinkedHashMap<String, Object>
+                    >() {
                     }
             );
-        } catch (Exception e) {
+        } catch (Exception exception) {
             log.error(
                     "Không đọc được draft_data của session {}",
                     sessionId,
-                    e
+                    exception
             );
 
             return new LinkedHashMap<>();
         }
     }
 
-    /**
-     * Lấy namespace consulting.
-     */
     public Map<String, Object> getConsultingData(
             String sessionId
     ) {
@@ -133,9 +94,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Lấy namespace booking.
-     */
     public Map<String, Object> getBookingData(
             String sessionId
     ) {
@@ -145,9 +103,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Merge dữ liệu vào consulting.
-     */
     public Map<String, Object> mergeConsultingData(
             String sessionId,
             Map<String, Object> updates
@@ -159,9 +114,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Merge dữ liệu vào booking.
-     */
     public Map<String, Object> mergeBookingData(
             String sessionId,
             Map<String, Object> updates
@@ -173,11 +125,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Giữ tương thích code booking cũ.
-     *
-     * Trong code mới nên dùng mergeBookingData().
-     */
     public Map<String, Object> mergeDraftData(
             String sessionId,
             Map<String, Object> newData
@@ -188,9 +135,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Xóa riêng consulting.
-     */
     public void clearConsultingData(
             String sessionId
     ) {
@@ -200,9 +144,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Xóa riêng booking.
-     */
     public void clearBookingData(
             String sessionId
     ) {
@@ -212,12 +153,6 @@ public class ChatHistoryService {
         );
     }
 
-    /**
-     * Giữ tương thích code booking cũ.
-     *
-     * Trước đây clearDraftData xóa toàn bộ draft.
-     * Bây giờ chỉ xóa booking để không mất context tư vấn.
-     */
     public void clearDraftData(
             String sessionId
     ) {
@@ -229,52 +164,61 @@ public class ChatHistoryService {
             String sessionId,
             Map<String, Object> data
     ) {
-        chatSessionRepository
-                .findBySessionId(sessionId)
-                .ifPresent(session -> {
-                    try {
-                        Map<String, Object> safeData =
-                                data == null
-                                        ? new LinkedHashMap<>()
-                                        : data;
-
-                        session.setDraftData(
-                                objectMapper.writeValueAsString(
-                                        safeData
+        ChatSession session =
+                chatSessionRepository
+                        .findBySessionId(sessionId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Không tìm thấy phiên chat"
                                 )
                         );
-                    } catch (Exception e) {
-                        log.error(
-                                "Không lưu được draft_data cho session {}",
-                                sessionId,
-                                e
-                        );
 
-                        throw new IllegalStateException(
-                                "Không lưu được context chatbot",
-                                e
-                        );
-                    }
+        try {
+            Map<String, Object> safeData =
+                    data == null
+                            ? new LinkedHashMap<>()
+                            : data;
 
-                    session.setUpdatedAt(LocalDateTime.now());
+            session.setDraftData(
+                    objectMapper.writeValueAsString(
+                            safeData
+                    )
+            );
+        } catch (Exception exception) {
+            log.error(
+                    "Không lưu được draft_data cho session {}",
+                    sessionId,
+                    exception
+            );
 
-                    chatSessionRepository.save(session);
-                });
+            throw new IllegalStateException(
+                    "Không lưu được context chatbot",
+                    exception
+            );
+        }
+
+        session.setUpdatedAt(
+                LocalDateTime.now()
+        );
+
+        chatSessionRepository.save(session);
     }
 
+    @Transactional
     public void saveUserMessage(
             String sessionId,
             String content
     ) {
         saveMessage(
                 sessionId,
-                "USER",
+                ChatSenderType.USER,
                 content,
                 null,
                 null
         );
     }
 
+    @Transactional
     public void saveAssistantMessage(
             String sessionId,
             String content,
@@ -283,7 +227,7 @@ public class ChatHistoryService {
     ) {
         saveMessage(
                 sessionId,
-                "ASSISTANT",
+                ChatSenderType.ASSISTANT,
                 content,
                 intent,
                 rawData
@@ -294,10 +238,11 @@ public class ChatHistoryService {
             String sessionId,
             int limit
     ) {
-        int safeLimit = Math.max(
-                1,
-                Math.min(limit, 20)
-        );
+        int safeLimit =
+                Math.max(
+                        1,
+                        Math.min(limit, 20)
+                );
 
         List<ChatMessage> recentDesc =
                 chatMessageRepository
@@ -314,8 +259,14 @@ public class ChatHistoryService {
         return recentDesc.stream()
                 .map(message ->
                         ChatHistoryItemDTO.builder()
-                                .role(message.getSender())
-                                .content(message.getContent())
+                                .role(
+                                        message
+                                                .getSender()
+                                                .name()
+                                )
+                                .content(
+                                        message.getContent()
+                                )
                                 .build()
                 )
                 .toList();
@@ -323,7 +274,7 @@ public class ChatHistoryService {
 
     private void saveMessage(
             String sessionId,
-            String sender,
+            ChatSenderType sender,
             String content,
             String intent,
             String rawData
@@ -339,7 +290,9 @@ public class ChatHistoryService {
                         .content(content.trim())
                         .intent(intent)
                         .rawData(rawData)
-                        .createdAt(LocalDateTime.now())
+                        .createdAt(
+                                LocalDateTime.now()
+                        )
                         .build();
 
         chatMessageRepository.save(message);
@@ -485,4 +438,37 @@ public class ChatHistoryService {
 
         return result;
     }
+    @Transactional
+        public Map<String, Object> replaceConsultingData(
+                        String sessionId,
+                        Map<String, Object> newConsultingData
+                ) {
+                Map<String, Object> completeDraft =
+                        getDraftData(sessionId);
+
+                Map<String, Object> safeConsultingData =
+                        newConsultingData == null
+                                ? new LinkedHashMap<>()
+                                : new LinkedHashMap<>(
+                                        newConsultingData
+                                );
+
+                if (safeConsultingData.isEmpty()) {
+                        completeDraft.remove(
+                                CONSULTING_KEY
+                        );
+                } else {
+                        completeDraft.put(
+                                CONSULTING_KEY,
+                                safeConsultingData
+                        );
+                }
+
+                saveDraftData(
+                        sessionId,
+                        completeDraft
+                );
+
+                return safeConsultingData;
+                }
 }

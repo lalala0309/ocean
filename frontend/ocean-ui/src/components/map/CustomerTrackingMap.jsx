@@ -1,4 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+
+import {
+    ScanSearch,
+    Navigation,
+    MapPin,
+} from "lucide-react";
 import {
   MapContainer,
   TileLayer,
@@ -18,6 +24,12 @@ import {
 } from "../../api/mapTrackingSocket";
 
 const OSRM_CALL_INTERVAL_MS = 30000;
+
+/*
+ * Giống LiveTrackingMap: nếu marker đã đi ít nhất 20m so với điểm bắt đầu
+ * của tuyến OSRM hiện tại, gọi lại OSRM để phần đường đã đi phía sau biến mất.
+ */
+const OSRM_RECALCULATE_DISTANCE_METERS = 20;
 
 /**
  * Không dùng duration cứng 4500ms nữa.
@@ -229,7 +241,7 @@ function MapFocusControls({
             : "bg-white text-slate-700 hover:bg-slate-100"
         }`}
       >
-        ⛶
+        <ScanSearch size={18} />
       </button>
 
       <button
@@ -239,11 +251,11 @@ function MapFocusControls({
         disabled={!hasMover}
         className={`flex h-[34px] w-[34px] items-center justify-center border-b border-slate-200 text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
           viewMode === "provider"
-            ? "bg-blue-600 text-white"
+            ? "bg-[#2F416D] text-white"
             : "bg-white text-slate-700 hover:bg-slate-100"
         }`}
       >
-        👤
+        <Navigation size={18} />
       </button>
 
       <button
@@ -253,11 +265,14 @@ function MapFocusControls({
         disabled={!hasCustomer}
         className={`flex h-[34px] w-[34px] items-center justify-center text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
           viewMode === "customer"
-            ? "bg-rose-600 text-white"
+             ? "bg-[#2F416D] text-white"
             : "bg-white text-slate-700 hover:bg-slate-100"
         }`}
       >
-        📍
+        <MapPin
+            size={13}
+            className="text-rose-600"
+        />
       </button>
     </div>
   );
@@ -299,7 +314,16 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
   const [routeInfo, setRouteInfo] = useState(null);
 
   const lastRouteCallRef = useRef(0);
+  const lastRouteOriginRef = useRef(null);
+  const latestRouteRequestIdRef = useRef(0);
   const customerPositionRef = useRef(null);
+
+  /**
+   * Nguồn GPS authoritative gần nhất nhận từ Map Service.
+   * Dùng để nhận biết đúng thời điểm chuyển DEMO -> REAL.
+   */
+  const activeGpsSourceRef = useRef("WAITING");
+  const lastAcceptedLocationTimeRef = useRef(0);
 
   const [viewMode, setViewMode] = useState("overview");
   const [focusToken, setFocusToken] = useState(0);
@@ -353,32 +377,80 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
   };
 
   const updateRoute = async (fromPosition, toPosition, force = false) => {
+    if (!fromPosition || !toPosition) return;
+
+    const normalizedFromPosition = [
+      Number(fromPosition[0]),
+      Number(fromPosition[1]),
+    ];
+
+    const normalizedToPosition = [
+      Number(toPosition[0]),
+      Number(toPosition[1]),
+    ];
+
+    if (
+      !Number.isFinite(normalizedFromPosition[0]) ||
+      !Number.isFinite(normalizedFromPosition[1]) ||
+      !Number.isFinite(normalizedToPosition[0]) ||
+      !Number.isFinite(normalizedToPosition[1])
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+
+    const movedSinceLastRoute =
+      lastRouteOriginRef.current
+        ? calculateDistanceMeters(
+            lastRouteOriginRef.current,
+            normalizedFromPosition
+          )
+        : Infinity;
+
+    const routeIntervalElapsed =
+      now - lastRouteCallRef.current >= OSRM_CALL_INTERVAL_MS;
+
+    const movedEnoughToRecalculate =
+      movedSinceLastRoute >= OSRM_RECALCULATE_DISTANCE_METERS;
+
+    if (
+      !force &&
+      !routeIntervalElapsed &&
+      !movedEnoughToRecalculate
+    ) {
+      return;
+    }
+
+    lastRouteCallRef.current = now;
+    lastRouteOriginRef.current = normalizedFromPosition;
+
+    const requestId = latestRouteRequestIdRef.current + 1;
+    latestRouteRequestIdRef.current = requestId;
+
     try {
-      if (!fromPosition || !toPosition) return;
+      const result = await getRouteFromOSRM({
+        fromLatitude: normalizedFromPosition[0],
+        fromLongitude: normalizedFromPosition[1],
+        toLatitude: normalizedToPosition[0],
+        toLongitude: normalizedToPosition[1],
+      });
 
-      const now = Date.now();
-
-      if (!force && now - lastRouteCallRef.current < OSRM_CALL_INTERVAL_MS) {
+      if (requestId !== latestRouteRequestIdRef.current) {
+        console.log("Bỏ qua phản hồi OSRM cũ:", requestId);
         return;
       }
 
-      lastRouteCallRef.current = now;
-
-      const result = await getRouteFromOSRM({
-        fromLatitude: fromPosition[0],
-        fromLongitude: fromPosition[1],
-        toLatitude: toPosition[0],
-        toLongitude: toPosition[1],
-      });
-
-      setRoutePolyline(result.polyline);
+      setRoutePolyline(result.polyline || []);
 
       setRouteInfo({
-        distanceKm: (result.distanceMeters / 1000).toFixed(2),
-        durationMinutes: Math.ceil(result.durationSeconds / 60),
+        distanceKm: (Number(result.distanceMeters) / 1000).toFixed(2),
+        durationMinutes: Math.ceil(Number(result.durationSeconds) / 60),
       });
     } catch (error) {
-      console.error("Lỗi OSRM:", error);
+      if (requestId === latestRouteRequestIdRef.current) {
+        console.error("Lỗi OSRM:", error);
+      }
     }
   };
 
@@ -553,6 +625,20 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
                 ? JSON.parse(initData.latestLocation)
                 : initData.latestLocation;
 
+            const initialGpsSource = String(parsed?.source || "WAITING")
+              .trim()
+              .toUpperCase();
+
+            activeGpsSourceRef.current = initialGpsSource;
+
+            const initialLocationTime = parsed?.updatedAt
+              ? Date.parse(parsed.updatedAt)
+              : Number(parsed?.timestamp ?? parsed?.sentAt ?? 0);
+
+            if (Number.isFinite(initialLocationTime) && initialLocationTime > 0) {
+              lastAcceptedLocationTimeRef.current = initialLocationTime;
+            }
+
             setLatestLocation(parsed);
 
             if (parsed?.latitude != null && parsed?.longitude != null) {
@@ -584,6 +670,51 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
           onLocation: (data) => {
             console.log("CUSTOMER MAP NHẬN GPS NHÂN VIÊN:", data);
 
+            const responseGpsSource = String(data?.source || "WAITING")
+              .trim()
+              .toUpperCase();
+
+            const previousGpsSource = activeGpsSourceRef.current;
+
+            /*
+             * WebSocket có thể giao gói DEMO/REAL không đúng thứ tự khi vừa
+             * tắt Demo. Chỉ nhận gói mới hơn gói authoritative gần nhất.
+             * Nhờ vậy gói DEMO cũ không thể kéo marker quay ngược trở lại.
+             */
+            const locationTime = data?.updatedAt
+              ? Date.parse(data.updatedAt)
+              : Number(data?.timestamp ?? data?.sentAt ?? 0);
+
+            const comparableLocationTime = Number.isFinite(locationTime)
+              ? locationTime
+              : 0;
+
+            if (
+              comparableLocationTime > 0 &&
+              comparableLocationTime <= lastAcceptedLocationTimeRef.current
+            ) {
+              console.log("Bỏ qua gói GPS cũ hoặc trùng thời gian:", data);
+              return;
+            }
+
+            if (
+              responseGpsSource === "DEMO" &&
+              previousGpsSource === "REAL" &&
+              comparableLocationTime === 0
+            ) {
+              console.log("Bỏ qua gói DEMO không có timestamp sau GPS thật");
+              return;
+            }
+
+            if (comparableLocationTime > 0) {
+              lastAcceptedLocationTimeRef.current = comparableLocationTime;
+            }
+
+            const switchedFromDemoToReal =
+              previousGpsSource === "DEMO" && responseGpsSource === "REAL";
+
+            activeGpsSourceRef.current = responseGpsSource;
+
             if (data.latitude != null && data.longitude != null) {
               const receivedPosition = [
                 Number(data.latitude),
@@ -602,6 +733,31 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
                 return;
               }
 
+              /*
+               * Đồng bộ đúng với LiveTrackingMap:
+               * - DEMO -> REAL: hủy animation Demo và nhảy ngay về GPS thật.
+               * - Zoom lại vào người thực hiện.
+               * - Gọi OSRM bắt buộc từ GPS thật, không bị throttle 30 giây.
+               */
+              if (switchedFromDemoToReal) {
+                lastLocationReceiveTimeRef.current = null;
+                forceMoverToPosition(receivedPosition);
+                switchViewMode("provider");
+
+                updateRoute(
+                  receivedPosition,
+                  customerPositionRef.current,
+                  true
+                );
+
+                setStatus("Đã trở về vị trí GPS thật realtime");
+                return;
+              }
+
+              /*
+               * Cùng một nguồn GPS thì marker tiếp tục chuyển động mượt như cũ.
+               * Tuyến OSRM luôn lấy đúng vị trí authoritative vừa nhận.
+               */
               animateMoverTo(receivedPosition);
 
               updateRoute(
@@ -609,6 +765,12 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
                 customerPositionRef.current,
                 false
               );
+
+              if (responseGpsSource === "DEMO") {
+                setStatus("Đang theo dõi Demo GPS realtime");
+              } else if (responseGpsSource === "REAL") {
+                setStatus("Đã nhận GPS thật realtime");
+              }
 
               return;
             }
@@ -642,6 +804,10 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
       }
     };
 
+    lastRouteCallRef.current = 0;
+    lastRouteOriginRef.current = null;
+    latestRouteRequestIdRef.current += 1;
+
     initCustomerTracking();
 
     return () => {
@@ -651,6 +817,10 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
         cancelAnimationFrame(moverAnimRafRef.current);
         moverAnimRafRef.current = null;
       }
+
+      latestRouteRequestIdRef.current += 1;
+      activeGpsSourceRef.current = "WAITING";
+      lastAcceptedLocationTimeRef.current = 0;
 
       disconnectMapSocket();
     };
@@ -793,7 +963,7 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
             onFocusCustomer={() => switchViewMode("customer")}
           />
 
-          <MapContainer center={center} zoom={15} className="h-full w-full">
+          <MapContainer attributionControl={false} center={center} zoom={15} className="h-full w-full">
             <ResizeMapWhenReady />
 
             <TileLayer

@@ -67,7 +67,7 @@ public class OceanToolRouterService {
                     "UNKNOWN"
             );
 
-            case "SERVICE_CONSULTING" ->
+            case "SERVICE_DISCOVERY" ->
                     consultingService.handle(
                             sessionId,
                             params,
@@ -79,75 +79,257 @@ public class OceanToolRouterService {
                     serviceClient.searchServices(getString(params, "keyword"));
 
             case "SEARCH_PROVIDERS" -> {
-                Double latitude = getDouble(params, "latitude");
-                Double longitude = getDouble(params, "longitude");
-                Double radiusKm = getDouble(params, "radiusKm");
+                Double latitude =
+                        getDouble(
+                                params,
+                                "latitude"
+                        );
 
-                String keyword = getString(params, "keyword");
+                Double longitude =
+                        getDouble(
+                                params,
+                                "longitude"
+                        );
 
-                Long serviceCategoryId = getLong(params, "serviceCategoryId");
-                Long minPrice = getLong(params, "minPrice");
-                Long maxPrice = getLong(params, "maxPrice");
+                Double radiusKm =
+                        getDouble(
+                                params,
+                                "radiusKm"
+                        );
 
-                Double minRating = getDouble(params, "minRating");
-                String sort = getString(params, "sort");
-                Integer limit = getInteger(params, "limit");
+                String keyword =
+                        getString(
+                                params,
+                                "keyword"
+                        );
 
-                if (serviceCategoryId == null && keyword != null && !keyword.isBlank()) {
-                    serviceCategoryId = resolveServiceCategoryId(keyword);
-                }
+                Long serviceCategoryId =
+                        getLong(
+                                params,
+                                "serviceCategoryId"
+                        );
 
-                if (latitude != null && longitude != null) {
-                    if (keyword != null && !keyword.isBlank() && serviceCategoryId == null) {
-                        yield List.of();
-                    }
+                Long minPrice =
+                        getLong(
+                                params,
+                                "minPrice"
+                        );
 
-                    double currentRadius = radiusKm == null ? 5.0 : radiusKm;
+                Long maxPrice =
+                        getLong(
+                                params,
+                                "maxPrice"
+                        );
 
-                    Map<String, Object> body = new HashMap<>();
-                    body.put("latitude", latitude);
-                    body.put("longitude", longitude);
-                    body.put("radiusKm", currentRadius);
-                    body.put("serviceCategoryId", serviceCategoryId);
-                    body.put("minPrice", minPrice);
-                    body.put("maxPrice", maxPrice);
+                Double minRating =
+                        getDouble(
+                                params,
+                                "minRating"
+                        );
 
-                    body.put("minRating", minRating);
-                    body.put("sort", sort);
-                    body.put("limit", limit);
+                String sort =
+                        getString(
+                                params,
+                                "sort"
+                        );
 
-                    Object result = searchClient.searchMapProviders(body);
+                Integer limit =
+                        getInteger(
+                                params,
+                                "limit"
+                        );
 
-                    if (result instanceof List<?> list && list.isEmpty()) {
-                        double suggestedRadius = Math.min(currentRadius * 2, 100.0);
+                /*
+                * SEARCH_PROVIDERS chỉ dùng cho trường hợp
+                * người dùng tìm provider chung.
+                *
+                * Nếu người dùng nêu dịch vụ cụ thể,
+                * AI phải trả SERVICE_DISCOVERY và chọn
+                * serviceId thật từ danh sách database.
+                *
+                * Java không tự đoán category từ keyword.
+                */
+                log.info(
+                        "SEARCH_PROVIDERS: keyword={}, "
+                                + "serviceCategoryId={}, "
+                                + "latitude={}, longitude={}, "
+                                + "radiusKm={}",
+                        keyword,
+                        serviceCategoryId,
+                        latitude,
+                        longitude,
+                        radiusKm
+                );
 
-                        Map<String, Object> retryArgs = new HashMap<>();
-                        retryArgs.put("keyword", keyword);
-                        retryArgs.put("latitude", latitude);
-                        retryArgs.put("longitude", longitude);
-                        retryArgs.put("radiusKm", suggestedRadius);
-                        retryArgs.put("serviceCategoryId", serviceCategoryId);
-                        retryArgs.put("minPrice", minPrice);
-                        retryArgs.put("maxPrice", maxPrice);
-                        retryArgs.put("minRating", minRating);
-                        retryArgs.put("sort", sort);
-                        retryArgs.put("limit", limit);
+                /*
+                * Có GPS:
+                * tìm provider gần vị trí người dùng.
+                *
+                * serviceCategoryId có thể null:
+                * - null: tìm provider chung;
+                * - có giá trị: tìm provider theo category đã được
+                *   backend xác thực từ luồng khác.
+                */
+                if (latitude != null
+                        && longitude != null) {
+
+                    double currentRadius =
+                            radiusKm == null
+                                    ? 5.0
+                                    : radiusKm;
+
+                    Map<String, Object> body =
+                            new HashMap<>();
+
+                    body.put(
+                            "latitude",
+                            latitude
+                    );
+
+                    body.put(
+                            "longitude",
+                            longitude
+                    );
+
+                    body.put(
+                            "radiusKm",
+                            currentRadius
+                    );
+
+                    body.put(
+                            "serviceCategoryId",
+                            serviceCategoryId
+                    );
+
+                    body.put(
+                            "minPrice",
+                            minPrice
+                    );
+
+                    body.put(
+                            "maxPrice",
+                            maxPrice
+                    );
+
+                    body.put(
+                            "minRating",
+                            minRating
+                    );
+
+                    body.put(
+                            "sort",
+                            sort
+                    );
+
+                    body.put(
+                            "limit",
+                            limit
+                    );
+
+                    Object result =
+                            searchClient.searchMapProviders(
+                                    body
+                            );
+
+                    if (result instanceof List<?> list
+                            && list.isEmpty()) {
+
+                        double suggestedRadius =
+                                Math.min(
+                                        currentRadius * 2,
+                                        100.0
+                                );
+
+                        Map<String, Object> retryArgs =
+                                new HashMap<>();
+
+                        retryArgs.put(
+                                "keyword",
+                                keyword
+                        );
+
+                        retryArgs.put(
+                                "latitude",
+                                latitude
+                        );
+
+                        retryArgs.put(
+                                "longitude",
+                                longitude
+                        );
+
+                        retryArgs.put(
+                                "radiusKm",
+                                suggestedRadius
+                        );
+
+                        retryArgs.put(
+                                "serviceCategoryId",
+                                serviceCategoryId
+                        );
+
+                        retryArgs.put(
+                                "minPrice",
+                                minPrice
+                        );
+
+                        retryArgs.put(
+                                "maxPrice",
+                                maxPrice
+                        );
+
+                        retryArgs.put(
+                                "minRating",
+                                minRating
+                        );
+
+                        retryArgs.put(
+                                "sort",
+                                sort
+                        );
+
+                        retryArgs.put(
+                                "limit",
+                                limit
+                        );
 
                         yield Map.of(
-                                "message", "Mình chưa tìm thấy nhà cung cấp phù hợp trong bán kính "
-                                        + currentRadius + "km. Bạn có muốn mình mở rộng tìm kiếm lên "
-                                        + suggestedRadius + "km không?",
-                                "action", "SUGGEST_EXPAND_RADIUS",
-                                "currentRadius", currentRadius,
-                                "suggestedRadius", suggestedRadius,
-                                "retryArgs", retryArgs
+                                "message",
+                                "Mình chưa tìm thấy nhà cung cấp phù hợp "
+                                        + "trong bán kính "
+                                        + currentRadius
+                                        + "km. Bạn có muốn mình mở rộng "
+                                        + "tìm kiếm lên "
+                                        + suggestedRadius
+                                        + "km không?",
+                                "action",
+                                "SUGGEST_EXPAND_RADIUS",
+                                "currentRadius",
+                                currentRadius,
+                                "suggestedRadius",
+                                suggestedRadius,
+                                "retryArgs",
+                                retryArgs
                         );
                     }
 
                     yield result;
                 }
 
-                yield searchProvidersByServiceKeyword(params);
+                /*
+                * Không có GPS:
+                *
+                * Không suy luận category từ keyword dịch vụ.
+                * Chỉ tìm provider chung theo thông tin của provider,
+                * như tên cửa hàng, mô tả hoặc số điện thoại.
+                */
+                Object activeProviders =
+                        providerClient.getActiveProviders();
+
+                yield filterProvidersByKeyword(
+                        activeProviders,
+                        keyword
+                );
             }
 
             case "HOW_TO_BOOK", "GET_POLICY" ->

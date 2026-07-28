@@ -2,9 +2,13 @@ import apiClient, {
   authHeaders,
 } from "./apiClient";
 
-const getToken = () =>
-  localStorage.getItem("token");
+const getToken = () => {
+  return localStorage.getItem("token");
+};
 
+/**
+ * Tạo một phiên gọi mới.
+ */
 export const createCallSession = async (
   bookingId,
   callType = "AUDIO"
@@ -14,6 +18,12 @@ export const createCallSession = async (
   }
 
   const token = getToken();
+
+  if (!token) {
+    throw new Error(
+      "Không tìm thấy token đăng nhập"
+    );
+  }
 
   const response = await apiClient.post(
     "/api/calls",
@@ -29,6 +39,9 @@ export const createCallSession = async (
   return response.data;
 };
 
+/**
+ * Lấy chi tiết một phiên gọi.
+ */
 export const getCallSession = async (
   callSessionId
 ) => {
@@ -40,6 +53,12 @@ export const getCallSession = async (
 
   const token = getToken();
 
+  if (!token) {
+    throw new Error(
+      "Không tìm thấy token đăng nhập"
+    );
+  }
+
   const response = await apiClient.get(
     `/api/calls/${callSessionId}`,
     {
@@ -50,44 +69,58 @@ export const getCallSession = async (
   return response.data;
 };
 
-export const getBookingCallHistory = async (
-  bookingId
-) => {
-  if (!bookingId) {
-    throw new Error("Thiếu bookingId");
-  }
+/**
+ * Lấy toàn bộ lịch sử cuộc gọi
+ * thuộc một booking.
+ */
+export const getBookingCallHistory =
+  async (bookingId) => {
+    if (!bookingId) {
+      throw new Error(
+        "Thiếu bookingId"
+      );
+    }
 
+    const token = getToken();
+
+    if (!token) {
+      throw new Error(
+        "Không tìm thấy token đăng nhập"
+      );
+    }
+
+    const response = await apiClient.get(
+      `/api/calls/booking/${bookingId}`,
+      {
+        headers: authHeaders(token),
+      }
+    );
+
+    return Array.isArray(response.data)
+      ? response.data
+      : [];
+  };
+
+/**
+ * Lấy cuộc gọi đang hoạt động
+ * của người dùng hiện tại.
+ *
+ * Backend có thể trả về HTTP 204
+ * khi không có cuộc gọi đang hoạt động.
+ */
+export const getMyActiveCall = async () => {
   const token = getToken();
 
+  if (!token) {
+    return null;
+  }
+
   const response = await apiClient.get(
-    `/api/calls/booking/${bookingId}`,
+    "/api/calls/active",
     {
       headers: authHeaders(token),
     }
   );
 
-  return response.data;
+  return response.data || null;
 };
-
-
-export const getMyActiveCall =
-    async () => {
-        const token =
-            localStorage.getItem(
-                "token"
-            );
-
-        const response =
-            await apiClient.get(
-                "/api/calls/active",
-                {
-                    headers:
-                        authHeaders(token),
-                }
-            );
-
-        /*
-         * Backend trả 204 khi không có cuộc gọi.
-         */
-        return response.data || null;
-    };

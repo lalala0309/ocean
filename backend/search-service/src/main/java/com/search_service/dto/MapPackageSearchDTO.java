@@ -16,6 +16,7 @@ public class MapPackageSearchDTO {
     private String packageName;
     private String serviceName;
     private String serviceImageUrl;
+    private Long serviceCategoryId;
 
     private BigDecimal basePrice;
     private Long categoryId;

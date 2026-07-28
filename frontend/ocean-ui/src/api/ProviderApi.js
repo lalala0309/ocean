@@ -264,14 +264,29 @@ export const changeStaffPasswordByAuthId = async (authId, payload) => {
 
 
 //Hàm cập nhật location vào provider_addresses cho nhà cung cấp dịch vụ tập thể
-export const updateProviderAddressLocation = (userId) => {
-  const token = localStorage.getItem("token");
+export const updateProviderAddressLocation = async (userId) => {
+    const token = localStorage.getItem("token");
 
-  return apiClient.put(
-    `/api/providers/profile/${userId}/address/location`,
-    {},
-    {
-      headers: authHeaders(token),
-    }
-  );
+    const response = await apiClient.put(
+        `/api/providers/profile/${userId}/address/location`,
+        {},
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+export const getProviderDashboardLocation = async (userId) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `/api/providers/profile/${userId}/dashboard-location`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
 };

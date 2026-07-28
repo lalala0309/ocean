@@ -82,6 +82,7 @@ export function CallProvider({ children }) {
   const [finishedCall, setFinishedCall] = useState(null);
 
   const [callError, setCallError] = useState("");
+  const [callActionLoading, setCallActionLoading] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [connectionState, setConnectionState] = useState("IDLE");
   const [audioBlocked, setAudioBlocked] = useState(false);
@@ -348,6 +349,8 @@ export function CallProvider({ children }) {
 
     setRemoteUser(null);
     setRemoteUserLoading(false);
+
+    setCallActionLoading(false);
 
     currentCallRef.current = null;
   }, []);
@@ -1183,6 +1186,7 @@ export function CallProvider({ children }) {
             break;
 
           case "CALL_ACCEPTED":
+            setCallActionLoading(false);
             clearEndedCallMarker(call);
 
             updateCurrentCall(call);
@@ -1213,6 +1217,7 @@ export function CallProvider({ children }) {
           case "CALL_MISSED":
           case "CALL_CANCELLED":
           case "CALL_ENDED":
+            setCallActionLoading(false);
             rememberEndedCall(call);
 
             stopCallRingtone();
@@ -1237,13 +1242,15 @@ export function CallProvider({ children }) {
         handleSignal,
       );
 
-    const removeErrorListener =
-      addCallErrorListener((error) => {
-        setCallError(
-          error?.message
-          || "Call Service gặp lỗi",
-        );
-      });
+  const removeErrorListener =
+    addCallErrorListener((error) => {
+      setCallActionLoading(false);
+
+      setCallError(
+        error?.message
+        || "Call Service gặp lỗi",
+      );
+    });
 
     connectCallSocket()
       .then(async () => {
@@ -1258,6 +1265,8 @@ export function CallProvider({ children }) {
           "CALL SOCKET CONNECT ERROR:",
           error,
         );
+
+        setCallActionLoading(false);
 
         setCallError(
           error?.message
@@ -1383,67 +1392,182 @@ export function CallProvider({ children }) {
 
   const cancelCall =
     useCallback(() => {
-      if (
-        !outgoingCall?.callSessionId
-      ) {
+      const call =
+        outgoingCall
+        || currentCallRef.current;
+
+      const callSessionId =
+        Number(
+          call?.callSessionId
+        );
+
+      if (!callSessionId) {
+        const message =
+          "Không tìm thấy phiên gọi cần hủy";
+
+        setCallError(message);
+
+        throw new Error(message);
+      }
+
+      const status =
+        String(
+          call?.status
+          || "RINGING"
+        ).toUpperCase();
+
+      if (status !== "RINGING") {
+        const message =
+          `Không thể hủy cuộc gọi ở trạng thái ${status}`;
+
+        setCallError(message);
+
+        throw new Error(message);
+      }
+
+      if (callActionLoading) {
         return;
       }
 
       try {
-        rememberEndedCall(
-          outgoingCall,
+        setCallActionLoading(true);
+        setCallError("");
+
+        console.log(
+          "[CALL] Gửi yêu cầu hủy:",
+          {
+            callSessionId,
+            status,
+            callerId:
+              call?.callerId,
+            currentUserId,
+          },
         );
+
+        cancelCallSocket(
+          callSessionId,
+        );
+
+        /*
+        * Chỉ ghi marker sau khi publish
+        * không ném lỗi đồng bộ.
+        */
+        rememberEndedCall(call);
 
         stopCallRingtone();
 
-        cancelCallSocket(
-          outgoingCall.callSessionId,
-        );
+        /*
+        * Chờ backend trả CALL_CANCELLED
+        * để clear UI và reset loading.
+        */
       } catch (error) {
+        setCallActionLoading(false);
+
+        console.error(
+          "[CALL] Hủy cuộc gọi thất bại:",
+          error,
+        );
+
         setCallError(
           error?.message
           || "Không thể hủy cuộc gọi",
         );
+
+        throw error;
       }
     }, [
       outgoingCall,
+      currentUserId,
+      callActionLoading,
       rememberEndedCall,
     ]);
 
   const endCall =
     useCallback(() => {
-      if (
-        !activeCall?.callSessionId
-      ) {
+      const call =
+        activeCall
+        || currentCallRef.current;
+
+      const callSessionId =
+        Number(
+          call?.callSessionId
+        );
+
+      if (!callSessionId) {
+        const message =
+          "Không tìm thấy phiên gọi cần kết thúc";
+
+        setCallError(message);
+
+        throw new Error(message);
+      }
+
+      const status =
+        String(
+          call?.status
+          || "ACCEPTED"
+        ).toUpperCase();
+
+      if (status !== "ACCEPTED") {
+        const message =
+          `Không thể kết thúc cuộc gọi ở trạng thái ${status}`;
+
+        setCallError(message);
+
+        throw new Error(message);
+      }
+
+      if (callActionLoading) {
         return;
       }
 
       try {
-        /*
-         * Ghi marker trước khi gửi socket.
-         *
-         * Nhờ đó, ngay cả khi người dùng reload lập tức thì
-         * frontend vẫn biết cuộc gọi này vừa kết thúc.
-         */
-        rememberEndedCall(
-          activeCall,
-        );
+        setCallActionLoading(true);
+        setCallError("");
 
-        stopCallRingtone();
+        console.log(
+          "[CALL] Gửi yêu cầu kết thúc:",
+          {
+            callSessionId,
+            status,
+          },
+        );
 
         endCallSocket(
-          activeCall.callSessionId,
+          callSessionId,
         );
 
+        rememberEndedCall(call);
+        stopCallRingtone();
+
+        /*
+        * Có thể đóng media ngay tại máy
+        * đã nhấn kết thúc.
+        */
         cleanupWebRTC();
+
+        /*
+        * Chờ CALL_ENDED từ backend để
+        * clear toàn bộ call state.
+        */
       } catch (error) {
+        setCallActionLoading(false);
+
+        console.error(
+          "[CALL] Kết thúc cuộc gọi thất bại:",
+          error,
+        );
+
         setCallError(
           error?.message
           || "Không thể kết thúc cuộc gọi",
         );
+
+        throw error;
       }
     }, [
       activeCall,
+      callActionLoading,
       cleanupWebRTC,
       rememberEndedCall,
     ]);
@@ -1472,7 +1596,8 @@ export function CallProvider({ children }) {
     useCallback(
       (call) => {
         cleanupWebRTC();
-
+ 
+        setCallActionLoading(false);
         clearEndedCallMarker(call);
         updateCurrentCall(call);
 
@@ -1504,6 +1629,7 @@ export function CallProvider({ children }) {
       remoteUserLoading,
 
       callError,
+      callActionLoading,
       isMuted,
       connectionState,
       audioBlocked,
@@ -1524,6 +1650,7 @@ export function CallProvider({ children }) {
       remoteUser,
       remoteUserLoading,
       callError,
+      callActionLoading,
       isMuted,
       connectionState,
       audioBlocked,
@@ -1566,20 +1693,15 @@ export function CallProvider({ children }) {
         outgoingCall={outgoingCall}
         activeCall={activeCall}
         remoteUser={remoteUser}
-        remoteUserLoading={
-          remoteUserLoading
-        }
+        remoteUserLoading={remoteUserLoading}
         cancelCall={cancelCall}
         endCall={endCall}
         toggleMute={toggleMute}
-        playRemoteAudio={
-          playRemoteAudio
-        }
+        playRemoteAudio={playRemoteAudio}
         callError={callError}
+        callActionLoading={callActionLoading}
         isMuted={isMuted}
-        connectionState={
-          connectionState
-        }
+        connectionState={connectionState}
         audioBlocked={audioBlocked}
       />
 

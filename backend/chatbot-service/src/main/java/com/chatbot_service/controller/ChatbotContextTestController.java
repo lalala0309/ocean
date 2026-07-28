@@ -10,7 +10,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.chatbot_service.dto.ConsultingContextDTO;
 import com.chatbot_service.dto.ContextMergeRequestDTO;
-import com.chatbot_service.service.ChatHistoryService;
+import com.chatbot_service.entity.ChatSession;
+import com.chatbot_service.service.ChatSessionService;
 import com.chatbot_service.service.ConsultingContextService;
 
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ChatbotContextTestController {
 
-    private final ChatHistoryService chatHistoryService;
+    private final ChatSessionService chatSessionService;
     private final ConsultingContextService consultingContextService;
 
     @PostMapping("/merge")
@@ -31,15 +32,20 @@ public class ChatbotContextTestController {
                 request.getSessionId()
         );
 
-        chatHistoryService.getOrCreateSession(
-                request.getSessionId(),
-                null,
-                false
-        );
+        /*
+         * Controller test hiện dùng sessionId cũ như guestId.
+         * ChatSessionService sẽ tạo hoặc lấy ACTIVE session
+         * tương ứng cho khách chưa đăng nhập.
+         */
+        ChatSession activeSession =
+                chatSessionService.getOrCreateActiveSession(
+                        null,
+                        request.getSessionId()
+                );
 
         ConsultingContextDTO result =
                 consultingContextService.mergeContext(
-                        request.getSessionId(),
+                        activeSession.getSessionId(),
                         request.getUpdates(),
                         request.getFieldsToClear()
                 );
@@ -53,9 +59,15 @@ public class ChatbotContextTestController {
     ) {
         validateSessionId(sessionId);
 
+        ChatSession activeSession =
+                chatSessionService.getOrCreateActiveSession(
+                        null,
+                        sessionId
+                );
+
         return ResponseEntity.ok(
                 consultingContextService.getContext(
-                        sessionId
+                        activeSession.getSessionId()
                 )
         );
     }
@@ -66,9 +78,15 @@ public class ChatbotContextTestController {
     ) {
         validateSessionId(sessionId);
 
+        ChatSession activeSession =
+                chatSessionService.getOrCreateActiveSession(
+                        null,
+                        sessionId
+                );
+
         return ResponseEntity.ok(
                 consultingContextService.resetContext(
-                        sessionId
+                        activeSession.getSessionId()
                 )
         );
     }

@@ -339,11 +339,9 @@ public class MapTrackingService {
 
     public void stopTracking(
             Long bookingId) {
-        redisService.deleteTracking(
-                bookingId);
-
-        publishService.publishStopped(
-                bookingId);
+        redisService.deleteTracking(bookingId);
+        publishService.publishStopped(bookingId);
+        validationService.evictBooking(bookingId);
     }
 
     private void validateGpsRequest(

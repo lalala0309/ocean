@@ -18,19 +18,16 @@ public class ConsultingContextDTO {
 
     /**
      * Nhu cầu tổng quát của khách.
-     * Ví dụ: tổ chức tiệc nhỏ tại nhà.
      */
     private String need;
 
     /**
      * Vấn đề khách đang gặp.
-     * Ví dụ: máy lạnh có mùi.
      */
     private String problem;
 
     /**
-     * Loại không gian.
-     * Ví dụ: nhà ở, văn phòng, cửa hàng.
+     * Loại không gian: nhà ở, văn phòng, cửa hàng...
      */
     private String spaceType;
 
@@ -40,23 +37,34 @@ public class ConsultingContextDTO {
     private String area;
 
     /**
-     * Số người, số vật nuôi, số phòng...
+     * Số lượng chính xác dạng số.
      *
-     * Giai đoạn đầu dùng Integer cho trường hợp phổ biến.
-     * Các mô tả phức tạp vẫn có thể lưu thêm trong targetObject.
+     * Ví dụ:
+     * "8 người" -> 8
+     * "3 con mèo" -> 3
+     *
+     * Không lưu chuỗi như "dưới 10 người" tại đây.
      */
     private Integer quantity;
 
     /**
+     * Mô tả số lượng tự nhiên khi không thể biểu diễn
+     * chính xác bằng một Integer.
+     *
+     * Ví dụ:
+     * "dưới 10 người"
+     * "khoảng 5 đến 10 người"
+     */
+    private String quantityDescription;
+
+    /**
      * Đối tượng cần phục vụ.
-     * Ví dụ: chó, mèo, máy lạnh, khách dự tiệc.
      */
     private String targetObject;
 
     private ConsultingBudgetDTO budget;
 
     /**
-     * Ví dụ:
      * TODAY, URGENT, THIS_WEEK hoặc nội dung tự nhiên.
      */
     private String urgency;
@@ -81,16 +89,16 @@ public class ConsultingContextDTO {
     private String lastRequestedView;
 
     /**
-     * Các package được hiển thị gần nhất.
-     * Phase compare package sẽ sử dụng.
+     * Các package được hiển thị hoặc đề xuất gần nhất.
      */
     @Builder.Default
-    private List<Long> lastPackageIds = new ArrayList<>();
+    private List<Long> recentPackageIds =
+            new ArrayList<>();
 
     /**
      * Các provider được hiển thị gần nhất.
-     * Phase compare provider sẽ sử dụng.
      */
     @Builder.Default
-    private List<Long> lastProviderIds = new ArrayList<>();
+    private List<Long> recentProviderIds =
+            new ArrayList<>();
 }

@@ -1,17 +1,24 @@
 package com.chatbot_service.dto;
 
-import lombok.*;
-
+import java.util.ArrayList;
 import java.util.List;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 @Getter
 @Setter
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class RagAnswerResponseDTO {
 
     private String answer;
 
-    private List<RagSourceDTO> sources;
+    @Builder.Default
+    private List<RagSourceDTO> sources =
+            new ArrayList<>();
 }

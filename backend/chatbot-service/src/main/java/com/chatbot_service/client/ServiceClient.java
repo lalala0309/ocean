@@ -83,6 +83,84 @@ public class ServiceClient {
     }
 
     /**
+         * Lấy package của một provider nhưng chỉ giữ package
+         * thuộc đúng service đang được tư vấn.
+         */
+        public List<Map<String, Object>>
+        getPackagesByProviderIdAndServiceId(
+                Long providerId,
+                Long serviceId
+        ) {
+        if (providerId == null || serviceId == null) {
+                log.warn(
+                        "Không thể lấy package vì providerId={} hoặc serviceId={} bị null",
+                        providerId,
+                        serviceId
+                );
+
+                return List.of();
+        }
+
+        Object packagesResult =
+                getPackagesByProviderId(
+                        providerId
+                );
+
+        if (!(packagesResult instanceof List<?> packages)) {
+                log.warn(
+                        "API package theo provider không trả về List. "
+                                + "providerId={}, dữ liệu={}",
+                        providerId,
+                        packagesResult
+                );
+
+                return List.of();
+        }
+
+        List<Map<String, Object>> result =
+                new ArrayList<>();
+
+        for (Object item : packages) {
+                if (!(item instanceof Map<?, ?> rawMap)) {
+                continue;
+                }
+
+                Long itemServiceId =
+                        toLong(
+                                rawMap.get("serviceId")
+                        );
+
+                if (!serviceId.equals(itemServiceId)) {
+                continue;
+                }
+
+                Map<String, Object> packageMap =
+                        new LinkedHashMap<>();
+
+                rawMap.forEach((key, value) -> {
+                if (key != null) {
+                        packageMap.put(
+                                key.toString(),
+                                value
+                        );
+                }
+                });
+
+                result.add(packageMap);
+        }
+
+        log.info(
+                "Đã lọc package theo providerId={} và serviceId={}. "
+                        + "Số package phù hợp={}",
+                providerId,
+                serviceId,
+                result.size()
+        );
+
+        return result;
+        }
+
+    /**
      * Lấy toàn bộ service thật từ database thông qua package API.
      *
      * Vì mỗi service có thể có nhiều package nên kết quả được gom
@@ -238,6 +316,12 @@ public class ServiceClient {
 
             result.add(packageMap);
         }
+
+        log.info(
+                "Đã lấy {} package thật cho serviceId={}",
+                result.size(),
+                serviceId
+        );
 
         return result;
     }

@@ -129,7 +129,7 @@ const getProviderPackages = (provider) => {
     return Array.isArray(packages) ? packages : [];
 };
 
-const normalizeServicePackage = (pkg, provider) => {
+const normalizeServicePackage = (pkg, provider, categoryMap = {}) => {
     const serviceName =
         pkg.serviceName ||
         pkg.service?.name ||
@@ -152,7 +152,7 @@ const normalizeServicePackage = (pkg, provider) => {
     );
 
     const distanceKm = Number(provider.distanceKm ?? 0);
-
+    const categoryName = categoryMap[pkg.categoryId] || "Dịch vụ";
     return {
         id: pkg.serviceId || pkg.packageId,
         serviceId: pkg.serviceId,
@@ -188,7 +188,9 @@ const normalizeServicePackage = (pkg, provider) => {
         distance: distanceKm,
         distanceKm,
 
-        badge: "Dịch vụ",
+        badge: categoryName,  
+        categoryId: pkg.categoryId,
+        categoryName,
 
         isDiscount: false,
         discountPercent: null,
@@ -212,7 +214,7 @@ const groupServicesByLowestPrice = (services) => {
             map.set(key, {
                 ...service,
                 packageName: "",
-                badge: "Dịch vụ",
+                badge: service.badge, // giữ nguyên tên loại dịch vụ đã tính, không ghi đè cứng
                 price: currentPrice
                     ? `${currentPrice.toLocaleString("vi-VN")}đ`
                     : "Liên hệ",
@@ -263,23 +265,24 @@ export default function ServiceBookingMap() {
         requestCurrentLocation(false);
     }, []);
 
+    const [categoryMap, setCategoryMap] = useState({}); // { [categoryId]: name }
+
     const loadCategories = async () => {
         try {
             const data = await getMapSearchCategories();
 
-            console.log("MAP CATEGORIES:", data);
-
             const options = (data || [])
                 .filter((item) => item.parentId == null)
-                .map((item) => ({
-                    value: String(item.categoryId),
-                    label: item.name,
-                }));
+                .map((item) => ({ value: String(item.categoryId), label: item.name }));
 
-            setCategoryOptions([
-                { value: "", label: "Loại dịch vụ" },
-                ...options,
-            ]);
+            setCategoryOptions([{ value: "", label: "Loại dịch vụ" }, ...options]);
+
+            // map toàn bộ category (kể cả con) để tra tên
+            const map = {};
+            (data || []).forEach((item) => {
+                map[item.categoryId] = item.name;
+            });
+            setCategoryMap(map);
         } catch (error) {
             console.error("Lỗi tải danh mục dịch vụ:", error);
         }
@@ -351,7 +354,7 @@ export default function ServiceBookingMap() {
 
             const rawServices = resultList.flatMap((provider) =>
                 getProviderPackages(provider).map((pkg) =>
-                    normalizeServicePackage(pkg, provider)
+                    normalizeServicePackage(pkg, provider, categoryMap)
                 )
             );
 
@@ -361,7 +364,7 @@ export default function ServiceBookingMap() {
                 .filter((item) => item.longitude != null && item.latitude != null)
                 .map((item) => {
                     const rawProviderServices = getProviderPackages(item).map((pkg) =>
-                        normalizeServicePackage(pkg, item)
+                        normalizeServicePackage(pkg, item, categoryMap)
                     );
 
                     const providerServices =

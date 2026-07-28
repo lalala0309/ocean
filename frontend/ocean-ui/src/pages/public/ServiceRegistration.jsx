@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { registerProvider } from "../../api/ProviderApi";
-import { getServiceCategories } from "../../api/ServiceApi";
+import { getRegistrationCategories } from "../../api/ServiceApi";
 
 export default function OwnerShopSetup() {
   const [currentStep, setCurrentStep] = useState(1);
@@ -35,7 +35,7 @@ export default function OwnerShopSetup() {
   useEffect(() => {
     const loadServiceCategories = async () => {
       try {
-        const data = await getServiceCategories();
+        const data = await getRegistrationCategories();
         setServiceCategories(data);
       } catch (error) {
         console.error("Load service categories error:", error);
@@ -112,9 +112,10 @@ export default function OwnerShopSetup() {
       return;
     }
 
-    if (shopData.providerType === "individual") {
-      if (shopData.experienceYears === "" || Number(shopData.experienceYears) < 0) {
-        setMessage("Vui lòng nhập số năm kinh nghiệm hợp lệ.");
+    // Nếu người dùng nhập số năm kinh nghiệm thì chỉ kiểm tra không được nhỏ hơn 0
+    if (shopData.providerType === "individual" && shopData.experienceYears !== "") {
+      if (Number(shopData.experienceYears) < 0) {
+        setMessage("Số năm kinh nghiệm không hợp lệ.");
         return;
       }
     }
@@ -154,7 +155,9 @@ export default function OwnerShopSetup() {
       formData.append("identityBack", shopData.identityBackFile);
 
       if (shopData.providerType === "individual") {
-        formData.append("experienceYears", Number(shopData.experienceYears));
+        if (shopData.experienceYears !== "") {
+          formData.append("experienceYears", Number(shopData.experienceYears));
+        }
         formData.append("experienceDescription", shopData.experienceDescription || "");
 
         if (shopData.certificateFile) {
@@ -294,9 +297,11 @@ export default function OwnerShopSetup() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Hàng 1 */}
               <Input label="Tên thương hiệu / Cửa hàng" name="providerName" value={shopData.providerName} onChange={handleInputChange} required />
               <Input label="Số điện thoại cơ sở kinh doanh" name="shopPhone" type="tel" value={shopData.shopPhone} onChange={handleInputChange} required />
 
+              {/* Hàng 2 */}
               <div>
                 <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
                   Hình thức tổ chức vận hành <span className="text-red-500">*</span>
@@ -332,16 +337,50 @@ export default function OwnerShopSetup() {
                 </select>
               </div>
 
-              <Input label={shopData.providerType === "collective" ? "CCCD người đại diện" : "Số CCCD"} name="identityNumber" value={shopData.identityNumber} onChange={handleInputChange} required />
-
-              <FileInput label="Ảnh CCCD mặt trước" name="identityFrontFile" onChange={handleFileChange} required />
-              <FileInput label="Ảnh CCCD mặt sau" name="identityBackFile" onChange={handleFileChange} required />
+              {/* Hàng 3: CCCD và Số năm kinh nghiệm (Không bắt buộc) / Mã số thuế */}
+              <Input 
+                label={shopData.providerType === "collective" ? "CCCD người đại diện" : "Số CCCD"} 
+                name="identityNumber" 
+                value={shopData.identityNumber} 
+                onChange={handleInputChange} 
+                required 
+              />
 
               {shopData.providerType === "individual" && (
-                <>
-                  <Input label="Số năm kinh nghiệm" name="experienceYears" type="number" value={shopData.experienceYears} onChange={handleInputChange} required />
+                <Input 
+                  label="Số năm kinh nghiệm" 
+                  name="experienceYears" 
+                  type="number" 
+                  value={shopData.experienceYears} 
+                  onChange={handleInputChange} 
+                  required={false} 
+                />
+              )}
 
-                  <div className="md:col-span-2">
+              {shopData.providerType === "collective" && (
+                <Input label="Mã số thuế" name="taxCode" value={shopData.taxCode} onChange={handleInputChange} required />
+              )}
+
+              {/* Hàng 4: 2 Ô Upload CCCD song song */}
+              <FileInput 
+                label="Ảnh CCCD mặt trước" 
+                name="identityFrontFile" 
+                file={shopData.identityFrontFile} 
+                onChange={handleFileChange} 
+                required 
+              />
+              <FileInput 
+                label="Ảnh CCCD mặt sau" 
+                name="identityBackFile" 
+                file={shopData.identityBackFile} 
+                onChange={handleFileChange} 
+                required 
+              />
+
+              {/* Hàng 5: Ô Mô tả kinh nghiệm và Ô Upload bằng cấp nằm sóng đôi 2 bên */}
+              {shopData.providerType === "individual" && (
+                <>
+                  <div>
                     <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
                       Mô tả kinh nghiệm
                     </label>
@@ -350,19 +389,27 @@ export default function OwnerShopSetup() {
                       value={shopData.experienceDescription}
                       onChange={handleInputChange}
                       placeholder="Ví dụ: Có 5 năm kinh nghiệm làm nail, chăm sóc móng..."
-                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 min-h-[90px]"
+                      className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs font-medium outline-none bg-gray-50/50 h-32 resize-none transition-all focus:border-[#17338B] focus:bg-white focus:ring-4 focus:ring-[#17338b]/5"
                     />
                   </div>
 
-                  <FileInput label="Chứng chỉ / Bằng cấp nếu có" name="certificateFile" onChange={handleFileChange} />
+                  <FileInput 
+                    label="Chứng chỉ / Bằng cấp (nếu có)" 
+                    name="certificateFile" 
+                    file={shopData.certificateFile} 
+                    onChange={handleFileChange} 
+                  />
                 </>
               )}
 
               {shopData.providerType === "collective" && (
-                <>
-                  <Input label="Mã số thuế" name="taxCode" value={shopData.taxCode} onChange={handleInputChange} required />
-                  <FileInput label="Giấy chứng nhận đăng ký kinh doanh" name="businessLicenseFile" onChange={handleFileChange} required />
-                </>
+                <FileInput 
+                  label="Giấy chứng nhận đăng ký kinh doanh" 
+                  name="businessLicenseFile" 
+                  file={shopData.businessLicenseFile} 
+                  onChange={handleFileChange} 
+                  required 
+                />
               )}
             </div>
 
@@ -428,20 +475,84 @@ function Input({ label, name, value, onChange, type = "text", required = false }
   );
 }
 
-function FileInput({ label, name, onChange, required = false }) {
+function FileInput({ label, name, file, onChange, required = false }) {
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    if (!file) {
+      setPreview(null);
+      return;
+    }
+
+    if (file.type.startsWith("image/")) {
+      const objectUrl = URL.createObjectURL(file);
+      setPreview(objectUrl);
+
+      return () => URL.revokeObjectURL(objectUrl);
+    } else {
+      setPreview(null);
+    }
+  }, [file]);
+
+  const handleRemove = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onChange({ target: { name, files: null } });
+  };
+
   return (
     <div>
       <label className="text-[12px] font-medium text-gray-700 block mb-1.5">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
-      <input
-        type="file"
-        required={required}
-        name={name}
-        accept="image/*,.pdf"
-        onChange={onChange}
-        className="w-full px-3 py-2 rounded-xl border border-gray-200 text-xs bg-gray-50/50"
-      />
+
+      <div className="relative group">
+        {!file ? (
+          <label className="flex flex-col items-center justify-center w-full h-32 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer bg-gray-50/50 hover:bg-gray-100/50 hover:border-[#17338B] transition-all">
+            <div className="flex flex-col items-center justify-center pt-5 pb-6">
+              <svg className="w-6 h-6 mb-1.5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <p className="text-[11px] text-gray-500 font-medium">Tải lên hoặc kéo thả tệp</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">PNG, JPG, PDF (tối đa 5MB)</p>
+            </div>
+            <input
+              type="file"
+              required={required}
+              name={name}
+              accept="image/*,.pdf"
+              onChange={onChange}
+              className="hidden"
+            />
+          </label>
+        ) : (
+          <div className="relative w-full h-32 rounded-xl border border-gray-200 bg-gray-50 overflow-hidden flex items-center justify-center p-2">
+            {preview ? (
+              <img
+                src={preview}
+                alt="Preview"
+                className="w-full h-full object-cover rounded-lg"
+              />
+            ) : (
+              <div className="flex items-center gap-2 text-xs font-medium text-gray-600 px-3 py-2 bg-white rounded-lg border border-gray-100 shadow-sm max-w-full">
+                <svg className="w-5 h-5 text-red-500 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" />
+                </svg>
+                <span className="truncate">{file.name}</span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleRemove}
+              className="absolute top-2 right-2 w-7 h-7 bg-black/60 hover:bg-black/80 text-white rounded-full flex items-center justify-center text-xs transition-colors shadow-md z-10"
+              title="Xóa tệp"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "booking/how_to_booking.md::chunk-0",
+    "document_id": "booking/how_to_booking.md",
+    "title": "how_to_booking",
+    "source": "how_to_booking.md",
+    "path": "booking/how_to_booking.md",
+    "file_type": "md",
+    "chunk_index": 0,
+    "content": "# Hướng dẫn đặt lịch Ocean\n\nKhách hàng có thể đặt lịch bằng cách chọn dịch vụ, chọn nhà cung cấp, chọn thời gian, nhập địa chỉ và xác nhận thông tin.\n\nTrước khi xác nhận, khách hàng nên kiểm tra kỹ dịch vụ, thời gian, địa chỉ và ghi chú.\n\nSau khi đặt lịch thành công, đơn sẽ được lưu vào danh sách lịch đặt của khách hàng."
+  },
+  {
+    "id": "faq/general_faq.md::chunk-0",
+    "document_id": "faq/general_faq.md",
+    "title": "general_faq",
+    "source": "general_faq.md",
+    "path": "faq/general_faq.md",
+    "file_type": "md",
+    "chunk_index": 0,
+    "content": "# Câu hỏi thường gặp Ocean\n\n## Ocean là gì?\n\nOcean là nền tảng giúp khách hàng tìm dịch vụ, tìm nhà cung cấp, đặt lịch và theo dõi trạng thái đơn.\n\n## Chatbot Ocean hỗ trợ gì?\n\nChatbot Ocean có thể hỗ trợ tìm dịch vụ, tìm nhà cung cấp, xem lịch đặt, kiểm tra trạng thái đơn, hủy đơn và trả lời chính sách."
+  },
+  {
+    "id": "policy/cancel_policy.md::chunk-0",
+    "document_id": "policy/cancel_policy.md",
+    "title": "cancel_policy",
+    "source": "cancel_policy.md",
+    "path": "policy/cancel_policy.md",
+    "file_type": "md",
+    "chunk_index": 0,
+    "content": "# Chính sách hủy lịch Ocean\n\nKhách hàng có thể hủy lịch nếu đơn chưa bắt đầu thực hiện.\n\nNếu đơn đang thực hiện hoặc đã hoàn thành thì khách hàng không thể hủy lịch.\n\nNếu khách hàng muốn hủy lịch, khách hàng cần cung cấp mã đơn đặt lịch."
+  }
+]

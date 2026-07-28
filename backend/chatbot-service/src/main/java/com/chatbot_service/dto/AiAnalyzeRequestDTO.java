@@ -40,4 +40,14 @@ public class AiAnalyzeRequestDTO {
     @Builder.Default
     private List<AvailableServiceDTO> availableServices =
             List.of();
+
+        /**
+         * Các package thật được chatbot-service lấy từ service-service.
+         *
+         * AI chỉ được đề xuất packageId nằm trong danh sách này.
+         * Frontend không được tự gửi field này.
+         */
+        @Builder.Default
+        private List<CandidatePackageDTO> candidatePackages =
+                List.of();
 }

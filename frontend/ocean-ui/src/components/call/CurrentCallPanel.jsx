@@ -54,6 +54,7 @@ const CurrentCallPanel = ({
     playRemoteAudio,
 
     callError,
+    callActionLoading,
     isMuted,
     connectionState,
     audioBlocked,
@@ -62,6 +63,23 @@ const CurrentCallPanel = ({
         activeCall
         || outgoingCall;
 
+    const callStatus =
+        String(
+            call?.status
+            || (
+                activeCall
+                    ? "ACCEPTED"
+                    : outgoingCall
+                        ? "RINGING"
+                        : ""
+            )
+        ).toUpperCase();
+
+    const isRinging =
+        callStatus === "RINGING";
+
+    const isAccepted =
+        callStatus === "ACCEPTED";
     const [
         duration,
         setDuration,
@@ -302,34 +320,91 @@ const CurrentCallPanel = ({
     }[connectionState]
     || "Đang thiết lập âm thanh";
 
-    const handleEnd =
-        async () => {
-            if (ending) {
+const handleEnd =
+    async () => {
+        if (
+            ending
+            || callActionLoading
+        ) {
+            return;
+        }
+
+        if (!call?.callSessionId) {
+            console.error(
+                "[CALL PANEL] Thiếu callSessionId:",
+                call
+            );
+
+            return;
+        }
+
+        try {
+            setEnding(true);
+
+            console.log(
+                "[CALL PANEL] Thao tác tắt:",
+                {
+                    callSessionId:
+                        call.callSessionId,
+
+                    status:
+                        callStatus,
+
+                    hasOutgoingCall:
+                        Boolean(
+                            outgoingCall
+                        ),
+
+                    hasActiveCall:
+                        Boolean(
+                            activeCall
+                        ),
+                }
+            );
+
+            if (isRinging) {
+                await Promise.resolve(
+                    cancelCall()
+                );
+
                 return;
             }
 
-            try {
-                setEnding(true);
+            if (isAccepted) {
+                await Promise.resolve(
+                    endCall()
+                );
 
-                if (outgoingCall) {
-                    await cancelCall();
-                } else {
-                    await endCall();
-                }
-            } finally {
-                setEnding(false);
+                return;
             }
-        };
+
+            throw new Error(
+                `Không thể tắt cuộc gọi ở trạng thái ${
+                    callStatus
+                    || "không xác định"
+                }`
+            );
+        } catch (error) {
+            console.error(
+                "[CALL PANEL] Tắt cuộc gọi thất bại:",
+                error
+            );
+        } finally {
+            setEnding(false);
+        }
+    };
 
     return (
-        <div className="
-            fixed bottom-5 right-5
-            z-[9998] w-80
-            rounded-3xl
-            bg-slate-900
-            p-5 text-white
-            shadow-2xl
-        ">
+        <div 
+            style={{ backgroundColor: "#CBD9E6" }}
+            className="
+                fixed bottom-5 right-5
+                z-[9998] w-80
+                rounded-3xl
+                p-5 text-[#1A252C]
+                shadow-2xl border border-[#A2B7CA]
+            "
+        >
             <div className="
                 flex items-center
                 gap-3
@@ -338,22 +413,25 @@ const CurrentCallPanel = ({
                     <img
                         src={avatarUrl}
                         alt={displayName}
+                        style={{ borderColor: "#2C3E46" }}
                         className="
                             h-12 w-12
                             shrink-0 rounded-full
-                            border-2 border-white/20
+                            border-2
                             object-cover
                         "
                     />
                 ) : (
-                    <div className="
-                        flex h-12 w-12
-                        shrink-0
-                        items-center justify-center
-                        rounded-full
-                        bg-white/10
-                        text-sm font-bold
-                    ">
+                    <div 
+                        style={{ backgroundColor: "#2C3E46" }}
+                        className="
+                            flex h-12 w-12
+                            shrink-0
+                            items-center justify-center
+                            rounded-full
+                            text-sm font-bold text-white
+                        "
+                    >
                         {initials || (
                             <UserRound
                                 size={21}
@@ -367,7 +445,7 @@ const CurrentCallPanel = ({
                 ">
                     <p className="
                         truncate text-sm
-                        font-bold
+                        font-bold text-[#1A252C]
                     ">
                         {remoteUserLoading
                             ? "Đang tải thông tin..."
@@ -376,19 +454,22 @@ const CurrentCallPanel = ({
 
                     <p className="
                         mt-0.5 text-xs
-                        text-white/55
+                        text-[#2C3E46]/80
                     ">
                         Đơn #{call.bookingId}
                     </p>
                 </div>
 
-                <div className="
-                    flex h-9 w-9
-                    shrink-0
-                    items-center justify-center
-                    rounded-full
-                    bg-white/10
-                ">
+                <div 
+                    style={{ backgroundColor: "#2C3E46" }}
+                    className="
+                        flex h-9 w-9
+                        shrink-0
+                        items-center justify-center
+                        rounded-full
+                        text-white
+                    "
+                >
                     <Phone size={17} />
                 </div>
             </div>
@@ -397,8 +478,8 @@ const CurrentCallPanel = ({
                 <>
                     <p className="
                         mt-5 text-center
-                        font-mono
-                        text-2xl font-bold
+                        font-mono text-2xl font-bold
+                        text-[#1A252C]
                     ">
                         {minutes}:{seconds}
                     </p>
@@ -406,7 +487,7 @@ const CurrentCallPanel = ({
                     <p className="
                         mt-1 text-center
                         text-[11px]
-                        text-white/60
+                        text-[#2C3E46]/80
                     ">
                         {connectionText}
                     </p>
@@ -416,13 +497,14 @@ const CurrentCallPanel = ({
                     <p className="
                         mt-5 text-center
                         text-sm font-semibold
+                        text-[#1A252C]
                     ">
                         Đang gọi...
                     </p>
 
                     <p className="
                         mt-1 text-center
-                        text-xs text-white/50
+                        text-xs text-[#2C3E46]/70
                     ">
                         Còn {ringRemaining} giây
                     </p>
@@ -435,7 +517,7 @@ const CurrentCallPanel = ({
                     bg-red-500/20
                     px-3 py-2
                     text-center text-xs
-                    text-red-200
+                    text-red-900 font-medium
                 ">
                     {callError}
                 </p>
@@ -449,14 +531,15 @@ const CurrentCallPanel = ({
                     onClick={
                         playRemoteAudio
                     }
+                    style={{ backgroundColor: "#2C3E46" }}
                     className="
                         mt-4 flex w-full
                         items-center justify-center
                         gap-2 rounded-xl
-                        bg-blue-600 py-2.5
-                        text-sm font-bold
+                        py-2.5
+                        text-sm font-bold text-white
                         transition
-                        hover:bg-blue-700
+                        hover:opacity-90
                     "
                 >
                     <Volume2 size={17} />
@@ -475,6 +558,11 @@ const CurrentCallPanel = ({
                         onClick={
                             toggleMute
                         }
+                        disabled={
+                            ending
+                            || callActionLoading
+                        }
+                        style={!isMuted ? { backgroundColor: "#2C3E46" } : undefined}
                         className={`
                             flex items-center
                             justify-center gap-2
@@ -483,8 +571,8 @@ const CurrentCallPanel = ({
                             transition
                             ${
                                 isMuted
-                                    ? "bg-amber-500 hover:bg-amber-600"
-                                    : "bg-white/10 hover:bg-white/20"
+                                    ? "bg-amber-600 hover:bg-amber-700 text-white"
+                                    : "text-white hover:opacity-90"
                             }
                         `}
                     >
@@ -510,13 +598,14 @@ const CurrentCallPanel = ({
                         }
                         disabled={
                             ending
+                            || callActionLoading
                         }
                         className="
                             flex items-center
                             justify-center gap-2
                             rounded-xl
                             bg-red-600 py-2.5
-                            text-sm font-bold
+                            text-sm font-bold text-white
                             transition
                             hover:bg-red-700
                             disabled:cursor-not-allowed
@@ -527,8 +616,8 @@ const CurrentCallPanel = ({
                             size={17}
                         />
 
-                        {ending
-                            ? "Đang kết thúc"
+                        {ending || callActionLoading
+                            ? "Đang kết thúc..."
                             : "Kết thúc"}
                     </button>
                 </div>
@@ -540,15 +629,16 @@ const CurrentCallPanel = ({
                     onClick={
                         handleEnd
                     }
-                    disabled={
+                     disabled={
                         ending
+                        || callActionLoading
                     }
                     className="
                         mt-4 flex w-full
                         items-center justify-center
                         gap-2 rounded-xl
                         bg-red-600 py-2.5
-                        text-sm font-bold
+                        text-sm font-bold text-white
                         transition
                         hover:bg-red-700
                         disabled:cursor-not-allowed
@@ -557,7 +647,7 @@ const CurrentCallPanel = ({
                 >
                     <PhoneOff size={17} />
 
-                    {ending
+                    {ending || callActionLoading
                         ? "Đang hủy..."
                         : "Hủy cuộc gọi"}
                 </button>

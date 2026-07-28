@@ -3,24 +3,31 @@ server:
 
 jwt:
   secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000  # 24 hours
+  expiration-ms: 86400000
 
 spring:
   application:
     name: CHATBOT-SERVICE
+
   datasource:
     url: jdbc:mysql://localhost:3306/chatbot_db
     username: root
     password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate
     show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
 
 eureka:
   client:
     service-url:
       defaultZone: http://localhost:8761/eureka/
+
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
@@ -34,3 +41,7 @@ services:
   booking-service-url: http://localhost:8080
   favorite-service-url: http://localhost:8080
   map-service-url: http://localhost:8080
+
+chatbot:
+  session:
+    expiration-hours: 24

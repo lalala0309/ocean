@@ -17,6 +17,9 @@ export default function RadarMap({
     markers = [],
     onMarkerClick,
     onMapReady,
+
+    // Mặc định là true nên trang Search không bị ảnh hưởng
+    showRecenterButton = true,
 }) {
     const mapRef = useRef(null);
     const mapInstance = useRef(null);
@@ -248,13 +251,18 @@ console.log("markers", markers);
                 </div>
             )}
 
-            {olLoaded && (
+            {olLoaded && showRecenterButton && (
                 <button
+                    type="button"
                     onClick={recenter}
-                    className="absolute bottom-6 right-4 bg-white p-3 rounded-2xl shadow-lg border border-[#CBD9E6] text-[#2F416D] hover:text-[#587C8D] transition-all hover:scale-105 z-10"
+                    className="absolute bottom-6 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-2xl border border-[#CBD9E6] bg-white text-[#2F416D] shadow-lg transition-all hover:scale-105 hover:text-[#587C8D]"
                     title="Về vị trí của tôi"
+                    aria-label="Về vị trí của tôi"
                 >
-                    <Navigation size={20} className="fill-[#2F416D]/20" />
+                    <Navigation
+                        size={20}
+                        className="fill-[#2F416D]/20"
+                    />
                 </button>
             )}
         </div>

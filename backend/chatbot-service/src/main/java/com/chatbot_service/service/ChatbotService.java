@@ -1,5 +1,6 @@
 package com.chatbot_service.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -18,7 +19,9 @@ import com.chatbot_service.dto.AiAnalyzeResponseDTO;
 import com.chatbot_service.dto.AvailableServiceDTO;
 import com.chatbot_service.dto.ChatHistoryItemDTO;
 import com.chatbot_service.dto.ChatRequestDTO;
+import com.chatbot_service.dto.CandidatePackageDTO;
 import com.chatbot_service.dto.ChatResponseDTO;
+import com.chatbot_service.entity.ChatSession;
 import com.common_security.jwt.JwtUser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -33,37 +36,53 @@ public class ChatbotService {
     private final AiClientService aiClientService;
     private final OceanToolRouterService toolRouterService;
     private final OceanReplyBuilderService replyBuilderService;
+
+    private final ChatSessionService chatSessionService;
     private final ChatHistoryService chatHistoryService;
     private final ConsultingContextService consultingContextService;
-
 
     private final ProviderClient providerClient;
     private final ServiceClient serviceClient;
     private final BookingClient bookingClient;
 
-
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper;
 
     public ChatResponseDTO handleMessage(
             ChatRequestDTO request,
             Authentication authentication
     ) {
-        String sessionId = getOrCreateSessionId(request.getSessionId());
+        boolean isAuthenticated =
+                authentication != null
+                        && authentication.isAuthenticated()
+                        && !"anonymousUser".equals(
+                                authentication.getPrincipal()
+                        );
 
-        boolean isAuthenticated = authentication != null
-                && authentication.isAuthenticated()
-                && !"anonymousUser".equals(authentication.getPrincipal());
+        Long userId =
+                extractUserId(
+                        authentication,
+                        isAuthenticated
+                );
 
-        Long userId = extractUserId(authentication, isAuthenticated);
+        String guestId =
+                resolveGuestId(
+                        request,
+                        userId
+                );
 
-        chatHistoryService.getOrCreateSession(
-                sessionId,
-                userId,
-                isAuthenticated
-        );
+        ChatSession activeSession =
+                chatSessionService
+                        .getOrCreateActiveSession(
+                                userId,
+                                guestId
+                        );
 
-        // 1. Nếu frontend gửi action từ card/nút thì xử lý trực tiếp
-        if (request.getAction() != null && !request.getAction().isBlank()) {
+        String sessionId =
+                activeSession.getSessionId();
+
+        if (request.getAction() != null
+                && !request.getAction().isBlank()) {
+
             return handleAction(
                     sessionId,
                     request,
@@ -72,7 +91,6 @@ public class ChatbotService {
             );
         }
 
-        // 2. Nếu là tin nhắn thường thì chạy AI intent như code cũ
         return handleNormalMessage(
                 sessionId,
                 request,
@@ -80,6 +98,42 @@ public class ChatbotService {
                 isAuthenticated
         );
     }
+
+    private String resolveGuestId(
+        ChatRequestDTO request,
+        Long userId
+        ) {
+        /*
+        * User đã đăng nhập được quản lý bằng userId,
+        * không cần guestId để tìm ACTIVE session.
+        */
+        if (userId != null) {
+                return null;
+        }
+
+        /*
+        * Hướng chính thức: frontend gửi guestId riêng.
+        */
+        if (request.getGuestId() != null
+                && !request.getGuestId().isBlank()) {
+                return request.getGuestId().trim();
+        }
+
+        /*
+        * Tương thích dữ liệu frontend cũ:
+        * nếu chưa có guestId thì dùng sessionId hiện tại.
+        */
+        if (request.getSessionId() != null
+                && !request.getSessionId().isBlank()) {
+                return request.getSessionId().trim();
+        }
+
+        /*
+        * Lần đầu khách mở chatbot:
+        * tạo một mã guest mới.
+        */
+        return UUID.randomUUID().toString();
+        }
 
     private ChatResponseDTO handleAction(
             String sessionId,
@@ -117,33 +171,92 @@ public class ChatbotService {
         };
     }
 
-    /**
-     * Khách chọn nhà cung cấp -> lưu providerId vào draft (server-side),
-     * sau đó trả về danh sách gói dịch vụ của nhà cung cấp đó.
-     */
-    private ChatResponseDTO handleSelectProvider(
-            String sessionId,
-            ChatRequestDTO request
-    ) {
-        Long providerId = getLong(request.getPayload(), "providerId");
+        private ChatResponseDTO handleSelectProvider(
+                String sessionId,
+                ChatRequestDTO request
+        ) {
+        Long providerId =
+                requireLong(
+                        request.getPayload(),
+                        "providerId"
+                );
+
+        Long serviceId =
+                requireLong(
+                        request.getPayload(),
+                        "serviceId"
+                );
+
+        String providerName =
+                getString(
+                        request.getPayload(),
+                        "providerName"
+                );
+
+        /*
+        * Lưu provider và service đã chọn vào booking draft.
+        */
+        Map<String, Object> bookingUpdates =
+                new LinkedHashMap<>();
+
+        bookingUpdates.put(
+                "providerId",
+                providerId
+        );
+
+        bookingUpdates.put(
+                "serviceId",
+                serviceId
+        );
+
+        if (providerName != null
+                && !providerName.isBlank()) {
+                bookingUpdates.put(
+                        "providerName",
+                        providerName
+                );
+        }
 
         chatHistoryService.mergeBookingData(
                 sessionId,
-                Map.of("providerId", providerId)
+                bookingUpdates
         );
 
-        Object packages = serviceClient.getPackagesByProviderId(providerId);
+        /*
+        * Chỉ lấy package của đúng provider
+        * và đúng service đang được tư vấn.
+        */
+        List<Map<String, Object>> packages =
+                serviceClient
+                        .getPackagesByProviderIdAndServiceId(
+                                providerId,
+                                serviceId
+                        );
+
+        if (packages.isEmpty()) {
+                return buildAndSaveResponse(
+                        sessionId,
+                        "SHOW_PROVIDER_PACKAGES",
+                        "Nhà cung cấp này hiện chưa có gói phù hợp "
+                                + "với dịch vụ bạn đang chọn.",
+                        "PACKAGE_LIST",
+                        "SELECT_PACKAGE",
+                        List.of(),
+                        toJson(List.of())
+                );
+        }
 
         return buildAndSaveResponse(
                 sessionId,
                 "SHOW_PROVIDER_PACKAGES",
-                "Đây là các gói dịch vụ của cửa hàng. Bạn chọn một gói muốn đặt nhé.",
+                "Đây là các gói phù hợp của cửa hàng. "
+                        + "Bạn chọn một gói muốn đặt nhé.",
                 "PACKAGE_LIST",
                 "SELECT_PACKAGE",
                 packages,
                 toJson(packages)
         );
-    }
+        }
 
     /**
      * Khách chọn gói dịch vụ -> merge vào draft, sau đó hỏi vị trí.
@@ -196,7 +309,7 @@ public class ChatbotService {
                 "SELECT_PAYMENT_METHOD",
                 "Bạn muốn thanh toán bằng phương thức nào?",
                 "PAYMENT_METHOD",
-                "SELECT_PAYMENT",
+                "SELECT_PAYMENT_METHOD",
                 draft,
                 toJson(draft)
         );
@@ -219,7 +332,7 @@ public class ChatbotService {
                 "CONFIRM_BOOKING_INFO",
                 "Bạn kiểm tra lại thông tin trước khi đặt dịch vụ nhé.",
                 "BOOKING_CONFIRM",
-                "CONFIRM_BOOKING",
+                "CONFIRM_CREATE_BOOKING",
                 draft,
                 toJson(draft)
         );
@@ -369,6 +482,23 @@ public class ChatbotService {
                 request.getMessage()
         );
 
+        /*
+         * Nếu context đã có selectedService thì tải package thật ngay từ
+         * lượt gọi AI đầu tiên. Nhờ vậy AI hiểu được các câu nối tiếp như:
+         * - "gói dưới 10 người như thế nào";
+         * - "gói đó";
+         * - "so sánh hai gói vừa rồi".
+         */
+        List<Map<String, Object>> contextPackages =
+                loadPackagesFromConsultingContext(
+                        consultingContext
+                );
+
+        List<CandidatePackageDTO> contextCandidates =
+                toCandidatePackages(
+                        contextPackages
+                );
+
         AiAnalyzeRequestDTO aiRequest =
                 AiAnalyzeRequestDTO.builder()
                         .message(request.getMessage())
@@ -380,6 +510,9 @@ public class ChatbotService {
                         .availableServices(
                                 availableServices
                         )
+                        .candidatePackages(
+                                contextCandidates
+                        )
                         .build();
 
         AiAnalyzeResponseDTO aiResult =
@@ -388,24 +521,50 @@ public class ChatbotService {
                 );
 
         if (aiResult == null) {
-                aiResult =
-                        AiAnalyzeResponseDTO.builder()
-                                .intent("UNKNOWN")
-                                .args(
-                                        new LinkedHashMap<>()
-                                )
-                                .confidence(0.0)
-                                .needAuth(false)
-                                .needClarification(false)
-                                .clarificationQuestion(null)
-                                .build();
+        aiResult =
+                AiAnalyzeResponseDTO.builder()
+                        .intent("UNKNOWN")
+                        .args(new LinkedHashMap<>())
+                        .confidence(0.0)
+                        .needAuth(false)
+                        .needClarification(true)
+                        .clarificationQuestion(
+                                "Hệ thống đang xử lý chậm hơn bình thường. "
+                                        + "Bạn vui lòng gửi lại yêu cầu giúp mình nhé."
+                        )
+                        .build();
         }
 
         if (aiResult.getArgs() == null) {
-                aiResult.setArgs(
-                        new LinkedHashMap<>()
+        aiResult.setArgs(
+                new LinkedHashMap<>()
+        );
+        }
+
+        /*
+         * AI chỉ nhận CandidatePackageDTO, còn ConsultingService cần
+         * package map thật để dựng card, giải thích và so sánh.
+         */
+        if (
+                "SERVICE_DISCOVERY".equals(
+                        aiResult.getIntent()
+                )
+                && !contextPackages.isEmpty()
+        ) {
+                aiResult.getArgs().put(
+                        "candidatePackages",
+                        contextPackages
                 );
         }
+
+        aiResult = enrichWithRealPackageRecommendation(
+                request,
+                history,
+                currentIntent,
+                consultingContext,
+                availableServices,
+                aiResult
+        );
 
         if (request.getLatitude() != null
                 && request.getLongitude() != null) {
@@ -528,6 +687,10 @@ public class ChatbotService {
                 // Contract tư vấn mới
                 || "CONSULTING_SHOW_PACKAGES".equals(action)
                 || "CONSULTING_SHOW_PROVIDERS".equals(action)
+                || "CONSULTING_RECOMMEND_PACKAGES".equals(action)
+                || "CONSULTING_EXPLAIN_PACKAGE".equals(action)
+                || "CONSULTING_COMPARE_PACKAGES".equals(action)
+                || "RECOMMEND_PACKAGES".equals(action)
 
                 // Giữ tương thích session/code cũ trong thời gian chuyển đổi
                 || "CONSULTING_SEARCH_SERVICE".equals(action)
@@ -683,7 +846,7 @@ public class ChatbotService {
 
             case "GET_FAVORITES" -> "FAVORITE_LIST";
 
-            case "SERVICE_CONSULTING" -> "CONSULTING";
+            case "SERVICE_DISCOVERY", "SERVICE_CONSULTING" -> "CONSULTING";
 
             default -> "TEXT";
         };
@@ -701,14 +864,6 @@ public class ChatbotService {
 
             default -> null;
         };
-    }
-
-    private String getOrCreateSessionId(String sessionId) {
-        if (sessionId == null || sessionId.isBlank()) {
-            return UUID.randomUUID().toString();
-        }
-
-        return sessionId;
     }
 
     private Long extractUserId(Authentication authentication, boolean isAuthenticated) {
@@ -729,18 +884,25 @@ public class ChatbotService {
         }
     }
 
-    private Long getLong(Map<String, Object> payload, String key) {
+    private Long requireLong(
+            Map<String, Object> payload,
+            String key
+    ) {
         if (payload == null || !payload.containsKey(key)) {
-            throw new RuntimeException("Thiếu dữ liệu: " + key);
+            throw new IllegalArgumentException(
+                    "Thiếu dữ liệu: " + key
+            );
         }
 
-        Object value = payload.get(key);
+        Long value = getLong(payload, key);
 
-        if (value instanceof Number number) {
-            return number.longValue();
+        if (value == null) {
+            throw new IllegalArgumentException(
+                    "Dữ liệu không hợp lệ: " + key
+            );
         }
 
-        return Long.parseLong(value.toString());
+        return value;
     }
 
     private String toJson(Object data) {
@@ -757,5 +919,498 @@ public class ChatbotService {
         return consultingContextService.getContextAsMap(
                 sessionId
         );
+        }
+
+
+        private AiAnalyzeResponseDTO
+                enrichWithRealPackageRecommendation(
+                ChatRequestDTO request,
+                List<ChatHistoryItemDTO> history,
+                String currentIntent,
+                Map<String, Object> consultingContext,
+                List<AvailableServiceDTO> availableServices,
+                AiAnalyzeResponseDTO firstResult
+        ) {
+        if (firstResult == null
+                || !"SERVICE_DISCOVERY".equals(
+                        firstResult.getIntent()
+                )
+                || firstResult.getArgs() == null) {
+                return firstResult;
+        }
+
+        String action =
+                getString(
+                        firstResult.getArgs(),
+                        "action"
+                );
+
+        /*
+        * Lần đầu chưa có candidatePackages nên AI thường trả
+        * SHOW_PACKAGES sau khi đã chọn được service.
+        */
+        boolean shouldLoadPackages =
+                "SHOW_PACKAGES".equals(action)
+                        || "RECOMMEND_PACKAGES".equals(action)
+                        || "EXPLAIN_PACKAGE".equals(action)
+                        || "COMPARE_PACKAGES".equals(action);
+
+        if (!shouldLoadPackages) {
+                return firstResult;
+        }
+
+        Map<String, Object> discoveryDraft =
+                getMap(
+                        firstResult.getArgs(),
+                        "discoveryDraft"
+                );
+
+        Map<String, Object> selectedService =
+                getMap(
+                        discoveryDraft,
+                        "selectedService"
+                );
+
+        Long serviceId =
+                getLong(
+                        selectedService,
+                        "serviceId"
+                );
+
+        if (serviceId == null) {
+                log.info(
+                        "Không gọi AI lần 2 vì chưa có serviceId"
+                );
+
+                return firstResult;
+        }
+
+        List<Map<String, Object>> realPackages;
+
+        try {
+                realPackages =
+                        serviceClient.getPackagesByServiceId(
+                                serviceId
+                        );
+
+                if (realPackages == null) {
+                realPackages = List.of();
+                }
+
+        } catch (Exception exception) {
+                log.error(
+                        "Không lấy được package thật của serviceId={}",
+                        serviceId,
+                        exception
+                );
+
+                return firstResult;
+        }
+
+        if (realPackages.isEmpty()) {
+                log.info(
+                        "ServiceId={} không có package active",
+                        serviceId
+                );
+
+                return firstResult;
+        }
+
+        List<CandidatePackageDTO> candidates =
+                toCandidatePackages(
+                        realPackages
+                );
+
+        if (candidates.isEmpty()) {
+                return firstResult;
+        }
+
+        log.info(
+                "Gọi AI lần 2: serviceId={}, candidatePackageCount={}",
+                serviceId,
+                candidates.size()
+        );
+
+        /*
+        * Dùng discoveryDraft mới từ lần phân tích đầu tiên,
+        * vì nó đã chứa service và filter ngân sách.
+        */
+        AiAnalyzeRequestDTO secondRequest =
+                AiAnalyzeRequestDTO.builder()
+                        .message(
+                                request.getMessage()
+                        )
+                        .history(history)
+                        .currentIntent(
+                                "SERVICE_DISCOVERY"
+                        )
+                        .consultingContext(
+                                discoveryDraft
+                        )
+                        .availableServices(
+                                availableServices
+                        )
+                        .candidatePackages(
+                                candidates
+                        )
+                        .build();
+
+        AiAnalyzeResponseDTO secondResult =
+                aiClientService.analyzeMessage(
+                        secondRequest
+                );
+
+        if (secondResult == null) {
+                return firstResult;
+        }
+
+        if (secondResult.getArgs() == null) {
+                secondResult.setArgs(
+                        new LinkedHashMap<>()
+                );
+        }
+
+        /*
+         * Giữ lại discoveryDraft từ lần 1 nếu lần 2 không trả về,
+         * tránh mất selectedService và filters đã xác định.
+         */
+        secondResult.getArgs().putIfAbsent(
+                "discoveryDraft",
+                discoveryDraft
+        );
+
+        /*
+         * Đưa package thật vào args để ConsultingService ánh xạ
+         * recommendedPackageIds thành card package cho frontend.
+         */
+        secondResult.getArgs().put(
+                "candidatePackages",
+                realPackages
+        );
+
+        return secondResult;
+        }
+
+
+        private List<Map<String, Object>>
+                loadPackagesFromConsultingContext(
+                Map<String, Object> consultingContext
+        ) {
+        Map<String, Object> selectedService =
+                getMap(
+                        consultingContext,
+                        "selectedService"
+                );
+
+        Long serviceId =
+                getLong(
+                        selectedService,
+                        "serviceId"
+                );
+
+        if (serviceId == null) {
+                return List.of();
+        }
+
+        try {
+                List<Map<String, Object>> packages =
+                        serviceClient.getPackagesByServiceId(
+                                serviceId
+                        );
+
+                return packages == null
+                        ? List.of()
+                        : packages;
+
+        } catch (Exception exception) {
+                log.warn(
+                        "Không tải được package từ context, serviceId={}",
+                        serviceId,
+                        exception
+                );
+
+                return List.of();
+        }
+        }
+
+
+        private List<CandidatePackageDTO> toCandidatePackages(
+                List<Map<String, Object>> packages
+        ) {
+        if (packages == null || packages.isEmpty()) {
+                return List.of();
+        }
+
+        List<CandidatePackageDTO> result =
+                new ArrayList<>();
+
+        for (Map<String, Object> item : packages) {
+                if (item == null) {
+                continue;
+                }
+
+                Long packageId =
+                        getLong(
+                                item,
+                                "packageId"
+                        );
+
+                String packageName =
+                        firstNonBlank(
+                                getString(
+                                        item,
+                                        "packageName"
+                                ),
+                                getString(
+                                        item,
+                                        "name"
+                                )
+                        );
+
+                if (packageId == null
+                        || packageName == null) {
+                continue;
+                }
+
+                result.add(
+                        CandidatePackageDTO.builder()
+                                .packageId(packageId)
+                                .packageName(packageName)
+                                .description(
+                                        getString(
+                                                item,
+                                                "description"
+                                        )
+                                )
+                                .basePrice(
+                                        getBigDecimal(
+                                                item,
+                                                "basePrice",
+                                                "price"
+                                        )
+                                )
+                                .durationMinutes(
+                                        getInteger(
+                                                item,
+                                                "durationMinutes"
+                                        )
+                                )
+                                .unit(
+                                        getString(
+                                                item,
+                                                "unit"
+                                        )
+                                )
+                                .ratingAvg(
+                                        getDouble(
+                                                item,
+                                                "ratingAvg"
+                                        )
+                                )
+                                .bookingCount(
+                                        getLong(
+                                                item,
+                                                "bookingCount"
+                                        )
+                                )
+                                .providerId(
+                                        firstNonNull(
+                                                getLong(
+                                                        item,
+                                                        "categoryProviderId"
+                                                ),
+                                                getLong(
+                                                        item,
+                                                        "providerId"
+                                                )
+                                        )
+                                )
+                                .providerName(
+                                        firstNonBlank(
+                                                getString(
+                                                        item,
+                                                        "providerName"
+                                                ),
+                                                getString(
+                                                        item,
+                                                        "shopName"
+                                                )
+                                        )
+                                )
+                                .build()
+                );
+        }
+
+        return result;
+        }
+
+        private Map<String, Object> getMap(
+                Map<String, Object> source,
+                String key
+        ) {
+        if (source == null) {
+                return new LinkedHashMap<>();
+        }
+
+        Object value = source.get(key);
+
+        if (!(value instanceof Map<?, ?> rawMap)) {
+                return new LinkedHashMap<>();
+        }
+
+        Map<String, Object> result =
+                new LinkedHashMap<>();
+
+        rawMap.forEach(
+                (mapKey, mapValue) ->
+                        result.put(
+                                String.valueOf(mapKey),
+                                mapValue
+                        )
+        );
+
+        return result;
+        }
+
+        private String getString(
+                Map<String, Object> source,
+                String key
+        ) {
+        if (source == null) {
+                return null;
+        }
+
+        Object value = source.get(key);
+
+        if (value == null) {
+                return null;
+        }
+
+        String text = value.toString().trim();
+
+        return text.isBlank()
+                ? null
+                : text;
+        }
+
+        private Long getLong(
+                Map<String, Object> source,
+                String key
+        ) {
+        if (source == null) {
+                return null;
+        }
+
+        Object value = source.get(key);
+
+        if (value instanceof Number number) {
+                return number.longValue();
+        }
+
+        if (value == null) {
+                return null;
+        }
+
+        try {
+                return Long.parseLong(
+                        value.toString()
+                );
+        } catch (NumberFormatException exception) {
+                return null;
+        }
+        }
+
+        private Integer getInteger(
+                Map<String, Object> source,
+                String key
+        ) {
+        Long value =
+                getLong(
+                        source,
+                        key
+                );
+
+        if (value == null) {
+                return null;
+        }
+
+        return value.intValue();
+        }
+
+        private Double getDouble(
+                Map<String, Object> source,
+                String key
+        ) {
+        if (source == null) {
+                return null;
+        }
+
+        Object value = source.get(key);
+
+        if (value instanceof Number number) {
+                return number.doubleValue();
+        }
+
+        if (value == null) {
+                return null;
+        }
+
+        try {
+                return Double.parseDouble(
+                        value.toString()
+                );
+        } catch (NumberFormatException exception) {
+                return null;
+        }
+        }
+
+        private BigDecimal getBigDecimal(
+                Map<String, Object> source,
+                String... keys
+        ) {
+        if (source == null || keys == null) {
+                return null;
+        }
+
+        for (String key : keys) {
+                Object value = source.get(key);
+
+                if (value == null) {
+                continue;
+                }
+
+                try {
+                return new BigDecimal(
+                        value.toString()
+                );
+                } catch (NumberFormatException ignored) {
+                }
+        }
+
+        return null;
+        }
+
+        private String firstNonBlank(
+                String first,
+                String second
+        ) {
+        if (first != null && !first.isBlank()) {
+                return first;
+        }
+
+        if (second != null && !second.isBlank()) {
+                return second;
+        }
+
+        return null;
+        }
+
+        private <T> T firstNonNull(
+                T first,
+                T second
+        ) {
+        return first != null
+                ? first
+                : second;
         }
 }
