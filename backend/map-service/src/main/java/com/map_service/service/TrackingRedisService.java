@@ -25,23 +25,42 @@ public class TrackingRedisService {
         return "tracking:booking:" + bookingId;
     }
 
+    /**
+     * Lưu kết quả GPS mới nhất đã được Map Service xử lý.
+     *
+     * Redis không quyết định arrivalAllowed. MapTrackingService quyết định,
+     * sau đó lưu toàn bộ kết quả vào Redis để:
+     * - khôi phục marker khi reload;
+     * - kiểm tra lại khi bấm báo đã đến;
+     * - không phụ thuộc WebSocket đang kết nối hay không.
+     */
     public void saveLatestLocation(
             TrackingLocationDTO location
     ) {
+        if (location == null
+                || location.getBookingId() == null) {
+            throw new IllegalArgumentException(
+                    "Dữ liệu GPS lưu Redis không hợp lệ"
+            );
+        }
+
         try {
             String json =
-                    objectMapper.writeValueAsString(location);
+                    objectMapper.writeValueAsString(
+                            location
+                    );
 
             stringRedisTemplate
                     .opsForValue()
                     .set(
-                            redisKey(location.getBookingId()),
+                            redisKey(
+                                    location.getBookingId()
+                            ),
                             json,
                             Duration.ofMinutes(
                                     redisTtlMinutes
                             )
                     );
-
         } catch (Exception e) {
             throw new RuntimeException(
                     "Không thể lưu GPS vào Redis",
@@ -50,7 +69,9 @@ public class TrackingRedisService {
         }
     }
 
-    public String getLatestLocation(Long bookingId) {
+    public String getLatestLocation(
+            Long bookingId
+    ) {
         return stringRedisTemplate
                 .opsForValue()
                 .get(redisKey(bookingId));
@@ -59,7 +80,8 @@ public class TrackingRedisService {
     public TrackingLocationDTO getLatestLocationObject(
             Long bookingId
     ) {
-        String json = getLatestLocation(bookingId);
+        String json =
+                getLatestLocation(bookingId);
 
         if (json == null || json.isBlank()) {
             return null;
@@ -78,7 +100,9 @@ public class TrackingRedisService {
         }
     }
 
-    public void deleteTracking(Long bookingId) {
+    public void deleteTracking(
+            Long bookingId
+    ) {
         stringRedisTemplate.delete(
                 redisKey(bookingId)
         );

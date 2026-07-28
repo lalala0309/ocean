@@ -1,8 +1,12 @@
 package com.map_service.service;
 
+import java.time.Duration;
+
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.map_service.client.BookingClient;
 import com.map_service.client.ProviderClient;
 import com.map_service.dto.BookingMapDTO;
@@ -17,13 +21,35 @@ public class TrackingValidationService {
     private final BookingClient bookingClient;
     private final ProviderClient providerClient;
 
+    /**
+     * Cache booking theo bookingId trong lúc đang ON_THE_WAY.
+     * TTL ngắn vì status/staff có thể đổi, nhưng đủ để tránh gọi lại
+     * booking-service liên tục cho mỗi điểm GPS (mỗi vài giây).
+     */
+    private final Cache<Long, BookingMapDTO> bookingCache =
+            Caffeine.newBuilder()
+                    .expireAfterWrite(Duration.ofSeconds(15))
+                    .maximumSize(10_000)
+                    .build();
+
+    /**
+     * Cache provider theo providerId.
+     * providerType/userId gần như không đổi trong 1 booking đang chạy,
+     * TTL dài hơn vì đây là data ổn định.
+     */
+    private final Cache<Long, ProviderPublicDTO> providerCache =
+            Caffeine.newBuilder()
+                    .expireAfterWrite(Duration.ofMinutes(5))
+                    .maximumSize(10_000)
+                    .build();
+
     public BookingMapDTO getValidOnTheWayBooking(
             Long bookingId
     ) {
-        BookingMapDTO booking =
-                bookingClient.getBookingForMap(
-                        bookingId
-                );
+        BookingMapDTO booking = bookingCache.get(
+                bookingId,
+                bookingClient::getBookingForMap
+        );
 
         if (booking == null) {
             throw new IllegalArgumentException(
@@ -33,6 +59,8 @@ public class TrackingValidationService {
 
         if (!"ON_THE_WAY".equalsIgnoreCase(
                 booking.getStatus())) {
+            // Trạng thái đổi -> bỏ cache để lần sau đọc lại dữ liệu mới
+            bookingCache.invalidate(bookingId);
             throw new IllegalStateException(
                     "Booking chưa ở trạng thái ON_THE_WAY"
             );
@@ -47,15 +75,6 @@ public class TrackingValidationService {
         return booking;
     }
 
-    /**
-     * Xác định chính xác người thực hiện:
-     *
-     * Provider tập thể:
-     * - bắt buộc phải có staffUserId.
-     *
-     * Provider cá nhân:
-     * - chính provider.userId thực hiện.
-     */
     public Long resolveMoverUserId(
             BookingMapDTO booking
     ) {
@@ -163,13 +182,21 @@ public class TrackingValidationService {
         );
     }
 
+    /**
+     * Gọi khi booking dừng tracking / đổi trạng thái,
+     * để đảm bảo lần sau đọc dữ liệu mới, không dùng cache cũ.
+     */
+    public void evictBooking(Long bookingId) {
+        bookingCache.invalidate(bookingId);
+    }
+
     private ProviderPublicDTO getProviderOrThrow(
             Long providerId
     ) {
-        ProviderPublicDTO provider =
-                providerClient.getProviderPublic(
-                        providerId
-                );
+        ProviderPublicDTO provider = providerCache.get(
+                providerId,
+                providerClient::getProviderPublic
+        );
 
         if (provider == null) {
             throw new IllegalStateException(
@@ -187,13 +214,13 @@ public class TrackingValidationService {
         return provider;
     }
 
-        private boolean isIndividualProvider(String providerType) {
+    private boolean isIndividualProvider(String providerType) {
         return providerType != null
                 && "INDIVIDUAL".equalsIgnoreCase(providerType.trim());
-        }
+    }
 
-        private boolean isOrganizationProvider(String providerType) {
+    private boolean isOrganizationProvider(String providerType) {
         return providerType != null
                 && "ORGANIZATION".equalsIgnoreCase(providerType.trim());
-        }
+    }
 }

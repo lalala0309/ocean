@@ -39,6 +39,14 @@ public class ServiceCategoryController {
         return ResponseEntity.ok(serviceCategoryService.getAll());
     }
 
+    @GetMapping("/registration/categories")
+    public ResponseEntity<List<ServiceCategoryResponseDTO>> getRegistrationCategories() {
+
+        return ResponseEntity.ok(
+                serviceCategoryService.getRegistrationCategories()
+        );
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ServiceCategoryResponseDTO> getById(@PathVariable Long id) {
         return ResponseEntity.ok(serviceCategoryService.getById(id));

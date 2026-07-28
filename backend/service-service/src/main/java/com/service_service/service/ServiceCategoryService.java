@@ -46,6 +46,24 @@ public class ServiceCategoryService {
                 .toList();
     }
 
+    public List<ServiceCategoryResponseDTO> getRegistrationCategories() {
+        return serviceCategoryRepository
+                .findByParentIsNullAndIsActiveTrue()
+                .stream()
+                .map(category -> ServiceCategoryResponseDTO.builder()
+                        .categoryId(category.getCategoryId())
+                        .name(category.getName())
+                        .description(category.getDescription())
+                        .isActive(category.getIsActive())
+                        .parentId(null)
+                        .parentName(null)
+                        .partnerCount(
+                                providerClient.countProvidersByServiceCategory(
+                                        category.getCategoryId()))
+                        .build())
+                .toList();
+        }
+
     public ServiceCategoryResponseDTO getById(Long id) {
         ServiceCategory category = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));

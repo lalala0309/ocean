@@ -15,6 +15,8 @@ public class ChatRequestDTO {
      * Nếu null, backend sẽ tự tạo UUID.
      */
     private String sessionId;
+    private String guestId;
+
 
     @NotBlank(message = "Tin nhắn không được để trống")
     private String message;

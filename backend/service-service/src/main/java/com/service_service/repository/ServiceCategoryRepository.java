@@ -14,4 +14,5 @@ public interface ServiceCategoryRepository extends JpaRepository<ServiceCategory
      * Field "provider" trong entity ServiceCategory là kiểu Long.
      */
     List<ServiceCategory> findByProviderIn(List<Long> providerIds);
+    List<ServiceCategory> findByParentIsNullAndIsActiveTrue();
 }

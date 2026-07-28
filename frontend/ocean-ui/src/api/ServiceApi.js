@@ -8,6 +8,13 @@ export const getServiceCategories = async () => {
     return response.data;
 };
 
+export const getRegistrationCategories = async () => {
+    const response = await apiClient.get(
+        "/api/service-categories/registration/categories"
+    );
+    return response.data;
+};
+
 export const createServiceCategory = async (payload) => {
     const response = await apiClient.post(`${SERVICE_BASE}/admin`, payload);
     return response.data;

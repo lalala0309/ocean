@@ -24,7 +24,7 @@ app:
 
     arrival:
       radius-meters: 300
-      max-accuracy-meters: 100
+      max-accuracy-meters: 150
       max-gps-age-seconds: 30
 
 services:

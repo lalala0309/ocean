@@ -7,7 +7,7 @@ import {
     History,
     ImageOff,
     Info,
-    MessageSquare,
+    MessageCircle,
     Phone,
     Play,
     Star,
@@ -32,6 +32,7 @@ import { getReviewByBookingId } from "../../api/ReviewApi";
 import BookingCallButton from "../../components/call/BookingCallButton";
 import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 import { useAuth } from "../../context/AuthContext";
+import BookingCallHistory from "../../components/call/BookingCallHistory";
 
 const IMAGE_BASE_URL = "http://localhost:8080";
 
@@ -149,22 +150,27 @@ function MapModal({
                 <div className="shrink-0 border-t border-slate-200 bg-white px-4 py-3">
                     <div className="flex items-center justify-between gap-3">
                         <div>
-                            <p className="text-xs font-semibold text-slate-700">
-                                {arrivalInfo.distanceMeters != null
-                                    ? `Khoảng cách: ${Math.round(
-                                        arrivalInfo.distanceMeters
-                                    )} mét`
-                                    : "Đang xác định vị trí"}
+                            <p
+                                className={`text-xs font-semibold ${
+                                    arrivalInfo.allowed
+                                        ? "text-emerald-600"
+                                        : "text-slate-700"
+                                }`}
+                            >
+                                {arrivalInfo.allowed
+                                    ? "Đến nơi"
+                                    : arrivalInfo.distanceMeters != null
+                                        ? "Chưa nằm trong phạm vi di chuyển đến gần hơn"
+                                        : "Đang xác định vị trí"}
                             </p>
 
-                            {arrivalInfo.accuracy != null && (
-                                <p className="mt-1 text-[10px] text-slate-500">
-                                    Sai số GPS:{" "}
-                                    {Math.round(
-                                        arrivalInfo.accuracy
-                                    )} mét
-                                </p>
-                            )}
+                            {!arrivalInfo.allowed &&
+                                arrivalInfo.accuracy != null &&
+                                Number(arrivalInfo.accuracy) > 100 && (
+                                    <p className="mt-1 text-[10px] text-rose-600">
+                                        GPS chưa đủ chính xác, vui lòng đợi tín hiệu ổn định
+                                    </p>
+                                )}
                         </div>
 
                         <button
@@ -220,7 +226,7 @@ function MiniStat({ label, value, highlight }) {
     );
 }
 
-// ─── ActiveOrderCard (KHÔNG THAY ĐỔI GÌ) ────────────────────────────────────
+// ─── ActiveOrderCard ─────────────────────────────────────────────────────────
 function ActiveOrderCard({
     order,
     isActive,
@@ -357,98 +363,210 @@ function ActiveOrderCard({
                         {order.status === "ON_THE_WAY" && (
                             <button
                                 onClick={() => onViewRoute(order)}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D]"
+                                className="inline-flex items-center gap-1.5 rounded-lg border border-[#2F416D] bg-[#2F416D] px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-[#243456] hover:border-[#243456]"
                             >
                                 <Compass size={12} />
-                                Chỉ đường và báo đến
+                                Bản đồ chỉ đường
                             </button>
                         )}
 
                         {order.status === "ARRIVAL_CONFIRMING" && (
-                            <div className="w-full space-y-2">
-                                <ArrivalCountdown
-                                    deadline={
-                                        order.arrivalWaitingDeadline
-                                    }
-                                    onExpired={
-                                        handleArrivalExpired
-                                    }
-                                />
+                            <div
+                                className="
+                                    grid w-full
+                                    grid-cols-1
+                                    items-start
+                                    gap-3
+                                    lg:grid-cols-2
+                                "
+                            >
+                                {/* CỘT TRÁI: THAO TÁC NHÂN VIÊN */}
+                                <section
+                                    className="
+                                        flex h-[290px]
+                                        min-w-0 flex-col
+                                        rounded-lg
+                                        border border-blue-200
+                                        bg-blue-50/50
+                                        p-4
+                                        shadow-sm
+                                    "
+                                >
+                                    <div
+                                        className="
+                                            flex items-start
+                                            justify-between
+                                            gap-4
+                                        "
+                                    >
+                                        <div className="min-w-0 flex-1">
+                                            <h3
+                                                className="
+                                                    text-xs
+                                                    font-extrabold
+                                                    uppercase
+                                                    text-[#2F416D]
+                                                "
+                                            >
+                                                Đã báo đến nơi
+                                            </h3>
 
-                                {order.customerMetConfirmed && (
-                                    <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-700">
-                                        Khách đã xác nhận gặp. Bạn có thể bắt đầu dịch vụ.
+                                            <p
+                                                className="
+                                                    mt-1
+                                                    text-[11px]
+                                                    leading-5
+                                                    text-[#587C8D]
+                                                "
+                                            >
+                                                Chờ khách xác nhận đã gặp trước khi
+                                                bắt đầu thực hiện dịch vụ.
+                                            </p>
+                                        </div>
+
+                                        <div className="w-[150px] shrink-0">
+                                            <ArrivalCountdown
+                                                deadline={
+                                                    order.arrivalWaitingDeadline
+                                                }
+                                                onExpired={
+                                                    handleArrivalExpired
+                                                }
+                                            />
+                                        </div>
                                     </div>
-                                )}
 
-                                {order.customerCancelReported && (
-                                    <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-[10px] font-semibold text-blue-700">
-                                        Đang chờ khách xác nhận yêu cầu hủy đơn.
+                                    <div className="mt-3 space-y-2">
+                                        {order.customerMetConfirmed && (
+                                            <div
+                                                className="
+                                                    rounded-lg
+                                                    border border-emerald-200
+                                                    bg-emerald-50
+                                                    px-3 py-2
+                                                    text-[10px]
+                                                    font-semibold
+                                                    text-emerald-700
+                                                "
+                                            >
+                                                Khách đã xác nhận gặp. Bạn có thể bắt đầu dịch vụ.
+                                            </div>
+                                        )}
+
+                                        {order.customerCancelReported && (
+                                            <div
+                                                className="
+                                                    rounded-lg
+                                                    border border-blue-200
+                                                    bg-blue-50
+                                                    px-3 py-2
+                                                    text-[10px]
+                                                    font-semibold
+                                                    text-blue-700
+                                                "
+                                            >
+                                                Khách đã gửi yêu cầu hủy đơn.
+                                            </div>
+                                        )}
                                     </div>
-                                )}
 
-                                <div className="flex flex-wrap gap-2">
-                                    <BookingCallButton
+                                    {/* Đẩy các nút xuống đáy khung */}
+                                    <div className="mt-auto space-y-2">
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <BookingCallButton
+                                                bookingId={order.bookingId}
+                                                bookingStatus={order.status}
+                                                compact
+                                            />
+
+                                            <button
+                                                type="button"
+                                                onClick={() => onOpenChat(order)}
+                                                className="flex items-center gap-1 rounded-lg border border-[#CBD9E6] px-3 py-1.5 text-[10px] font-semibold text-[#587C8D] transition-all hover:border-[#587C8D] hover:bg-[#F5EFEB]"
+                                            >
+                                                <MessageCircle size={11} />
+                                                Chat
+                                            </button>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onStart(order.id)
+                                            }
+                                            disabled={
+                                                !order.customerMetConfirmed
+                                                || order.serviceStartedAt
+                                                || order.customerCancelReported
+                                                || order.customerCancelConfirmed
+                                                || order.status !== "ARRIVAL_CONFIRMING"
+                                            }
+                                            className="
+                                                flex h-10 w-full
+                                                items-center
+                                                justify-center
+                                                rounded-lg
+                                                bg-[#2F416D]
+                                                px-4
+                                                text-xs
+                                                font-extrabold
+                                                text-white
+                                                transition
+                                                hover:bg-[#24365c]
+                                                disabled:cursor-not-allowed
+                                                disabled:bg-slate-300
+                                                disabled:text-slate-500
+                                            "
+                                        >
+                                            {order.customerMetConfirmed
+                                                ? "Bắt đầu dịch vụ"
+                                                : "Chờ khách xác nhận gặp"}
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                onOpenNoShow(order)
+                                            }
+                                            disabled={
+                                                !arrivalExpired
+                                                || order.serviceStartedAt
+                                                || order.customerCancelReported
+                                                || order.customerCancelConfirmed
+                                            }
+                                            className="
+                                                flex h-10 w-full
+                                                items-center
+                                                justify-center
+                                                rounded-lg
+                                                border border-rose-200
+                                                bg-white
+                                                px-4
+                                                text-xs
+                                                font-bold
+                                                text-rose-600
+                                                transition
+                                                hover:bg-rose-50
+                                                disabled:cursor-not-allowed
+                                                disabled:border-slate-200
+                                                disabled:bg-slate-100
+                                                disabled:text-slate-400
+                                            "
+                                        >
+                                            {arrivalExpired
+                                                ? "Kết thúc đơn"
+                                                : "Chưa hết thời gian chờ"}
+                                        </button>
+                                    </div>
+                                </section>
+
+                                {/* CỘT PHẢI: LỊCH SỬ CUỘC GỌI */}
+                                <div className="min-w-0">
+                                    <BookingCallHistory
                                         bookingId={order.bookingId}
-                                        bookingStatus={order.status}
-                                        compact
+                                        className="h-[290px]"
                                     />
                                 </div>
-                                {/* Nút bắt đầu luôn hiển thị */}
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        onStart(order.id)
-                                    }
-                                    disabled={
-                                        !order.customerMetConfirmed
-                                        || order.serviceStartedAt
-                                        || order.customerCancelReported
-                                        || order.customerCancelConfirmed
-                                        || order.status !== "ARRIVAL_CONFIRMING"
-                                    }
-                                    className="
-                                        w-full rounded-lg
-                                        bg-[#2F416D]
-                                        px-3 py-2
-                                        text-xs font-bold text-white
-                                        transition hover:bg-[#24365c]
-                                        disabled:cursor-not-allowed
-                                        disabled:bg-slate-300
-                                        disabled:text-slate-500
-                                    "
-                                >
-                                    {order.customerMetConfirmed
-                                        ? "Bắt đầu dịch vụ"
-                                        : "Chờ khách xác nhận gặp"}
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        onOpenNoShow(order)
-                                    }
-                                    disabled={
-                                        !arrivalExpired
-                                        || order.serviceStartedAt
-                                        || order.customerCancelReported
-                                        || order.customerCancelConfirmed
-                                    }
-                                    className="
-                                        w-full rounded-lg
-                                        bg-rose-600
-                                        px-3 py-2
-                                        text-xs font-bold
-                                        text-white
-                                        hover:bg-rose-700
-                                        transition
-                                        disabled:bg-rose-200
-                                        disabled:text-rose-400
-                                        disabled:cursor-not-allowed
-                                    "
-                                >
-                                    Kết thúc đơn
-                                </button>
                             </div>
                         )}
 
@@ -466,14 +584,6 @@ function ActiveOrderCard({
                                 Đang chờ khách xác nhận hoàn thành
                             </div>
                         )}
-
-                        <button
-                            onClick={() => onOpenChat(order)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD9E6] bg-white px-3 py-1.5 text-xs font-bold text-[#2F416D] hover:bg-[#F5EFEB] transition"
-                        >
-                            <MessageSquare size={12} />
-                            Chat khách
-                        </button>
                     </div>
                 )}
             </div>
@@ -1513,7 +1623,6 @@ export default function StaffOrders() {
                 || error?.message
                 || "Không thể xử lý BOOM.";
 
-            // Nếu là lỗi thiếu bằng chứng cuộc gọi
             if (
                 message.includes("Chưa đủ bằng chứng")
                 || message.includes("Cần ít nhất")
@@ -1523,7 +1632,6 @@ export default function StaffOrders() {
                 return;
             }
 
-            // Các lỗi khác vẫn hiện toast
             showToast(
                 message,
                 "error"
@@ -1756,7 +1864,7 @@ export default function StaffOrders() {
                         </div>
                     </div>
 
-                    {/* ── TAB: Đang thực hiện — GIỮ NGUYÊN ── */}
+                    {/* ── TAB: Đang thực hiện ── */}
                     {activeTab === "current" && (
                         activeOrders.length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-[#CBD9E6] bg-white p-10 text-center flex flex-col items-center justify-center">
@@ -1788,7 +1896,7 @@ export default function StaffOrders() {
                         )
                     )}
 
-                    {/* ── TAB: Lịch sử — LAYOUT 2 CỘT MỚI ── */}
+                    {/* ── TAB: Lịch sử ── */}
                     {activeTab === "history" && (
                         historyOrders.length === 0 ? (
                             <div className="rounded-2xl border border-dashed border-[#CBD9E6] bg-white p-10 text-center flex flex-col items-center justify-center">

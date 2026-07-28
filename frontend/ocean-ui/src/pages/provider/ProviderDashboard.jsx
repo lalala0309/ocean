@@ -11,6 +11,7 @@ import {
     Wrench,
     Lightbulb,
 } from "lucide-react";
+import ProviderLocationCard from "../../components/provider/ProviderLocationCard";
 
 const providerServices = [
     {
@@ -87,6 +88,9 @@ const summary = [
 ];
 
 export default function ProviderDashboard() {
+    const providerUserId = Number(
+        localStorage.getItem("authId")
+    );
     return (
         <div className="space-y-5">
             <div className="flex items-center justify-between">
@@ -105,7 +109,7 @@ export default function ProviderDashboard() {
                 </button>
             </div>
 
-            <section className="grid grid-cols-4 gap-4">
+            <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 {summary.map((item) => {
                     const Icon = item.icon;
 
@@ -131,8 +135,8 @@ export default function ProviderDashboard() {
                 })}
             </section>
 
-            <div className="grid grid-cols-12 gap-5">
-                <main className="col-span-8 space-y-4">
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
+                <main className="space-y-4 xl:col-span-8">
                     {providerServices.map((service) => {
                         const ServiceIcon = service.icon;
 
@@ -185,7 +189,10 @@ export default function ProviderDashboard() {
                     })}
                 </main>
 
-                <aside className="col-span-4 space-y-4">
+                <aside className="space-y-4 xl:col-span-4">
+                    <ProviderLocationCard
+                        userId={providerUserId}
+                    />
                     <section className="bg-white border border-[#C8D9E6]/70 rounded-2xl p-5 shadow-sm">
                         <div className="flex items-center justify-between mb-4">
                             <div>
