@@ -12,6 +12,98 @@ export type MobileFile = {
     type: string;
 };
 
+export type ProviderBooking = {
+    bookingId: number;
+
+    customerId?: number;
+    customerName?: string;
+    customerPhone?: string;
+    customerReputationScore?: number | null;
+    customerCodAllowed?: boolean;
+    customerBookingBlocked?: boolean;
+
+    providerId?: number;
+    providerName?: string;
+    providerPhone?: string;
+    providerAvatar?: string | null;
+
+    serviceId?: number;
+    serviceName?: string;
+    serviceCategoryName?: string;
+    serviceImage?: string | null;
+    serviceImages?: string[] | null;
+
+    packageId?: number;
+    packageName?: string;
+    durationMinutes?: number;
+
+    scheduledTime?: string;
+    createdAt?: string;
+    completedAt?: string | null;
+
+    status: string;
+
+    note?: string;
+    notes?: string | null;
+    description?: string | null;
+    shortDescription?: string | null;
+
+    basePrice?: number;
+    discountAmount?: number;
+    discountScope?: string | null;
+    discountType?: string | null;
+    discountValue?: number;
+    finalPrice?: number;
+    extraFee?: number;
+    totalPrice?: number;
+    hasDiscount?: boolean;
+
+    paymentMethod?: string;
+    paymentStatus?: string;
+
+    employeeId?: number | null;
+    staffUserId?: number | null;
+    staffName?: string | null;
+    staffPhone?: string | null;
+    staffAvatar?: string | null;
+
+    completionImageUrl?: string | null;
+    proofImageUrls?: string[];
+
+    arrivalDistanceMeters?: number | null;
+    arrivalGpsAccuracyMeters?: number | null;
+    arrivalLatitude?: number | null;
+    arrivalLongitude?: number | null;
+    arrivalReportedAt?: string | null;
+    arrivalWaitingDeadline?: string | null;
+
+    customerMetConfirmed?: boolean;
+    customerMetConfirmedAt?: string | null;
+
+    serviceStartedAt?: string | null;
+
+    noShowResult?: string | null;
+    noShowProcessedAt?: string | null;
+
+    customerCancelReported?: boolean;
+    customerCancelReportedAt?: string | null;
+    customerCancelConfirmed?: boolean;
+    customerCancelConfirmedAt?: string | null;
+
+    staffReportedNotMet?: boolean;
+    staffReportedNotMetAt?: string | null;
+
+    complaintId?: number | null;
+    hasComplaint?: boolean;
+};
+
+export type AssignStaffPayload = {
+    employeeId: number;
+    staffUserId: number;
+    staffName: string;
+    staffPhone: string;
+};
+
 const requireToken =
     async () => {
         const session =
@@ -35,9 +127,9 @@ const requireToken =
 export const createBooking =
     async (
         payload: any,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.post(
+            await apiClient.post<ProviderBooking>(
                 "/api/bookings",
                 payload,
             );
@@ -51,9 +143,9 @@ export const createBooking =
 export const getBookingDetail =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<ProviderBooking>(
                 `/api/bookings/${bookingId}`,
             );
 
@@ -66,9 +158,9 @@ export const getBookingDetail =
 export const getCustomerBookings =
     async (
         customerId: number,
-    ) => {
+    ): Promise<ProviderBooking[]> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<ProviderBooking[]>(
                 `/api/bookings/customer/${customerId}`,
             );
 
@@ -81,9 +173,9 @@ export const getCustomerBookings =
 export const getProviderBookings =
     async (
         providerId: number,
-    ) => {
+    ): Promise<ProviderBooking[]> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<ProviderBooking[]>(
                 `/api/bookings/provider/${providerId}`,
             );
 
@@ -96,9 +188,9 @@ export const getProviderBookings =
 export const getStaffBookings =
     async (
         staffUserId: number,
-    ) => {
+    ): Promise<ProviderBooking[]> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<ProviderBooking[]>(
                 `/api/bookings/staff/${staffUserId}`,
             );
 
@@ -108,9 +200,9 @@ export const getStaffBookings =
 export const confirmBooking =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/confirm`,
             );
 
@@ -120,9 +212,9 @@ export const confirmBooking =
 export const rejectBooking =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/reject`,
             );
 
@@ -132,9 +224,9 @@ export const rejectBooking =
 export const cancelBooking =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/cancel`,
             );
 
@@ -144,10 +236,10 @@ export const cancelBooking =
 export const assignStaffToBooking =
     async (
         bookingId: number,
-        payload: any,
-    ) => {
+        payload: AssignStaffPayload,
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/assign-staff`,
                 payload,
             );
@@ -158,9 +250,9 @@ export const assignStaffToBooking =
 export const markArriving =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/arriving`,
             );
 
@@ -173,12 +265,12 @@ export const markArriving =
 export const confirmArrival =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         if (
             bookingId ===
-                undefined ||
+            undefined ||
             bookingId ===
-                null
+            null
         ) {
             throw new Error(
                 "bookingId không hợp lệ",
@@ -189,10 +281,49 @@ export const confirmArrival =
             await requireToken();
 
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${Number(
                     bookingId,
                 )}/confirm-arrival`,
+                null,
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+/**
+ * Nhân viên/provider báo không gặp khách.
+ * Lấy từ nhánh HoangTram.
+ */
+export const reportCustomerNotMet =
+    async (
+        bookingId: number,
+    ): Promise<ProviderBooking> => {
+        if (
+            bookingId ===
+            undefined ||
+            bookingId ===
+            null
+        ) {
+            throw new Error(
+                "bookingId không hợp lệ",
+            );
+        }
+
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.put<ProviderBooking>(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/arrival/report-not-met`,
                 null,
                 {
                     headers:
@@ -211,12 +342,12 @@ export const confirmArrival =
 export const startBooking =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const token =
             await requireToken();
 
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/start`,
                 null,
                 {
@@ -237,7 +368,7 @@ export const uploadCompletionImage =
     async (
         bookingId: number,
         file: MobileFile,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const formData =
             new FormData();
 
@@ -247,7 +378,7 @@ export const uploadCompletionImage =
         );
 
         const response =
-            await apiClient.post(
+            await apiClient.post<ProviderBooking>(
                 `/api/bookings/${bookingId}/completion-image`,
                 formData,
                 {
@@ -264,9 +395,9 @@ export const uploadCompletionImage =
 export const requestCompletion =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/request-completion`,
             );
 
@@ -274,7 +405,12 @@ export const requestCompletion =
     };
 
 /**
- * Hoàn thành kèm nhiều ảnh
+ * Hoàn thành kèm nhiều ảnh.
+ *
+ * Giữ thứ tự tham số hiện tại của HEAD:
+ * bookingId, staffId, files
+ *
+ * để không làm hỏng các màn hình đang gọi hàm này.
  */
 export const requestCompleteBooking =
     async (
@@ -284,15 +420,15 @@ export const requestCompleteBooking =
             | null,
         files:
             MobileFile[] = [],
-    ) => {
+    ): Promise<ProviderBooking> => {
         const formData =
             new FormData();
 
         if (
             staffId !==
-                undefined &&
+            undefined &&
             staffId !==
-                null
+            null
         ) {
             formData.append(
                 "staffId",
@@ -303,16 +439,28 @@ export const requestCompleteBooking =
         }
 
         files.forEach(
-            (file) => {
+            (
+                file,
+                index,
+            ) => {
                 formData.append(
                     "images",
-                    file as any,
+                    {
+                        uri:
+                            file.uri,
+                        name:
+                            file.name ??
+                            `completion-${index}.jpg`,
+                        type:
+                            file.type ??
+                            "image/jpeg",
+                    } as any,
                 );
             },
         );
 
         const response =
-            await apiClient.post(
+            await apiClient.post<ProviderBooking>(
                 `/api/bookings/${bookingId}/complete-request`,
                 formData,
                 {
@@ -329,9 +477,9 @@ export const requestCompleteBooking =
 export const customerConfirmComplete =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/customer-confirm-complete`,
             );
 
@@ -341,9 +489,9 @@ export const customerConfirmComplete =
 export const confirmCompletion =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/confirm-completion`,
             );
 
@@ -356,9 +504,9 @@ export const getBookingCallAccess =
     ) => {
         if (
             bookingId ===
-                undefined ||
+            undefined ||
             bookingId ===
-                null
+            null
         ) {
             throw new Error(
                 "bookingId không hợp lệ",
@@ -387,10 +535,8 @@ export const getBookingCallAccess =
 export const customerConfirmMet =
     async (
         bookingId: number,
-    ) => {
-        if (
-            !bookingId
-        ) {
+    ): Promise<ProviderBooking> => {
+        if (!bookingId) {
             throw new Error(
                 "Thiếu bookingId",
             );
@@ -400,7 +546,7 @@ export const customerConfirmMet =
             await requireToken();
 
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${Number(
                     bookingId,
                 )}/customer-confirm-met`,
@@ -421,10 +567,8 @@ export const resolveArrivalNoShow =
         bookingId: number,
         resolutionType:
             string,
-    ) => {
-        if (
-            !bookingId
-        ) {
+    ): Promise<ProviderBooking> => {
+        if (!bookingId) {
             throw new Error(
                 "Thiếu bookingId",
             );
@@ -442,7 +586,7 @@ export const resolveArrivalNoShow =
             await requireToken();
 
         const response =
-            await apiClient.post(
+            await apiClient.post<ProviderBooking>(
                 `/api/bookings/${Number(
                     bookingId,
                 )}/arrival/resolve`,
@@ -463,12 +607,12 @@ export const resolveArrivalNoShow =
 export const customerCancelDuringWaiting =
     async (
         bookingId: number,
-    ) => {
+    ): Promise<ProviderBooking> => {
         if (
             bookingId ===
-                undefined ||
+            undefined ||
             bookingId ===
-                null
+            null
         ) {
             throw new Error(
                 "bookingId không hợp lệ",
@@ -479,7 +623,7 @@ export const customerCancelDuringWaiting =
             await requireToken();
 
         const response =
-            await apiClient.put(
+            await apiClient.put<ProviderBooking>(
                 `/api/bookings/${Number(
                     bookingId,
                 )}/arrival/customer-cancel`,
@@ -499,9 +643,7 @@ export const getCustomerReputation =
     async (
         customerId: number,
     ) => {
-        if (
-            !customerId
-        ) {
+        if (!customerId) {
             throw new Error(
                 "Thiếu customerId",
             );
@@ -523,9 +665,9 @@ export const getPaymentQrByBookingId =
     ) => {
         if (
             bookingId ===
-                undefined ||
+            undefined ||
             bookingId ===
-                null
+            null
         ) {
             throw new Error(
                 "bookingId không hợp lệ",

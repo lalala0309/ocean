@@ -7,6 +7,34 @@ import type {
 const REVIEW_BASE =
     "/api/reviews";
 
+// =====================================================
+// TYPES
+// =====================================================
+
+export interface StaffReview {
+    reviewId: number;
+    bookingId: number;
+
+    customerName?: string | null;
+
+    rating: number;
+
+    comment?: string | null;
+    reply?: string | null;
+
+    createdAt?: string | null;
+
+    serviceName?: string | null;
+    packageName?: string | null;
+    serviceImage?: string | null;
+
+    reviewImages?: string[];
+}
+
+// =====================================================
+// REVIEW
+// =====================================================
+
 export const createReview =
     async (
         payload: {
@@ -44,7 +72,7 @@ export const createReview =
         formData.append(
             "comment",
             payload.comment ??
-                "",
+            "",
         );
 
         payload.images?.forEach(
@@ -153,14 +181,22 @@ export const replyReview =
         return response.data;
     };
 
+// =====================================================
+// STAFF REVIEW
+// =====================================================
+
 export const getStaffReviews =
     async (
-        staffUserId: number,
-    ) => {
+        staffUserId:
+            | number
+            | string,
+    ): Promise<StaffReview[]> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<
+                StaffReview[]
+            >(
                 `${REVIEW_BASE}/staff/${staffUserId}`,
             );
 
-        return response.data;
+        return response.data ?? [];
     };

@@ -13,29 +13,22 @@ export type AdminServicePackage = {
     packageId: number;
     name: string;
     description?: string | null;
-
     basePrice: number;
     discountedPrice?: number | null;
-
     durationMinutes: number;
-
     ratingAvg: number;
     ratingCount: number;
     bookingCount: number;
-
     hasDiscount: boolean;
 };
 
 export type AdminServiceReview = {
     reviewId: number;
-
     displayName: string;
     rating: number;
     comment: string;
-
     variant?: string | null;
     createdAt: string;
-
     imageUrls: string[];
 
     helpfulCount: number;
@@ -49,10 +42,8 @@ export type AdminServiceProvider = {
     providerId: number;
     providerName: string;
     avatarUrl?: string | null;
-
     rating: number;
     responseRate: number;
-
     joinedAt: string;
     location: string;
 };
@@ -60,10 +51,8 @@ export type AdminServiceProvider = {
 export type AdminProviderServiceDetail = {
     serviceId: number;
     providerId: number;
-
     name: string;
     categoryName: string;
-
     status: AdminServiceStatus;
 
     images: AdminServiceImage[];
@@ -75,6 +64,7 @@ export type AdminProviderServiceDetail = {
     location: string;
 
     description: string;
+
     steps?: string | null;
     condition?: string | null;
     policy?: string | null;

@@ -3,10 +3,150 @@ import apiClient from "./apiClient";
 const SERVICE_BASE =
     "/api/service-categories";
 
+// =====================================================
+// TYPES
+// =====================================================
+
 export type MobileFile = {
     uri: string;
     name: string;
     type: string;
+};
+
+export type UploadImageFile =
+    MobileFile;
+
+export type ProviderServiceCategory = {
+    categoryId: number;
+    providerId: number;
+    parentId?: number | null;
+
+    name: string;
+    description?: string | null;
+
+    isActive: boolean;
+    createdAt?: string;
+};
+
+export type ProviderService = {
+    serviceId: number;
+    providerId: number;
+
+    categoryId: number;
+    categoryName: string;
+
+    parentCategoryId?: number | null;
+    parentCategoryName?: string | null;
+
+    name: string;
+    shortDescription?: string | null;
+    description?: string | null;
+
+    imageUrl?: string | null;
+    images?: string[];
+
+    isActive: boolean;
+
+    bookingCount?: number;
+
+    ratingAvg?: number;
+    ratingCount?: number;
+    ratingSum?: number;
+
+    rating1Count?: number;
+    rating2Count?: number;
+    rating3Count?: number;
+    rating4Count?: number;
+    rating5Count?: number;
+
+    condition?: string | null;
+    policy?: string | null;
+    notes?: string | null;
+    steps?: string | null;
+
+    hasDiscount?: boolean;
+    discountScope?: string | null;
+    discountType?: string | null;
+    discountValue?: number | null;
+
+    originalMinPrice?: number | null;
+    discountedMinPrice?: number | null;
+
+    createdAt?: string;
+    updatedAt?: string;
+};
+
+export type ProviderServicePackage = {
+    packageId: number;
+    serviceId: number;
+    serviceName?: string;
+
+    name: string;
+    description?: string | null;
+
+    basePrice: number;
+
+    originalPrice?: number | null;
+    discountedPrice?: number | null;
+
+    durationMinutes: number;
+
+    unit?: string | null;
+
+    isActive: boolean;
+
+    hasDiscount?: boolean;
+    discountAmount?: number | null;
+    discountType?: string | null;
+    discountValue?: number | null;
+
+    ratingAvg?: number | null;
+    ratingCount?: number | null;
+    bookingCount?: number | null;
+
+    createdAt?: string;
+    updatedAt?: string;
+};
+
+export type ServicePackagePayload = {
+    serviceId: number;
+
+    name: string;
+    description?: string;
+
+    basePrice: number;
+    durationMinutes: number;
+
+    unit?: string;
+
+    isActive: boolean;
+};
+
+export type CreateProviderCategoryPayload = {
+    providerId: number;
+    parentId: number;
+    name: string;
+    description?: string;
+};
+
+export type UpdateProviderCategoryPayload = {
+    name: string;
+    description?: string;
+};
+
+export type ServicePayload = {
+    categoryId: number;
+    name: string;
+
+    shortDescription?: string;
+    description?: string;
+
+    steps?: string;
+    notes?: string;
+    policy?: string;
+    condition?: string;
+
+    isActive: boolean;
 };
 
 // =====================================================
@@ -91,9 +231,11 @@ export const deleteServiceCategory =
 export const getCategoriesByProvider =
     async (
         providerId: number,
-    ) => {
+    ): Promise<ProviderServiceCategory[]> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<
+                ProviderServiceCategory[]
+            >(
                 `${SERVICE_BASE}/provider/${providerId}`,
             );
 
@@ -102,10 +244,14 @@ export const getCategoriesByProvider =
 
 export const createProviderServiceCategory =
     async (
-        payload: any,
-    ) => {
+        payload:
+            | CreateProviderCategoryPayload
+            | any,
+    ): Promise<ProviderServiceCategory> => {
         const response =
-            await apiClient.post(
+            await apiClient.post<
+                ProviderServiceCategory
+            >(
                 `${SERVICE_BASE}/provider`,
                 payload,
             );
@@ -116,10 +262,14 @@ export const createProviderServiceCategory =
 export const updateProviderServiceCategory =
     async (
         categoryId: number,
-        payload: any,
-    ) => {
+        payload:
+            | UpdateProviderCategoryPayload
+            | any,
+    ): Promise<ProviderServiceCategory> => {
         const response =
-            await apiClient.put(
+            await apiClient.put<
+                ProviderServiceCategory
+            >(
                 `${SERVICE_BASE}/provider/${categoryId}`,
                 payload,
             );
@@ -130,7 +280,7 @@ export const updateProviderServiceCategory =
 export const deleteProviderServiceCategory =
     async (
         categoryId: number,
-    ) => {
+    ): Promise<void> => {
         await apiClient.delete(
             `${SERVICE_BASE}/provider/${categoryId}`,
         );
@@ -143,7 +293,7 @@ export const deleteProviderServiceCategory =
 export const getServicesByCategoryIds =
     async (
         ids: number[],
-    ) => {
+    ): Promise<ProviderService[]> => {
         if (
             !ids ||
             ids.length === 0
@@ -155,7 +305,9 @@ export const getServicesByCategoryIds =
             ids.join(",");
 
         const response =
-            await apiClient.get(
+            await apiClient.get<
+                ProviderService[]
+            >(
                 `/api/services/by-categories?ids=${params}`,
             );
 
@@ -177,9 +329,11 @@ export const getServicesByCategory =
 export const getServiceById =
     async (
         serviceId: number,
-    ) => {
+    ): Promise<ProviderService> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<
+                ProviderService
+            >(
                 `/api/services/${serviceId}`,
             );
 
@@ -188,7 +342,9 @@ export const getServiceById =
 
 export const createService =
     async (
-        payload: any,
+        payload:
+            | ServicePayload
+            | any,
     ) => {
         const response =
             await apiClient.post(
@@ -202,7 +358,9 @@ export const createService =
 export const updateService =
     async (
         serviceId: number,
-        payload: any,
+        payload:
+            | ServicePayload
+            | any,
     ) => {
         const response =
             await apiClient.put(
@@ -304,7 +462,7 @@ export const deleteServiceImage =
     async (
         serviceId: number,
         imageId: number,
-    ) => {
+    ): Promise<void> => {
         await apiClient.delete(
             `/api/services/${serviceId}/images/${imageId}`,
         );
@@ -317,10 +475,26 @@ export const deleteServiceImage =
 export const getPackagesByService =
     async (
         serviceId: number,
-    ) => {
+    ): Promise<ProviderServicePackage[]> => {
         const response =
-            await apiClient.get(
+            await apiClient.get<
+                ProviderServicePackage[]
+            >(
                 `/api/service-packages/service/${serviceId}`,
+            );
+
+        return response.data;
+    };
+
+export const getPackageById =
+    async (
+        packageId: number,
+    ): Promise<ProviderServicePackage> => {
+        const response =
+            await apiClient.get<
+                ProviderServicePackage
+            >(
+                `/api/service-packages/${packageId}`,
             );
 
         return response.data;
@@ -332,6 +506,24 @@ export const createServicePackage =
     ) => {
         const response =
             await apiClient.post(
+                "/api/service-packages",
+                payload,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Alias giữ tương thích với code HoangTram.
+ */
+export const createPackage =
+    async (
+        payload: ServicePackagePayload,
+    ): Promise<ProviderServicePackage> => {
+        const response =
+            await apiClient.post<
+                ProviderServicePackage
+            >(
                 "/api/service-packages",
                 payload,
             );
@@ -353,10 +545,41 @@ export const updateServicePackage =
         return response.data;
     };
 
+/**
+ * Alias giữ tương thích với code HoangTram.
+ */
+export const updatePackage =
+    async (
+        packageId: number,
+        payload: ServicePackagePayload,
+    ): Promise<ProviderServicePackage> => {
+        const response =
+            await apiClient.put<
+                ProviderServicePackage
+            >(
+                `/api/service-packages/${packageId}`,
+                payload,
+            );
+
+        return response.data;
+    };
+
 export const deleteServicePackage =
     async (
         packageId: number,
     ) => {
+        await apiClient.delete(
+            `/api/service-packages/${packageId}`,
+        );
+    };
+
+/**
+ * Alias giữ tương thích với code HoangTram.
+ */
+export const deletePackage =
+    async (
+        packageId: number,
+    ): Promise<void> => {
         await apiClient.delete(
             `/api/service-packages/${packageId}`,
         );

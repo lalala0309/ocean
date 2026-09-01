@@ -1,0 +1,2281 @@
+import {
+    ArrowLeft,
+    CalendarDays,
+    Check,
+    Clock3,
+    CreditCard,
+    Image as ImageIcon,
+    MessageSquare,
+    Package,
+    Phone,
+    Star,
+    Timer,
+    UserCheck,
+    UserRound,
+    X,
+} from "lucide-react-native";
+
+import * as ImagePicker from "expo-image-picker";
+
+import {
+    useCallback,
+    useEffect,
+    useState,
+} from "react";
+
+import {
+    ActivityIndicator,
+    Alert,
+    Image,
+    Modal,
+    Pressable,
+    ScrollView,
+    Text,
+    TextInput,
+    View,
+} from "react-native";
+
+import type {
+    NativeStackScreenProps,
+} from "@react-navigation/native-stack";
+
+import * as Location from "expo-location";
+
+import {
+    assignStaffToBooking,
+    confirmArrival,
+    confirmBooking,
+    getBookingDetail,
+    markArriving,
+    rejectBooking,
+    requestCompleteBooking,
+    startBooking,
+    type ProviderBooking,
+} from "../../../api/BookingApi";
+
+import {
+    getProviderEmployees,
+    type ProviderEmployee,
+} from "../../../api/ProviderApi";
+
+import {
+    sendTrackingLocation,
+} from "../../../api/MapApi";
+
+import {
+    useAuth,
+} from "../../../hooks/useAuth";
+
+import ProviderLayout from "../../../layouts/ProviderLayout";
+
+import type {
+    ProviderStackParamList,
+} from "../../../navigation/types";
+
+const API_BASE_URL =
+    process.env.EXPO_PUBLIC_API_URL ??
+    "http://192.168.1.2:8080";
+
+type Props =
+    NativeStackScreenProps<
+        ProviderStackParamList,
+        "ProviderOrderDetail"
+    >;
+
+export default function ProviderOrderDetailScreen({
+    navigation,
+    route,
+}: Props) {
+    const {
+        bookingId,
+    } = route.params;
+
+    const {
+        user,
+    } = useAuth();
+
+    const [
+        order,
+        setOrder,
+    ] = useState<ProviderBooking | null>(
+        null,
+    );
+
+    const [
+        loading,
+        setLoading,
+    ] = useState(true);
+
+    const [
+        error,
+        setError,
+    ] = useState<string | null>(
+        null,
+    );
+
+    const [
+        processing,
+        setProcessing,
+    ] = useState(false);
+
+    const [
+        assignModalVisible,
+        setAssignModalVisible,
+    ] = useState(false);
+
+    const [
+        completionImages,
+        setCompletionImages,
+    ] = useState<
+        {
+            uri: string;
+            name?: string;
+            type?: string;
+        }[]
+    >([]);
+
+    const [
+        employees,
+        setEmployees,
+    ] = useState<ProviderEmployee[]>([]);
+
+    const [
+        loadingEmployees,
+        setLoadingEmployees,
+    ] = useState(false);
+
+    const isOrganization =
+        user?.role ===
+        "SERVICE_PROVIDER_ORGANIZATION";
+
+    const loadBookingDetail =
+        useCallback(async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const data =
+                    await getBookingDetail(
+                        bookingId,
+                    );
+
+                console.log(
+                    "BOOKING DETAIL DATA:",
+                    data,
+                );
+
+                setOrder(data);
+            } catch (err: any) {
+                console.error(
+                    "BOOKING DETAIL ERROR:",
+                    err,
+                );
+
+                setError(
+                    err?.response?.data
+                        ?.message ??
+                        err?.message ??
+                        "Không thể tải chi tiết đơn.",
+                );
+            } finally {
+                setLoading(false);
+            }
+        }, [bookingId]);
+
+    useEffect(() => {
+        void loadBookingDetail();
+    }, [loadBookingDetail]);
+
+    const handleConfirm =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                const response =
+                    await confirmBooking(
+                        order.bookingId,
+                    );
+
+                setOrder((previous) =>
+                    previous
+                        ? {
+                            ...previous,
+                            status:
+                                response?.status ??
+                                "CONFIRMED",
+                        }
+                        : previous,
+                );
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Thành công",
+                    "Đã xác nhận đơn hàng.",
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể xác nhận",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handleReject =
+        () => {
+            if (!order) {
+                return;
+            }
+
+            Alert.alert(
+                "Từ chối đơn",
+                "Bạn có chắc muốn từ chối đơn hàng này?",
+                [
+                    {
+                        text: "Hủy",
+                        style: "cancel",
+                    },
+                    {
+                        text: "Từ chối",
+                        style: "destructive",
+
+                        onPress: async () => {
+                            try {
+                                setProcessing(true);
+
+                                const response =
+                                    await rejectBooking(
+                                        order.bookingId,
+                                    );
+
+                                setOrder((previous) =>
+                                    previous
+                                        ? {
+                                            ...previous,
+                                            status:
+                                                response?.status ??
+                                                "REJECTED",
+                                        }
+                                        : previous,
+                                );
+
+                                await loadBookingDetail();
+
+                                Alert.alert(
+                                    "Thành công",
+                                    "Đã từ chối đơn hàng.",
+                                );
+                            } catch (err: any) {
+                                Alert.alert(
+                                    "Không thể từ chối",
+                                    getErrorMessage(
+                                        err,
+                                    ),
+                                );
+                            } finally {
+                                setProcessing(false);
+                            }
+                        },
+                    },
+                ],
+            );
+        };
+
+    const handleOpenAssignStaff =
+        async () => {
+            if (!user?.authId) {
+                Alert.alert(
+                    "Không thể tải nhân viên",
+                    "Không xác định được tài khoản nhà cung cấp.",
+                );
+                return;
+            }
+
+            try {
+                setLoadingEmployees(true);
+
+                const data =
+                    await getProviderEmployees(
+                        Number(user.authId),
+                    );
+
+                setEmployees(data ?? []);
+                setAssignModalVisible(true);
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể tải nhân viên",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setLoadingEmployees(false);
+            }
+        };
+
+    const handleAssignStaff =
+        async (
+            staff: ProviderEmployee,
+        ) => {
+            if (!order) {
+                return;
+            }
+
+            const staffName =
+                staff.fullName ??
+                staff.displayName ??
+                staff.name ??
+                "Nhân viên";
+
+            try {
+                setProcessing(true);
+
+                await assignStaffToBooking(
+                    order.bookingId,
+                    {
+                        employeeId:
+                            staff.employeeId,
+                        staffUserId:
+                            staff.userId,
+                        staffName,
+                        staffPhone:
+                            staff.phone ??
+                            "",
+                    },
+                );
+
+                setAssignModalVisible(false);
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Thành công",
+                    `Đã phân công ${staffName}.`,
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể phân công",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handleStartArriving =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                await markArriving(
+                    order.bookingId,
+                );
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Thành công",
+                    "Đã chuyển sang trạng thái đang di chuyển.",
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể bắt đầu di chuyển",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handleConfirmArrival =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                // 1. Kiểm tra dịch vụ GPS
+                const servicesEnabled =
+                    await Location.hasServicesEnabledAsync();
+
+                if (!servicesEnabled) {
+                    Alert.alert(
+                        "Chưa bật định vị",
+                        "Vui lòng bật GPS trên điện thoại rồi thử lại.",
+                    );
+                    return;
+                }
+
+                // 2. Kiểm tra quyền vị trí
+                let permission =
+                    await Location.getForegroundPermissionsAsync();
+
+                if (
+                    permission.status !==
+                    Location.PermissionStatus.GRANTED
+                ) {
+                    permission =
+                        await Location.requestForegroundPermissionsAsync();
+                }
+
+                if (
+                    permission.status !==
+                    Location.PermissionStatus.GRANTED
+                ) {
+                    Alert.alert(
+                        "Cần quyền vị trí",
+                        "Ocean cần quyền vị trí để xác nhận bạn đã đến nơi.",
+                    );
+                    return;
+                }
+
+                // 3. Lấy GPS hiện tại
+                const location =
+                    await Location.getCurrentPositionAsync({
+                        accuracy:
+                            Location.Accuracy.Highest,
+                    });
+
+                const accuracy =
+                    location.coords.accuracy;
+
+                console.log(
+                    "PROVIDER ARRIVAL GPS:",
+                    {
+                        bookingId:
+                            order.bookingId,
+                        latitude:
+                            location.coords.latitude,
+                        longitude:
+                            location.coords.longitude,
+                        accuracy,
+                        speed:
+                            location.coords.speed,
+                        heading:
+                            location.coords.heading,
+                    },
+                );
+
+                if (
+                    accuracy === null ||
+                    accuracy === undefined ||
+                    !Number.isFinite(accuracy)
+                ) {
+                    Alert.alert(
+                        "GPS chưa ổn định",
+                        "Điện thoại chưa xác định được độ chính xác vị trí. Vui lòng chờ vài giây rồi thử lại.",
+                    );
+                    return;
+                }
+
+                await sendTrackingLocation({
+                    bookingId:
+                        order.bookingId,
+
+                    latitude:
+                        location.coords.latitude,
+
+                    longitude:
+                        location.coords.longitude,
+
+                    accuracy,
+
+                    speed:
+                        location.coords.speed,
+
+                    heading:
+                        location.coords.heading,
+
+                    source: "REAL",
+                });
+
+                // 5. GPS đã được Map Service nhận
+                //-> yêu cầu Booking Service xác nhận đến nơi
+                await confirmArrival(
+                    order.bookingId,
+                );
+
+                // // 6. Load lại booking
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Đã báo đến nơi",
+                    "Đang chờ khách hàng xác nhận đã gặp.",
+                );
+            } catch (err: any) {
+                console.error(
+                    "CONFIRM ARRIVAL ERROR:",
+                    err,
+                );
+
+                Alert.alert(
+                    "Không thể xác nhận đã đến",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handleStartBooking =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                await startBooking(
+                    order.bookingId,
+                );
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Thành công",
+                    "Đã bắt đầu thực hiện dịch vụ.",
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể bắt đầu dịch vụ",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handlePickCompletionImages =
+        async () => {
+            try {
+                const permission =
+                    await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+                if (!permission.granted) {
+                    Alert.alert(
+                        "Cần quyền truy cập ảnh",
+                        "Vui lòng cho phép Ocean truy cập thư viện ảnh.",
+                    );
+
+                    return;
+                }
+
+                const result =
+                    await ImagePicker.launchImageLibraryAsync({
+                        mediaTypes: ["images"],
+                        allowsMultipleSelection: true,
+                        quality: 0.8,
+                        selectionLimit: 5,
+                    });
+
+                if (result.canceled) {
+                    return;
+                }
+
+                const selected =
+                    result.assets.map(
+                        (asset, index) => ({
+                            uri: asset.uri,
+                            name:
+                                asset.fileName ??
+                                `completion-${Date.now()}-${index}.jpg`,
+                            type:
+                                asset.mimeType ??
+                                "image/jpeg",
+                        }),
+                    );
+
+                setCompletionImages((previous) => {
+                    const combined = [
+                        ...previous,
+                        ...selected,
+                    ];
+
+                    return combined.slice(0, 5);
+                });
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể chọn ảnh",
+                    getErrorMessage(err),
+                );
+            }
+        };
+
+    const handleRemoveCompletionImage = (
+        indexToRemove: number,
+    ) => {
+        setCompletionImages((previous) =>
+            previous.filter(
+                (_, index) =>
+                    index !== indexToRemove,
+            ),
+        );
+    };
+
+    const handleRequestComplete =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            if (
+                completionImages.length === 0
+            ) {
+                Alert.alert(
+                    "Thiếu ảnh nghiệm thu",
+                    "Vui lòng chọn ít nhất một ảnh trước khi gửi yêu cầu hoàn thành.",
+                );
+
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                await requestCompleteBooking(
+                    order.bookingId,
+                    completionImages,
+                );
+
+                setCompletionImages([]);
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Đã gửi yêu cầu",
+                    "Ảnh nghiệm thu đã được gửi. Đang chờ khách hàng xác nhận hoàn thành.",
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể gửi yêu cầu hoàn thành",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    if (loading) {
+        return (
+            <ProviderLayout>
+                <DetailHeader
+                    navigation={
+                        navigation
+                    }
+                    bookingId={
+                        bookingId
+                    }
+                />
+
+                <View className="flex-1 items-center justify-center bg-[#F5EFEB]">
+                    <ActivityIndicator
+                        size="large"
+                        color="#2F416D"
+                    />
+
+                    <Text className="mt-3 text-[12px] text-text-secondary">
+                        Đang tải chi tiết đơn...
+                    </Text>
+                </View>
+            </ProviderLayout>
+        );
+    }
+
+    if (error || !order) {
+        return (
+            <ProviderLayout>
+                <DetailHeader
+                    navigation={
+                        navigation
+                    }
+                    bookingId={
+                        bookingId
+                    }
+                />
+
+                <View className="flex-1 items-center justify-center bg-[#F5EFEB] px-6">
+                    <Text className="text-center text-[13px] font-semibold text-red-500">
+                        {error ??
+                            "Không tìm thấy đơn hàng."}
+                    </Text>
+
+                    <Pressable
+                        onPress={() =>
+                            void loadBookingDetail()
+                        }
+                        className="mt-4 rounded-xl bg-primary px-5 py-3 active:opacity-80"
+                    >
+                        <Text className="text-[12px] font-bold text-white">
+                            Thử lại
+                        </Text>
+                    </Pressable>
+                </View>
+            </ProviderLayout>
+        );
+    }
+
+    const scheduledAt =
+        formatDateTime(
+            order.scheduledTime,
+        );
+
+    const duration =
+        order.durationMinutes
+            ? `${order.durationMinutes} phút`
+            : "Chưa xác định";
+
+    const reputation =
+        order.customerReputationScore ??
+        null;
+
+    const proofImages =
+        order.proofImageUrls?.length
+            ? order.proofImageUrls
+            : order.completionImageUrl
+              ? [
+                    order.completionImageUrl,
+                ]
+              : [];
+
+    const assignedStaff =
+        order.staffName
+            ? {
+                  name: order.staffName,
+
+                  phone:
+                      order.staffPhone ??
+                      "Chưa có SĐT",
+              }
+            : null;
+
+    const showBottomActions =[
+        "PENDING",
+        "CONFIRMED",
+        "ON_THE_WAY",
+        "ARRIVAL_CONFIRMING",
+        "IN_PROGRESS",
+    ].includes(order.status);
+
+    const showProofSection =
+        proofImages.length > 0 ||
+        [
+            "IN_PROGRESS",
+            "COMPLETION_CONFIRMING",
+            "COMPLETED",
+        ].includes(order.status);
+
+    const hasDiscount =
+        order.hasDiscount === true &&
+        Number(
+            order.discountAmount ?? 0,
+        ) > 0;
+
+    return (
+        <ProviderLayout>
+            {/* HEADER */}
+            <View className="flex-row items-center bg-primary px-4 py-3">
+                <Pressable
+                    onPress={() =>
+                        navigation.goBack()
+                    }
+                    className="
+                        h-10
+                        w-10
+                        items-center
+                        justify-center
+                        rounded-xl
+                        bg-white/10
+                        active:bg-white/20
+                    "
+                >
+                    <ArrowLeft
+                        size={21}
+                        color="#FFFFFF"
+                    />
+                </Pressable>
+
+                <View className="ml-3 flex-1">
+                    <Text className="text-[11px] font-semibold text-[#CBD9E6]">
+                        Chi tiết đơn hàng
+                    </Text>
+
+                    <Text className="mt-0.5 text-[17px] font-black text-white">
+                        #SO
+                        {
+                            order.bookingId
+                        }
+                    </Text>
+                </View>
+
+                <StatusBadge
+                    status={
+                        order.status
+                    }
+                />
+            </View>
+
+            <ScrollView
+                className="flex-1 bg-[#F5EFEB]"
+                showsVerticalScrollIndicator={
+                    false
+                }
+                contentContainerStyle={{
+                    paddingBottom:
+                        showBottomActions
+                            ? 115
+                            : 30,
+                }}
+            >
+                {/* SERVICE */}
+                <View className="px-5 pt-5">
+                    <View className="overflow-hidden rounded-2xl border border-border bg-white">
+                        <View className="flex-row items-center p-4">
+                            <ServiceImage
+                                image={
+                                    order.serviceImage
+                                }
+                            />
+
+                            <View className="ml-3 flex-1">
+                                <Text className="text-[10px] font-bold uppercase tracking-wide text-text-secondary">
+                                    {order.serviceCategoryName ??
+                                        "Dịch vụ"}
+                                </Text>
+
+                                <Text
+                                    numberOfLines={
+                                        2
+                                    }
+                                    className="mt-1 text-[16px] font-black leading-5 text-text"
+                                >
+                                    {order.serviceName ??
+                                        "Dịch vụ"}
+                                </Text>
+
+                                <Text
+                                    numberOfLines={
+                                        1
+                                    }
+                                    className="mt-1.5 text-[11px] text-text-secondary"
+                                >
+                                    {order.packageName ??
+                                        "Gói dịch vụ"}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View className="flex-row border-t border-border bg-[#FAFAFA]">
+                            <View className="flex-1 px-4 py-3">
+                                <Text className="text-[9px] font-semibold uppercase text-text-secondary">
+                                    Lịch hẹn
+                                </Text>
+
+                                <Text className="mt-1 text-[11px] font-bold text-primary">
+                                    {
+                                        scheduledAt
+                                    }
+                                </Text>
+                            </View>
+
+                            <View className="w-px bg-border" />
+
+                            <View className="flex-1 px-4 py-3">
+                                <Text className="text-[9px] font-semibold uppercase text-text-secondary">
+                                    Thời lượng
+                                </Text>
+
+                                <Text className="mt-1 text-[11px] font-bold text-primary">
+                                    {
+                                        duration
+                                    }
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+                </View>
+
+                {/* CUSTOMER */}
+                <Section title="Thông tin khách hàng">
+                    <View className="flex-row items-center">
+                        <View className="h-12 w-12 items-center justify-center rounded-full bg-primary">
+                            <UserRound
+                                size={21}
+                                color="#FFFFFF"
+                            />
+                        </View>
+
+                        <View className="ml-3 flex-1">
+                            <Text className="text-[14px] font-black text-text">
+                                {order.customerName ??
+                                    "Chưa có tên khách"}
+                            </Text>
+
+                            <View className="mt-1.5 flex-row items-center">
+                                <Phone
+                                    size={13}
+                                    color="#587C8D"
+                                />
+
+                                <Text className="ml-1.5 text-[11px] text-text-secondary">
+                                    {order.customerPhone ??
+                                        "Chưa có SĐT"}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View className="rounded-xl bg-[#FFF7ED] px-3 py-2">
+                            <Text className="text-center text-[9px] font-semibold text-amber-600">
+                                Uy tín
+                            </Text>
+
+                            <View className="mt-1 flex-row items-center justify-center">
+                                <Star
+                                    size={12}
+                                    color="#D97706"
+                                />
+
+                                <Text className="ml-1 text-[12px] font-black text-amber-700">
+                                    {reputation ??
+                                        "--"}
+                                    /100
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+
+                    <View className="my-4 h-px bg-border" />
+
+                    <InfoRow
+                        icon={
+                            <CalendarDays
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Thời gian hẹn"
+                        value={
+                            scheduledAt
+                        }
+                    />
+
+                    <Divider />
+
+                    <InfoRow
+                        icon={
+                            <Timer
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Thời lượng"
+                        value={
+                            duration
+                        }
+                    />
+                </Section>
+
+                {/* STAFF */}
+                {isOrganization && (
+                    <Section title="Nhân viên phụ trách">
+                        {assignedStaff ? (
+                            <View className="flex-row items-center">
+                                <View className="h-11 w-11 items-center justify-center rounded-full bg-[#EEF2F7]">
+                                    <UserCheck
+                                        size={19}
+                                        color="#2F416D"
+                                    />
+                                </View>
+
+                                <View className="ml-3 flex-1">
+                                    <Text className="text-[13px] font-black text-text">
+                                        {
+                                            assignedStaff.name
+                                        }
+                                    </Text>
+
+                                    <Text className="mt-1 text-[11px] text-text-secondary">
+                                        {
+                                            assignedStaff.phone
+                                        }
+                                    </Text>
+                                </View>
+                            </View>
+                        ) : (
+                            <Text className="text-[12px] leading-5 text-text-secondary">
+                                Đơn hàng chưa
+                                được phân công
+                                nhân viên.
+                            </Text>
+                        )}
+                    </Section>
+                )}
+
+                {/* PACKAGE */}
+                <Section title="Gói dịch vụ">
+                    <InfoRow
+                        icon={
+                            <Package
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Tên gói"
+                        value={
+                            order.packageName ??
+                            "Gói dịch vụ"
+                        }
+                    />
+
+                    <Divider />
+
+                    <InfoRow
+                        icon={
+                            <Clock3
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Thời lượng"
+                        value={
+                            duration
+                        }
+                    />
+                </Section>
+
+                {/* NOTE */}
+                <Section title="Ghi chú của khách">
+                    <View className="flex-row items-start rounded-xl bg-[#FAFAFA] p-3">
+                        <MessageSquare
+                            size={17}
+                            color="#587C8D"
+                        />
+
+                        <Text className="ml-2 flex-1 text-[12px] leading-5 text-text-secondary">
+                            {order.note?.trim()
+                                ? order.note
+                                : "Không có ghi chú."}
+                        </Text>
+                    </View>
+                </Section>
+
+                {/* PAYMENT */}
+                <Section title="Thanh toán">
+                    <View className="mb-4 flex-row items-center rounded-xl bg-[#EEF2F7] p-3">
+                        <View className="h-9 w-9 items-center justify-center rounded-xl bg-white">
+                            <CreditCard
+                                size={17}
+                                color="#2F416D"
+                            />
+                        </View>
+
+                        <View className="ml-3 flex-1">
+                            <Text className="text-[9px] font-semibold uppercase text-text-secondary">
+                                Phương thức
+                            </Text>
+
+                            <Text className="mt-0.5 text-[11px] font-bold text-primary">
+                                {getPaymentMethodLabel(
+                                    order.paymentMethod,
+                                )}
+                            </Text>
+                        </View>
+
+                        <View>
+                            <Text className="text-right text-[9px] text-text-secondary">
+                                Trạng thái
+                            </Text>
+
+                            <Text className="mt-0.5 text-right text-[10px] font-bold text-primary">
+                                {getPaymentStatusLabel(
+                                    order.paymentStatus,
+                                )}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <PriceRow
+                        label="Giá gốc"
+                        value={formatMoney(
+                            order.basePrice,
+                        )}
+                        crossed={
+                            hasDiscount
+                        }
+                    />
+
+                    {hasDiscount && (
+                        <PriceRow
+                            label="Giảm giá"
+                            value={`-${formatMoney(
+                                order.discountAmount,
+                            )}`}
+                            danger
+                        />
+                    )}
+
+                    <PriceRow
+                        label="Giá sau ưu đãi"
+                        value={formatMoney(
+                            order.finalPrice,
+                        )}
+                    />
+
+                    <PriceRow
+                        label="Phí phát sinh"
+                        value={formatMoney(
+                            order.extraFee,
+                        )}
+                    />
+
+                    <View className="my-3 h-px bg-border" />
+
+                    <View className="flex-row items-end justify-between">
+                        <View>
+                            <Text className="text-[11px] font-semibold text-text-secondary">
+                                Tổng thanh toán
+                            </Text>
+
+                            <Text className="mt-0.5 text-[10px] text-text-secondary">
+                                Khách cần thanh
+                                toán
+                            </Text>
+                        </View>
+
+                        <Text className="text-[20px] font-black text-red-500">
+                            {formatMoney(
+                                order.totalPrice,
+                            )}
+                        </Text>
+                    </View>
+                </Section>
+
+                {/* PROOF */}
+                {showProofSection && (
+                    <Section title="Ảnh nghiệm thu">
+                        {/* Ảnh đã được backend lưu */}
+                        {proofImages.length > 0 ? (
+                            <View className="flex-row flex-wrap gap-2">
+                                {proofImages.map(
+                                    (image, index) => (
+                                        <Image
+                                            key={`${image}-${index}`}
+                                            source={{
+                                                uri: resolveImageUrl(
+                                                    image,
+                                                ),
+                                            }}
+                                            className="h-24 w-24 rounded-xl bg-slate-100"
+                                            resizeMode="cover"
+                                        />
+                                    ),
+                                )}
+                            </View>
+                        ) : order.status === "IN_PROGRESS" ? (
+                            /* ĐANG THỰC HIỆN -> CHO PROVIDER CHỌN ẢNH */
+                            <View>
+                                {completionImages.length > 0 ? (
+                                    <View className="mb-3 flex-row flex-wrap gap-2">
+                                        {completionImages.map(
+                                            (image, index) => (
+                                                <View
+                                                    key={`${image.uri}-${index}`}
+                                                    className="relative"
+                                                >
+                                                    <Image
+                                                        source={{
+                                                            uri: image.uri,
+                                                        }}
+                                                        className="h-24 w-24 rounded-xl bg-slate-100"
+                                                        resizeMode="cover"
+                                                    />
+
+                                                    {/* NÚT XÓA ẢNH */}
+                                                    <Pressable
+                                                        onPress={() =>
+                                                            handleRemoveCompletionImage(
+                                                                index,
+                                                            )
+                                                        }
+                                                        className="
+                                                            absolute
+                                                            -right-1
+                                                            -top-1
+                                                            h-6
+                                                            w-6
+                                                            items-center
+                                                            justify-center
+                                                            rounded-full
+                                                            border
+                                                            border-slate-200
+                                                            bg-white
+                                                            shadow-sm
+                                                            active:opacity-70
+                                                        "
+                                                    >
+                                                        <X
+                                                            size={14}
+                                                            color="#64748B"
+                                                            strokeWidth={2.5}
+                                                        />
+                                                    </Pressable>
+                                                </View>
+                                            ),
+                                        )}
+                                    </View>
+                                ) : (
+                                    <View className="items-center py-4">
+                                        <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF2F7]">
+                                            <ImageIcon
+                                                size={21}
+                                                color="#94A3B8"
+                                            />
+                                        </View>
+
+                                        <Text className="mt-2 text-[11px] font-semibold text-text-secondary">
+                                            Chưa chọn ảnh nghiệm thu
+                                        </Text>
+
+                                        <Text className="mt-1 text-center text-[10px] leading-4 text-slate-400">
+                                            Thêm ảnh để xác minh dịch vụ đã được thực hiện.
+                                        </Text>
+                                    </View>
+                                )}
+
+                                <Pressable
+                                    disabled={processing}
+                                    onPress={() =>
+                                        void handlePickCompletionImages()
+                                    }
+                                    className="
+                                        mt-2
+                                        items-center
+                                        rounded-xl
+                                        border
+                                        border-border
+                                        bg-[#F8FAFC]
+                                        py-3
+                                        active:opacity-70
+                                        disabled:opacity-50
+                                    "
+                                >
+                                    <Text className="text-[12px] font-bold text-primary">
+                                        {completionImages.length > 0
+                                            ? "Thêm ảnh"
+                                            : "Chọn ảnh nghiệm thu"}
+                                    </Text>
+                                </Pressable>
+                            </View>
+                        ) : (
+                            /* CÁC TRẠNG THÁI KHÁC */
+                            <View className="items-center py-4">
+                                <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF2F7]">
+                                    <ImageIcon
+                                        size={21}
+                                        color="#94A3B8"
+                                    />
+                                </View>
+
+                                <Text className="mt-2 text-[11px] font-semibold text-text-secondary">
+                                    Chưa có ảnh nghiệm thu
+                                </Text>
+
+                                {order.status ===
+                                "COMPLETION_CONFIRMING" ? (
+                                    <Text className="mt-1 text-center text-[10px] leading-4 text-slate-400">
+                                        Đang chờ khách hàng xác nhận hoàn thành.
+                                    </Text>
+                                ) : (
+                                    <Text className="mt-1 text-center text-[10px] leading-4 text-slate-400">
+                                        Ảnh sẽ xuất hiện khi dịch vụ được nghiệm thu.
+                                    </Text>
+                                )}
+                            </View>
+                        )}
+                    </Section>
+                )}
+            </ScrollView>
+            
+            {/* STAFF STATUS */}
+            {isOrganization &&
+                order.status === "ON_THE_WAY" &&
+                order.staffUserId && (
+                    <View className="mx-5 mb-5 mt-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-4">
+                        <Text className="text-center text-[12px] font-semibold leading-5 text-blue-600">
+                            Nhân viên đã được phân công và đang di chuyển.
+                        </Text>
+                    </View>
+                )}
+
+            {/* ACTIONS */}
+            {showBottomActions && (
+                <View className="absolute bottom-0 left-0 right-0 border-t border-border bg-white px-5 pb-4 pt-3">
+                    {order.status === "PENDING" && (
+                        <View className="flex-row gap-3">
+                            <Pressable
+                                disabled={processing}
+                                onPress={handleReject}
+                                className="
+                                    flex-1
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    border
+                                    border-red-200
+                                    bg-white
+                                    py-3
+                                    active:bg-red-50
+                                    disabled:opacity-50
+                                "
+                            >
+                                <X
+                                    size={16}
+                                    color="#EF4444"
+                                />
+
+                                <Text className="ml-2 text-[12px] font-bold text-red-500">
+                                    Từ chối
+                                </Text>
+                            </Pressable>
+
+                            <Pressable
+                                disabled={
+                                    processing ||
+                                    loadingEmployees
+                                }
+                                onPress={() => {
+                                    if (isOrganization) {
+                                        void handleOpenAssignStaff();
+                                        return;
+                                    }
+
+                                    void handleConfirm();
+                                }}
+                                className="
+                                    flex-[1.35]
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-primary
+                                    py-3
+                                    active:opacity-80
+                                    disabled:opacity-50
+                                "
+                            >
+                                {processing ||
+                                loadingEmployees ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : isOrganization ? (
+                                    <UserCheck
+                                        size={16}
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Check
+                                        size={16}
+                                        color="#FFFFFF"
+                                    />
+                                )}
+
+                                <Text className="ml-2 text-[12px] font-bold text-white">
+                                    {processing ||
+                                    loadingEmployees
+                                        ? "Đang xử lý..."
+                                        : isOrganization
+                                        ? "Nhận & phân công"
+                                        : "Xác nhận đơn"}
+                                </Text>
+                            </Pressable>
+                        </View>
+                    )}
+
+                    {order.status === "CONFIRMED" && (
+                        <>
+                            {isOrganization ? (
+                                <Pressable
+                                    disabled={
+                                        processing ||
+                                        loadingEmployees
+                                    }
+                                    onPress={() =>
+                                        void handleOpenAssignStaff()
+                                    }
+                                    className="
+                                        flex-row
+                                        items-center
+                                        justify-center
+                                        rounded-xl
+                                        bg-primary
+                                        py-3
+                                        active:opacity-80
+                                        disabled:opacity-50
+                                    "
+                                >
+                                    {loadingEmployees ? (
+                                        <ActivityIndicator
+                                            size="small"
+                                            color="#FFFFFF"
+                                        />
+                                    ) : (
+                                        <>
+                                            <UserCheck
+                                                size={16}
+                                                color="#FFFFFF"
+                                            />
+
+                                            <Text className="ml-2 text-[12px] font-bold text-white">
+                                                Phân công nhân viên
+                                            </Text>
+                                        </>
+                                    )}
+                                </Pressable>
+                            ) : (
+                                <Pressable
+                                    disabled={processing}
+                                    onPress={() =>
+                                        void handleStartArriving()
+                                    }
+                                    className="
+                                        flex-row
+                                        items-center
+                                        justify-center
+                                        rounded-xl
+                                        bg-primary
+                                        py-3
+                                        active:opacity-80
+                                        disabled:opacity-50
+                                    "
+                                >
+                                    {processing ? (
+                                        <ActivityIndicator
+                                            size="small"
+                                            color="#FFFFFF"
+                                        />
+                                    ) : (
+                                        <Text className="text-[12px] font-bold text-white">
+                                            Bắt đầu di chuyển
+                                        </Text>
+                                    )}
+                                </Pressable>
+                            )}
+                        </>
+                    )}
+
+                    {order.status === "ON_THE_WAY" &&
+                        !isOrganization && (
+                            <Pressable
+                                disabled={processing}
+                                onPress={() =>
+                                    void handleConfirmArrival()
+                                }
+                                className="
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-primary
+                                    py-3
+                                    active:opacity-80
+                                    disabled:opacity-50
+                                "
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Text className="text-[12px] font-bold text-white">
+                                        Tôi đã đến nơi
+                                    </Text>
+                                )}
+                            </Pressable>
+                        )}
+
+                        {order.status === "ARRIVAL_CONFIRMING" &&
+                            order.customerMetConfirmed === true && (
+                            <Pressable
+                                disabled={processing}
+                                onPress={() =>
+                                    void handleStartBooking()
+                                }
+                                className="
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-primary
+                                    py-3
+                                    active:opacity-80
+                                    disabled:opacity-50
+                                "
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Text className="text-[12px] font-bold text-white">
+                                        Bắt đầu thực hiện
+                                    </Text>
+                                )}
+                            </Pressable>
+                        )}
+
+                        {order.status === "IN_PROGRESS" && (
+                            <Pressable
+                                disabled={
+                                    processing ||
+                                    completionImages.length === 0
+                                }
+                                onPress={() =>
+                                    void handleRequestComplete()
+                                }
+                                className="
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-primary
+                                    py-3
+                                    active:opacity-80
+                                    disabled:opacity-50
+                                "
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Text className="text-[12px] font-bold text-white">
+                                        Gửi yêu cầu hoàn thành
+                                    </Text>
+                                )}
+                            </Pressable>
+                        )}
+                </View>
+            )}
+
+            <AssignStaffModal
+                visible={assignModalVisible}
+                employees={employees}
+                loading={loadingEmployees}
+                processing={processing}
+                onClose={() =>
+                    setAssignModalVisible(false)
+                }
+                onSelect={(staff) =>
+                    void handleAssignStaff(staff)
+                }
+            />
+        </ProviderLayout>
+    );
+}
+
+function DetailHeader({
+    navigation,
+    bookingId,
+}: {
+    navigation: Props["navigation"];
+    bookingId: number;
+}) {
+    return (
+        <View className="flex-row items-center bg-primary px-4 py-3">
+            <Pressable
+                onPress={() =>
+                    navigation.goBack()
+                }
+                className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
+            >
+                <ArrowLeft
+                    size={21}
+                    color="#FFFFFF"
+                />
+            </Pressable>
+
+            <View className="ml-3">
+                <Text className="text-[11px] font-semibold text-[#CBD9E6]">
+                    Chi tiết đơn hàng
+                </Text>
+
+                <Text className="mt-0.5 text-[17px] font-black text-white">
+                    #SO{bookingId}
+                </Text>
+            </View>
+        </View>
+    );
+}
+
+function AssignStaffModal({
+    visible,
+    employees,
+    loading,
+    processing,
+    onClose,
+    onSelect,
+}: {
+    visible: boolean;
+    employees: ProviderEmployee[];
+    loading: boolean;
+    processing: boolean;
+    onClose: () => void;
+    onSelect: (
+        staff: ProviderEmployee,
+    ) => void;
+}) {
+    const [
+        search,
+        setSearch,
+    ] = useState("");
+
+    const filteredEmployees =
+        employees.filter((staff) => {
+            const name =
+                staff.fullName ??
+                staff.displayName ??
+                staff.name ??
+                "";
+
+            const phone =
+                staff.phone ?? "";
+
+            const keyword =
+                search
+                    .trim()
+                    .toLowerCase();
+
+            if (!keyword) {
+                return true;
+            }
+
+            return (
+                name
+                    .toLowerCase()
+                    .includes(keyword) ||
+                phone.includes(keyword)
+            );
+        });
+
+    return (
+        <Modal
+            visible={visible}
+            transparent
+            animationType="slide"
+            onRequestClose={onClose}
+        >
+            <View className="flex-1 justify-end bg-black/40">
+                <View
+                    className="
+                        max-h-[78%]
+                        rounded-t-[28px]
+                        bg-[#F8FAFC]
+                    "
+                >
+                    {/* HEADER */}
+                    <View className="flex-row items-center border-b border-border bg-white px-5 pb-4 pt-5">
+                        <View className="flex-1">
+                            <Text className="text-[16px] font-bold text-text">
+                                Phân công nhân viên
+                            </Text>
+
+                            <Text className="mt-1 text-[11px] text-text-secondary">
+                                Chọn nhân viên sẵn sàng để phụ trách đơn này.
+                            </Text>
+                        </View>
+
+                        <Pressable
+                            disabled={processing}
+                            onPress={onClose}
+                            className="ml-3 h-9 w-9 items-center justify-center rounded-full bg-[#F1F5F9]"
+                        >
+                            <X
+                                size={18}
+                                color="#475569"
+                            />
+                        </Pressable>
+                    </View>
+
+                    {/* SEARCH */}
+                    <View className="bg-white px-5 pb-4">
+                        <View className="flex-row items-center rounded-xl border border-border bg-[#F8FAFC] px-3">
+                            <UserRound
+                                size={16}
+                                color="#64748B"
+                            />
+
+                            <TextInput
+                                value={search}
+                                onChangeText={setSearch}
+                                placeholder="Tìm tên hoặc số điện thoại"
+                                placeholderTextColor="#94A3B8"
+                                className="ml-2 flex-1 py-3 text-[12px] text-text"
+                            />
+                        </View>
+                    </View>
+
+                    {/* LIST */}
+                    {loading ? (
+                        <View className="items-center py-10">
+                            <ActivityIndicator
+                                size="small"
+                                color="#2F416D"
+                            />
+
+                            <Text className="mt-3 text-[11px] text-text-secondary">
+                                Đang tải danh sách nhân viên...
+                            </Text>
+                        </View>
+                    ) : (
+                        <ScrollView
+                            showsVerticalScrollIndicator={
+                                false
+                            }
+                            contentContainerStyle={{
+                                paddingHorizontal: 20,
+                                paddingTop: 14,
+                                paddingBottom: 28,
+                            }}
+                        >
+                            {filteredEmployees.length ===
+                            0 ? (
+                                <View className="items-center py-10">
+                                    <UserRound
+                                        size={28}
+                                        color="#94A3B8"
+                                    />
+
+                                    <Text className="mt-3 text-[12px] font-semibold text-text-secondary">
+                                        Không tìm thấy nhân viên
+                                    </Text>
+                                </View>
+                            ) : (
+                                filteredEmployees.map(
+                                    (staff) => {
+                                        const name =
+                                            staff.fullName ??
+                                            staff.displayName ??
+                                            staff.name ??
+                                            "Nhân viên";
+
+                                        const phone =
+                                            staff.phone ??
+                                            "Chưa có SĐT";
+
+                                        const isAvailable =
+                                            staff.isActive !== false &&
+                                            staff.workStatus === "AVAILABLE";
+
+                                        return (
+                                            <Pressable
+                                                key={
+                                                    staff.employeeId
+                                                }
+                                                disabled={
+                                                    !isAvailable ||
+                                                    processing
+                                                }
+                                                onPress={() =>
+                                                    onSelect(
+                                                        staff,
+                                                    )
+                                                }
+                                                className={`
+                                                    mb-2.5
+                                                    flex-row
+                                                    items-center
+                                                    rounded-2xl
+                                                    border
+                                                    bg-white
+                                                    p-3.5
+                                                    ${
+                                                        isAvailable
+                                                            ? "border-border active:bg-[#F8FAFC]"
+                                                            : "border-slate-200 opacity-55"
+                                                    }
+                                                `}
+                                            >
+                                                <View className="h-11 w-11 items-center justify-center rounded-full bg-[#EEF2F7]">
+                                                    <Text className="text-[14px] font-bold text-primary">
+                                                        {getStaffInitial(
+                                                            name,
+                                                        )}
+                                                    </Text>
+                                                </View>
+
+                                                <View className="ml-3 flex-1">
+                                                    <Text
+                                                        numberOfLines={
+                                                            1
+                                                        }
+                                                        className="text-[13px] font-semibold text-text"
+                                                    >
+                                                        {
+                                                            name
+                                                        }
+                                                    </Text>
+
+                                                    <View className="mt-1 flex-row items-center">
+                                                        <Phone
+                                                            size={
+                                                                12
+                                                            }
+                                                            color="#64748B"
+                                                        />
+
+                                                        <Text className="ml-1.5 text-[10px] text-text-secondary">
+                                                            {
+                                                                phone
+                                                            }
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                <View
+                                                    className={`
+                                                        rounded-full
+                                                        px-2.5
+                                                        py-1.5
+                                                        ${
+                                                            isAvailable
+                                                                ? "bg-emerald-50"
+                                                                : "bg-slate-100"
+                                                        }
+                                                    `}
+                                                >
+                                                    <Text
+                                                        className={`
+                                                            text-[9px]
+                                                            font-semibold
+                                                            ${
+                                                                isAvailable
+                                                                    ? "text-emerald-600"
+                                                                    : "text-slate-500"
+                                                            }
+                                                        `}
+                                                    >
+                                                        {isAvailable
+                                                            ? "Sẵn sàng"
+                                                            : "Đang bận"}
+                                                    </Text>
+                                                </View>
+                                            </Pressable>
+                                        );
+                                    },
+                                )
+                            )}
+                        </ScrollView>
+                    )}
+                </View>
+            </View>
+        </Modal>
+    );
+}
+
+function getStaffInitial(
+    name: string,
+) {
+    const parts =
+        name
+            .trim()
+            .split(/\s+/);
+
+    return (
+        parts[
+            parts.length - 1
+        ]
+            ?.charAt(0)
+            .toUpperCase() || "?"
+    );
+}
+
+function ServiceImage({
+    image,
+}: {
+    image?: string | null;
+}) {
+    const uri =
+        resolveImageUrl(image);
+
+    if (!uri) {
+        return (
+            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF2F7]">
+                <Package
+                    size={25}
+                    color="#2F416D"
+                />
+            </View>
+        );
+    }
+
+    return (
+        <Image
+            source={{
+                uri,
+            }}
+            className="h-14 w-14 rounded-2xl bg-[#EEF2F7]"
+            resizeMode="cover"
+        />
+    );
+}
+
+function resolveImageUrl(
+    path?: string | null,
+) {
+    if (!path) {
+        return "";
+    }
+
+    if (
+        path.startsWith(
+            "http://",
+        ) ||
+        path.startsWith(
+            "https://",
+        )
+    ) {
+        return path;
+    }
+
+    return `${API_BASE_URL}${
+        path.startsWith("/")
+            ? ""
+            : "/"
+    }${path}`;
+}
+
+function formatMoney(
+    value?: number | null,
+) {
+    const number = Number(
+        value ?? 0,
+    );
+
+    if (
+        !Number.isFinite(number)
+    ) {
+        return "0đ";
+    }
+
+    return (
+        number.toLocaleString(
+            "vi-VN",
+        ) + "đ"
+    );
+}
+
+function formatDateTime(
+    value?: string,
+) {
+    if (!value) {
+        return "Chưa có lịch";
+    }
+
+    const date =
+        new Date(value);
+
+    if (
+        Number.isNaN(
+            date.getTime(),
+        )
+    ) {
+        return "Chưa có lịch";
+    }
+
+    return date.toLocaleString(
+        "vi-VN",
+        {
+            hour: "2-digit",
+            minute: "2-digit",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+        },
+    );
+}
+
+function getPaymentMethodLabel(
+    value?: string,
+) {
+    const normalized =
+        String(value ?? "")
+            .trim()
+            .toUpperCase();
+
+    if (
+        normalized === "CASH" ||
+        normalized === "COD"
+    ) {
+        return "Thanh toán khi hoàn thành";
+    }
+
+    if (
+        normalized === "SEPAY"
+    ) {
+        return "Chuyển khoản qua SePay";
+    }
+
+    return value ||
+        "Chưa xác định";
+}
+
+function getPaymentStatusLabel(
+    value?: string,
+) {
+    switch (
+        String(value ?? "")
+            .toUpperCase()
+    ) {
+        case "PAID":
+            return "Đã thanh toán";
+
+        case "UNPAID":
+            return "Chưa thanh toán";
+
+        case "REFUNDED":
+            return "Đã hoàn tiền";
+
+        default:
+            return (
+                value ??
+                "Chưa xác định"
+            );
+    }
+}
+
+function getErrorMessage(
+    error: any,
+) {
+    const data =
+        error?.response?.data;
+
+    if (
+        typeof data === "string"
+    ) {
+        return data;
+    }
+
+    return (
+        data?.message ??
+        data?.error ??
+        error?.message ??
+        "Không thể xử lý yêu cầu."
+    );
+}
+
+type SectionProps = {
+    title: string;
+    children: React.ReactNode;
+};
+
+function Section({
+    title,
+    children,
+}: SectionProps) {
+    return (
+        <View className="mt-5 px-5">
+            <Text className="mb-2.5 text-[14px] font-black text-text">
+                {title}
+            </Text>
+
+            <View className="rounded-2xl border border-border bg-white p-4">
+                {children}
+            </View>
+        </View>
+    );
+}
+
+type InfoRowProps = {
+    icon: React.ReactNode;
+    label: string;
+    value: string;
+};
+
+function InfoRow({
+    icon,
+    label,
+    value,
+}: InfoRowProps) {
+    return (
+        <View className="flex-row items-center">
+            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#F8FAFC]">
+                {icon}
+            </View>
+
+            <View className="ml-3 flex-1">
+                <Text className="text-[10px] text-text-secondary">
+                    {label}
+                </Text>
+
+                <Text className="mt-0.5 text-[12px] font-bold text-text">
+                    {value}
+                </Text>
+            </View>
+        </View>
+    );
+}
+
+function PriceRow({
+    label,
+    value,
+    danger = false,
+    crossed = false,
+}: {
+    label: string;
+    value: string;
+    danger?: boolean;
+    crossed?: boolean;
+}) {
+    return (
+        <View className="mb-2.5 flex-row items-center justify-between">
+            <Text className="text-[11px] text-text-secondary">
+                {label}
+            </Text>
+
+            <Text
+                className={`text-[12px] font-bold ${
+                    danger
+                        ? "text-red-500"
+                        : crossed
+                          ? "text-slate-400 line-through"
+                          : "text-text"
+                }`}
+            >
+                {value}
+            </Text>
+        </View>
+    );
+}
+
+function Divider() {
+    return (
+        <View className="my-3 h-px bg-border" />
+    );
+}
+
+function StatusBadge({
+    status,
+}: {
+    status: string;
+}) {
+    if (status === "PENDING") {
+        return (
+            <View className="rounded-full bg-orange-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-orange-500">
+                    Chờ xác nhận
+                </Text>
+            </View>
+        );
+    }
+
+    if (
+        status === "CONFIRMED"
+    ) {
+        return (
+            <View className="rounded-full bg-blue-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-blue-600">
+                    Đã xác nhận
+                </Text>
+            </View>
+        );
+    }
+
+    if (
+        status === "ON_THE_WAY" ||
+        status ===
+            "ARRIVAL_CONFIRMING" ||
+        status === "ARRIVED" ||
+        status === "IN_PROGRESS"
+    ) {
+        return (
+            <View className="rounded-full bg-blue-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-blue-600">
+                    Đang thực hiện
+                </Text>
+            </View>
+        );
+    }
+
+    if (
+        status ===
+        "COMPLETION_CONFIRMING"
+    ) {
+        return (
+            <View className="rounded-full bg-yellow-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-yellow-600">
+                    Chờ khách xác nhận
+                </Text>
+            </View>
+        );
+    }
+
+    if (
+        status === "COMPLETED"
+    ) {
+        return (
+            <View className="rounded-full bg-emerald-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-emerald-600">
+                    Hoàn thành
+                </Text>
+            </View>
+        );
+    }
+
+    if (
+        status === "REJECTED"
+    ) {
+        return (
+            <View className="rounded-full bg-red-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-red-500">
+                    Đã từ chối
+                </Text>
+            </View>
+        );
+    }
+
+    if (
+        status === "CANCELLED"
+    ) {
+        return (
+            <View className="rounded-full bg-slate-100 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-slate-500">
+                    Đã hủy
+                </Text>
+            </View>
+        );
+    }
+
+    if (status === "BOOM") {
+        return (
+            <View className="rounded-full bg-rose-50 px-2.5 py-1">
+                <Text className="text-[9px] font-bold text-rose-600">
+                    Khách không tiếp nhận
+                </Text>
+            </View>
+        );
+    }
+
+    return (
+        <View className="rounded-full bg-slate-100 px-2.5 py-1">
+            <Text className="text-[9px] font-bold text-slate-500">
+                {status}
+            </Text>
+        </View>
+    );
+}

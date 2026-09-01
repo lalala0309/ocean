@@ -86,3 +86,25 @@ export async function register(
 
     return response.data;
 }
+
+export type UpdateOwnerInfoPayload = {
+    fullName?: string;
+    email?: string;
+    phone?: string;
+    dateOfBirth?: string;
+    gender?: string;
+    avatarUrl?: string;
+};
+
+export async function updateOwnerInfo(
+    authId: number,
+    payload: UpdateOwnerInfoPayload,
+) {
+    const response =
+        await apiClient.put(
+            `/api/users/internal/${authId}`,
+            payload,
+        );
+
+    return response.data;
+}

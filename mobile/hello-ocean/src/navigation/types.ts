@@ -434,30 +434,114 @@ export type AdminStackParamList = {
 };
 
 // =====================================================
-// PROVIDER
+// PROVIDER TABS
 // =====================================================
 
-export type ProviderStackParamList = {
+export type ProviderTabParamList = {
     ProviderHome: undefined;
     ProviderOrders: undefined;
-    ProviderPackages: undefined;
-    ProviderRevenue: undefined;
     ProviderMessages: undefined;
-    ProviderComplaints: undefined;
-    ProviderStaff: undefined;
     ProviderProfile: undefined;
 };
 
 // =====================================================
-// STAFF
+// PROVIDER STACK
+// =====================================================
+
+export type ProviderStackParamList = {
+    ProviderTabs: undefined;
+
+    ProviderServices: undefined;
+
+    ProviderPackages: undefined;
+
+    ProviderRevenue: undefined;
+
+    ProviderComplaints: undefined;
+
+    ProviderComplaintDetail: {
+        complaintId: number;
+    };
+
+    ProviderStaff: undefined;
+
+    ProviderOrderDetail: {
+        bookingId: number;
+    };
+
+    ProviderServiceDetail: {
+        serviceId: number;
+    };
+
+    ProviderServiceForm: {
+        serviceId?: number;
+    };
+
+    ProviderServicePackageForm: {
+        serviceId: number;
+        packageId?: number;
+    };
+
+    ProviderServiceCategories: undefined;
+
+    ProviderProfileForm: undefined;
+
+    ProviderStaffManagement: undefined;
+
+    ProviderStaffDetail: {
+        employeeId: number;
+    };
+
+    ProviderStaffForm: {
+        mode: "create" | "edit";
+        employeeId?: number;
+    };
+
+    ProviderChatDetail: {
+        roomId: number;
+        roomName: string;
+        roomType: string;
+        avatarUrl?: string | null;
+    };
+};
+
+// =====================================================
+// STAFF TABS
+// =====================================================
+
+export type StaffTabParamList = {
+    StaffHome: undefined;
+    StaffOrders: undefined;
+    StaffMessages: undefined;
+    StaffProfile: undefined;
+};
+
+// =====================================================
+// STAFF STACK
 // =====================================================
 
 export type StaffStackParamList = {
-    StaffHome: undefined;
+    StaffTabs: undefined;
+
     StaffOrders: undefined;
+
+    StaffOrderDetail: {
+        bookingId: number;
+    };
+
+    StaffProfileForm: undefined;
+
     StaffComplaints: undefined;
+
+    StaffComplaintDetail: {
+        complaintId: number;
+        complaint?: any;
+    };
+
     StaffReviews: undefined;
+
     StaffPackages: undefined;
+
     StaffProfile: undefined;
 };
 
@@ -497,15 +581,7 @@ export type UserTabsStackParams =
 // =====================================================
 
 export type UserStackParamList = {
-    // -------------------------------------------------
-    // MAIN USER TABS
-    // -------------------------------------------------
-
     UserTabs: UserTabsStackParams;
-
-    // -------------------------------------------------
-    // SEARCH
-    // -------------------------------------------------
 
     UserSearch:
     | {
@@ -516,25 +592,13 @@ export type UserStackParamList = {
     }
     | undefined;
 
-    // -------------------------------------------------
-    // SERVICE DETAIL
-    // -------------------------------------------------
-
     UserServiceDetail: {
         serviceId: number;
     };
 
-    // -------------------------------------------------
-    // PROVIDER STORE
-    // -------------------------------------------------
-
     UserProviderStore: {
         profileId: number;
     };
-
-    // -------------------------------------------------
-    // BOOKING
-    // -------------------------------------------------
 
     UserBookingCreate: {
         serviceId: number;
@@ -574,10 +638,6 @@ export type UserStackParamList = {
         note?: string;
     };
 
-    // -------------------------------------------------
-    // PROFILE
-    // -------------------------------------------------
-
     UserProfileDetail: undefined;
 
     UserFavorites: undefined;
@@ -589,10 +649,6 @@ export type UserStackParamList = {
     UserViolations: undefined;
 
     UserRefunds: undefined;
-
-    // -------------------------------------------------
-    // CHAT ROOM
-    // -------------------------------------------------
 
     UserChatRoom: {
         roomId: number;

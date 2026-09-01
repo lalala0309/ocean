@@ -10,6 +10,76 @@ export type MobileComplaintFile = {
     type: string;
 };
 
+export type ComplaintImageFile = {
+    uri: string;
+    name?: string;
+    type?: string;
+};
+
+export type ComplaintEvidence = {
+    evidenceId?: number;
+    fileUrl?: string | null;
+    evidenceUrl?: string | null;
+    url?: string | null;
+    imageUrl?: string | null;
+};
+
+export type ComplaintResponseEvidence = {
+    evidenceId?: number;
+    fileUrl?: string | null;
+};
+
+export type ComplaintResponse = {
+    responseId?: number;
+    id?: number;
+    complaintResponseId?: number;
+
+    responderRole?: string | null;
+
+    message?: string | null;
+    content?: string | null;
+    responseContent?: string | null;
+
+    evidences?: ComplaintResponseEvidence[];
+
+    createdAt?: string | null;
+};
+
+export type ProviderComplaint = {
+    complaintId: number;
+    bookingId: number;
+
+    customerId?: number | null;
+    customerName?: string | null;
+    customerAvatarUrl?: string | null;
+
+    providerId?: number | null;
+    providerName?: string | null;
+    providerAvatarUrl?: string | null;
+
+    title?: string | null;
+    description?: string | null;
+
+    complaintType?: string | null;
+    priority?: string | null;
+    status?: string | null;
+
+    penaltyType?: string | null;
+    adminNote?: string | null;
+
+    createdAt?: string | null;
+
+    evidences?: ComplaintEvidence[];
+    responses?: ComplaintResponse[];
+};
+
+export type StaffComplaint =
+    ProviderComplaint;
+
+export type ComplaintResponsePayload = {
+    message: string;
+};
+
 // =====================================================
 // CUSTOMER
 // =====================================================
@@ -45,14 +115,9 @@ export const uploadComplaintEvidences =
                 formData.append(
                     "files",
                     {
-                        uri:
-                            file.uri,
-
-                        name:
-                            file.name,
-
-                        type:
-                            file.type,
+                        uri: file.uri,
+                        name: file.name,
+                        type: file.type,
                     } as any,
                 );
             },
@@ -61,6 +126,12 @@ export const uploadComplaintEvidences =
         return apiClient.post(
             `/api/complaints/${complaintId}/evidences`,
             formData,
+            {
+                headers: {
+                    "Content-Type":
+                        "multipart/form-data",
+                },
+            },
         );
     };
 
@@ -110,7 +181,9 @@ export const cancelComplaint =
  */
 export const getProviderComplaints =
     async () => {
-        return apiClient.get(
+        return apiClient.get<
+            ProviderComplaint[]
+        >(
             "/api/complaints/provider",
         );
     };
@@ -121,7 +194,9 @@ export const getProviderComplaints =
  */
 export const getStaffComplaints =
     async () => {
-        return apiClient.get(
+        return apiClient.get<
+            StaffComplaint[]
+        >(
             "/api/complaints/staff",
         );
     };
@@ -133,7 +208,9 @@ export const getStaffComplaints =
 export const createComplaintResponse =
     async (
         complaintId: number,
-        data: any,
+        data:
+            | ComplaintResponsePayload
+            | any,
     ) => {
         return apiClient.post(
             `/api/complaints/${complaintId}/responses`,
@@ -149,7 +226,9 @@ export const uploadResponseEvidences =
     async (
         complaintId: number,
         responseId: number,
-        files: MobileComplaintFile[],
+        files:
+            | MobileComplaintFile[]
+            | ComplaintImageFile[],
     ) => {
         const formData =
             new FormData();
@@ -157,18 +236,18 @@ export const uploadResponseEvidences =
         files.forEach(
             (
                 file,
+                index,
             ) => {
                 formData.append(
                     "files",
                     {
-                        uri:
-                            file.uri,
-
+                        uri: file.uri,
                         name:
-                            file.name,
-
+                            file.name ??
+                            `complaint-response-${Date.now()}-${index}.jpg`,
                         type:
-                            file.type,
+                            file.type ??
+                            "image/jpeg",
                     } as any,
                 );
             },
@@ -177,6 +256,12 @@ export const uploadResponseEvidences =
         return apiClient.post(
             `/api/complaints/${complaintId}/responses/${responseId}/evidences`,
             formData,
+            {
+                headers: {
+                    "Content-Type":
+                        "multipart/form-data",
+                },
+            },
         );
     };
 
@@ -197,8 +282,8 @@ export const getAdminComplaints =
         const params =
             status
                 ? {
-                      status,
-                  }
+                    status,
+                }
                 : {};
 
         return apiClient.get(

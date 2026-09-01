@@ -1,0 +1,1488 @@
+import {
+    ArrowLeft,
+    CalendarDays,
+    Clock3,
+    CreditCard,
+    Image as ImageIcon,
+    MessageSquare,
+    Package,
+    Phone,
+    Star,
+    Timer,
+    UserRound,
+    X,
+} from "lucide-react-native";
+
+import * as Location from "expo-location";
+
+import * as ImagePicker from "expo-image-picker";
+
+import {
+    useCallback,
+    useEffect,
+    useState,
+} from "react";
+
+import {
+    ActivityIndicator,
+    Alert,
+    Image,
+    Pressable,
+    ScrollView,
+    Text,
+    View,
+} from "react-native";
+
+import {
+    SafeAreaView,
+} from "react-native-safe-area-context";
+
+import type {
+    NativeStackScreenProps,
+} from "@react-navigation/native-stack";
+
+import {
+    useAuth,
+} from "../../../hooks/useAuth";
+
+import {
+    sendTrackingLocation,
+} from "../../../api/MapApi";
+
+import {
+    confirmArrival,
+    getBookingDetail,
+    requestCompleteBooking,
+    startBooking,
+    type ProviderBooking,
+} from "../../../api/BookingApi";
+
+import type {
+    StaffStackParamList,
+} from "../../../navigation/types";
+
+const API_BASE_URL =
+    process.env.EXPO_PUBLIC_API_URL ??
+    "http://192.168.1.2:8080";
+
+type Props =
+    NativeStackScreenProps<
+        StaffStackParamList,
+        "StaffOrderDetail"
+    >;
+
+export default function StaffOrderDetailScreen({
+    navigation,
+    route,
+}: Props) {
+    const {
+        bookingId,
+    } = route.params;
+
+    const {
+        user,
+    } = useAuth();
+
+    const [
+        order,
+        setOrder,
+    ] = useState<ProviderBooking | null>(
+        null,
+    );
+
+    const [
+        loading,
+        setLoading,
+    ] = useState(true);
+
+    const [
+        error,
+        setError,
+    ] = useState<string | null>(
+        null,
+    );
+
+    const [
+        processing,
+        setProcessing,
+    ] = useState(false);
+
+    const [
+        completionImages,
+        setCompletionImages,
+    ] = useState<
+        {
+            uri: string;
+            name?: string;
+            type?: string;
+        }[]
+    >([]);
+
+    const loadBookingDetail =
+        useCallback(async () => {
+            try {
+                setLoading(true);
+                setError(null);
+
+                const data =
+                    await getBookingDetail(
+                        bookingId,
+                    );
+
+                console.log(
+                    "STAFF BOOKING DETAIL:",
+                    data,
+                );
+
+                setOrder(data);
+            } catch (err: any) {
+                console.error(
+                    "STAFF BOOKING DETAIL ERROR:",
+                    err,
+                );
+
+                setError(
+                    err?.response?.data
+                        ?.message ??
+                        err?.message ??
+                        "Không thể tải chi tiết đơn.",
+                );
+            } finally {
+                setLoading(false);
+            }
+        }, [bookingId]);
+
+    useEffect(() => {
+        void loadBookingDetail();
+    }, [loadBookingDetail]);
+    
+    const handleConfirmArrival =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            if (!user?.authId) {
+                Alert.alert(
+                    "Không thể xác định nhân viên",
+                    "Vui lòng đăng nhập lại.",
+                );
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                const servicesEnabled =
+                    await Location.hasServicesEnabledAsync();
+
+                if (!servicesEnabled) {
+                    Alert.alert(
+                        "Chưa bật định vị",
+                        "Vui lòng bật GPS trên điện thoại rồi thử lại.",
+                    );
+                    return;
+                }
+
+                let permission =
+                    await Location.getForegroundPermissionsAsync();
+
+                if (
+                    permission.status !==
+                    Location.PermissionStatus.GRANTED
+                ) {
+                    permission =
+                        await Location.requestForegroundPermissionsAsync();
+                }
+
+                if (
+                    permission.status !==
+                    Location.PermissionStatus.GRANTED
+                ) {
+                    Alert.alert(
+                        "Cần quyền vị trí",
+                        "Ocean cần quyền vị trí để xác nhận bạn đã đến nơi.",
+                    );
+                    return;
+                }
+
+                const location =
+                    await Location.getCurrentPositionAsync({
+                        accuracy:
+                            Location.Accuracy.Highest,
+                    });
+
+                const accuracy =
+                    location.coords.accuracy;
+
+                if (
+                    accuracy === null ||
+                    accuracy === undefined ||
+                    !Number.isFinite(accuracy)
+                ) {
+                    Alert.alert(
+                        "GPS chưa ổn định",
+                        "Vui lòng chờ vài giây rồi thử lại.",
+                    );
+                    return;
+                }
+
+                console.log(
+                    "STAFF ARRIVAL GPS:",
+                    {
+                        bookingId:
+                            order.bookingId,
+                        staffUserId:
+                            user.authId,
+                        latitude:
+                            location.coords.latitude,
+                        longitude:
+                            location.coords.longitude,
+                        accuracy,
+                    },
+                );
+
+                await sendTrackingLocation({
+                    bookingId:
+                        order.bookingId,
+
+                    latitude:
+                        location.coords.latitude,
+
+                    longitude:
+                        location.coords.longitude,
+
+                    accuracy,
+
+                    speed:
+                        location.coords.speed,
+
+                    heading:
+                        location.coords.heading,
+
+                    source: "REAL",
+                });
+
+                await confirmArrival(
+                    order.bookingId,
+                );
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Đã báo đến nơi",
+                    "Đang chờ khách hàng xác nhận đã gặp.",
+                );
+            } catch (err: any) {
+                console.error(
+                    "STAFF CONFIRM ARRIVAL ERROR:",
+                    err,
+                );
+
+                Alert.alert(
+                    "Không thể xác nhận đã đến",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handleStartBooking =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                await startBooking(
+                    order.bookingId,
+                );
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Thành công",
+                    "Đã bắt đầu thực hiện dịch vụ.",
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể bắt đầu dịch vụ",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    const handlePickCompletionImages =
+        async () => {
+            try {
+                const permission =
+                    await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+                if (!permission.granted) {
+                    Alert.alert(
+                        "Cần quyền truy cập ảnh",
+                        "Vui lòng cho phép Ocean truy cập thư viện ảnh.",
+                    );
+                    return;
+                }
+
+                const result =
+                    await ImagePicker.launchImageLibraryAsync({
+                        mediaTypes: ["images"],
+                        allowsMultipleSelection: true,
+                        quality: 0.8,
+                        selectionLimit: 5,
+                    });
+
+                if (result.canceled) {
+                    return;
+                }
+
+                const selected =
+                    result.assets.map(
+                        (asset, index) => ({
+                            uri: asset.uri,
+                            name:
+                                asset.fileName ??
+                                `completion-${Date.now()}-${index}.jpg`,
+                            type:
+                                asset.mimeType ??
+                                "image/jpeg",
+                        }),
+                    );
+
+                setCompletionImages((previous) => {
+                    const combined = [
+                        ...previous,
+                        ...selected,
+                    ];
+
+                    return combined.slice(0, 5);
+                });
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể chọn ảnh",
+                    getErrorMessage(err),
+                );
+            }
+        };
+
+    const handleRemoveCompletionImage = (
+        indexToRemove: number,
+    ) => {
+        setCompletionImages((previous) =>
+            previous.filter(
+                (_, index) =>
+                    index !== indexToRemove,
+            ),
+        );
+    };
+
+    const handleRequestComplete =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            if (completionImages.length === 0) {
+                Alert.alert(
+                    "Chưa có ảnh nghiệm thu",
+                    "Vui lòng chọn ít nhất một ảnh trước khi gửi yêu cầu hoàn thành.",
+                );
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                await requestCompleteBooking(
+                    order.bookingId,
+                    completionImages,
+                    order.staffUserId ??
+                        undefined,
+                );
+
+                setCompletionImages([]);
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Đã gửi yêu cầu",
+                    "Đang chờ khách hàng xác nhận hoàn thành dịch vụ.",
+                );
+            } catch (err: any) {
+                console.error(
+                    "STAFF COMPLETE REQUEST ERROR:",
+                    err,
+                );
+
+                Alert.alert(
+                    "Không thể gửi yêu cầu hoàn thành",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
+        };
+
+    if (loading) {
+        return (
+            <SafeAreaView
+                edges={["top"]}
+                className="flex-1 bg-[#F5EFEB]"
+            >
+                <DetailHeader
+                    navigation={
+                        navigation
+                    }
+                    bookingId={
+                        bookingId
+                    }
+                />
+
+                <View className="flex-1 items-center justify-center">
+                    <ActivityIndicator
+                        size="large"
+                        color="#2F416D"
+                    />
+
+                    <Text className="mt-3 text-[12px] text-[#587C8D]">
+                        Đang tải chi tiết đơn...
+                    </Text>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
+    if (
+        error ||
+        !order
+    ) {
+        return (
+            <SafeAreaView
+                edges={["top"]}
+                className="flex-1 bg-[#F5EFEB]"
+            >
+                <DetailHeader
+                    navigation={
+                        navigation
+                    }
+                    bookingId={
+                        bookingId
+                    }
+                />
+
+                <View className="flex-1 items-center justify-center px-6">
+                    <Text className="text-center text-[13px] font-semibold text-red-500">
+                        {error ??
+                            "Không tìm thấy đơn hàng."}
+                    </Text>
+
+                    <Pressable
+                        onPress={() =>
+                            void loadBookingDetail()
+                        }
+                        className="mt-4 rounded-xl bg-[#2F416D] px-5 py-3 active:opacity-80"
+                    >
+                        <Text className="text-[12px] font-bold text-white">
+                            Thử lại
+                        </Text>
+                    </Pressable>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
+    const scheduledAt =
+        formatDateTime(
+            order.scheduledTime,
+        );
+
+    const duration =
+        order.durationMinutes
+            ? `${order.durationMinutes} phút`
+            : "Chưa xác định";
+
+    const reputation =
+        order.customerReputationScore ??
+        null;
+
+    const proofImages =
+        order.proofImageUrls?.length
+            ? order.proofImageUrls
+            : order.completionImageUrl
+              ? [
+                    order.completionImageUrl,
+                ]
+              : [];
+
+    const showProofSection =
+        proofImages.length > 0 ||
+        [
+            "IN_PROGRESS",
+            "COMPLETION_CONFIRMING",
+            "COMPLETED",
+        ].includes(order.status);
+
+    const hasDiscount =
+        order.hasDiscount === true &&
+        Number(
+            order.discountAmount ?? 0,
+        ) > 0;
+
+    const showBottomActions = [
+        "ON_THE_WAY",
+        "ARRIVAL_CONFIRMING",
+        "IN_PROGRESS",
+        "COMPLETION_CONFIRMING",
+    ].includes(order.status);
+
+    return (
+        <SafeAreaView
+            edges={["top"]}
+            className="flex-1 bg-[#F5EFEB]"
+        >
+            {/* HEADER */}
+            <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
+                <Pressable
+                    onPress={() =>
+                        navigation.goBack()
+                    }
+                    className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
+                >
+                    <ArrowLeft
+                        size={21}
+                        color="#FFFFFF"
+                    />
+                </Pressable>
+
+                <View className="ml-3 flex-1">
+                    <Text className="text-[11px] font-semibold text-[#CBD9E6]">
+                        Chi tiết đơn hàng
+                    </Text>
+
+                    <Text className="mt-0.5 text-[17px] font-bold text-white">
+                        #SO
+                        {
+                            order.bookingId
+                        }
+                    </Text>
+                </View>
+
+                <StatusBadge
+                    status={
+                        order.status
+                    }
+                />
+            </View>
+
+            <ScrollView
+                className="flex-1 bg-[#F5EFEB]"
+                showsVerticalScrollIndicator={
+                    false
+                }
+                contentContainerStyle={{
+                    paddingBottom:
+                        showBottomActions
+                            ? 115
+                            : 35,
+                }}
+            >
+                {/* SERVICE */}
+                <View className="px-5 pt-5">
+                    <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white">
+                        <View className="flex-row items-center p-4">
+                            <ServiceImage
+                                image={
+                                    order.serviceImage
+                                }
+                            />
+
+                            <View className="ml-3 flex-1">
+                                <Text className="text-[10px] font-semibold uppercase tracking-wide text-[#587C8D]">
+                                    {order.serviceCategoryName ??
+                                        "Dịch vụ"}
+                                </Text>
+
+                                <Text
+                                    numberOfLines={
+                                        2
+                                    }
+                                    className="mt-1 text-[16px] font-bold leading-5 text-[#1E293B]"
+                                >
+                                    {order.serviceName ??
+                                        "Dịch vụ"}
+                                </Text>
+
+                                <Text
+                                    numberOfLines={
+                                        1
+                                    }
+                                    className="mt-1.5 text-[11px] text-[#587C8D]"
+                                >
+                                    {order.packageName ??
+                                        "Gói dịch vụ"}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View className="flex-row border-t border-[#DDE5EC] bg-[#FAFAFA]">
+                            <View className="flex-1 px-4 py-3">
+                                <Text className="text-[9px] font-semibold uppercase text-[#587C8D]">
+                                    Lịch hẹn
+                                </Text>
+
+                                <Text className="mt-1 text-[11px] font-bold text-[#2F416D]">
+                                    {
+                                        scheduledAt
+                                    }
+                                </Text>
+                            </View>
+
+                            <View className="w-px bg-[#DDE5EC]" />
+
+                            <View className="flex-1 px-4 py-3">
+                                <Text className="text-[9px] font-semibold uppercase text-[#587C8D]">
+                                    Thời lượng
+                                </Text>
+
+                                <Text className="mt-1 text-[11px] font-bold text-[#2F416D]">
+                                    {
+                                        duration
+                                    }
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+                </View>
+
+                {/* CUSTOMER */}
+                <Section title="Thông tin khách hàng">
+                    <View className="flex-row items-center">
+                        <View className="h-12 w-12 items-center justify-center rounded-full bg-[#2F416D]">
+                            <UserRound
+                                size={21}
+                                color="#FFFFFF"
+                            />
+                        </View>
+
+                        <View className="ml-3 flex-1">
+                            <Text className="text-[14px] font-bold text-[#1E293B]">
+                                {order.customerName ??
+                                    "Chưa có tên khách"}
+                            </Text>
+
+                            <View className="mt-1.5 flex-row items-center">
+                                <Phone
+                                    size={13}
+                                    color="#587C8D"
+                                />
+
+                                <Text className="ml-1.5 text-[11px] text-[#587C8D]">
+                                    {order.customerPhone ??
+                                        "Chưa có SĐT"}
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View className="rounded-xl bg-[#FFF7ED] px-3 py-2">
+                            <Text className="text-center text-[9px] font-semibold text-amber-600">
+                                Uy tín
+                            </Text>
+
+                            <View className="mt-1 flex-row items-center">
+                                <Star
+                                    size={12}
+                                    color="#D97706"
+                                />
+
+                                <Text className="ml-1 text-[12px] font-bold text-amber-700">
+                                    {reputation ??
+                                        "--"}
+                                    /100
+                                </Text>
+                            </View>
+                        </View>
+                    </View>
+
+                    <Divider />
+
+                    <InfoRow
+                        icon={
+                            <CalendarDays
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Thời gian hẹn"
+                        value={
+                            scheduledAt
+                        }
+                    />
+
+                    <Divider />
+
+                    <InfoRow
+                        icon={
+                            <Timer
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Thời lượng"
+                        value={
+                            duration
+                        }
+                    />
+                </Section>
+
+                {/* PACKAGE */}
+                <Section title="Gói dịch vụ">
+                    <InfoRow
+                        icon={
+                            <Package
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Tên gói"
+                        value={
+                            order.packageName ??
+                            "Gói dịch vụ"
+                        }
+                    />
+
+                    <Divider />
+
+                    <InfoRow
+                        icon={
+                            <Clock3
+                                size={17}
+                                color="#587C8D"
+                            />
+                        }
+                        label="Thời lượng"
+                        value={
+                            duration
+                        }
+                    />
+                </Section>
+
+                {/* NOTE */}
+                <Section title="Ghi chú của khách">
+                    <View className="flex-row items-start rounded-xl bg-[#FAFAFA] p-3">
+                        <MessageSquare
+                            size={17}
+                            color="#587C8D"
+                        />
+
+                        <Text className="ml-2 flex-1 text-[12px] leading-5 text-[#587C8D]">
+                            {order.note?.trim()
+                                ? order.note
+                                : "Không có ghi chú."}
+                        </Text>
+                    </View>
+                </Section>
+
+                {/* PAYMENT */}
+                <Section title="Thanh toán">
+                    <View className="mb-4 flex-row items-center rounded-xl bg-[#EEF2F7] p-3">
+                        <View className="h-9 w-9 items-center justify-center rounded-xl bg-white">
+                            <CreditCard
+                                size={17}
+                                color="#2F416D"
+                            />
+                        </View>
+
+                        <View className="ml-3 flex-1">
+                            <Text className="text-[9px] font-semibold uppercase text-[#587C8D]">
+                                Phương thức
+                            </Text>
+
+                            <Text className="mt-0.5 text-[11px] font-bold text-[#2F416D]">
+                                {getPaymentMethodLabel(
+                                    order.paymentMethod,
+                                )}
+                            </Text>
+                        </View>
+
+                        <View>
+                            <Text className="text-right text-[9px] text-[#587C8D]">
+                                Trạng thái
+                            </Text>
+
+                            <Text className="mt-0.5 text-right text-[10px] font-bold text-[#2F416D]">
+                                {getPaymentStatusLabel(
+                                    order.paymentStatus,
+                                )}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <PriceRow
+                        label="Giá gốc"
+                        value={formatMoney(
+                            order.basePrice,
+                        )}
+                        crossed={
+                            hasDiscount
+                        }
+                    />
+
+                    {hasDiscount && (
+                        <PriceRow
+                            label="Giảm giá"
+                            value={`-${formatMoney(
+                                order.discountAmount,
+                            )}`}
+                            danger
+                        />
+                    )}
+
+                    <PriceRow
+                        label="Giá sau ưu đãi"
+                        value={formatMoney(
+                            order.finalPrice,
+                        )}
+                    />
+
+                    <PriceRow
+                        label="Phí phát sinh"
+                        value={formatMoney(
+                            order.extraFee,
+                        )}
+                    />
+
+                    <View className="my-3 h-px bg-[#DDE5EC]" />
+
+                    <View className="flex-row items-end justify-between">
+                        <Text className="text-[11px] font-semibold text-[#587C8D]">
+                            Tổng thanh toán
+                        </Text>
+
+                        <Text className="text-[20px] font-bold text-red-500">
+                            {formatMoney(
+                                order.totalPrice,
+                            )}
+                        </Text>
+                    </View>
+                </Section>
+
+                {/* PROOF */}
+                {showProofSection && (
+                    <Section title="Ảnh nghiệm thu">
+                        {order.status === "IN_PROGRESS" &&
+                            completionImages.length > 0 && (
+                                <View className="mb-3 flex-row flex-wrap gap-2">
+                                    {completionImages.map(
+                                        (image, index) => (
+                                            <View
+                                                key={`${image.uri}-${index}`}
+                                                className="relative"
+                                            >
+                                                <Image
+                                                    source={{
+                                                        uri: image.uri,
+                                                    }}
+                                                    className="h-24 w-24 rounded-xl bg-slate-100"
+                                                    resizeMode="cover"
+                                                />
+
+                                                <Pressable
+                                                    disabled={processing}
+                                                    onPress={() =>
+                                                        handleRemoveCompletionImage(
+                                                            index,
+                                                        )
+                                                    }
+                                                    className="
+                                                        absolute
+                                                        -right-1
+                                                        -top-1
+                                                        h-6
+                                                        w-6
+                                                        items-center
+                                                        justify-center
+                                                        rounded-full
+                                                        border
+                                                        border-slate-200
+                                                        bg-white
+                                                        shadow-sm
+                                                        active:opacity-70
+                                                    "
+                                                >
+                                                    <X
+                                                        size={14}
+                                                        color="#64748B"
+                                                        strokeWidth={2.5}
+                                                    />
+                                                </Pressable>
+                                            </View>
+                                        ),
+                                    )}
+                                </View>
+                            )}
+                        {proofImages.length > 0 ? (
+                            <View className="flex-row flex-wrap gap-2">
+                                {proofImages.map(
+                                    (
+                                        image,
+                                        index,
+                                    ) => (
+                                        <Image
+                                            key={`${image}-${index}`}
+                                            source={{
+                                                uri: resolveImageUrl(
+                                                    image,
+                                                ),
+                                            }}
+                                            className="h-24 w-24 rounded-xl bg-slate-100"
+                                            resizeMode="cover"
+                                        />
+                                    ),
+                                )}
+                            </View>
+                        ) : completionImages.length === 0 ? (
+                            <View className="items-center py-4">
+                                <View className="h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF2F7]">
+                                    <ImageIcon
+                                        size={21}
+                                        color="#94A3B8"
+                                    />
+                                </View>
+
+                                <Text className="mt-2 text-[11px] font-semibold text-[#587C8D]">
+                                    Chưa có ảnh nghiệm thu
+                                </Text>
+                            </View>
+                        ) : null}
+                    </Section>
+                )}
+            </ScrollView>
+            
+            {showBottomActions && (
+                <View className="absolute bottom-0 left-0 right-0 border-t border-[#DDE5EC] bg-white px-5 pb-4 pt-3">
+                    {order.status === "ON_THE_WAY" && (
+                        <Pressable
+                            disabled={processing}
+                            onPress={() =>
+                                void handleConfirmArrival()
+                            }
+                            className="
+                                flex-row
+                                items-center
+                                justify-center
+                                rounded-xl
+                                bg-[#2F416D]
+                                py-3
+                                active:opacity-80
+                                disabled:opacity-50
+                            "
+                        >
+                            {processing ? (
+                                <ActivityIndicator
+                                    size="small"
+                                    color="#FFFFFF"
+                                />
+                            ) : (
+                                <Text className="text-[12px] font-bold text-white">
+                                    Tôi đã đến nơi
+                                </Text>
+                            )}
+                        </Pressable>
+                    )}
+
+                    {order.status === "ARRIVAL_CONFIRMING" && (
+                        <>
+                            {order.customerMetConfirmed === true ? (
+                                <Pressable
+                                    disabled={processing}
+                                    onPress={() =>
+                                        void handleStartBooking()
+                                    }
+                                    className="
+                                        flex-row
+                                        items-center
+                                        justify-center
+                                        rounded-xl
+                                        bg-[#2F416D]
+                                        py-3
+                                        active:opacity-80
+                                        disabled:opacity-50
+                                    "
+                                >
+                                    {processing ? (
+                                        <ActivityIndicator
+                                            size="small"
+                                            color="#FFFFFF"
+                                        />
+                                    ) : (
+                                        <Text className="text-[12px] font-bold text-white">
+                                            Bắt đầu thực hiện
+                                        </Text>
+                                    )}
+                                </Pressable>
+                            ) : (
+                                <View className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3">
+                                    <Text className="text-center text-[11px] font-semibold text-blue-600">
+                                        Đang chờ khách hàng xác nhận đã gặp.
+                                    </Text>
+                                </View>
+                            )}
+                        </>
+                    )}
+
+                    {order.status === "IN_PROGRESS" && (
+                        <View className="gap-2">
+                            <Pressable
+                                disabled={
+                                    processing ||
+                                    completionImages.length >= 5
+                                }
+                                onPress={() =>
+                                    void handlePickCompletionImages()
+                                }
+                                className="
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    border
+                                    border-[#DDE5EC]
+                                    bg-white
+                                    py-3
+                                    active:opacity-80
+                                    disabled:opacity-50
+                                "
+                            >
+                                <Text className="text-[12px] font-bold text-[#2F416D]">
+                                    {completionImages.length >= 5
+                                        ? "Đã chọn tối đa 5 ảnh"
+                                        : completionImages.length > 0
+                                        ? "Thêm ảnh"
+                                        : "Chọn ảnh nghiệm thu"}
+                                </Text>
+                            </Pressable>
+
+                            <Pressable
+                                disabled={
+                                    processing ||
+                                    completionImages.length === 0
+                                }
+                                onPress={() =>
+                                    void handleRequestComplete()
+                                }
+                                className="
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-[#2F416D]
+                                    py-3
+                                    active:opacity-80
+                                    disabled:opacity-50
+                                "
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Text className="text-[12px] font-bold text-white">
+                                        Gửi yêu cầu hoàn thành
+                                    </Text>
+                                )}
+                            </Pressable>
+                        </View>
+                    )}
+
+                    {order.status === "COMPLETION_CONFIRMING" && (
+                        <View className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-3">
+                            <Text className="text-center text-[11px] font-semibold text-amber-700">
+                                Đã gửi ảnh nghiệm thu. Đang chờ khách hàng xác nhận hoàn thành.
+                            </Text>
+                        </View>
+                    )}
+                </View>
+            )}
+
+        </SafeAreaView>
+    );
+}
+
+function DetailHeader({
+    navigation,
+    bookingId,
+}: {
+    navigation: Props["navigation"];
+    bookingId: number;
+}) {
+    return (
+        <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
+            <Pressable
+                onPress={() =>
+                    navigation.goBack()
+                }
+                className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
+            >
+                <ArrowLeft
+                    size={21}
+                    color="#FFFFFF"
+                />
+            </Pressable>
+
+            <View className="ml-3">
+                <Text className="text-[11px] font-semibold text-[#CBD9E6]">
+                    Chi tiết đơn hàng
+                </Text>
+
+                <Text className="mt-0.5 text-[17px] font-bold text-white">
+                    #SO{bookingId}
+                </Text>
+            </View>
+        </View>
+    );
+}
+
+function ServiceImage({
+    image,
+}: {
+    image?: string | null;
+}) {
+    const uri =
+        resolveImageUrl(image);
+
+    if (!uri) {
+        return (
+            <View className="h-14 w-14 items-center justify-center rounded-2xl bg-[#EEF2F7]">
+                <Package
+                    size={25}
+                    color="#2F416D"
+                />
+            </View>
+        );
+    }
+
+    return (
+        <Image
+            source={{
+                uri,
+            }}
+            className="h-14 w-14 rounded-2xl bg-[#EEF2F7]"
+            resizeMode="cover"
+        />
+    );
+}
+
+function Section({
+    title,
+    children,
+}: {
+    title: string;
+    children: React.ReactNode;
+}) {
+    return (
+        <View className="mt-5 px-5">
+            <Text className="mb-2.5 text-[14px] font-bold text-[#1E293B]">
+                {title}
+            </Text>
+
+            <View className="rounded-2xl border border-[#DDE5EC] bg-white p-4">
+                {children}
+            </View>
+        </View>
+    );
+}
+
+function InfoRow({
+    icon,
+    label,
+    value,
+}: {
+    icon: React.ReactNode;
+    label: string;
+    value: string;
+}) {
+    return (
+        <View className="flex-row items-center">
+            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#F8FAFC]">
+                {icon}
+            </View>
+
+            <View className="ml-3 flex-1">
+                <Text className="text-[10px] text-[#587C8D]">
+                    {label}
+                </Text>
+
+                <Text className="mt-0.5 text-[12px] font-semibold text-[#1E293B]">
+                    {value}
+                </Text>
+            </View>
+        </View>
+    );
+}
+
+function PriceRow({
+    label,
+    value,
+    danger = false,
+    crossed = false,
+}: {
+    label: string;
+    value: string;
+    danger?: boolean;
+    crossed?: boolean;
+}) {
+    return (
+        <View className="mb-2.5 flex-row items-center justify-between">
+            <Text className="text-[11px] text-[#587C8D]">
+                {label}
+            </Text>
+
+            <Text
+                className={`text-[12px] font-semibold ${
+                    danger
+                        ? "text-red-500"
+                        : crossed
+                          ? "text-slate-400 line-through"
+                          : "text-[#1E293B]"
+                }`}
+            >
+                {value}
+            </Text>
+        </View>
+    );
+}
+
+function Divider() {
+    return (
+        <View className="my-3 h-px bg-[#DDE5EC]" />
+    );
+}
+
+function StatusBadge({
+    status,
+}: {
+    status: string;
+}) {
+    const map: Record<
+        string,
+        {
+            label: string;
+            bg: string;
+            text: string;
+        }
+    > = {
+        ON_THE_WAY: {
+            label: "Đang đến",
+            bg: "bg-blue-50",
+            text: "text-blue-600",
+        },
+
+        ARRIVAL_CONFIRMING: {
+            label: "Chờ xác nhận đến",
+            bg: "bg-blue-50",
+            text: "text-blue-600",
+        },
+
+        ARRIVED: {
+            label: "Đã tới nơi",
+            bg: "bg-blue-50",
+            text: "text-blue-600",
+        },
+
+        IN_PROGRESS: {
+            label: "Đang thực hiện",
+            bg: "bg-indigo-50",
+            text: "text-indigo-600",
+        },
+
+        COMPLETION_CONFIRMING: {
+            label: "Chờ khách xác nhận",
+            bg: "bg-yellow-50",
+            text: "text-yellow-600",
+        },
+
+        COMPLETED: {
+            label: "Hoàn thành",
+            bg: "bg-emerald-50",
+            text: "text-emerald-600",
+        },
+
+        BOOM: {
+            label: "Khách không tiếp nhận",
+            bg: "bg-rose-50",
+            text: "text-rose-600",
+        },
+
+        CANCELLED: {
+            label: "Đã hủy",
+            bg: "bg-slate-100",
+            text: "text-slate-500",
+        },
+    };
+
+    const value =
+        map[status] ?? {
+            label: status,
+            bg: "bg-slate-100",
+            text: "text-slate-500",
+        };
+
+    return (
+        <View
+            className={`rounded-full px-2.5 py-1 ${value.bg}`}
+        >
+            <Text
+                className={`text-[9px] font-bold ${value.text}`}
+            >
+                {value.label}
+            </Text>
+        </View>
+    );
+}
+
+function resolveImageUrl(
+    path?: string | null,
+) {
+    if (!path) {
+        return "";
+    }
+
+    if (
+        path.startsWith("http://") ||
+        path.startsWith("https://")
+    ) {
+        return path;
+    }
+
+    return `${API_BASE_URL}${
+        path.startsWith("/")
+            ? ""
+            : "/"
+    }${path}`;
+}
+
+function formatMoney(
+    value?: number | null,
+) {
+    const number =
+        Number(value ?? 0);
+
+    if (!Number.isFinite(number)) {
+        return "0đ";
+    }
+
+    return (
+        number.toLocaleString(
+            "vi-VN",
+        ) + "đ"
+    );
+}
+
+function formatDateTime(
+    value?: string,
+) {
+    if (!value) {
+        return "Chưa có lịch";
+    }
+
+    const date =
+        new Date(value);
+
+    if (
+        Number.isNaN(
+            date.getTime(),
+        )
+    ) {
+        return "Chưa có lịch";
+    }
+
+    return date.toLocaleString(
+        "vi-VN",
+        {
+            hour: "2-digit",
+            minute: "2-digit",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+        },
+    );
+}
+
+function getPaymentMethodLabel(
+    value?: string,
+) {
+    const normalized =
+        String(value ?? "")
+            .trim()
+            .toUpperCase();
+
+    if (
+        normalized === "CASH" ||
+        normalized === "COD"
+    ) {
+        return "Thanh toán khi hoàn thành";
+    }
+
+    if (
+        normalized === "SEPAY"
+    ) {
+        return "Chuyển khoản qua SePay";
+    }
+
+    return (
+        value ??
+        "Chưa xác định"
+    );
+}
+
+function getPaymentStatusLabel(
+    value?: string,
+) {
+    switch (
+        String(value ?? "")
+            .toUpperCase()
+    ) {
+        case "PAID":
+            return "Đã thanh toán";
+
+        case "UNPAID":
+            return "Chưa thanh toán";
+
+        case "REFUNDED":
+            return "Đã hoàn tiền";
+
+        default:
+            return (
+                value ??
+                "Chưa xác định"
+            );
+    }
+}
+
+function getErrorMessage(
+    error: any,
+) {
+    const data =
+        error?.response?.data;
+
+    if (
+        typeof data === "string"
+    ) {
+        return data;
+    }
+
+    return (
+        data?.message ??
+        data?.error ??
+        error?.message ??
+        "Không thể xử lý yêu cầu."
+    );
+}
