@@ -1,3 +1,6 @@
+import type {
+    UserRole,
+} from "../constants/roles";
 import apiClient from "./apiClient";
 
 const AUTH_BASE = "/api/auth";
@@ -24,21 +27,40 @@ export type GoogleLoginRequest = {
     longitude?: number;
 };
 
+export type AuthUser = {
+    authId?: number;
+    id?: number;
+    email?: string;
+    fullName?: string;
+    phone?: string;
+    avatarUrl?: string | null;
+    role: UserRole;
+};
+
 export type AuthResponse = {
     accessToken?: string;
     refreshToken?: string;
     token?: string;
+
+    authId?: number;
+    id?: number;
+    email?: string;
+    fullName?: string;
+    role?: UserRole | string;
+
+    user?: Partial<AuthUser>;
+
     message?: string;
-    user?: unknown;
 };
 
 export async function login(
     payload: LoginRequest,
 ): Promise<AuthResponse> {
-    const response = await apiClient.post<AuthResponse>(
-        `${AUTH_BASE}/login`,
-        payload,
-    );
+    const response =
+        await apiClient.post<AuthResponse>(
+            `${AUTH_BASE}/login`,
+            payload,
+        );
 
     return response.data;
 }
@@ -46,10 +68,11 @@ export async function login(
 export async function loginWithGoogle(
     payload: GoogleLoginRequest,
 ): Promise<AuthResponse> {
-    const response = await apiClient.post<AuthResponse>(
-        `${AUTH_BASE}/google`,
-        payload,
-    );
+    const response =
+        await apiClient.post<AuthResponse>(
+            `${AUTH_BASE}/google`,
+            payload,
+        );
 
     return response.data;
 }
