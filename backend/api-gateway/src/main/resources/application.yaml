@@ -142,10 +142,18 @@ spring:
           predicates:
             - Path=/uploads/chat/**
 
+        # Web frontend - SockJS
         - id: chat-websocket
           uri: lb://CHAT-SERVICE
           predicates:
             - Path=/ws-chat/**
+
+        # Mobile - Native WebSocket
+        - id: chat-websocket-native
+          uri: lb:ws://CHAT-SERVICE
+          predicates:
+            - Path=/ws-chat-native,/ws-chat-native/**
+
         - id: complaint-service
           uri: lb://COMPLAINT-SERVICE
           predicates:
@@ -191,3 +199,4 @@ logging:
   level:
     org.springframework.cloud.gateway: DEBUG
     reactor.netty.http.client: DEBUG
+    reactor.netty.http.server: DEBUG

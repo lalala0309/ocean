@@ -36,14 +36,20 @@ public class MapTrackingTestService {
             );
 
             TrackingLocationDTO location = TrackingLocationDTO.builder()
-                    .bookingId(request.getBookingId())
-                    .moverUserId(currentUserId)
-                    .latitude(request.getLatitude())
-                    .longitude(request.getLongitude())
-                    .speed(request.getSpeed())
-                    .heading(request.getHeading())
-                    .updatedAt(LocalDateTime.now())
-                    .build();
+                .bookingId(request.getBookingId())
+                .moverUserId(currentUserId)
+
+                .latitude(request.getLatitude())
+                .longitude(request.getLongitude())
+
+                .accuracy(request.getAccuracy())
+                .speed(request.getSpeed())
+                .heading(request.getHeading())
+
+                .source(request.getSource())
+
+                .updatedAt(LocalDateTime.now())
+                .build();
 
             String json = objectMapper.writeValueAsString(location);
 

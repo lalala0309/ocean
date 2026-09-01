@@ -28,9 +28,15 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
+
+        // Web frontend - SockJS
         registry.addEndpoint("/ws-chat")
                 .setAllowedOriginPatterns("*")
                 .withSockJS();
+
+        // Mobile - Native WebSocket
+        registry.addEndpoint("/ws-chat-native")
+                .setAllowedOriginPatterns("*");
     }
 
     @Override
@@ -44,20 +50,67 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registration.interceptors(new ChannelInterceptor() {
 
             @Override
-            public Message<?> preSend(Message<?> message, MessageChannel channel) {
+            public Message<?> preSend(
+                    Message<?> message,
+                    MessageChannel channel
+            ) {
+                StompHeaderAccessor accessor =
+                        StompHeaderAccessor.wrap(message);
 
-                StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
+                System.out.println(
+                        "WS COMMAND = " + accessor.getCommand()
+                );
 
-                if (StompCommand.CONNECT.equals(accessor.getCommand())) {
+                System.out.println(
+                        "WS SESSION = " + accessor.getSessionId()
+                );
 
-                    List<String> userIdHeaders = accessor.getNativeHeader("userId");
+                System.out.println(
+                        "WS USER ID HEADER = "
+                                + accessor.getNativeHeader("userId")
+                );
 
-                    if (userIdHeaders != null && !userIdHeaders.isEmpty()) {
-                        Long userId = Long.valueOf(userIdHeaders.get(0));
-                        String sessionId = accessor.getSessionId();
+                if (
+                    StompCommand.CONNECT.equals(
+                        accessor.getCommand()
+                    )
+                ) {
+                    List<String> userIdHeaders =
+                            accessor.getNativeHeader(
+                                    "userId"
+                            );
 
-                        presenceServiceProvider.getObject()
-                                .connect(sessionId, userId);
+                    if (
+                        userIdHeaders != null
+                        && !userIdHeaders.isEmpty()
+                    ) {
+                        Long userId =
+                                Long.valueOf(
+                                        userIdHeaders.get(0)
+                                );
+
+                        String sessionId =
+                                accessor.getSessionId();
+
+                        System.out.println(
+                                "WS CONNECT USER = " + userId
+                        );
+
+                        System.out.println(
+                                "WS CONNECT SESSION = "
+                                        + sessionId
+                        );
+
+                        presenceServiceProvider
+                                .getObject()
+                                .connect(
+                                        sessionId,
+                                        userId
+                                );
+
+                        System.out.println(
+                                "WS PRESENCE CONNECT DONE"
+                        );
                     }
                 }
 
