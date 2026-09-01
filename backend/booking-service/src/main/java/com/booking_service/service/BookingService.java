@@ -278,7 +278,10 @@ public class BookingService {
     public List<BookingDetailResponse> getProviderBookings(Long providerId) {
 
         List<Booking> bookings = bookingRepository
-                .findByProviderIdOrderByCreatedAtDesc(providerId);
+                .findVisibleBookingsForProvider(
+                        providerId,
+                        PaymentStatus.PAID
+                );
 
         return bookings.stream()
                 .map(this::toResponse)

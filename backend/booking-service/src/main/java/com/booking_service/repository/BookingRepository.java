@@ -12,6 +12,7 @@ import org.springframework.stereotype.Repository;
 
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
+import com.booking_service.entity.PaymentStatus;
 
 import jakarta.persistence.LockModeType;
 
@@ -44,6 +45,21 @@ public interface BookingRepository
 
     List<Booking> findByProviderIdOrderByCreatedAtDesc(
             Long providerId);
+
+    @Query("""
+                SELECT booking
+                FROM Booking booking
+                WHERE booking.providerId = :providerId
+                AND (
+                        LOWER(booking.paymentMethod) IN ('cash', 'cod')
+                        OR booking.paymentStatus = :paidStatus
+                )
+                ORDER BY booking.createdAt DESC
+                """)
+    List<Booking> findVisibleBookingsForProvider(
+                @Param("providerId") Long providerId,
+                @Param("paidStatus") PaymentStatus paidStatus
+    );
 
     boolean existsByProviderIdAndStatusIn(
             Long providerId,

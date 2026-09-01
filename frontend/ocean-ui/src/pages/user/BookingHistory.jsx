@@ -270,7 +270,7 @@ const canOpenPaymentQr = (booking) => {
     ];
 
     return (
-        paymentMethod === "BANK" &&
+        paymentMethod === "SEPAY" &&
         payablePaymentStatuses.includes(paymentStatus) &&
         !closedBookingStatuses.includes(bookingStatus)
     );
