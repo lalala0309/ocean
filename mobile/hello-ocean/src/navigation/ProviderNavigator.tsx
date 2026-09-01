@@ -1,0 +1,138 @@
+import {
+    createNativeStackNavigator,
+} from "@react-navigation/native-stack";
+
+import ProviderOrderDetailScreen from "../screens/provider/orders/ProviderOrderDetailScreen";
+import ProviderServicesScreen from "../screens/provider/services/ProviderServicesScreen";
+import ProviderServiceDetailScreen from "../screens/provider/services/ProviderServiceDetailScreen";
+import ProviderServiceFormScreen from "../screens/provider/services/ProviderServiceFormScreen";
+import ProviderServicePackageFormScreen from "../screens/provider/services/ProviderServicePackageFormScreen";
+import ProviderServiceCategoriesScreen from "../screens/provider/services/ProviderServiceCategoriesScreen";
+import ProviderProfileFormScreen from "../screens/provider/ProviderProfileFormScreen";
+import ProviderComplaintsScreen from "../screens/provider/complaints/ProviderComplaintsScreen";
+import ProviderComplaintDetailScreen from "../screens/provider/complaints/ProviderComplaintDetailScreen";
+import ProviderBottomTabs from "./ProviderBottomTabs";
+import ProviderStaffManagementScreen from "../screens/provider/staff/ProviderStaffManagementScreen";
+import ProviderChatDetailScreen from "../screens/provider/chat/ProviderChatDetailScreen";
+
+import ProviderStaffFormScreen from "../screens/provider/staff/ProviderStaffFormScreen";
+import ProviderStaffDetailScreen from "../screens/provider/staff/ProviderStaffDetailScreen";
+
+import type {
+    ProviderStackParamList,
+} from "./types";
+
+const Stack =
+    createNativeStackNavigator<ProviderStackParamList>();
+
+export default function ProviderNavigator() {
+    return (
+        <Stack.Navigator
+            initialRouteName="ProviderTabs"
+            screenOptions={{
+                headerShown: false,
+                contentStyle: {
+                    backgroundColor:
+                        "#F5EFEB",
+                },
+            }}
+        >
+            {/* 4 TAB CHÍNH */}
+            <Stack.Screen
+                name="ProviderTabs"
+                component={
+                    ProviderBottomTabs
+                }
+            />
+            {/* CHỈNH SỬA HỒ SƠ NHÀ CUNG CẤP */}
+            <Stack.Screen
+                name="ProviderProfileForm"
+                component={ProviderProfileFormScreen}
+            />
+
+            {/* DANH SÁCH DỊCH VỤ */}
+            <Stack.Screen
+                name="ProviderServices"
+                component={
+                    ProviderServicesScreen
+                }
+            />
+
+            {/* QUẢN LÝ LOẠI DỊCH VỤ */}
+            <Stack.Screen
+                name="ProviderServiceCategories"
+                component={
+                    ProviderServiceCategoriesScreen
+                }
+            />
+
+            {/* CHI TIẾT ĐƠN */}
+            <Stack.Screen
+                name="ProviderOrderDetail"
+                component={
+                    ProviderOrderDetailScreen
+                }
+            />
+
+            {/* CHI TIẾT DỊCH VỤ */}
+            <Stack.Screen
+                name="ProviderServiceDetail"
+                component={
+                    ProviderServiceDetailScreen
+                }
+            />
+
+            {/* CHỈNH SỬA DỊCH VỤ */}
+            <Stack.Screen
+                name="ProviderServiceForm"
+                component={
+                    ProviderServiceFormScreen
+                }
+            />
+
+            {/* THÊM / CHỈNH SỬA GÓI DỊCH VỤ */}
+            <Stack.Screen
+                name="ProviderServicePackageForm"
+                component={
+                    ProviderServicePackageFormScreen
+                }
+            />
+
+            {/* KHIẾU NẠI */}
+            <Stack.Screen
+                name="ProviderComplaints"
+                component={ProviderComplaintsScreen}
+            />
+
+            {/* CHI TIẾT KHIẾU NẠI */}
+            <Stack.Screen
+                name="ProviderComplaintDetail"
+                component={ProviderComplaintDetailScreen}
+            />
+
+            {/* QUẢN LÝ NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderStaffManagement"
+                component={ProviderStaffManagementScreen}
+            />
+
+            {/* THÊM NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderStaffForm"
+                component={ProviderStaffFormScreen}
+            />
+
+            {/* CHI TIẾT THÔNG TIN NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderStaffDetail"
+                component={ProviderStaffDetailScreen}
+            />
+
+            {/* CHI TIẾT CHAT */}
+            <Stack.Screen
+                name="ProviderChatDetail"
+                component={ProviderChatDetailScreen}
+            />
+        </Stack.Navigator>
+    );
+}

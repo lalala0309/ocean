@@ -1,0 +1,638 @@
+import {
+    CalendarDays,
+    ChevronRight,
+    Clock3,
+    Package,
+    Phone,
+    RefreshCcw,
+    UserRound,
+} from "lucide-react-native";
+
+import {
+    useCallback,
+    useEffect,
+    useState,
+} from "react";
+
+import {
+    ActivityIndicator,
+    Pressable,
+    RefreshControl,
+    ScrollView,
+    Text,
+    View,
+} from "react-native";
+
+import {
+    SafeAreaView,
+} from "react-native-safe-area-context";
+
+import {
+    useNavigation,
+} from "@react-navigation/native";
+
+import type {
+    NativeStackNavigationProp,
+} from "@react-navigation/native-stack";
+
+import type {
+    StaffStackParamList,
+} from "../../../navigation/types";
+
+import {
+    getStaffBookings,
+    type ProviderBooking,
+} from "../../../api/BookingApi";
+
+import StaffHeader from "../../../components/staff/StaffHeader";
+
+import {
+    useAuth,
+} from "../../../hooks/useAuth";
+
+const ACTIVE_STATUSES = [
+    "ON_THE_WAY",
+    "ARRIVAL_CONFIRMING",
+    "ARRIVED",
+    "IN_PROGRESS",
+    "COMPLETION_CONFIRMING",
+];
+
+const HISTORY_STATUSES = [
+    "COMPLETED",
+    "CANCELLED",
+    "REJECTED",
+    "BOOM",
+];
+
+export default function StaffOrdersScreen() {
+    const {
+        user,
+    } = useAuth();
+
+    const [
+        orders,
+        setOrders,
+    ] = useState<ProviderBooking[]>([]);
+
+    const [
+        loading,
+        setLoading,
+    ] = useState(true);
+
+    const [
+        refreshing,
+        setRefreshing,
+    ] = useState(false);
+
+    const [
+        activeTab,
+        setActiveTab,
+    ] = useState<
+        "ACTIVE" | "HISTORY"
+    >("ACTIVE");
+
+    const loadOrders =
+        useCallback(async () => {
+            if (!user?.authId) {
+                setOrders([]);
+                setLoading(false);
+                return;
+            }
+
+            try {
+                const data =
+                    await getStaffBookings(
+                        Number(user.authId),
+                    );
+
+                console.log(
+                    "STAFF BOOKINGS:",
+                    data,
+                );
+
+                setOrders(data ?? []);
+            } catch (error) {
+                console.error(
+                    "LOAD STAFF BOOKINGS ERROR:",
+                    error,
+                );
+            } finally {
+                setLoading(false);
+                setRefreshing(false);
+            }
+        }, [user?.authId]);
+
+    useEffect(() => {
+        void loadOrders();
+    }, [loadOrders]);
+
+    const filteredOrders =
+        orders.filter((order) => {
+            if (
+                activeTab ===
+                "ACTIVE"
+            ) {
+                return ACTIVE_STATUSES.includes(
+                    order.status,
+                );
+            }
+
+            return HISTORY_STATUSES.includes(
+                order.status,
+            );
+        });
+
+    const activeCount =
+        orders.filter((order) =>
+            ACTIVE_STATUSES.includes(
+                order.status,
+            ),
+        ).length;
+
+    const historyCount =
+        orders.filter((order) =>
+            HISTORY_STATUSES.includes(
+                order.status,
+            ),
+        ).length;
+
+    if (loading) {
+        return (
+           <SafeAreaView className="flex-1 bg-[#F5EFEB]">
+                <StaffHeader />
+
+                <View className="flex-1 items-center justify-center">
+                    <ActivityIndicator
+                        size="large"
+                        color="#2F416D"
+                    />
+
+                    <Text className="mt-3 text-[11px] text-[#587C8D]">
+                        Đang tải đơn được phân công...
+                    </Text>
+                </View>
+            </SafeAreaView>
+        );
+    }
+
+    return (
+        <SafeAreaView edges={["top"]} className="flex-1 bg-[#F5EFEB]">
+            <StaffHeader />
+
+            {/* TITLE */}
+            <View className="px-5 pb-3 pt-5">
+                <View className="flex-row items-center justify-between">
+                    <View>
+                        <Text className="text-[18px] font-bold text-[#2F416D]">
+                            Đơn hàng
+                        </Text>
+
+                        <Text className="mt-1 text-[10px] text-[#587C8D]">
+                            Theo dõi các đơn được nhà cung cấp phân công
+                        </Text>
+                    </View>
+
+                    <Pressable
+                        onPress={() => {
+                            setRefreshing(true);
+                            void loadOrders();
+                        }}
+                        className="h-10 w-10 items-center justify-center rounded-xl bg-white active:opacity-70"
+                    >
+                        <RefreshCcw
+                            size={17}
+                            color="#2F416D"
+                        />
+                    </Pressable>
+                </View>
+            </View>
+
+            {/* TABS */}
+            <View className="mx-5 mb-3 flex-row rounded-xl border border-[#DDE5EC] bg-white p-1">
+                <Pressable
+                    onPress={() =>
+                        setActiveTab(
+                            "ACTIVE",
+                        )
+                    }
+                    className={`flex-1 rounded-lg py-2 ${
+                        activeTab ===
+                        "ACTIVE"
+                            ? "bg-[#2F416D]"
+                            : ""
+                    }`}
+                >
+                    <Text
+                        className={`text-center text-[11px] font-semibold ${
+                            activeTab ===
+                            "ACTIVE"
+                                ? "text-white"
+                                : "text-[#587C8D]"
+                        }`}
+                    >
+                        Đang thực hiện ({activeCount})
+                    </Text>
+                </Pressable>
+
+                <Pressable
+                    onPress={() =>
+                        setActiveTab(
+                            "HISTORY",
+                        )
+                    }
+                    className={`flex-1 rounded-lg py-2 ${
+                        activeTab ===
+                        "HISTORY"
+                            ? "bg-[#2F416D]"
+                            : ""
+                    }`}
+                >
+                    <Text
+                        className={`text-center text-[11px] font-semibold ${
+                            activeTab ===
+                            "HISTORY"
+                                ? "text-white"
+                                : "text-[#587C8D]"
+                        }`}
+                    >
+                        Lịch sử ({historyCount})
+                    </Text>
+                </Pressable>
+            </View>
+
+            <ScrollView
+                className="flex-1"
+                showsVerticalScrollIndicator={
+                    false
+                }
+                refreshControl={
+                    <RefreshControl
+                        refreshing={
+                            refreshing
+                        }
+                        onRefresh={() => {
+                            setRefreshing(
+                                true,
+                            );
+                            void loadOrders();
+                        }}
+                        tintColor="#2F416D"
+                    />
+                }
+                contentContainerStyle={{
+                    paddingHorizontal: 20,
+                    paddingBottom: 30,
+                }}
+            >
+                {filteredOrders.length ===
+                0 ? (
+                    <View className="mt-8 items-center rounded-2xl border border-dashed border-[#CBD9E6] bg-white px-5 py-10">
+                        <Package
+                            size={30}
+                            color="#94A3B8"
+                        />
+
+                        <Text className="mt-3 text-[13px] font-semibold text-[#2F416D]">
+                            Không có đơn
+                        </Text>
+
+                        <Text className="mt-1 text-center text-[10px] leading-4 text-[#587C8D]">
+                            Chưa có đơn phù hợp trong mục này.
+                        </Text>
+                    </View>
+                ) : (
+                    filteredOrders.map(
+                        (order, index) => (
+                            <StaffOrderCard
+                                key={order.bookingId}
+                                order={order}
+                                isActive={
+                                    activeTab === "ACTIVE"
+                                        ? index === 0
+                                        : true
+                                }
+                            />
+                        ),
+                    )
+                )}
+            </ScrollView>
+        </SafeAreaView>
+    );
+}
+
+
+function StaffOrderCard({
+    order,
+    isActive,
+}: {
+    order: ProviderBooking;
+    isActive: boolean;
+}) {
+    const navigation =
+        useNavigation<
+            NativeStackNavigationProp<StaffStackParamList>
+        >();
+
+    return (
+        <Pressable
+            onPress={() =>
+                navigation.navigate(
+                    "StaffOrderDetail",
+                    {
+                        bookingId:
+                            order.bookingId,
+                    },
+                )
+            }
+            className="
+                mb-3
+                overflow-hidden
+                rounded-2xl
+                border
+                border-[#DDE5EC]
+                bg-white
+                active:opacity-80
+            "
+        >
+            {/* TOP */}
+            <View className="flex-row items-center justify-between border-b border-[#EDF1F4] px-4 py-3">
+                <Text className="text-[12px] font-bold text-[#2F416D]">
+                    #SO{order.bookingId}
+                </Text>
+
+                <StatusBadge
+                    status={
+                        order.status
+                    }
+                />
+            </View>
+
+            {/* BODY */}
+            <View className="p-4">
+                <View className="flex-row items-start">
+                    <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                        <Package
+                            size={21}
+                            color="#2F416D"
+                        />
+                    </View>
+
+                    <View className="ml-3 flex-1">
+                        <Text
+                            numberOfLines={1}
+                            className="text-[14px] font-semibold text-[#1E293B]"
+                        >
+                            {order.serviceName ??
+                                "Dịch vụ"}
+                        </Text>
+
+                        <Text
+                            numberOfLines={1}
+                            className="mt-1 text-[11px] text-[#587C8D]"
+                        >
+                            {order.packageName ??
+                                "Gói dịch vụ"}
+                        </Text>
+
+                        <Text
+                            numberOfLines={1}
+                            className="mt-1 text-[9px] text-slate-400"
+                        >
+                            {order.providerName ??
+                                "Nhà cung cấp"}
+                        </Text>
+                    </View>
+
+                    <ChevronRight
+                        size={18}
+                        color="#94A3B8"
+                    />
+                </View>
+
+                <View className="mt-4 gap-2">
+                    <View className="flex-row items-center">
+                        <UserRound
+                            size={14}
+                            color="#587C8D"
+                        />
+
+                        <Text className="ml-2 text-[11px] text-[#587C8D]">
+                            {order.customerName ??
+                                "Chưa có tên khách"}
+                        </Text>
+                    </View>
+
+                    <View className="flex-row items-center">
+                        <CalendarDays
+                            size={14}
+                            color="#587C8D"
+                        />
+
+                        <Text className="ml-2 text-[11px] text-[#587C8D]">
+                            {formatDateTime(
+                                order.scheduledTime,
+                            )}
+                        </Text>
+                    </View>
+                </View>
+            </View>
+
+            {/* FOOTER */}
+            <View className="flex-row items-center justify-between border-t border-[#EDF1F4] bg-[#FAFAFA] px-4 py-3">
+                <View className="flex-row items-center">
+                    <Clock3
+                        size={13}
+                        color="#94A3B8"
+                    />
+
+                    <Text className="ml-1.5 text-[10px] text-[#587C8D]">
+                        Xem chi tiết đơn
+                    </Text>
+                </View>
+
+                <Text className="text-[15px] font-bold text-red-500">
+                    {formatMoney(
+                        order.totalPrice,
+                    )}
+                </Text>
+            </View>
+        </Pressable>
+    );
+}
+
+function InfoLine({
+    icon,
+    label,
+    value,
+}: {
+    icon: React.ReactNode;
+    label: string;
+    value: string;
+}) {
+    return (
+        <View className="flex-row items-center">
+            <View className="w-6">
+                {icon}
+            </View>
+
+            <Text className="w-[78px] text-[10px] text-[#587C8D]">
+                {label}
+            </Text>
+
+            <Text
+                numberOfLines={1}
+                className="flex-1 text-[10px] font-semibold text-[#2F416D]"
+            >
+                {value}
+            </Text>
+        </View>
+    );
+}
+
+function StatusBadge({
+    status,
+}: {
+    status: string;
+}) {
+    const normalized =
+        String(status ?? "")
+            .toUpperCase();
+
+    let label =
+        normalized;
+
+    let className =
+        "bg-slate-100 text-slate-500";
+
+    if (
+        normalized ===
+        "ON_THE_WAY"
+    ) {
+        label =
+            "Đang di chuyển";
+        className =
+            "bg-blue-50 text-blue-600";
+    }
+
+    if (
+        normalized ===
+        "ARRIVAL_CONFIRMING"
+    ) {
+        label =
+            "Chờ khách xác nhận";
+        className =
+            "bg-blue-50 text-blue-600";
+    }
+
+    if (
+        normalized ===
+        "ARRIVED"
+    ) {
+        label =
+            "Đã đến nơi";
+        className =
+            "bg-indigo-50 text-indigo-600";
+    }
+
+    if (
+        normalized ===
+        "IN_PROGRESS"
+    ) {
+        label =
+            "Đang thực hiện";
+        className =
+            "bg-indigo-50 text-indigo-600";
+    }
+
+    if (
+        normalized ===
+        "COMPLETION_CONFIRMING"
+    ) {
+        label =
+            "Chờ hoàn thành";
+        className =
+            "bg-amber-50 text-amber-600";
+    }
+
+    if (
+        normalized ===
+        "COMPLETED"
+    ) {
+        label =
+            "Hoàn thành";
+        className =
+            "bg-emerald-50 text-emerald-600";
+    }
+
+    if (
+        normalized ===
+        "BOOM"
+    ) {
+        label =
+            "Khách không tiếp nhận";
+        className =
+            "bg-rose-50 text-rose-600";
+    }
+
+    return (
+        <View
+            className={`rounded-full px-2.5 py-1 ${className}`}
+        >
+            <Text
+                className={`text-[9px] font-semibold ${className
+                    .split(" ")
+                    .find(
+                        (item) =>
+                            item.startsWith(
+                                "text-",
+                            ),
+                    )}`}
+            >
+                {label}
+            </Text>
+        </View>
+    );
+}
+
+function formatDateTime(
+    value?: string,
+) {
+    if (!value) {
+        return "Chưa có lịch";
+    }
+
+    const date =
+        new Date(value);
+
+    if (
+        Number.isNaN(
+            date.getTime(),
+        )
+    ) {
+        return "Chưa có lịch";
+    }
+
+    return date.toLocaleString(
+        "vi-VN",
+        {
+            hour: "2-digit",
+            minute: "2-digit",
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+        },
+    );
+}
+
+function formatMoney(
+    value?: number | null,
+) {
+    return (
+        Number(
+            value ?? 0,
+        ).toLocaleString(
+            "vi-VN",
+        ) + "đ"
+    );
+}
