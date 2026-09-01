@@ -82,4 +82,9 @@ apiClient.interceptors.response.use(
     },
 );
 
+// thêm đoạn này
+export const authHeaders = (token: string) => ({
+    Authorization: `Bearer ${token}`,
+});
+
 export default apiClient;

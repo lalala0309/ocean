@@ -1,17 +1,12 @@
-import {
-    NavigationContainer,
-} from "@react-navigation/native";
+import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import React from "react";
-import {
-    SafeAreaProvider,
-} from "react-native-safe-area-context";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import "./global.css";
 
-import {
-    AuthProvider,
-} from "./src/contexts/AuthContext";
+import { AuthProvider } from "./src/contexts/AuthContext";
+import { ChatSocketProvider } from "./src/contexts/ChatSocketProvider";
 import RootNavigator from "./src/navigation/RootNavigator";
 
 export default function App() {
@@ -19,9 +14,10 @@ export default function App() {
         <SafeAreaProvider>
             <AuthProvider>
                 <NavigationContainer>
-                    <StatusBar style="dark" />
-
-                    <RootNavigator />
+                    <ChatSocketProvider>
+                        <StatusBar style="dark" />
+                        <RootNavigator />
+                    </ChatSocketProvider>
                 </NavigationContainer>
             </AuthProvider>
         </SafeAreaProvider>

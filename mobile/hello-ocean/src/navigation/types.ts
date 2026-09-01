@@ -1,3 +1,11 @@
+import type {
+    NavigatorScreenParams,
+} from "@react-navigation/native";
+
+// =====================================================
+// PUBLIC
+// =====================================================
+
 export type PublicStackParamList = {
     Home: undefined;
     Login: undefined;
@@ -8,6 +16,10 @@ export type PublicStackParamList = {
     ServiceRegistration: undefined;
 };
 
+// =====================================================
+// ADMIN TABS
+// =====================================================
+
 export type AdminTabParamList = {
     AdminDashboard: undefined;
     AdminWork: undefined;
@@ -16,10 +28,15 @@ export type AdminTabParamList = {
     AdminMore: undefined;
 };
 
+// =====================================================
+// ADMIN STACK
+// =====================================================
+
 export type AdminStackParamList = {
     AdminTabs: undefined;
 
     AdminUsers: undefined;
+
     AdminUserDetail: {
         userId: number;
     };
@@ -31,16 +48,19 @@ export type AdminStackParamList = {
     };
 
     AdminProviders: undefined;
+
     AdminProviderDetail: {
         providerId: number;
     };
 
     AdminBookings: undefined;
+
     AdminBookingDetail: {
         bookingId: number;
     };
 
     AdminPayments: undefined;
+
     AdminPaymentDetail: {
         paymentId: number;
     };
@@ -52,49 +72,58 @@ export type AdminStackParamList = {
     };
 
     AdminRefunds: undefined;
+
     AdminRefundDetail: {
         refundId: number;
     };
 
-
     AdminReconciliation: undefined;
+
     AdminReconciliationDetail: {
         reconciliationId: number;
     };
 
     AdminServiceCategories: undefined;
+
     AdminServiceCategoryProviders: {
         categoryId: number;
         categoryName: string;
     };
 
     AdminModeration: undefined;
+
     AdminModerationDetail: {
         moderationId: number;
     };
 
     AdminChatRoomManagement: undefined;
+
     AdminChatRooms: undefined;
+
     AdminChatRoomDetail: {
         roomId: string;
     };
 
     AdminChatMessageManagement: undefined;
+
     AdminChatMessageDetail: {
         contentId: string;
     };
 
     AdminChatReports: undefined;
+
     AdminChatReportDetail: {
         reportId: string;
     };
 
     AdminChatRestrictions: undefined;
+
     AdminChatRestrictionDetail: {
         restrictionId: string;
     };
 
     AdminReviews: undefined;
+
     AdminReviewDetail: {
         reviewId: string;
     };
@@ -102,11 +131,13 @@ export type AdminStackParamList = {
     AdminChatHistory: undefined;
 
     AdminComplaints: undefined;
+
     AdminComplaintDetail: {
         complaintId: number;
     };
 
     AdminDataExport: undefined;
+
     AdminBusinessReports: undefined;
 
     AdminProviderCategoryServices: {
@@ -145,11 +176,15 @@ export type AdminStackParamList = {
         dependencyId: string;
     };
 
-    // API Gateway
-    AdminApiGateway: undefined;
-    AdminApiTraffic: undefined;
-    AdminApiQuality: undefined;
+    // =========================
+    // API GATEWAY
+    // =========================
 
+    AdminApiGateway: undefined;
+
+    AdminApiTraffic: undefined;
+
+    AdminApiQuality: undefined;
 
     AdminGatewayProtection: undefined;
 
@@ -167,28 +202,45 @@ export type AdminStackParamList = {
         routeId: string;
     };
 
-    // API Traffic Analytics - module độc lập
+    // =========================
+    // API TRAFFIC ANALYTICS
+    // =========================
+
     AdminApiTrafficAnalytics: undefined;
+
     AdminApiTrafficDetail: {
         apiId: string;
     };
+
     AdminApiTrafficAnomalyDetail: {
         anomalyId: string;
     };
 
-    // Monitoring khác
+    // =========================
+    // SECURITY
+    // =========================
+
     AdminSecurityCenter: undefined;
+
     AdminSecurityEventDetail: {
         eventId: string;
     };
 
     AdminSystemLogs: undefined;
 
+    // =========================
+    // TRACING
+    // =========================
+
     AdminTracing: undefined;
+
     AdminTraceDetail: {
         traceId: string;
     };
 
+    // =========================
+    // TOPOLOGY
+    // =========================
 
     AdminTopology: undefined;
 
@@ -200,21 +252,34 @@ export type AdminStackParamList = {
         connectionId: string;
     };
 
+    // =========================
+    // DEPENDENCY ANALYSIS
+    // =========================
+
     AdminServiceDependencyAnalysis: undefined;
+
     AdminServiceDependencyAnalysisDetail: {
         dependencyId: string;
     };
+
     AdminDependencyBusinessImpactDetail: {
         impactId: string;
     };
 
+    // =========================
+    // NETWORK MONITORING
+    // =========================
+
     AdminNetworkMonitoring: undefined;
+
     AdminNetworkNodeDetail: {
         nodeId: string;
     };
+
     AdminNetworkConnectionDetail: {
         connectionId: string;
     };
+
     AdminNetworkIssueDetail: {
         issueId: string;
     };
@@ -237,86 +302,140 @@ export type AdminStackParamList = {
         slowLogId: string;
     };
 
+    // =========================
+    // DATABASE MONITORING
+    // =========================
+
     AdminDatabasePerformance: undefined;
+
     AdminDatabaseInstanceDetail: {
         databaseId: string;
     };
+
     AdminDatabaseSlowQueryDetail: {
         queryId: string;
     };
+
     AdminDatabaseTableDetail: {
         tableId: string;
     };
 
+    // =========================
+    // GATEWAY SECURITY
+    // =========================
+
     AdminGatewaySecurity: undefined;
+
     AdminGatewaySecurityEventDetail: {
         eventId: string;
     };
+
+    // =========================
+    // ALERT
+    // =========================
 
     AdminAlertDetail: {
         alertId: string;
     };
 
+    // =========================
+    // ADMIN PROFILE
+    // =========================
 
     AdminProfile: undefined;
+
     AdminProfileEdit: undefined;
 
     AdminLoginActivity: undefined;
+
     AdminLoginActivityDetail: {
         activityId: string;
     };
 
+    // =========================
+    // SYSTEM NOTIFICATION
+    // =========================
+
     AdminSystemNotifications: undefined;
+
     AdminSystemNotificationDetail: {
         notificationId: string;
     };
+
     AdminSystemNotificationForm: {
         notificationId?: string;
     };
 
+    // =========================
+    // MAINTENANCE
+    // =========================
 
     AdminMaintenance: undefined;
+
     AdminMaintenanceForm: {
         immediate?: boolean;
     };
+
     AdminMaintenanceHistory: undefined;
 
+    // =========================
+    // AUDIT LOG
+    // =========================
 
     AdminAuditLog: undefined;
+
     AdminAuditLogDetail: {
         auditId: string;
     };
 
-
     // =========================
     // MORE - BUSINESS CONFIG
     // =========================
+
     AdminBusinessConfig: undefined;
+
     AdminBookingConfig: undefined;
+
     AdminPaymentConfig: undefined;
+
     AdminRefundConfig: undefined;
+
     AdminPlatformFeeConfig: undefined;
+
     AdminReputationConfig: undefined;
+
     AdminReputationRuleForm: {
         ruleId?: string;
     };
 
     AdminHelp: undefined;
+
     AdminHelpDetail: {
         topicId: string;
     };
+
     AdminAboutOcean: undefined;
 
     AdminConfigHistory: undefined;
+
     AdminConfigHistoryDetail: {
         historyId: string;
     };
 
-    // ==== AI Moderation Config ===
+    // =========================
+    // AI MODERATION CONFIG
+    // =========================
+
     AdminAiModerationConfig: undefined;
+
     AdminAiTextModerationConfig: undefined;
+
     AdminAiImageModerationConfig: undefined;
 };
+
+// =====================================================
+// PROVIDER
+// =====================================================
 
 export type ProviderStackParamList = {
     ProviderHome: undefined;
@@ -329,6 +448,10 @@ export type ProviderStackParamList = {
     ProviderProfile: undefined;
 };
 
+// =====================================================
+// STAFF
+// =====================================================
+
 export type StaffStackParamList = {
     StaffHome: undefined;
     StaffOrders: undefined;
@@ -338,13 +461,165 @@ export type StaffStackParamList = {
     StaffProfile: undefined;
 };
 
-export type UserStackParamList = {
+// =====================================================
+// USER TABS
+// =====================================================
+
+export type UserTabParamList = {
     UserHome: undefined;
-    UserSearch: undefined;
+
+    UserServices: undefined;
+
     UserBookings: undefined;
-    UserMessages: undefined;
+
+    UserMessages:
+    | {
+        openedRoomId?: number;
+    }
+    | undefined;
+
     UserProfile: undefined;
 };
+
+// =====================================================
+// USER TABS STACK PARAMS
+// =====================================================
+
+export type UserTabsStackParams =
+    | {
+        openProfileDrawer?: boolean;
+    }
+    | NavigatorScreenParams<UserTabParamList>
+    | undefined;
+
+// =====================================================
+// USER STACK
+// =====================================================
+
+export type UserStackParamList = {
+    // -------------------------------------------------
+    // MAIN USER TABS
+    // -------------------------------------------------
+
+    UserTabs: UserTabsStackParams;
+
+    // -------------------------------------------------
+    // SEARCH
+    // -------------------------------------------------
+
+    UserSearch:
+    | {
+        keyword?: string;
+        categoryId?: number;
+        provinceCode?: string;
+        communeCode?: string;
+    }
+    | undefined;
+
+    // -------------------------------------------------
+    // SERVICE DETAIL
+    // -------------------------------------------------
+
+    UserServiceDetail: {
+        serviceId: number;
+    };
+
+    // -------------------------------------------------
+    // PROVIDER STORE
+    // -------------------------------------------------
+
+    UserProviderStore: {
+        profileId: number;
+    };
+
+    // -------------------------------------------------
+    // BOOKING
+    // -------------------------------------------------
+
+    UserBookingCreate: {
+        serviceId: number;
+
+        serviceName: string;
+
+        serviceImage?: string;
+
+        providerId: number;
+
+        providerName?: string;
+
+        packageId: number;
+
+        packageName: string;
+
+        packageDescription?: string;
+
+        packagePrice: number;
+
+        finalPrice: number;
+
+        hasDiscount?: boolean;
+
+        discountScope?: string | null;
+
+        discountType?: string | null;
+
+        discountValue?: number | null;
+
+        discountAmount?: number | null;
+
+        serviceCategoryName?: string;
+
+        durationMinutes?: number;
+
+        note?: string;
+    };
+
+    // -------------------------------------------------
+    // PROFILE
+    // -------------------------------------------------
+
+    UserProfileDetail: undefined;
+
+    UserFavorites: undefined;
+
+    UserAccountStatus: undefined;
+
+    UserStatistics: undefined;
+
+    UserViolations: undefined;
+
+    UserRefunds: undefined;
+
+    // -------------------------------------------------
+    // CHAT ROOM
+    // -------------------------------------------------
+
+    UserChatRoom: {
+        roomId: number;
+
+        roomName?: string | null;
+
+        roomType?: string | null;
+
+        avatarUrl?: string | null;
+
+        providerName?: string | null;
+
+        providerAvatarUrl?: string | null;
+
+        providerType?: string | null;
+
+        targetUserId?: number | null;
+
+        targetStatus?: string | null;
+
+        bookingChatClosed?: boolean | null;
+    };
+};
+
+// =====================================================
+// PUBLIC ROUTE NAME
+// =====================================================
 
 export type PublicRouteName =
     keyof PublicStackParamList;

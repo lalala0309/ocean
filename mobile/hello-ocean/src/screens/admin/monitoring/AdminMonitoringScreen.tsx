@@ -235,11 +235,11 @@ export default function AdminMonitoringScreen() {
                             description="Phân tích nguyên nhân gốc từ service, traffic, trace và log"
                             icon={SearchCode}
                             showDivider={false}
-                            onPress={() => {
-                                navigation.navigate(
-                                    "AdminRca",
-                                );
-                            }}
+                        // onPress={() => {
+                        //     navigation.navigate(
+                        //         "AdminRca",
+                        //     );
+                        // }}
                         />
                     </View>
                 </AdminSection>

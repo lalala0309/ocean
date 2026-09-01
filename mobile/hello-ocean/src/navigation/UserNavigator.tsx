@@ -2,7 +2,21 @@ import {
     createNativeStackNavigator,
 } from "@react-navigation/native-stack";
 
-import UserHomeScreen from "../screens/user/UserHomeScreen";
+import BookingPageScreen from "../screens/user/BookingPageScreen";
+import UserAccountStatusScreen from "../screens/user/UserAccountStatusScreen";
+import UserFavoritesScreen from "../screens/user/UserFavoritesScreen";
+import UserProfileScreen from "../screens/user/UserProfileScreen";
+import UserProviderStoreScreen from "../screens/user/UserProviderStoreScreen";
+import UserRefundsScreen from "../screens/user/UserRefundsScreen";
+import UserSearchScreen from "../screens/user/UserSearchScreen";
+import UserServiceDetailScreen from "../screens/user/UserServiceDetailScreen";
+import UserStatisticsScreen from "../screens/user/UserStatisticsScreen";
+import UserViolationsScreen from "../screens/user/UserViolationsScreen";
+
+import UserChatRoomScreen from "../screens/user/UserChatRoomScreen";
+
+import UserTabNavigator from "./UserTabNavigator";
+
 import type {
     UserStackParamList,
 } from "./types";
@@ -13,9 +27,10 @@ const Stack =
 export default function UserNavigator() {
     return (
         <Stack.Navigator
-            initialRouteName="UserHome"
+            initialRouteName="UserTabs"
             screenOptions={{
                 headerShown: false,
+
                 contentStyle: {
                     backgroundColor:
                         "#FFFFFF",
@@ -23,8 +38,91 @@ export default function UserNavigator() {
             }}
         >
             <Stack.Screen
-                name="UserHome"
-                component={UserHomeScreen}
+                name="UserTabs"
+                component={
+                    UserTabNavigator
+                }
+            />
+
+            <Stack.Screen
+                name="UserSearch"
+                component={
+                    UserSearchScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserServiceDetail"
+                component={
+                    UserServiceDetailScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserProviderStore"
+                component={
+                    UserProviderStoreScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserBookingCreate"
+                component={
+                    BookingPageScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserProfileDetail"
+                component={
+                    UserProfileScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserFavorites"
+                component={
+                    UserFavoritesScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserAccountStatus"
+                component={
+                    UserAccountStatusScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserStatistics"
+                component={
+                    UserStatisticsScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserViolations"
+                component={
+                    UserViolationsScreen
+                }
+            />
+
+            <Stack.Screen
+                name="UserRefunds"
+                component={
+                    UserRefundsScreen
+                }
+            />
+
+            {/* ============================= */}
+            {/* CHAT ROOM */}
+            {/* ============================= */}
+
+            <Stack.Screen
+                name="UserChatRoom"
+                component={
+                    UserChatRoomScreen
+                }
             />
         </Stack.Navigator>
     );

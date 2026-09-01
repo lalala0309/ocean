@@ -1,0 +1,543 @@
+import apiClient, {
+    authHeaders,
+} from "./apiClient";
+
+import {
+    getAuthSession,
+} from "../storage/authStorage";
+
+export type MobileFile = {
+    uri: string;
+    name: string;
+    type: string;
+};
+
+const requireToken =
+    async () => {
+        const session =
+            await getAuthSession();
+
+        if (
+            !session
+                ?.accessToken
+        ) {
+            throw new Error(
+                "Người dùng chưa đăng nhập",
+            );
+        }
+
+        return session.accessToken;
+    };
+
+/**
+ * Tạo booking mới
+ */
+export const createBooking =
+    async (
+        payload: any,
+    ) => {
+        const response =
+            await apiClient.post(
+                "/api/bookings",
+                payload,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Lấy chi tiết một booking
+ */
+export const getBookingDetail =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.get(
+                `/api/bookings/${bookingId}`,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Lấy lịch sử booking của khách hàng
+ */
+export const getCustomerBookings =
+    async (
+        customerId: number,
+    ) => {
+        const response =
+            await apiClient.get(
+                `/api/bookings/customer/${customerId}`,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Lấy danh sách booking provider
+ */
+export const getProviderBookings =
+    async (
+        providerId: number,
+    ) => {
+        const response =
+            await apiClient.get(
+                `/api/bookings/provider/${providerId}`,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Lấy booking nhân viên
+ */
+export const getStaffBookings =
+    async (
+        staffUserId: number,
+    ) => {
+        const response =
+            await apiClient.get(
+                `/api/bookings/staff/${staffUserId}`,
+            );
+
+        return response.data;
+    };
+
+export const confirmBooking =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/confirm`,
+            );
+
+        return response.data;
+    };
+
+export const rejectBooking =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/reject`,
+            );
+
+        return response.data;
+    };
+
+export const cancelBooking =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/cancel`,
+            );
+
+        return response.data;
+    };
+
+export const assignStaffToBooking =
+    async (
+        bookingId: number,
+        payload: any,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/assign-staff`,
+                payload,
+            );
+
+        return response.data;
+    };
+
+export const markArriving =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/arriving`,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Người thực hiện báo đã đến nơi.
+ */
+export const confirmArrival =
+    async (
+        bookingId: number,
+    ) => {
+        if (
+            bookingId ===
+                undefined ||
+            bookingId ===
+                null
+        ) {
+            throw new Error(
+                "bookingId không hợp lệ",
+            );
+        }
+
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.put(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/confirm-arrival`,
+                null,
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+/**
+ * Bắt đầu thực hiện dịch vụ
+ */
+export const startBooking =
+    async (
+        bookingId: number,
+    ) => {
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/start`,
+                null,
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+/**
+ * Upload một ảnh hoàn thành
+ */
+export const uploadCompletionImage =
+    async (
+        bookingId: number,
+        file: MobileFile,
+    ) => {
+        const formData =
+            new FormData();
+
+        formData.append(
+            "image",
+            file as any,
+        );
+
+        const response =
+            await apiClient.post(
+                `/api/bookings/${bookingId}/completion-image`,
+                formData,
+                {
+                    headers: {
+                        "Content-Type":
+                            "multipart/form-data",
+                    },
+                },
+            );
+
+        return response.data;
+    };
+
+export const requestCompletion =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/request-completion`,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Hoàn thành kèm nhiều ảnh
+ */
+export const requestCompleteBooking =
+    async (
+        bookingId: number,
+        staffId:
+            | number
+            | null,
+        files:
+            MobileFile[] = [],
+    ) => {
+        const formData =
+            new FormData();
+
+        if (
+            staffId !==
+                undefined &&
+            staffId !==
+                null
+        ) {
+            formData.append(
+                "staffId",
+                String(
+                    staffId,
+                ),
+            );
+        }
+
+        files.forEach(
+            (file) => {
+                formData.append(
+                    "images",
+                    file as any,
+                );
+            },
+        );
+
+        const response =
+            await apiClient.post(
+                `/api/bookings/${bookingId}/complete-request`,
+                formData,
+                {
+                    headers: {
+                        "Content-Type":
+                            "multipart/form-data",
+                    },
+                },
+            );
+
+        return response.data;
+    };
+
+export const customerConfirmComplete =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/customer-confirm-complete`,
+            );
+
+        return response.data;
+    };
+
+export const confirmCompletion =
+    async (
+        bookingId: number,
+    ) => {
+        const response =
+            await apiClient.put(
+                `/api/bookings/${bookingId}/confirm-completion`,
+            );
+
+        return response.data;
+    };
+
+export const getBookingCallAccess =
+    async (
+        bookingId: number,
+    ) => {
+        if (
+            bookingId ===
+                undefined ||
+            bookingId ===
+                null
+        ) {
+            throw new Error(
+                "bookingId không hợp lệ",
+            );
+        }
+
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.get(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/call-access`,
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+export const customerConfirmMet =
+    async (
+        bookingId: number,
+    ) => {
+        if (
+            !bookingId
+        ) {
+            throw new Error(
+                "Thiếu bookingId",
+            );
+        }
+
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.put(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/customer-confirm-met`,
+                null,
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+export const resolveArrivalNoShow =
+    async (
+        bookingId: number,
+        resolutionType:
+            string,
+    ) => {
+        if (
+            !bookingId
+        ) {
+            throw new Error(
+                "Thiếu bookingId",
+            );
+        }
+
+        if (
+            !resolutionType
+        ) {
+            throw new Error(
+                "Thiếu lý do xử lý",
+            );
+        }
+
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.post(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/arrival/resolve`,
+                {
+                    resolutionType,
+                },
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+export const customerCancelDuringWaiting =
+    async (
+        bookingId: number,
+    ) => {
+        if (
+            bookingId ===
+                undefined ||
+            bookingId ===
+                null
+        ) {
+            throw new Error(
+                "bookingId không hợp lệ",
+            );
+        }
+
+        const token =
+            await requireToken();
+
+        const response =
+            await apiClient.put(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/arrival/customer-cancel`,
+                null,
+                {
+                    headers:
+                        authHeaders(
+                            token,
+                        ),
+                },
+            );
+
+        return response.data;
+    };
+
+export const getCustomerReputation =
+    async (
+        customerId: number,
+    ) => {
+        if (
+            !customerId
+        ) {
+            throw new Error(
+                "Thiếu customerId",
+            );
+        }
+
+        const response =
+            await apiClient.get(
+                `/api/auth/internal/customers/${Number(
+                    customerId,
+                )}/reputation`,
+            );
+
+        return response.data;
+    };
+
+export const getPaymentQrByBookingId =
+    async (
+        bookingId: number,
+    ) => {
+        if (
+            bookingId ===
+                undefined ||
+            bookingId ===
+                null
+        ) {
+            throw new Error(
+                "bookingId không hợp lệ",
+            );
+        }
+
+        const response =
+            await apiClient.get(
+                `/api/bookings/${Number(
+                    bookingId,
+                )}/payment/qr`,
+            );
+
+        return response.data;
+    };

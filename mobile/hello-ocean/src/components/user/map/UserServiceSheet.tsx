@@ -1,0 +1,933 @@
+import {
+    Briefcase,
+    CheckCircle2,
+    ChevronUp,
+    Compass,
+    MapPin,
+    Maximize2,
+    Minimize2,
+    Search,
+    Star,
+    UserRound,
+} from "lucide-react-native";
+
+import {
+    useEffect,
+    useRef,
+    useState,
+} from "react";
+
+import {
+    Animated,
+    Dimensions,
+    Image,
+    PanResponder,
+    Pressable,
+    ScrollView,
+    Text,
+    View,
+} from "react-native";
+
+import MobileServiceCard from "../MobileServiceCard";
+
+// =====================================================
+// CONSTANT
+// =====================================================
+
+const SCREEN_HEIGHT =
+    Dimensions.get(
+        "window",
+    ).height;
+
+const COLLAPSED_HEIGHT =
+    72;
+
+const HALF_HEIGHT =
+    SCREEN_HEIGHT *
+    0.46;
+
+const EXPANDED_HEIGHT =
+    SCREEN_HEIGHT *
+    0.78;
+
+const FULL_HEIGHT =
+    SCREEN_HEIGHT *
+    0.91;
+
+const DEFAULT_AVATAR =
+    "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+
+// =====================================================
+// PROPS
+// =====================================================
+
+type Props = {
+    hasSearched: boolean;
+    isSearching: boolean;
+
+    providers?: any[];
+    services?: any[];
+
+    selectedItem?: any;
+
+    radiusKm:
+        | string
+        | number;
+
+    priceRange: string;
+
+    onSelectCard?: (
+        item: any,
+    ) => void;
+
+    onServicePress?: (
+        service: any,
+    ) => void;
+};
+
+// =====================================================
+// COMPONENT
+// =====================================================
+
+export default function UserServiceSheet({
+    hasSearched,
+    isSearching,
+
+    providers = [],
+    services = [],
+
+    selectedItem,
+
+    radiusKm,
+    priceRange,
+
+    onSelectCard,
+    onServicePress,
+}: Props) {
+    const [
+        activeTab,
+        setActiveTab,
+    ] =
+        useState<
+            "providers" |
+            "services"
+        >(
+            "providers",
+        );
+
+    const [
+        fullscreen,
+        setFullscreen,
+    ] =
+        useState(false);
+
+    const sheetHeight =
+        useRef(
+            new Animated.Value(
+                COLLAPSED_HEIGHT,
+            ),
+        ).current;
+
+    const currentHeight =
+        useRef(
+            COLLAPSED_HEIGHT,
+        );
+
+    const dragStart =
+        useRef(
+            COLLAPSED_HEIGHT,
+        );
+
+    // =================================================
+    // HEIGHT LISTENER
+    // =================================================
+
+    useEffect(() => {
+        const id =
+            sheetHeight.addListener(
+                ({
+                    value,
+                }) => {
+                    currentHeight.current =
+                        value;
+                },
+            );
+
+        return () =>
+            sheetHeight.removeListener(
+                id,
+            );
+    }, [
+        sheetHeight,
+    ]);
+
+    // =================================================
+    // SEARCH RESULT -> HALF
+    // =================================================
+
+    useEffect(() => {
+        if (
+            hasSearched &&
+            !isSearching
+        ) {
+            setFullscreen(
+                false,
+            );
+
+            Animated.spring(
+                sheetHeight,
+                {
+                    toValue:
+                        HALF_HEIGHT,
+
+                    useNativeDriver:
+                        false,
+                },
+            ).start();
+
+            if (
+                providers.length >
+                0
+            ) {
+                setActiveTab(
+                    "providers",
+                );
+            } else if (
+                services.length >
+                0
+            ) {
+                setActiveTab(
+                    "services",
+                );
+            }
+        }
+    }, [
+        hasSearched,
+        isSearching,
+        providers.length,
+        services.length,
+        sheetHeight,
+    ]);
+
+    // =================================================
+    // SEARCHING
+    // =================================================
+
+    useEffect(() => {
+        if (
+            !isSearching
+        ) {
+            return;
+        }
+
+        setFullscreen(
+            false,
+        );
+
+        Animated.spring(
+            sheetHeight,
+            {
+                toValue:
+                    COLLAPSED_HEIGHT,
+
+                useNativeDriver:
+                    false,
+            },
+        ).start();
+    }, [
+        isSearching,
+        sheetHeight,
+    ]);
+
+    // =================================================
+    // SNAP
+    // =================================================
+
+    const snapTo =
+        (
+            value: number,
+        ) => {
+            Animated.spring(
+                sheetHeight,
+                {
+                    toValue:
+                        value,
+
+                    useNativeDriver:
+                        false,
+
+                    damping:
+                        20,
+
+                    stiffness:
+                        180,
+                },
+            ).start();
+        };
+
+    // =================================================
+    // DRAG
+    // =================================================
+
+    const panResponder =
+        useRef(
+            PanResponder.create(
+                {
+                    onStartShouldSetPanResponder:
+                        () =>
+                            !fullscreen,
+
+                    onMoveShouldSetPanResponder:
+                        (
+                            _,
+                            gesture,
+                        ) =>
+                            !fullscreen &&
+                            Math.abs(
+                                gesture.dy,
+                            ) >
+                                3,
+
+                    onPanResponderGrant:
+                        () => {
+                            dragStart.current =
+                                currentHeight.current;
+                        },
+
+                    onPanResponderMove:
+                        (
+                            _,
+                            gesture,
+                        ) => {
+                            if (
+                                fullscreen
+                            ) {
+                                return;
+                            }
+
+                            const next =
+                                dragStart.current -
+                                gesture.dy;
+
+                            sheetHeight.setValue(
+                                Math.max(
+                                    COLLAPSED_HEIGHT,
+                                    Math.min(
+                                        EXPANDED_HEIGHT,
+                                        next,
+                                    ),
+                                ),
+                            );
+                        },
+
+                    onPanResponderRelease:
+                        () => {
+                            const value =
+                                currentHeight.current;
+
+                            const snaps =
+                                [
+                                    COLLAPSED_HEIGHT,
+
+                                    ...(hasSearched
+                                        ? [
+                                              HALF_HEIGHT,
+                                              EXPANDED_HEIGHT,
+                                          ]
+                                        : []),
+                                ];
+
+                            const nearest =
+                                snaps.reduce(
+                                    (
+                                        best,
+                                        snap,
+                                    ) =>
+                                        Math.abs(
+                                            value -
+                                                snap,
+                                        ) <
+                                        Math.abs(
+                                            value -
+                                                best,
+                                        )
+                                            ? snap
+                                            : best,
+                                    snaps[0],
+                                );
+
+                            snapTo(
+                                nearest,
+                            );
+                        },
+                },
+            ),
+        ).current;
+
+    // =================================================
+    // TOGGLE
+    // =================================================
+
+    const toggleSheet =
+        () => {
+            if (
+                !hasSearched
+            ) {
+                return;
+            }
+
+            const value =
+                currentHeight.current;
+
+            if (
+                value <
+                HALF_HEIGHT -
+                    30
+            ) {
+                snapTo(
+                    HALF_HEIGHT,
+                );
+            } else if (
+                value <
+                EXPANDED_HEIGHT -
+                    30
+            ) {
+                snapTo(
+                    EXPANDED_HEIGHT,
+                );
+            } else {
+                snapTo(
+                    COLLAPSED_HEIGHT,
+                );
+            }
+        };
+
+    // =================================================
+    // FULLSCREEN
+    // =================================================
+
+    const openFullscreen =
+        () => {
+            setFullscreen(
+                true,
+            );
+
+            snapTo(
+                FULL_HEIGHT,
+            );
+        };
+
+    const closeFullscreen =
+        () => {
+            setFullscreen(
+                false,
+            );
+
+            snapTo(
+                HALF_HEIGHT,
+            );
+        };
+
+    // =================================================
+    // PRICE LABEL
+    // =================================================
+
+    const priceLabel =
+        priceRange ===
+        "low"
+            ? "Dưới 150k"
+            : priceRange ===
+                "mid"
+              ? "150k - 300k"
+              : priceRange ===
+                  "high"
+                ? "Trên 300k"
+                : "Mọi giá";
+
+    return (
+        <Animated.View
+            style={{
+                height:
+                    sheetHeight,
+            }}
+            className="absolute bottom-0 left-0 right-0 overflow-hidden rounded-t-[26px] border-t border-[#CBD9E6] bg-white shadow-2xl"
+        >
+            {/* ================================= */}
+            {/* DRAG HEADER */}
+            {/* ================================= */}
+
+            <View
+                {...panResponder.panHandlers}
+                className="border-b border-slate-100 bg-white px-3 pb-2 pt-2"
+            >
+                <View className="flex-row items-center">
+                    <Pressable
+                        onPress={
+                            toggleSheet
+                        }
+                        className="flex-1 items-center"
+                    >
+                        {!fullscreen && (
+                            <View className="mb-1 h-1 w-10 rounded-full bg-slate-300" />
+                        )}
+
+                        <View className="flex-row items-center">
+                            <ChevronUp
+                                size={
+                                    13
+                                }
+                                color="#587C8D"
+                            />
+
+                            <Text className="ml-1 text-[11px] font-semibold text-[#587C8D]">
+                                {isSearching
+                                    ? "Đang quét..."
+                                    : fullscreen
+                                      ? "Toàn màn hình"
+                                      : "Xem kết quả"}
+                            </Text>
+                        </View>
+                    </Pressable>
+
+                    <Pressable
+                        onPress={
+                            fullscreen
+                                ? closeFullscreen
+                                : openFullscreen
+                        }
+                        className="h-8 w-8 items-center justify-center rounded-lg active:bg-slate-100"
+                    >
+                        {fullscreen ? (
+                            <Minimize2
+                                size={
+                                    16
+                                }
+                                color="#587C8D"
+                            />
+                        ) : (
+                            <Maximize2
+                                size={
+                                    16
+                                }
+                                color="#587C8D"
+                            />
+                        )}
+                    </Pressable>
+                </View>
+            </View>
+
+            {/* ================================= */}
+            {/* TABS */}
+            {/* ================================= */}
+
+            <View className="flex-row items-center border-b border-[#CBD9E6] bg-[#F5EFEB]/40 px-3 py-2">
+                <Pressable
+                    onPress={() =>
+                        setActiveTab(
+                            "providers",
+                        )
+                    }
+                    className={`flex-row items-center rounded-xl px-3 py-2 ${
+                        activeTab ===
+                        "providers"
+                            ? "bg-[#2F416D]"
+                            : "border border-[#CBD9E6] bg-white"
+                    }`}
+                >
+                    <UserRound
+                        size={
+                            13
+                        }
+                        color={
+                            activeTab ===
+                            "providers"
+                                ? "#FFFFFF"
+                                : "#587C8D"
+                        }
+                    />
+
+                    <Text
+                        className={`ml-1.5 text-[11px] font-semibold ${
+                            activeTab ===
+                            "providers"
+                                ? "text-white"
+                                : "text-[#587C8D]"
+                        }`}
+                    >
+                        Nhà cung cấp (
+                        {
+                            providers.length
+                        }
+                        )
+                    </Text>
+                </Pressable>
+
+                <Pressable
+                    onPress={() =>
+                        setActiveTab(
+                            "services",
+                        )
+                    }
+                    className={`ml-2 flex-row items-center rounded-xl px-3 py-2 ${
+                        activeTab ===
+                        "services"
+                            ? "bg-[#2F416D]"
+                            : "border border-[#CBD9E6] bg-white"
+                    }`}
+                >
+                    <Briefcase
+                        size={
+                            13
+                        }
+                        color={
+                            activeTab ===
+                            "services"
+                                ? "#FFFFFF"
+                                : "#587C8D"
+                        }
+                    />
+
+                    <Text
+                        className={`ml-1.5 text-[11px] font-semibold ${
+                            activeTab ===
+                            "services"
+                                ? "text-white"
+                                : "text-[#587C8D]"
+                        }`}
+                    >
+                        Dịch vụ (
+                        {
+                            services.length
+                        }
+                        )
+                    </Text>
+                </Pressable>
+
+                <View className="ml-auto rounded-lg border border-[#CBD9E6] bg-white px-2 py-1.5">
+                    <Text className="text-[9px] font-semibold text-[#587C8D]">
+                        {radiusKm}
+                        km ·{" "}
+                        {
+                            priceLabel
+                        }
+                    </Text>
+                </View>
+            </View>
+
+            {/* ================================= */}
+            {/* CONTENT */}
+            {/* ================================= */}
+
+            <View className="flex-1 bg-[#F8FAFC]">
+                {!hasSearched ? (
+                    <StartState />
+                ) : isSearching ? (
+                    <LoadingState />
+                ) : activeTab ===
+                  "providers" ? (
+                    providers.length ===
+                    0 ? (
+                        <EmptyState />
+                    ) : (
+                        <ScrollView
+                            showsVerticalScrollIndicator={
+                                false
+                            }
+                            contentContainerStyle={{
+                                padding:
+                                    12,
+
+                                paddingBottom:
+                                    35,
+                            }}
+                        >
+                            {providers.map(
+                                (
+                                    provider,
+                                ) => (
+                                    <ProviderCard
+                                        key={
+                                            provider.providerId ??
+                                            provider.id
+                                        }
+                                        provider={
+                                            provider
+                                        }
+                                        selected={
+                                            selectedItem?.providerId ===
+                                                provider.providerId ||
+                                            selectedItem?.id ===
+                                                provider.id
+                                        }
+                                        onPress={() =>
+                                            onSelectCard?.(
+                                                provider,
+                                            )
+                                        }
+                                    />
+                                ),
+                            )}
+                        </ScrollView>
+                    )
+                ) : services.length ===
+                  0 ? (
+                    <EmptyState message="Chưa có dịch vụ phù hợp với bộ lọc." />
+                ) : (
+                    <ScrollView
+                        showsVerticalScrollIndicator={
+                            false
+                        }
+                        contentContainerStyle={{
+                            padding:
+                                12,
+
+                            paddingBottom:
+                                35,
+                        }}
+                    >
+                        {services.map(
+                            (
+                                service,
+                            ) => (
+                                <View
+                                    key={`${service.providerId}-${service.serviceId}`}
+                                    className="mb-3"
+                                >
+                                    <MobileServiceCard
+                                        item={
+                                            service
+                                        }
+                                        onPress={() =>
+                                            onServicePress?.(
+                                                service,
+                                            )
+                                        }
+                                        onBookNow={() =>
+                                            onServicePress?.(
+                                                service,
+                                            )
+                                        }
+                                    />
+                                </View>
+                            ),
+                        )}
+                    </ScrollView>
+                )}
+            </View>
+        </Animated.View>
+    );
+}
+
+// =====================================================
+// PROVIDER CARD
+// =====================================================
+
+function ProviderCard({
+    provider,
+    selected,
+    onPress,
+}: any) {
+    const price =
+        Number(
+            provider.priceMin ??
+                provider.minPrice ??
+                0,
+        );
+
+    const rating =
+        Number(
+            provider.rating ??
+                provider.ratingAvg ??
+                0,
+        );
+
+    const distance =
+        Number(
+            provider.distance ??
+                provider.distanceKm ??
+                0,
+        );
+
+    return (
+        <Pressable
+            onPress={
+                onPress
+            }
+            className={`mb-3 rounded-2xl border bg-white p-4 ${
+                selected
+                    ? "border-[#2F416D]"
+                    : "border-[#E2E8F0]"
+            }`}
+        >
+            <View className="flex-row">
+                <Image
+                    source={{
+                        uri:
+                            provider.avatar ||
+                            provider.avatarUrl ||
+                            DEFAULT_AVATAR,
+                    }}
+                    className="h-12 w-12 rounded-full border border-[#CBD9E6]"
+                />
+
+                <View className="ml-3 flex-1">
+                    <View className="flex-row items-center">
+                        <Text
+                            numberOfLines={
+                                1
+                            }
+                            className="flex-1 text-[13px] font-semibold text-[#2F416D]"
+                        >
+                            {provider.name ||
+                                provider.shopName ||
+                                "Nhà cung cấp"}
+                        </Text>
+
+                        {provider.verified && (
+                            <CheckCircle2
+                                size={
+                                    13
+                                }
+                                color="#10B981"
+                            />
+                        )}
+                    </View>
+
+                    <Text className="mt-0.5 text-[10px] text-slate-400">
+                        {provider.isOpen
+                            ? "Đang mở cửa"
+                            : "Đang đóng cửa"}
+                    </Text>
+
+                    <View className="mt-1 flex-row items-center">
+                        <MapPin
+                            size={
+                                10
+                            }
+                            color="#587C8D"
+                        />
+
+                        <Text
+                            numberOfLines={
+                                1
+                            }
+                            className="ml-1 flex-1 text-[10px] text-[#587C8D]"
+                        >
+                            {provider.address ||
+                                "Nhà cung cấp dịch vụ"}
+                        </Text>
+                    </View>
+                </View>
+            </View>
+
+            <View className="mt-3 flex-row items-center border-t border-slate-100 pt-3">
+                <Text className="text-[10px] text-[#64748B]">
+                    Cách{" "}
+                    <Text className="font-semibold text-[#2F416D]">
+                        {distance.toFixed(
+                            2,
+                        )}{" "}
+                        km
+                    </Text>
+                </Text>
+
+                <View className="ml-auto flex-row items-center">
+                    <Star
+                        size={
+                            11
+                        }
+                        color="#F59E0B"
+                        fill="#F59E0B"
+                    />
+
+                    <Text className="ml-1 text-[10px] font-semibold text-[#475569]">
+                        {rating.toFixed(
+                            1,
+                        )}
+                    </Text>
+
+                    <Text className="ml-3 text-[11px] font-semibold text-[#2F416D]">
+                        Từ{" "}
+                        {price.toLocaleString(
+                            "vi-VN",
+                        )}
+                        đ
+                    </Text>
+                </View>
+            </View>
+        </Pressable>
+    );
+}
+
+// =====================================================
+// STATES
+// =====================================================
+
+function StartState() {
+    return (
+        <View className="flex-1 items-center justify-center px-5">
+            <View className="h-14 w-14 items-center justify-center rounded-full bg-[#F5EFEB]">
+                <Compass
+                    size={
+                        27
+                    }
+                    color="#2F416D"
+                />
+            </View>
+
+            <Text className="mt-3 text-[12px] font-semibold text-[#2F416D]">
+                Bắt đầu tìm kiếm dịch vụ
+            </Text>
+
+            <Text className="mt-1 text-center text-[10px] leading-4 text-[#587C8D]">
+                Chọn bộ lọc và nhấn
+                Tìm kiếm để tìm dịch
+                vụ gần bạn.
+            </Text>
+        </View>
+    );
+}
+
+function LoadingState() {
+    return (
+        <View className="flex-1 items-center justify-center">
+            <Compass
+                size={
+                    30
+                }
+                color="#587C8D"
+            />
+
+            <Text className="mt-3 text-[11px] font-semibold text-[#587C8D]">
+                Đang quét radar...
+            </Text>
+        </View>
+    );
+}
+
+function EmptyState({
+    message =
+        "Không tìm thấy kết quả phù hợp.",
+}: {
+    message?: string;
+}) {
+    return (
+        <View className="flex-1 items-center justify-center px-5">
+            <Search
+                size={
+                    28
+                }
+                color="#94A3B8"
+            />
+
+            <Text className="mt-3 text-[11px] font-semibold text-[#64748B]">
+                {message}
+            </Text>
+
+            <Text className="mt-1 text-[9px] text-slate-400">
+                Thử mở rộng bán kính
+                hoặc thay đổi bộ lọc.
+            </Text>
+        </View>
+    );
+}
