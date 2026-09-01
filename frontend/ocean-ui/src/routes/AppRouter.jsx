@@ -118,36 +118,6 @@ const AppRouter = () => {
                 {/* =========================
                     USER
                 ========================= */}
-
-<<<<<<< HEAD
-                <Route path="/user" element={<UserLayout />}>
-                    <Route index element={<UserHome />} />
-                    <Route path="booking-map" element={<BookingMap />} />
-                    <Route path="booking-history" element={<BookingHistory />} />
-                    <Route path="favorites" element={<Favorites />} />
-                    <Route path="profile" element={<UserProfile />} />
-                    <Route path="chat" element={<Chat />} />
-                    <Route path="service/:id" element={<ServiceDetail />} />
-                    <Route path="search-result" element={<SearchResult />} />
-                    <Route path="provider-store/:profileId" element={<ProviderDetailPage />} />
-                    <Route path="booking/:id" element={<BookingPage />} />
-                    <Route path="booking-detail/:bookingId" element={<BookingDetailPage />} />
-                    <Route path="provider-store/:profileId/service/:serviceId" element={<ServiceDetail />} />
-                </Route>
-
-                <Route path="/admin" element={<AdminLayout />}>
-                    <Route index element={<DashboardManagement />} />
-                    <Route path="providers" element={<ProvidersPage />} />
-                    <Route path="business/providers/:providerId" element={<ProviderDetailPage />} />
-                    <Route path="business/providers/:providerId/categories/:categoryId" element={<ProviderCategoryServicesPage />} />
-                    <Route path="business/providers/:providerId/services/:serviceId" element={<ProviderServiceDetailPage />} />
-                    <Route path="users" element={<UserManagement />} />
-                    <Route path="services" element={<ServiceCategoryManagement />} />
-                    <Route path="approvals" element={<ProviderApproval />} />
-                    <Route path="complaints" element={<ComplaintManagement />} />
-                    <Route path="moderation-test" element={<ModerationTest />} />
-                    <Route path="refunds" element={<PaymentRefundManagement />} />
-=======
                 <Route
                     path="/user"
                     element={<UserLayout />}
@@ -158,7 +128,6 @@ const AppRouter = () => {
                     />
 
                     {/* XEM TẤT CẢ THEO NHÓM */}
-
                     <Route
                         path="services/group/:categoryKey"
                         element={<ServiceGroupPage />}
@@ -201,7 +170,7 @@ const AppRouter = () => {
 
                     <Route
                         path="provider-store/:profileId"
-                        element={<ProviderStore />}
+                        element={<ProviderDetailPage />}
                     />
 
                     <Route
@@ -234,6 +203,26 @@ const AppRouter = () => {
                     />
 
                     <Route
+                        path="providers"
+                        element={<ProvidersPage />}
+                    />
+
+                    <Route
+                        path="business/providers/:providerId"
+                        element={<ProviderDetailPage />}
+                    />
+
+                    <Route
+                        path="business/providers/:providerId/categories/:categoryId"
+                        element={<ProviderCategoryServicesPage />}
+                    />
+
+                    <Route
+                        path="business/providers/:providerId/services/:serviceId"
+                        element={<ProviderServiceDetailPage />}
+                    />
+
+                    <Route
                         path="users"
                         element={<UserManagement />}
                     />
@@ -262,8 +251,8 @@ const AppRouter = () => {
                         path="refunds"
                         element={<PaymentRefundManagement />}
                     />
->>>>>>> origin/ThaoVy
                 </Route>
+
 
                 {/* =========================
                     PROVIDER
@@ -368,7 +357,7 @@ const AppRouter = () => {
                     />
                 </Route>
             </Routes>
-        </BrowserRouter>
+        </BrowserRouter >
     );
 };
 
