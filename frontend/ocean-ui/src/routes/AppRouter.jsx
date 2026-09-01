@@ -1,10 +1,15 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import {
+    BrowserRouter,
+    Route,
+    Routes,
+} from "react-router-dom";
 
 import AdminLayout from "../layouts/AdminLayout";
 import ProviderLayout from "../layouts/ProviderLayout";
 import PublicLayout from "../layouts/PublicLayout";
 import StaffLayout from "../layouts/StaffLayout";
 import UserLayout from "../layouts/UserLayout";
+
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
@@ -17,12 +22,14 @@ import Register from "../pages/public/Register";
 import Search from "../pages/public/Search";
 import ServiceCatalog from "../pages/public/ServiceCatalog";
 import ServiceRegistration from "../pages/public/ServiceRegistration";
+
 import BookingDetailPage from "../pages/user/BookingDetailPage";
 import BookingPage from "../pages/user/BookingPage";
 import Chat from "../pages/user/ChatPage";
 import Favorites from "../pages/user/Favorites";
 import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
+import ServiceGroupPage from "../pages/user/ServiceGroupPage";
 import UserProfile from "../pages/user/UserProfile";
 
 import ComplaintManagement from "../pages/admin/ComplaintManagement";
@@ -43,7 +50,9 @@ import ProviderProfile from "../pages/provider/ProviderProfile";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
+
 import RouteTestPage from "../pages/RouteTestPage";
+
 import StaffComplaints from "../pages/staff/StaffComplaints";
 import StaffDashboard from "../pages/staff/StaffDashboard";
 import StaffMessages from "../pages/staff/StaffMessages";
@@ -51,79 +60,280 @@ import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
+
 const AppRouter = () => {
     return (
         <BrowserRouter>
             <Routes>
-                <Route path="/login" element={<Login />} />
-                <Route path="/register" element={<Register />} />
-                <Route path="/forgot-password" element={<ForgotPassword />} />
-                <Route path="route-test" element={<RouteTestPage />} />
-                {/* <Route
-                    path="/user/live-map-real-test"
-                    element={<CustomerLiveMapPage />}
+                <Route
+                    path="/login"
+                    element={<Login />}
                 />
 
                 <Route
-                    path="/provider/live-map-real-test"
-                    element={<ProviderLiveMapPage />}
-                /> */}
+                    path="/register"
+                    element={<Register />}
+                />
 
-                <Route element={<PublicLayout />}>
-                    <Route path="/" element={<Index />} />
-                    <Route path="/search" element={<Search />} />
-                    <Route path="/service-catalog" element={<ServiceCatalog />} />
-                    <Route path="/service-registration" element={<ServiceRegistration />} />
+                <Route
+                    path="/forgot-password"
+                    element={<ForgotPassword />}
+                />
+
+                <Route
+                    path="/route-test"
+                    element={<RouteTestPage />}
+                />
+
+                {/* =========================
+                    PUBLIC
+                ========================= */}
+
+                <Route
+                    element={<PublicLayout />}
+                >
+                    <Route
+                        path="/"
+                        element={<Index />}
+                    />
+
+                    <Route
+                        path="/search"
+                        element={<Search />}
+                    />
+
+                    <Route
+                        path="/service-catalog"
+                        element={<ServiceCatalog />}
+                    />
+
+                    <Route
+                        path="/service-registration"
+                        element={<ServiceRegistration />}
+                    />
                 </Route>
 
+                {/* =========================
+                    USER
+                ========================= */}
 
-                <Route path="/user" element={<UserLayout />}>
-                    <Route index element={<UserHome />} />
-                    <Route path="booking-map" element={<BookingMap />} />
-                    <Route path="booking-history" element={<BookingHistory />} />
-                    <Route path="favorites" element={<Favorites />} />
-                    <Route path="profile" element={<UserProfile />} />
-                    <Route path="chat" element={<Chat />} />
-                    <Route path="service/:id" element={<ServiceDetail />} />
-                    <Route path="search-result" element={<SearchResult />} />
-                    <Route path="provider-store/:profileId" element={<ProviderStore />} />
-                    <Route path="booking/:id" element={<BookingPage />} />
-                    <Route path="booking-detail/:bookingId" element={<BookingDetailPage />} />
-                    <Route path="provider-store/:profileId/service/:serviceId" element={<ServiceDetail />} />
+                <Route
+                    path="/user"
+                    element={<UserLayout />}
+                >
+                    <Route
+                        index
+                        element={<UserHome />}
+                    />
+
+                    {/* XEM TẤT CẢ THEO NHÓM */}
+
+                    <Route
+                        path="services/group/:categoryKey"
+                        element={<ServiceGroupPage />}
+                    />
+
+                    <Route
+                        path="booking-map"
+                        element={<BookingMap />}
+                    />
+
+                    <Route
+                        path="booking-history"
+                        element={<BookingHistory />}
+                    />
+
+                    <Route
+                        path="favorites"
+                        element={<Favorites />}
+                    />
+
+                    <Route
+                        path="profile"
+                        element={<UserProfile />}
+                    />
+
+                    <Route
+                        path="chat"
+                        element={<Chat />}
+                    />
+
+                    <Route
+                        path="service/:id"
+                        element={<ServiceDetail />}
+                    />
+
+                    <Route
+                        path="search-result"
+                        element={<SearchResult />}
+                    />
+
+                    <Route
+                        path="provider-store/:profileId"
+                        element={<ProviderStore />}
+                    />
+
+                    <Route
+                        path="booking/:id"
+                        element={<BookingPage />}
+                    />
+
+                    <Route
+                        path="booking-detail/:bookingId"
+                        element={<BookingDetailPage />}
+                    />
+
+                    <Route
+                        path="provider-store/:profileId/service/:serviceId"
+                        element={<ServiceDetail />}
+                    />
                 </Route>
 
-                <Route path="/admin" element={<AdminLayout />}>
-                    <Route index element={<DashboardManagement />} />
-                    <Route path="users" element={<UserManagement />} />
-                    <Route path="services" element={<ServiceCategoryManagement />} />
-                    <Route path="approvals" element={<ProviderApproval />} />
-                    <Route path="complaints" element={<ComplaintManagement />} />
-                    <Route path="moderation-test" element={<ModerationTest />} />
-                    <Route path="refunds" element={<PaymentRefundManagement />} />
+                {/* =========================
+                    ADMIN
+                ========================= */}
+
+                <Route
+                    path="/admin"
+                    element={<AdminLayout />}
+                >
+                    <Route
+                        index
+                        element={<DashboardManagement />}
+                    />
+
+                    <Route
+                        path="users"
+                        element={<UserManagement />}
+                    />
+
+                    <Route
+                        path="services"
+                        element={<ServiceCategoryManagement />}
+                    />
+
+                    <Route
+                        path="approvals"
+                        element={<ProviderApproval />}
+                    />
+
+                    <Route
+                        path="complaints"
+                        element={<ComplaintManagement />}
+                    />
+
+                    <Route
+                        path="moderation-test"
+                        element={<ModerationTest />}
+                    />
+
+                    <Route
+                        path="refunds"
+                        element={<PaymentRefundManagement />}
+                    />
                 </Route>
 
-                <Route path="/provider" element={<ProviderLayout />}>
-                    <Route index element={<ProviderDashboard />} />
-                    <Route path="order-individual" element={<OrderConfirmationIndividual />} />
-                    <Route path="order-organization" element={<OrderConfirmationOrganization />} />
-                    <Route path="service-packages" element={<ServicePackages />} />
-                    <Route path="revenue" element={<RevenueStatistics />} />
-                    {/* <Route path="completed-orders" element={<CompletedOrders />} /> */}
-                    <Route path="messages" element={<OrganizationMessages />} />
-                    <Route path="messages-individual" element={<IndividualMessages />} />
-                    <Route path="complaints" element={<ProviderComplaints />} />
-                    <Route path="staffs" element={<ProviderStaffManagement />} />
-                    <Route path="profile" element={<ProviderProfile />} />
+                {/* =========================
+                    PROVIDER
+                ========================= */}
+
+                <Route
+                    path="/provider"
+                    element={<ProviderLayout />}
+                >
+                    <Route
+                        index
+                        element={<ProviderDashboard />}
+                    />
+
+                    <Route
+                        path="order-individual"
+                        element={<OrderConfirmationIndividual />}
+                    />
+
+                    <Route
+                        path="order-organization"
+                        element={<OrderConfirmationOrganization />}
+                    />
+
+                    <Route
+                        path="service-packages"
+                        element={<ServicePackages />}
+                    />
+
+                    <Route
+                        path="revenue"
+                        element={<RevenueStatistics />}
+                    />
+
+                    <Route
+                        path="messages"
+                        element={<OrganizationMessages />}
+                    />
+
+                    <Route
+                        path="messages-individual"
+                        element={<IndividualMessages />}
+                    />
+
+                    <Route
+                        path="complaints"
+                        element={<ProviderComplaints />}
+                    />
+
+                    <Route
+                        path="staffs"
+                        element={<ProviderStaffManagement />}
+                    />
+
+                    <Route
+                        path="profile"
+                        element={<ProviderProfile />}
+                    />
                 </Route>
 
-                <Route path="/staff" element={<StaffLayout />}>
-                    <Route index element={<StaffDashboard />} />
-                    <Route path="orders" element={<StaffOrders />} />
-                    <Route path="complaints" element={<StaffComplaints />} />
-                    <Route path="profile" element={<StaffProfile />} />
-                    <Route path="reviews" element={<StaffReviews />} />
-                    <Route path="packages" element={<StaffPackages />} />
-                    <Route path="messages" element={<StaffMessages />} />
+                {/* =========================
+                    STAFF
+                ========================= */}
+
+                <Route
+                    path="/staff"
+                    element={<StaffLayout />}
+                >
+                    <Route
+                        index
+                        element={<StaffDashboard />}
+                    />
+
+                    <Route
+                        path="orders"
+                        element={<StaffOrders />}
+                    />
+
+                    <Route
+                        path="complaints"
+                        element={<StaffComplaints />}
+                    />
+
+                    <Route
+                        path="profile"
+                        element={<StaffProfile />}
+                    />
+
+                    <Route
+                        path="reviews"
+                        element={<StaffReviews />}
+                    />
+
+                    <Route
+                        path="packages"
+                        element={<StaffPackages />}
+                    />
+
+                    <Route
+                        path="messages"
+                        element={<StaffMessages />}
+                    />
                 </Route>
             </Routes>
         </BrowserRouter>

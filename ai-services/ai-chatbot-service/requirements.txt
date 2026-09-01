@@ -1,9 +1,0 @@
-fastapi
-uvicorn
-python-dotenv
-google-genai
-pydantic
-numpy
-faiss-cpu
-pypdf
-python-docx
