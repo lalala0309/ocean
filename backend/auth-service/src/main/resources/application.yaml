@@ -1,5 +1,6 @@
 server:
   port: 8081
+  address: 0.0.0.0
 
 jwt:
   secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
@@ -56,9 +57,12 @@ app:
 
 eureka:
   client:
+    register-with-eureka: true
+    fetch-registry: true
     service-url:
       defaultZone: http://localhost:8761/eureka/
 
   instance:
     prefer-ip-address: true
+    # ip-address: 172.20.10.7
     instance-id: ${spring.application.name}:${server.port}

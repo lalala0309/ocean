@@ -8,8 +8,18 @@ import UserLayout from "../layouts/UserLayout";
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
-import ProviderStore from "../pages/user/ProviderStore";
 
+import ProviderCategoryServicesPage from "../pages/admin/business/providers/ProviderCategoryServicesPage";
+import ProviderDetailPage from "../pages/admin/business/providers/ProviderDetailPage";
+import ProviderServiceDetailPage from "../pages/admin/business/providers/ProviderServiceDetailPage";
+import ProvidersPage from "../pages/admin/business/providers/ProvidersPage";
+import ComplaintManagement from "../pages/admin/ComplaintManagement";
+import DashboardManagement from "../pages/admin/dashboard/DashboardManagement";
+import ModerationTest from "../pages/admin/ModerationTest";
+import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
+import ProviderApproval from "../pages/admin/ProviderApproval";
+import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
+import UserManagement from "../pages/admin/UserManagement";
 import ForgotPassword from "../pages/public/ForgotPassword";
 import Index from "../pages/public/Index";
 import Login from "../pages/public/Login";
@@ -24,14 +34,6 @@ import Favorites from "../pages/user/Favorites";
 import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
 import UserProfile from "../pages/user/UserProfile";
-
-import ComplaintManagement from "../pages/admin/ComplaintManagement";
-import DashboardManagement from "../pages/admin/DashboardManagement";
-import ModerationTest from "../pages/admin/ModerationTest";
-import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
-import ProviderApproval from "../pages/admin/ProviderApproval";
-import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
-import UserManagement from "../pages/admin/UserManagement";
 
 import IndividualMessages from "../pages/provider/IndividualMessages";
 import OrderConfirmationIndividual from "../pages/provider/OrderConfirmationIndividual";
@@ -86,7 +88,7 @@ const AppRouter = () => {
                     <Route path="chat" element={<Chat />} />
                     <Route path="service/:id" element={<ServiceDetail />} />
                     <Route path="search-result" element={<SearchResult />} />
-                    <Route path="provider-store/:profileId" element={<ProviderStore />} />
+                    <Route path="provider-store/:profileId" element={<ProviderDetailPage />} />
                     <Route path="booking/:id" element={<BookingPage />} />
                     <Route path="booking-detail/:bookingId" element={<BookingDetailPage />} />
                     <Route path="provider-store/:profileId/service/:serviceId" element={<ServiceDetail />} />
@@ -94,6 +96,10 @@ const AppRouter = () => {
 
                 <Route path="/admin" element={<AdminLayout />}>
                     <Route index element={<DashboardManagement />} />
+                    <Route path="providers" element={<ProvidersPage />} />
+                    <Route path="business/providers/:providerId" element={<ProviderDetailPage />} />
+                    <Route path="business/providers/:providerId/categories/:categoryId" element={<ProviderCategoryServicesPage />} />
+                    <Route path="business/providers/:providerId/services/:serviceId" element={<ProviderServiceDetailPage />} />
                     <Route path="users" element={<UserManagement />} />
                     <Route path="services" element={<ServiceCategoryManagement />} />
                     <Route path="approvals" element={<ProviderApproval />} />

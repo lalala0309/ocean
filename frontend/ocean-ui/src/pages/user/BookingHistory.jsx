@@ -270,7 +270,7 @@ const canOpenPaymentQr = (booking) => {
     ];
 
     return (
-        paymentMethod === "BANK" &&
+        paymentMethod === "SEPAY" &&
         payablePaymentStatuses.includes(paymentStatus) &&
         !closedBookingStatuses.includes(bookingStatus)
     );
@@ -946,7 +946,7 @@ function BookingDetail({ booking, onClose }) {
 
                 <div className="flex items-center gap-2">
                     <span className="text-[10px] lg:text-[9px] font-mono font-medium text-slate-400">
-                        #{booking.bookingId}
+                        #SO{booking.bookingId}
                     </span>
                     <button
                         onClick={onClose}

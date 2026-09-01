@@ -1,5 +1,6 @@
 server:
   port: 8080
+  address: 0.0.0.0
 
 spring:
   application:
@@ -154,7 +155,7 @@ spring:
           uri: lb://COMPLAINT-SERVICE
           predicates:
             - Path=/uploads/complaints/**
-            
+
         - id: map-service
           uri: lb://MAP-SERVICE
           predicates:
@@ -177,10 +178,14 @@ spring:
 
 eureka:
   client:
-    service-url:
-      defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
 
 logging:
   level:

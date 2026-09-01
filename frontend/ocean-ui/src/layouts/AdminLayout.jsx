@@ -1,21 +1,48 @@
-import { Outlet } from "react-router-dom";
-import Sidebar from "../components/layouts/admin/Sidebar";
-import TopbarAdmin from "../components/layouts/admin/TopbarAdmin";
+import {
+    useState,
+} from "react";
+
+import {
+    Outlet,
+} from "react-router-dom";
+
+import AdminSidebar from "../components/admin/layout/AdminSidebar";
+import AdminTopbar from "../components/admin/layout/AdminTopbar";
 
 const AdminLayout = () => {
-  return (
-    <div className="flex h-screen w-full bg-slate-50 overflow-hidden font-sans antialiased text-slate-800">
-      <Sidebar />
+    const [
+        sidebarCollapsed,
+        setSidebarCollapsed,
+    ] = useState(false);
 
-      <div className="flex flex-col flex-1 h-full overflow-hidden">
-        <TopbarAdmin />
+    return (
+        <div className="flex h-screen w-full flex-col overflow-hidden bg-slate-50 font-sans text-slate-800 antialiased">
+            <AdminTopbar
+                sidebarCollapsed={
+                    sidebarCollapsed
+                }
+                onToggleSidebar={() => {
+                    setSidebarCollapsed(
+                        (prev) => !prev,
+                    );
+                }}
+            />
 
-        <main className="flex-1 overflow-y-auto bg-beige md:p-4">
-          <Outlet />
-        </main>
-      </div>
-    </div>
-  );
+            <div className="flex min-h-0 flex-1">
+                <AdminSidebar
+                    collapsed={
+                        sidebarCollapsed
+                    }
+                />
+
+                <main className="min-w-0 flex-1 overflow-y-auto bg-beige">
+                    <div className="min-h-full p-4 md:p-5">
+                        <Outlet />
+                    </div>
+                </main>
+            </div>
+        </div>
+    );
 };
 
 export default AdminLayout;

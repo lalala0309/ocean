@@ -14,6 +14,7 @@ module.exports = {
                 teal: "#587C8D",
                 sky: "#CBD9E6",
                 cream: "#F5EFEB",
+                white: "#FFFFFF",
 
                 background: "#F8FAFC",
                 text: "#172033",
