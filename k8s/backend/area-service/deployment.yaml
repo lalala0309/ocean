@@ -1,0 +1,31 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: area-service
+  namespace: ocean
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: area-service
+  template:
+    metadata:
+      labels:
+        app: area-service
+    spec:
+      containers:
+        - name: area-service
+          image: <dockerhub-user>/area-service:v1
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8086
+          envFrom:
+            - configMapRef:
+                name: ocean-common-config
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "768Mi"

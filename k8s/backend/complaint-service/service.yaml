@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: complaint-service
+  namespace: ocean
+spec:
+  selector:
+    app: complaint-service
+  ports:
+    - protocol: TCP
+      port: 8088
+      targetPort: 8088
+  type: ClusterIP
