@@ -69,6 +69,8 @@ import OrderConfirmationOrganization from "../pages/provider/OrderConfirmationOr
 import OrganizationMessages from "../pages/provider/OrganizationMessages";
 import ProviderComplaints from "../pages/provider/ProviderComplaints";
 import ProviderDashboard from "../pages/provider/ProviderDashboard";
+import ProviderEmployeeTracking from "../pages/provider/ProviderEmployeeTracking";
+import ProviderLiveMapPage from "../pages/provider/ProviderLiveMapPage";
 import ProviderProfile from "../pages/provider/ProviderProfile";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
@@ -335,6 +337,11 @@ const AppRouter = () => {
                     />
 
                     <Route
+                        path="live-map/:bookingId"
+                        element={<ProviderLiveMapPage />}
+                    />
+
+                    <Route
                         path="service-packages"
                         element={<ServicePackages />}
                     />
@@ -362,6 +369,11 @@ const AppRouter = () => {
                     <Route
                         path="staffs"
                         element={<ProviderStaffManagement />}
+                    />
+
+                    <Route
+                        path="employee-tracking"
+                        element={<ProviderEmployeeTracking />}
                     />
 
                     <Route

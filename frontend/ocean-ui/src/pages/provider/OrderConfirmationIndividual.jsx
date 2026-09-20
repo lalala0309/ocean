@@ -28,7 +28,7 @@ import {
     resolveArrivalNoShow,
     startBooking,
 } from "../../api/BookingApi";
-
+import { API_BASE_URL } from "../../api/apiClient";
 import { getProviderProfile } from "../../api/ProviderApi";
 import NoShowResolutionModal from "../../components/booking/NoShowResolutionModal";
 import BookingCallButton from "../../components/call/BookingCallButton";
@@ -100,12 +100,10 @@ const TAB_LABELS = [
     { key: "BOOM", label: "Khách không tiếp nhận" },
 ];
 
-const IMAGE_BASE_URL = "http://localhost:8080";
-
 const resolveImageUrl = (path) => {
     if (!path) return "";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${IMAGE_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+    return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
 const formatMoney = (value) => {

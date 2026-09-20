@@ -41,7 +41,8 @@
           "locationWhenInUsePermission": "Ocean cần truy cập vị trí của bạn để đăng nhập và tìm các dịch vụ gần nhất."
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "expo-font"
     ]
   }
 }

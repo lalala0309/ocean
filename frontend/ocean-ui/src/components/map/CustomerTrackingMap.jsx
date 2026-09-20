@@ -988,7 +988,10 @@ export default function CustomerTrackingMap({ bookingId, booking, onClose }) {
 
             {moverPosition && (
               <Marker
-                position={moverPosition}
+                position={
+                    displayedMoverPosition ||
+                    moverPosition
+                }
                 icon={moverIcon}
                 ref={moverMarkerRef}
               >

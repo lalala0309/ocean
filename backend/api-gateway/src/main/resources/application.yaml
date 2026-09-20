@@ -169,7 +169,7 @@ spring:
         - id: map-service
           uri: lb://MAP-SERVICE
           predicates:
-            - Path=/api/map/**,/ws-map/**
+            - Path=/api/map/**,/ws-map/**,/ws-map-native/**
 
         - id: chatbot-service
           uri: lb://CHATBOT-SERVICE

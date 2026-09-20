@@ -267,14 +267,26 @@ public class BookingController {
      */
     @PutMapping("/{bookingId}/start")
     public BookingResponseDTO startBooking(
-            @PathVariable Long bookingId) {
+                @PathVariable Long bookingId,
+                @RequestHeader(
+                        value = HttpHeaders.AUTHORIZATION,
+                        required = false
+                ) String authorization) {
+
+        if (authorization == null
+                || !authorization.startsWith("Bearer ")) {
+                throw new SecurityException(
+                        "Thiếu Authorization Bearer token");
+        }
+
         Long currentUserId = currentUserService
                 .getCurrentUserId();
 
         Booking booking = bookingArrivalService
                 .startServiceAfterArrival(
                         bookingId,
-                        currentUserId);
+                        currentUserId,
+                        authorization);
 
         return toResponse(
                 booking,
@@ -302,9 +314,21 @@ public class BookingController {
      */
     @PutMapping("/{bookingId}/request-completion")
     public BookingResponseDTO requestCompletion(
-            @PathVariable Long bookingId) {
+                @PathVariable Long bookingId,
+                @RequestHeader(
+                        value = HttpHeaders.AUTHORIZATION,
+                        required = false
+                ) String authorization) {
+
+        if (authorization == null
+                || !authorization.startsWith("Bearer ")) {
+                throw new SecurityException(
+                        "Thiếu Authorization Bearer token");
+        }
+
         Booking booking = bookingService.requestCompletion(
-                bookingId);
+                bookingId,
+                authorization);
 
         return toResponse(
                 booking,
@@ -314,17 +338,38 @@ public class BookingController {
     /**
      * Gửi yêu cầu hoàn thành kèm nhiều ảnh.
      */
-    @PostMapping(value = "/{bookingId}/complete-request", consumes = "multipart/form-data")
+    @PostMapping(
+                value = "/{bookingId}/complete-request",
+                consumes = "multipart/form-data"
+        )
     public BookingResponseDTO requestCompleteBooking(
-            @PathVariable Long bookingId,
+                @PathVariable Long bookingId,
 
-            @RequestParam(value = "staffId", required = false) Long staffId,
+                @RequestParam(
+                        value = "staffId",
+                        required = false
+                ) Long staffId,
 
-            @RequestPart("images") List<MultipartFile> images) {
-        Booking booking = bookingService.requestCompleteBooking(
-                bookingId,
-                staffId,
-                images);
+                @RequestPart("images")
+                List<MultipartFile> images,
+
+                @RequestHeader(
+                        value = HttpHeaders.AUTHORIZATION,
+                        required = false
+                ) String authorization) {
+
+        if (authorization == null
+                || !authorization.startsWith("Bearer ")) {
+                throw new SecurityException(
+                        "Thiếu Authorization Bearer token");
+        }
+
+        Booking booking = bookingService
+                .requestCompleteBooking(
+                        bookingId,
+                        staffId,
+                        images,
+                        authorization);
 
         return toResponse(
                 booking,

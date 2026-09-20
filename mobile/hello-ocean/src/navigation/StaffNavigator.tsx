@@ -5,11 +5,14 @@ import {
 import StaffBottomTabs from "./StaffBottomTabs";
 
 import StaffOrderDetailScreen from "../screens/staff/orders/StaffOrderDetailScreen";
+import StaffRouteMapScreen from "../screens/staff/orders/StaffRouteMapScreen";
 import StaffProfileFormScreen from "../screens/staff/StaffProfileFormScreen";
 
 import StaffComplaintDetailScreen from "../screens/staff/complaints/StaffComplaintDetailScreen";
 import StaffComplaintsScreen from "../screens/staff/complaints/StaffComplaintsScreen";
 import StaffReviewsScreen from "../screens/staff/StaffReviewsScreen";
+import StaffMessagesScreen from "../screens/staff/chat/StaffMessagesScreen";
+import StaffChatDetailScreen from "../screens/staff/chat/StaffChatDetailScreen";
 
 import type {
     StaffStackParamList,
@@ -41,6 +44,11 @@ export default function StaffNavigator() {
             />
 
             <Stack.Screen
+                name="StaffRouteMap"
+                component={StaffRouteMapScreen}
+            />
+
+            <Stack.Screen
                 name="StaffProfileForm"
                 component={StaffProfileFormScreen}
             />
@@ -58,6 +66,16 @@ export default function StaffNavigator() {
             <Stack.Screen
                 name="StaffComplaintDetail"
                 component={StaffComplaintDetailScreen}
+            />
+
+            <Stack.Screen
+                name="StaffMessages"
+                component={StaffMessagesScreen}
+            />
+
+            <Stack.Screen
+                name="StaffChatDetail"
+                component={StaffChatDetailScreen}
             />
         </Stack.Navigator>
     );

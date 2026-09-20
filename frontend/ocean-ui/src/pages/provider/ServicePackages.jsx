@@ -24,6 +24,7 @@ import {
     X
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { API_BASE_URL } from "../../api/apiClient";
 import { getProviderProfile } from "../../api/ProviderApi";
 import {
     createPackageDiscount,
@@ -92,8 +93,8 @@ const emptyDiscount = {
     isActive: true,
 };
 
-const SERVER_URL = "http://localhost:8082";
-const REVIEW_SERVER_URL = "http://localhost:8091";
+const SERVER_URL = API_BASE_URL;
+const REVIEW_SERVER_URL = API_BASE_URL;
 
 const resolveUrl = (url) =>
     url?.startsWith("http") ? url : `${SERVER_URL}${url}`;

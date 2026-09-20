@@ -99,16 +99,18 @@ export default function StaffComplaintsScreen({
             try {
                 setLoading(true);
 
-                const data =
+                const response =
                     await getStaffComplaints();
 
                 console.log(
                     "STAFF COMPLAINTS DATA:",
-                    data,
+                    response.data,
                 );
 
                 setComplaints(
-                    data ?? [],
+                    Array.isArray(response.data)
+                        ? response.data
+                        : [],
                 );
             } catch (error) {
                 console.error(

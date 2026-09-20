@@ -315,9 +315,7 @@ export default function ProviderOrdersScreen() {
 
     return (
         <ProviderLayout>
-            <ProviderHeader
-                providerName="Đơn hàng"
-            />
+            <ProviderHeader/>
 
             <View className="flex-1 bg-[#F5EFEB]">
                 <ScrollView

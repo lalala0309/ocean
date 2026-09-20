@@ -38,7 +38,7 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/ws-map/**").permitAll()
+                        .requestMatchers("/ws-map/**", "/ws-map-native/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/map/tracking/*/init").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/map/tracking/*/latest").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/map/tracking/location").authenticated()

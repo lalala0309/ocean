@@ -9,6 +9,7 @@ import {
     ClipboardCheck,
     LayoutDashboard,
     LogOut,
+    MapPinned,
     MessageCircle,
     Package,
     Users
@@ -28,6 +29,11 @@ const STAFF_MENU = {
     icon: Users,
 };
 
+const EMPLOYEE_TRACKING_MENU = {
+    title: "Theo dõi nhân viên",
+    path: "/provider/employee-tracking",
+    icon: MapPinned,
+};
 
 const ORDER_MENU_BY_ROLE = {
     SERVICE_PROVIDER_INDIVIDUAL: { title: "Xác nhận đơn", path: "/provider/order-individual", icon: ClipboardCheck },
@@ -51,7 +57,10 @@ export default function ProviderSidebar() {
         : BASE_MENUS;
 
     if (user?.role === "SERVICE_PROVIDER_ORGANIZATION") {
-        menus.push(STAFF_MENU);
+        menus.push(
+            STAFF_MENU,
+            EMPLOYEE_TRACKING_MENU
+        );
     }
 
     return (

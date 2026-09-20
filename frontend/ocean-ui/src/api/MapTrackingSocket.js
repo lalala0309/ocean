@@ -1,10 +1,11 @@
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client/dist/sockjs";
+import { API_BASE_URL } from "./apiClient";
 
 let stompClient = null;
 let subscription = null;
 
-const WS_URL = "http://localhost:8080/ws-map";
+const WS_URL = `${API_BASE_URL.replace(/\/$/, "")}/ws-map`;
 
 /**
  * Kết nối WebSocket theo dõi vị trí của một booking.

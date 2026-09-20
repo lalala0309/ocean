@@ -7,6 +7,8 @@ import ProviderChatDetailScreen from "../screens/provider/chat/ProviderChatDetai
 import ProviderComplaintDetailScreen from "../screens/provider/complaints/ProviderComplaintDetailScreen";
 import ProviderComplaintsScreen from "../screens/provider/complaints/ProviderComplaintsScreen";
 import ProviderOrderDetailScreen from "../screens/provider/orders/ProviderOrderDetailScreen";
+import ProviderRouteMapScreen from "../screens/provider/orders/ProviderRouteMapScreen";
+import ProviderTrackStaffMapScreen from "../screens/provider/orders/ProviderTrackStaffMapScreen";
 import ProviderServiceCategoriesScreen from "../screens/provider/services/ProviderServiceCategoriesScreen";
 import ProviderServiceDetailScreen from "../screens/provider/services/ProviderServiceDetailScreen";
 import ProviderServiceFormScreen from "../screens/provider/services/ProviderServiceFormScreen";
@@ -69,33 +71,37 @@ export default function ProviderNavigator() {
             {/* CHI TIẾT ĐƠN */}
             <Stack.Screen
                 name="ProviderOrderDetail"
-                component={
-                    ProviderOrderDetailScreen
-                }
+                component={ProviderOrderDetailScreen}
+            />
+
+            {/* BẢN ĐỒ CHỈ ĐƯỜNG */}
+            <Stack.Screen
+                name="ProviderRouteMap"
+                component={ProviderRouteMapScreen}
+            />
+
+            {/* THEO DÕI VỊ TRÍ NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderTrackStaffMap"
+                component={ProviderTrackStaffMapScreen}
             />
 
             {/* CHI TIẾT DỊCH VỤ */}
             <Stack.Screen
                 name="ProviderServiceDetail"
-                component={
-                    ProviderServiceDetailScreen
-                }
+                component={ProviderServiceDetailScreen}
             />
 
             {/* CHỈNH SỬA DỊCH VỤ */}
             <Stack.Screen
                 name="ProviderServiceForm"
-                component={
-                    ProviderServiceFormScreen
-                }
+                component={ProviderServiceFormScreen}
             />
 
             {/* THÊM / CHỈNH SỬA GÓI DỊCH VỤ */}
             <Stack.Screen
                 name="ProviderServicePackageForm"
-                component={
-                    ProviderServicePackageFormScreen
-                }
+                component={ProviderServicePackageFormScreen}
             />
 
             {/* KHIẾU NẠI */}

@@ -17,6 +17,7 @@ import {
 } from "react";
 
 import {
+    ArrowLeft,
     Eye,
     Lock,
     Mail,
@@ -309,7 +310,29 @@ export default function ProviderStaffManagementScreen() {
                 >
                     {/* HEADER */}
                     <View className="px-5 pb-4 pt-6">
-                        <View className="flex-row items-start justify-between">
+                        <View className="flex-row items-start">
+                            <Pressable
+                                onPress={() => navigation.goBack()}
+                                className="
+                                    mr-3
+                                    mt-0.5
+                                    h-10
+                                    w-10
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    border
+                                    border-[#DDE5EC]
+                                    bg-white
+                                    active:opacity-70
+                                "
+                            >
+                                <ArrowLeft
+                                    size={22}
+                                    color="#2F416D"
+                                />
+                            </Pressable>
+
                             <View className="flex-1 pr-3">
                                 <Text className="text-[24px] font-black text-[#2F416D]">
                                     Quản lý nhân viên
@@ -329,7 +352,7 @@ export default function ProviderStaffManagementScreen() {
                                         },
                                     )
                                 }
-                                className="h-10 flex-row items-center rounded-xl bg-[#2F416D] px-3 active:opacity-80"
+                                className="mt-0.5 h-10 flex-row items-center rounded-xl bg-[#2F416D] px-3 active:opacity-80"
                             >
                                 <Plus
                                     size={16}

@@ -1,11 +1,12 @@
 import { MessageCircleMore, UsersRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { API_BASE_URL } from "../../api/apiClient";
 
 const getImageUrl = (url) => {
     if (!url) return null;
     if (url.startsWith("http")) return url;
-    return `http://localhost:8080${url}`;
+    return `${API_BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 };
 
 const getChatPathByRole = () => {

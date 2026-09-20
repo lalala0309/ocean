@@ -1,9 +1,13 @@
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
+import { API_BASE_URL } from "../api/apiClient";
+
+const CHAT_WS_URL =
+    `${API_BASE_URL.replace(/\/$/, "")}/ws-chat`;
 
 export const createChatClient = (userId) => {
     return new Client({
-        webSocketFactory: () => new SockJS("http://localhost:8090/ws-chat"),
+        webSocketFactory: () => new SockJS(CHAT_WS_URL),
         connectHeaders: {
             userId: String(userId),
         },

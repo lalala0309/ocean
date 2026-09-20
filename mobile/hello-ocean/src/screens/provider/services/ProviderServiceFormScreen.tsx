@@ -516,19 +516,12 @@ export default function ProviderServiceFormScreen({
             if (selectedThumbnail) {
                 await uploadServiceThumbnail(
                     targetServiceId,
-                    user.authId,
                     {
-                        uri:
-                            selectedThumbnail.uri,
-
-                        name:
-                            selectedThumbnail.fileName ??
-                            "service-thumbnail.jpg",
-
-                        type:
-                            selectedThumbnail.mimeType ??
-                            "image/jpeg",
+                        uri: selectedThumbnail.uri,
+                        name: selectedThumbnail.fileName ?? "thumbnail.jpg",
+                        type: selectedThumbnail.mimeType ?? "image/jpeg",
                     },
+                    user.authId,
                 );
             }
 
@@ -560,8 +553,8 @@ export default function ProviderServiceFormScreen({
 
                 await uploadServiceImages(
                     targetServiceId,
-                    user.authId,
                     files,
+                    user.authId,
                 );
             }
 

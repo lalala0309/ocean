@@ -20,6 +20,21 @@ export type TrackingLocation = {
     source?: string;
 };
 
+export type TrackingInitResponse = {
+    bookingId?: number;
+
+    customerLatitude?: number | null;
+    customerLongitude?: number | null;
+
+    moverUserId?: number | null;
+    moverType?: string | null;
+
+    latestLocation?:
+        | TrackingLocation
+        | string
+        | null;
+};
+
 export async function sendTrackingLocation(
     payload: GpsLocationRequest,
 ): Promise<TrackingLocation> {
@@ -27,6 +42,17 @@ export async function sendTrackingLocation(
         await apiClient.post<TrackingLocation>(
             "/api/map/test/tracking/location",
             payload,
+        );
+
+    return response.data;
+}
+
+export async function getTrackingInit(
+    bookingId: number,
+): Promise<TrackingInitResponse> {
+    const response =
+        await apiClient.get<TrackingInitResponse>(
+            `/api/map/tracking/${bookingId}/init`,
         );
 
     return response.data;

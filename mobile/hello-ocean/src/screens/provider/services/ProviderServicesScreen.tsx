@@ -1,4 +1,5 @@
 import {
+    ArrowLeft,
     FolderCog,
     Package,
     Plus,
@@ -308,9 +309,7 @@ export default function ProviderServicesScreen({
 
     return (
         <ProviderLayout>
-            <ProviderHeader
-                providerName="Dịch vụ"
-            />
+            <ProviderHeader/>
 
             <View className="flex-1 bg-[#F5EFEB]">
                 <ScrollView
@@ -323,15 +322,38 @@ export default function ProviderServicesScreen({
                 >
                     {/* PAGE HEADER */}
                     <View className="px-5 pb-4 pt-6">
-                        <Text className="text-[24px] font-black text-primary">
-                            Quản lý dịch vụ
-                        </Text>
+                        <View className="flex-row items-start">
+                            <Pressable
+                                onPress={() => navigation.goBack()}
+                                className="
+                                    mr-3
+                                    h-10
+                                    w-10
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-white
+                                    active:opacity-70
+                                "
+                            >
+                                <ArrowLeft
+                                    size={22}
+                                    color="#2F416D"
+                                />
+                            </Pressable>
 
-                        <Text className="mt-1.5 text-[12px] leading-5 text-text-secondary">
-                            Quản lý dịch vụ,
-                            gói dịch vụ và các
-                            cấu hình liên quan.
-                        </Text>
+                            <View className="flex-1">
+                                <Text className="text-[24px] font-black text-primary">
+                                    Quản lý dịch vụ
+                                </Text>
+
+                                <Text className="mt-1.5 text-[12px] leading-5 text-text-secondary">
+                                    Quản lý dịch vụ,
+                                    gói dịch vụ và các
+                                    cấu hình liên quan.
+                                </Text>
+                            </View>
+                        </View>
                     </View>
 
                     {/* ACTIONS */}

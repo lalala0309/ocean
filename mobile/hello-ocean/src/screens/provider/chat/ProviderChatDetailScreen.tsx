@@ -205,7 +205,7 @@ export default function ProviderChatDetailScreen() {
                         },
                     );
 
-                    const data =
+                    const response =
                         await getRoomMessagesPage(
                             roomId,
                             user.authId,
@@ -215,11 +215,11 @@ export default function ProviderChatDetailScreen() {
 
                     console.log(
                         "CHAT MESSAGES PAGE:",
-                        data,
+                        response.data,
                     );
 
                     setMessages(
-                        data.messages || [],
+                        response.data.messages || [],
                     );
 
                     await markRoomAsRead(

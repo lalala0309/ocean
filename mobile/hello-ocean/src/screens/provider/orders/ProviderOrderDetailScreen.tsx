@@ -19,7 +19,6 @@ import * as ImagePicker from "expo-image-picker";
 
 import {
     useCallback,
-    useEffect,
     useState,
 } from "react";
 
@@ -40,6 +39,10 @@ import type {
 } from "@react-navigation/native-stack";
 
 import * as Location from "expo-location";
+
+import {
+    useFocusEffect,
+} from "@react-navigation/native";
 
 import {
     assignStaffToBooking,
@@ -182,9 +185,61 @@ export default function ProviderOrderDetailScreen({
             }
         }, [bookingId]);
 
-    useEffect(() => {
-        void loadBookingDetail();
-    }, [loadBookingDetail]);
+    useFocusEffect(
+        useCallback(() => {
+            void loadBookingDetail();
+        }, [loadBookingDetail]),
+    );
+
+    useFocusEffect(
+        useCallback(() => {
+            if (!order) {
+                return undefined;
+            }
+
+            const shouldPoll =
+                isOrganization ||
+                order.status === "ARRIVAL_CONFIRMING" ||
+                order.status === "COMPLETION_CONFIRMING";
+
+            if (!shouldPoll) {
+                return undefined;
+            }
+
+            const intervalId = setInterval(async () => {
+                try {
+                    const data =
+                        await getBookingDetail(
+                            bookingId,
+                        );
+
+                    setOrder(data);
+
+                    console.log(
+                        "PROVIDER STATUS POLLING:",
+                        {
+                            bookingId,
+                            status:
+                                data?.status,
+                        },
+                    );
+                } catch (err) {
+                    console.error(
+                        "PROVIDER STATUS POLLING ERROR:",
+                        err,
+                    );
+                }
+            }, 5000);
+
+            return () => {
+                clearInterval(intervalId);
+            };
+        }, [
+            bookingId,
+            isOrganization,
+            order?.status,
+        ]),
+    );
 
     const handleConfirm =
         async () => {
@@ -381,9 +436,12 @@ export default function ProviderOrderDetailScreen({
 
                 await loadBookingDetail();
 
-                Alert.alert(
-                    "Thành công",
-                    "Đã chuyển sang trạng thái đang di chuyển.",
+                navigation.navigate(
+                    "ProviderRouteMap",
+                    {
+                        bookingId:
+                            order.bookingId,
+                    },
                 );
             } catch (err: any) {
                 Alert.alert(
@@ -645,7 +703,16 @@ export default function ProviderOrderDetailScreen({
 
                 await requestCompleteBooking(
                     order.bookingId,
-                    completionImages,
+                    null,
+                    completionImages.map((image, index) => ({
+                        uri: image.uri,
+                        name:
+                            image.name ??
+                            `completion-${index}.jpg`,
+                        type:
+                            image.type ??
+                            "image/jpeg",
+                    })),
                 );
 
                 setCompletionImages([]);
@@ -1161,7 +1228,7 @@ export default function ProviderOrderDetailScreen({
                 </Section>
 
                 {/* PROOF */}
-                {showProofSection && (
+                {showProofSection && !isOrganization && (
                     <Section title="Ảnh nghiệm thu">
                         {/* Ảnh đã được backend lưu */}
                         {proofImages.length > 0 ? (
@@ -1308,14 +1375,62 @@ export default function ProviderOrderDetailScreen({
             
             {/* STAFF STATUS */}
             {isOrganization &&
-                order.status === "ON_THE_WAY" &&
-                order.staffUserId && (
+                order.staffUserId &&
+                [
+                    "ON_THE_WAY",
+                    "ARRIVAL_CONFIRMING",
+                    "ARRIVED",
+                    "IN_PROGRESS",
+                    "COMPLETION_CONFIRMING",
+                    "COMPLETED",
+                ].includes(order.status) && (
                     <View className="mx-5 mb-5 mt-2 rounded-2xl border border-blue-100 bg-blue-50 px-4 py-4">
                         <Text className="text-center text-[12px] font-semibold leading-5 text-blue-600">
-                            Nhân viên đã được phân công và đang di chuyển.
+                            {order.status === "ON_THE_WAY"
+                                ? "Nhân viên đang di chuyển đến khách hàng."
+                                : order.status === "ARRIVAL_CONFIRMING"
+                                ? "Nhân viên đã đến nơi, đang chờ khách xác nhận."
+                                : order.status === "ARRIVED"
+                                    ? "Nhân viên đã đến và sẵn sàng thực hiện dịch vụ."
+                                    : order.status === "IN_PROGRESS"
+                                    ? "Nhân viên đang thực hiện dịch vụ."
+                                    : order.status === "COMPLETION_CONFIRMING"
+                                        ? "Đang chờ khách hàng xác nhận hoàn thành."
+                                        : "Dịch vụ đã hoàn thành."}
                         </Text>
+
+                        {order.status === "ON_THE_WAY" && (
+                            <Pressable
+                                onPress={() => {
+                                    navigation.navigate(
+                                        "ProviderTrackStaffMap",
+                                        {
+                                            bookingId:
+                                                order.bookingId,
+                                            staffName:
+                                                order.staffName ??
+                                                "Nhân viên",
+                                        },
+                                    );
+                                }}
+                                className="
+                                    mt-3
+                                    flex-row
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    bg-primary
+                                    py-3
+                                    active:opacity-80
+                                "
+                            >
+                                <Text className="text-[12px] font-bold text-white">
+                                    Theo dõi vị trí nhân viên
+                                </Text>
+                            </Pressable>
+                        )}
                     </View>
-                )}
+            )}
 
             {/* ACTIONS */}
             {showBottomActions && (
@@ -1468,7 +1583,7 @@ export default function ProviderOrderDetailScreen({
                                         />
                                     ) : (
                                         <Text className="text-[12px] font-bold text-white">
-                                            Bắt đầu di chuyển
+                                            Định vị đường đi
                                         </Text>
                                     )}
                                 </Pressable>
@@ -1479,9 +1594,14 @@ export default function ProviderOrderDetailScreen({
                     {order.status === "ON_THE_WAY" &&
                         !isOrganization && (
                             <Pressable
-                                disabled={processing}
                                 onPress={() =>
-                                    void handleConfirmArrival()
+                                    navigation.navigate(
+                                        "ProviderRouteMap",
+                                        {
+                                            bookingId:
+                                                order.bookingId,
+                                        },
+                                    )
                                 }
                                 className="
                                     flex-row
@@ -1491,54 +1611,47 @@ export default function ProviderOrderDetailScreen({
                                     bg-primary
                                     py-3
                                     active:opacity-80
-                                    disabled:opacity-50
                                 "
                             >
-                                {processing ? (
-                                    <ActivityIndicator
-                                        size="small"
-                                        color="#FFFFFF"
-                                    />
-                                ) : (
-                                    <Text className="text-[12px] font-bold text-white">
-                                        Tôi đã đến nơi
-                                    </Text>
-                                )}
+                                <Text className="text-[12px] font-bold text-white">
+                                    Bản đồ chỉ đường
+                                </Text>
                             </Pressable>
                         )}
 
                         {order.status === "ARRIVAL_CONFIRMING" &&
-                            order.customerMetConfirmed === true && (
-                            <Pressable
-                                disabled={processing}
-                                onPress={() =>
-                                    void handleStartBooking()
-                                }
-                                className="
-                                    flex-row
-                                    items-center
-                                    justify-center
-                                    rounded-xl
-                                    bg-primary
-                                    py-3
-                                    active:opacity-80
-                                    disabled:opacity-50
-                                "
-                            >
-                                {processing ? (
-                                    <ActivityIndicator
-                                        size="small"
-                                        color="#FFFFFF"
-                                    />
-                                ) : (
-                                    <Text className="text-[12px] font-bold text-white">
-                                        Bắt đầu thực hiện
-                                    </Text>
-                                )}
-                            </Pressable>
+                            order.customerMetConfirmed === true &&
+                            !isOrganization && (
+                                <Pressable
+                                    disabled={processing}
+                                    onPress={() =>
+                                        void handleStartBooking()
+                                    }
+                                    className="
+                                        flex-row
+                                        items-center
+                                        justify-center
+                                        rounded-xl
+                                        bg-primary
+                                        py-3
+                                        active:opacity-80
+                                        disabled:opacity-50
+                                    "
+                                >
+                                    {processing ? (
+                                        <ActivityIndicator
+                                            size="small"
+                                            color="#FFFFFF"
+                                        />
+                                    ) : (
+                                        <Text className="text-[12px] font-bold text-white">
+                                            Bắt đầu thực hiện
+                                        </Text>
+                                    )}
+                                </Pressable>
                         )}
 
-                        {order.status === "IN_PROGRESS" && (
+                        {order.status === "IN_PROGRESS" && !isOrganization && (
                             <Pressable
                                 disabled={
                                     processing ||

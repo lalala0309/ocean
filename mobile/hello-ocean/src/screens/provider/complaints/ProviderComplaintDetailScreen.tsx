@@ -19,6 +19,7 @@ import type {
 } from "@react-navigation/native-stack";
 
 import {
+    ArrowLeft,
     CalendarDays,
     ImageIcon,
     MessageSquare,
@@ -32,7 +33,6 @@ import {
 import * as ImagePicker from "expo-image-picker";
 
 import ProviderLayout from "../../../layouts/ProviderLayout";
-import ProviderHeader from "../../../components/provider/ProviderHeader";
 
 import {
     createComplaintResponse,
@@ -65,6 +65,7 @@ const API_ORIGIN = (
 
 
 export default function ProviderComplaintDetailScreen({
+    navigation,
     route,
 }: Props) {
     const {
@@ -115,8 +116,11 @@ export default function ProviderComplaintDetailScreen({
         try {
             setLoading(true);
 
-            const data =
+            const response =
                 await getProviderComplaints();
+
+            const data =
+                response.data ?? [];
 
             const selected =
                 data.find(
@@ -231,9 +235,9 @@ export default function ProviderComplaintDetailScreen({
                 );
 
             const responseId =
-                result?.responseId ??
-                result?.id ??
-                result?.complaintResponseId;
+                result?.data?.responseId ??
+                result?.data?.id ??
+                result?.data?.complaintResponseId;
 
             if (
                 responseImages.length > 0 &&
@@ -286,7 +290,21 @@ export default function ProviderComplaintDetailScreen({
     if (loading) {
         return (
             <ProviderLayout>
-                <ProviderHeader/>
+                <View className="flex-row items-center bg-primary px-4 py-3">
+                    <Pressable
+                        onPress={() => navigation.goBack()}
+                        className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
+                    >
+                        <ArrowLeft
+                            size={21}
+                            color="#FFFFFF"
+                        />
+                    </Pressable>
+
+                    <Text className="ml-3 text-[17px] font-black text-white">
+                        Chi tiết khiếu nại
+                    </Text>
+                </View>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB]">
                     <ActivityIndicator
@@ -306,7 +324,21 @@ export default function ProviderComplaintDetailScreen({
     if (!complaint) {
         return (
             <ProviderLayout>
-                <ProviderHeader/>
+                <View className="flex-row items-center bg-primary px-4 py-3">
+                    <Pressable
+                        onPress={() => navigation.goBack()}
+                        className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
+                    >
+                        <ArrowLeft
+                            size={21}
+                            color="#FFFFFF"
+                        />
+                    </Pressable>
+
+                    <Text className="ml-3 text-[17px] font-black text-white">
+                        Chi tiết khiếu nại
+                    </Text>
+                </View>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB] px-5">
                     <Text className="text-center text-[14px] font-semibold text-red-500">
@@ -349,7 +381,44 @@ export default function ProviderComplaintDetailScreen({
 
     return (
         <ProviderLayout>
-            <ProviderHeader/>
+            {/* HEADER */}
+            <View className="flex-row items-center bg-primary px-4 py-3">
+                <Pressable
+                    onPress={() => navigation.goBack()}
+                    className="
+                        h-10
+                        w-10
+                        items-center
+                        justify-center
+                        rounded-xl
+                        bg-white/10
+                        active:bg-white/20
+                    "
+                >
+                    <ArrowLeft
+                        size={21}
+                        color="#FFFFFF"
+                    />
+                </Pressable>
+
+                <View className="ml-3 flex-1">
+                    <Text className="text-[11px] font-semibold text-[#CBD9E6]">
+                        Chi tiết khiếu nại
+                    </Text>
+
+                    <Text
+                        numberOfLines={1}
+                        className="mt-0.5 text-[17px] font-black text-white"
+                    >
+                        {complaint.title ??
+                            `Khiếu nại #${complaint.complaintId}`}
+                    </Text>
+                </View>
+
+                <StatusBadge
+                    status={complaint.status}
+                />
+            </View>
 
             <View className="flex-1 bg-[#F5EFEB]">
                 <ScrollView
