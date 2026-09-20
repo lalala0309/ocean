@@ -1,6 +1,6 @@
 import {
-    CalendarCheck,
     ChevronRight,
+    Heart,
     ShoppingBag,
     Store,
     Tag,
@@ -14,6 +14,7 @@ import {
     getFavoriteServices,
     removeFavoriteService,
 } from "../../api/favoriteApi";
+import { resolveApiUrl } from "../../utils/apiUrl";
 
 export default function App() {
 
@@ -39,9 +40,9 @@ export default function App() {
                         providerId,
                         providerName: item.providerName,
                         role: item.parentCategoryName || item.categoryName || "Dịch vụ tại nhà",
-                        avatar: item.providerAvatar
-                            ? `http://localhost:8080${item.providerAvatar}`
-                            : "",
+                        avatar: resolveApiUrl(
+                            item.providerAvatar
+                        ),
                         services: [],
                     };
                 }
@@ -55,10 +56,9 @@ export default function App() {
                     packageCount: item.packageCount,
 
                     desc: item.shortDescription || "Chưa có mô tả",
-
-                    image: item.serviceImageUrl
-                        ? `http://localhost:8080${item.serviceImageUrl}`
-                        : "",
+                    image: resolveApiUrl(
+                        item.serviceImageUrl
+                    ),
                 });
             });
 
@@ -142,207 +142,626 @@ export default function App() {
         return name ? name.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase() : '??';
     };
 
-    return (
-        <div className="bg-[#F5EFEB] h-[600px] overflow-hidden text-[#2F416D] pt-3 pb-5 antialiased font-sans flex flex-col justify-between">
+    const selectedProvider =
+        selectedProviderId === 'all'
+            ? null
+            : favorites.find(
+                (provider) =>
+                    provider.providerId === selectedProviderId
+            );
 
-            {/* THANH TOAST THÔNG BÁO CAO CẤP */}
+    const displayedTitle =
+        selectedProvider?.providerName ||
+        "Tất cả dịch vụ yêu thích";
+
+    return (
+        <div className="min-h-[600px] bg-[#F6F2EE] text-[#2F416D] antialiased font-sans">
+            {/* Toast */}
             {toastMessage && (
-                <div className="fixed top-4 right-4 z-50 bg-[#2F416D] text-[#F5EFEB] px-4 py-3 rounded-2xl shadow-lg border border-[#587C8D]/20 max-w-sm animate-bounce flex items-center gap-2.5">
-                    <div className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
-                    <span className="text-xs font-semibold">{toastMessage}</span>
-                    <button onClick={() => setToastMessage(null)} className="text-[#CBD9E6] hover:text-white ml-auto">
+                <div
+                    className="
+                        fixed
+                        top-4
+                        right-4
+                        z-50
+                        flex
+                        items-center
+                        gap-2.5
+                        max-w-sm
+                        rounded-xl
+                        border
+                        border-[#CBD9E6]/40
+                        bg-white
+                        px-4
+                        py-3
+                        text-xs
+                        font-medium
+                        text-[#2F416D]
+                        shadow-[0_10px_35px_rgba(47,65,109,0.15)]
+                    "
+                >
+                    <div className="w-2 h-2 rounded-full bg-emerald-500" />
+
+                    <span className="leading-relaxed">
+                        {toastMessage}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={() => setToastMessage(null)}
+                        className="
+                            ml-2
+                            rounded-md
+                            p-1
+                            text-[#587C8D]/70
+                            hover:bg-[#F5EFEB]
+                            hover:text-[#2F416D]
+                            transition-colors
+                        "
+                    >
                         <X className="w-3.5 h-3.5" />
                     </button>
                 </div>
             )}
 
-            {/* BỐ CỤC CHÍNH (Tỷ lệ 1:3) */}
-            <div className="max-w-7xl w-full mx-auto flex-1">
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-3 items-start">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-5">
 
-                    {/* CỘT TRÁI (25%): BỘ LỌC DANH SÁCH ĐỐI TÁC (CÓ THANH CUỘN) */}
-                    <div className="lg:col-span-1">
-                        <div className="bg-white p-3 rounded-2xl border border-[#CBD9E6]/40 shadow-xs">
-                            <div className="flex justify-between items-center px-1 mb-2.5">
-                                <h2 className="text-[10px] font-black text-[#587C8D] uppercase">
-                                    Danh sách nhà cung cấp dịch vụ ({favorites.length})
-                                </h2>
+                {/* Nội dung */}
+                <div
+                    className="
+                        grid
+                        grid-cols-1
+                        lg:grid-cols-[270px_minmax(0,1fr)]
+                        gap-4
+                        items-start
+                    "
+                >
+                    {/* Bộ lọc nhà cung cấp */}
+                    <aside
+                        className="
+                            rounded-2xl
+                            border
+                            border-[#CBD9E6]/45
+                            bg-white
+                            p-2
+                            shadow-[0_3px_16px_rgba(47,65,109,0.05)]
+                        "
+                    >
+                        <button
+                            type="button"
+                            onClick={() => setSelectedProviderId('all')}
+                            className={`
+                                w-full
+                                flex
+                                items-center
+                                gap-2.5
+                                rounded-xl
+                                border
+                                px-2.5
+                                py-2.5
+                                text-left
+                                transition-all
+                                duration-200
+                                ${selectedProviderId === 'all'
+                                    ? 'bg-[#2F416D] border-[#2F416D] text-white'
+                                    : 'bg-[#F5EFEB]/45 border-transparent text-[#2F416D] hover:bg-[#F5EFEB]/80'
+                                }
+                            `}
+                        >
+                            <div
+                                className={`
+                                    w-9
+                                    h-9
+                                    rounded-lg
+                                    flex
+                                    items-center
+                                    justify-center
+                                    flex-shrink-0
+                                    ${selectedProviderId === 'all'
+                                        ? 'bg-white/10'
+                                        : 'bg-white border border-[#CBD9E6]/40 text-[#587C8D]'
+                                    }
+                                `}
+                            >
+                                <Store className="w-4 h-4" />
                             </div>
 
-                            {/* Thiết lập chiều cao và cuộn dọc độc lập cho danh sách đối tác */}
-                            <div className="space-y-1 max-h-[500px] overflow-y-auto pr-1 scrollbar-thin">
-                                {/* Lựa chọn hiển thị toàn bộ dịch vụ */}
-                                <button
-                                    onClick={() => setSelectedProviderId('all')}
-                                    className={`w-full text-left px-3 py-2 rounded-xl transition-all flex items-center justify-between text-xs ${selectedProviderId === 'all'
-                                        ? 'bg-[#2F416D] text-white font-bold shadow-xs'
-                                        : 'text-[#2F416D] hover:bg-[#F5EFEB]/50 border border-transparent'
-                                        }`}
-                                >
-                                    <span className="flex items-center gap-2">
-                                        <Store className="w-4 h-4" />
-                                        <span>Tất cả nhà cung cấp dịch vụ</span>
+                            <div className="flex-1 min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-[11px] font-medium truncate">
+                                        Tất cả nhà cung cấp
                                     </span>
 
-                                </button>
+                                    <span
+                                        className={`
+                                            min-w-[18px]
+                                            h-[18px]
+                                            rounded-full
+                                            px-1.5
+                                            flex
+                                            items-center
+                                            justify-center
+                                            text-[8px]
+                                            font-medium
+                                            ${selectedProviderId === 'all'
+                                                ? 'bg-white/15 text-white'
+                                                : 'bg-[#2F416D] text-white'
+                                            }
+                                        `}
+                                    >
+                                        {favorites.length}
+                                    </span>
+                                </div>
 
-                                {/* Vòng lặp danh sách các nhà cung cấp */}
-                                {favorites.map((provider) => {
-                                    const isSelected = selectedProviderId === provider.providerId;
-                                    const serviceCount = provider.services.length;
+                                <p
+                                    className={`
+                                        mt-0.5
+                                        text-[9px]
+                                        ${selectedProviderId === 'all'
+                                            ? 'text-white/60'
+                                            : 'text-[#587C8D]/70'
+                                        }
+                                    `}
+                                >
+                                    {totalAllServicesCount} dịch vụ yêu thích
+                                </p>
+                            </div>
 
-                                    return (
+                            <ChevronRight
+                                className={`
+                                    w-3.5
+                                    h-3.5
+                                    flex-shrink-0
+                                    ${selectedProviderId === 'all'
+                                        ? 'text-white/70'
+                                        : 'text-[#CBD9E6]'
+                                    }
+                                `}
+                            />
+                        </button>
+
+                        <div className="my-2 h-px bg-[#CBD9E6]/25" />
+
+                        <div className="space-y-1 max-h-[455px] overflow-y-auto pr-0.5 scrollbar-thin">
+                            {favorites.map((provider) => {
+                                const isSelected =
+                                    selectedProviderId === provider.providerId;
+
+                                return (
+                                    <button
+                                        key={provider.providerId}
+                                        type="button"
+                                        onClick={() =>
+                                            setSelectedProviderId(
+                                                provider.providerId
+                                            )
+                                        }
+                                        className={`
+                                            group
+                                            relative
+                                            w-full
+                                            flex
+                                            items-center
+                                            gap-2.5
+                                            rounded-xl
+                                            border
+                                            px-2.5
+                                            py-2
+                                            text-left
+                                            transition-all
+                                            duration-200
+                                            ${isSelected
+                                                ? 'bg-[#F5EFEB]/80 border-[#CBD9E6]/70'
+                                                : 'bg-transparent border-transparent hover:bg-[#F5EFEB]/45'
+                                            }
+                                        `}
+                                    >
+                                        {isSelected && (
+                                            <span
+                                                className="
+                                                    absolute
+                                                    left-0
+                                                    top-2.5
+                                                    bottom-2.5
+                                                    w-[3px]
+                                                    rounded-r-full
+                                                    bg-[#2F416D]
+                                                "
+                                            />
+                                        )}
+
                                         <div
-                                            key={provider.providerId}
-                                            onClick={() => setSelectedProviderId(provider.providerId)}
-                                            className={`group w-full text-left px-2.5 py-2 rounded-xl transition-all flex items-center justify-between cursor-pointer border ${isSelected
-                                                ? 'bg-white border-[#2F416D] ring-2 ring-[#CBD9E6]/40 shadow-xs font-bold'
-                                                : 'bg-transparent border-transparent hover:bg-[#F5EFEB]/30'
-                                                }`}
+                                            className="
+                                                w-9
+                                                h-9
+                                                rounded-lg
+                                                overflow-hidden
+                                                bg-[#F5EFEB]
+                                                border
+                                                border-[#CBD9E6]/45
+                                                flex
+                                                items-center
+                                                justify-center
+                                                flex-shrink-0
+                                            "
                                         >
-                                            <div className="flex items-center gap-2.5 min-w-0">
-                                                <div className="relative w-8.5 h-8.5 rounded-full overflow-hidden bg-[#F5EFEB] flex items-center justify-center border border-[#CBD9E6]/40 flex-shrink-0 shadow-xs">
-                                                    {provider.avatar ? (
-                                                        <img src={provider.avatar} alt={provider.providerName} className="w-full h-full object-cover" />
-                                                    ) : (
-                                                        <span className="text-[11px] font-bold text-[#587C8D]">{getInitials(provider.providerName)}</span>
+                                            {provider.avatar ? (
+                                                <img
+                                                    src={provider.avatar}
+                                                    alt={provider.providerName}
+                                                    className="w-full h-full object-cover"
+                                                />
+                                            ) : (
+                                                <span className="text-[10px] font-medium text-[#587C8D]">
+                                                    {getInitials(
+                                                        provider.providerName
                                                     )}
-                                                    <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></span>
-                                                </div>
-
-                                                <div className="min-w-0">
-                                                    <p className={`text-xs truncate leading-tight ${isSelected ? 'text-[#2F416D]' : 'text-[#2F416D]/90 font-semibold'}`}>
-                                                        {provider.providerName}
-                                                    </p>
-                                                    <p className="text-[10px] text-[#587C8D] truncate mt-0.5 font-normal">{provider.role}</p>
-                                                </div>
-                                            </div>
-
-                                            <div className="flex items-center gap-1 flex-shrink-0 pl-1">
-                                                {serviceCount > 0 ? (
-                                                    <span className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${isSelected ? 'bg-[#CBD9E6]/40 text-[#2F416D]' : 'bg-[#F5EFEB] text-[#587C8D]'}`}>
-                                                        {serviceCount}
-                                                    </span>
-                                                ) : (
-                                                    <button
-                                                        onClick={(e) => handleRemoveProvider(e, provider.providerId)}
-                                                        className="p-1 text-[#587C8D] hover:text-rose-500 rounded-md hover:bg-rose-50 transition-colors"
-                                                        title="Xóa đối tác không có dịch vụ"
-                                                    >
-                                                        <Trash2 className="w-3 h-3" />
-                                                    </button>
-                                                )}
-                                                <ChevronRight className={`w-3 h-3 text-[#CBD9E6] group-hover:text-[#587C8D] transition-colors ${isSelected ? 'text-[#2F416D]' : ''}`} />
-                                            </div>
+                                                </span>
+                                            )}
                                         </div>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    </div>
 
-                    {/* CỘT PHẢI (75%): DANH SÁCH CÁC GÓI DỊCH VỤ CHI TIẾT (BỔ SUNG KHUNG VIỀN BAO QUANH) */}
-                    <div className="lg:col-span-3">
-                        <div className="bg-white p-3 rounded-2xl border border-[#CBD9E6]/40 shadow-xs">
-
-                            {/* Thanh thông tin bộ lọc phía trong khung viền */}
-                            <div className="flex justify-between items-center bg-[#CBD9E6]/30 px-4 py-2 rounded-xl text-[10px] font-bold text-[#587C8D] uppercase mb-3">
-                                <span>Danh mục dịch vụ yêu thích</span>
-                            </div>
-
-                            {/* Cân chỉnh chiều cao cuộn max-h-[490px] để cân xứng hoàn hảo với khung viền mới */}
-                            <div className="max-h-[500px] overflow-y-auto pr-1 space-y-2 scrollbar-thin">
-                                {displayedServices.length > 0 ? (
-                                    <div className="grid grid-cols-1 gap-2">
-                                        {displayedServices.map((service) => (
-                                            <div
-                                                key={service.id}
-                                                className="bg-[#F5EFEB]/30 rounded-2xl p-3 sm:p-4 border border-[#CBD9E6]/20 shadow-xs hover:bg-[#F5EFEB]/50 transition-all duration-300 flex flex-col sm:flex-row justify-between gap-4 items-start sm:items-center"
+                                        <div className="flex-1 min-w-0">
+                                            <p
+                                                className="
+                                                    text-[11px]
+                                                    font-medium
+                                                    text-[#2F416D]
+                                                    truncate
+                                                    leading-tight
+                                                "
+                                                title={provider.providerName}
                                             >
-                                                <div className="flex items-start gap-4 flex-1 min-w-0">
-                                                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden bg-white border border-[#CBD9E6]/30 flex-shrink-0">
-                                                        {service.image ? (
-                                                            <img src={service.image} alt={service.title} className="w-full h-full object-cover" />
-                                                        ) : (
-                                                            <div className="w-full h-full flex items-center justify-center text-[#587C8D]/40">
-                                                                <Tag className="w-6 h-6" />
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                                {provider.providerName}
+                                            </p>
 
-                                                    <div className="space-y-1 flex-1 min-w-0">
-                                                        <div className="flex flex-wrap items-center gap-1.5">
-                                                            <span className="text-[9px] font-bold bg-tealtext-white py-0.2 rounded uppercase">
-                                                                {service.type}
-                                                            </span>
-                                                            {selectedProviderId === 'all' && (
-                                                                <span className="text-[10px] text-[#587C8D] font-bold flex items-center gap-1">
-                                                                    • {service.providerName}
-                                                                </span>
-                                                            )}
-                                                        </div>
-
-                                                        <h3 className="font-extrabold text-sm sm:text-base text-[#2F416D] leading-snug tracking-tight">
-                                                            {service.title}
-                                                        </h3>
-
-                                                        <p className="text-xs text-[#587C8D] line-clamp-2 leading-relaxed font-normal">
-                                                            {service.desc}
-                                                        </p>
-
-                                                        <div className="flex items-center gap-3 pt-0.5">
-                                                            <span className="text-[11px] text-[#587C8D] font-semibold">
-                                                                {service.packageCount || 0} gói dịch vụ
-                                                            </span>
-
-                                                            <span className="text-sm font-black text-red-500">
-                                                                {service.minPrice
-                                                                    ? `Giá chỉ từ ${Number(service.minPrice).toLocaleString("vi-VN")}đ`
-                                                                    : ""}
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center w-full sm:w-auto gap-2 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#CBD9E6]/20 flex-shrink-0">
-                                                    <button
-                                                        onClick={() => handleRemoveService(service.providerId, service.id)}
-                                                        className="p-2 text-[#587C8D] hover:text-rose-500 hover:bg-rose-50 rounded-xl transition-all order-2 sm:order-1 cursor-pointer"
-                                                        title="Xóa dịch vụ này khỏi danh sách yêu thích"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                    </button>
-
-                                                    <button
-                                                        onClick={() => handleGoToServiceDetail(service)}
-                                                        className="flex items-center gap-1.5 bg-[#2F416D] hover:bg-[#2F416D]/90 text-white text-[11px] font-bold px-3.5 py-2 rounded-xl shadow-xs active:scale-95 transition-all order-1 sm:order-2 cursor-pointer w-auto justify-center"
-                                                    >
-                                                        <CalendarCheck className="w-3.5 h-3.5" /> Đặt dịch vụ ngay
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : (
-                                    <div className="text-center py-16 bg-[#F5EFEB]/20 rounded-3xl border border-[#CBD9E6]/30 shadow-xs space-y-3">
-                                        <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center mx-auto text-[#587C8D]/40">
-                                            <ShoppingBag className="w-6 h-6" />
-                                        </div>
-                                        <div className="space-y-0.5">
-                                            <p className="text-[#2F416D] font-bold text-sm">Không tìm thấy dịch vụ yêu thích</p>
-                                            <p className="text-xs text-[#587C8D] max-w-xs mx-auto px-4">
-                                                Nhà cung cấp này hiện tại chưa có dịch vụ nào trong danh sách yêu thích.
+                                            <p
+                                                className="
+                                                    mt-1
+                                                    text-[9px]
+                                                    text-[#587C8D]/70
+                                                    truncate
+                                                "
+                                                title={provider.role}
+                                            >
+                                                {provider.role}
                                             </p>
                                         </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
 
+                                        <span
+                                            className={`
+                                                min-w-[21px]
+                                                h-[21px]
+                                                rounded-lg
+                                                px-1.5
+                                                flex
+                                                items-center
+                                                justify-center
+                                                text-[9px]
+                                                font-medium
+                                                flex-shrink-0
+                                                ${isSelected
+                                                    ? 'bg-[#2F416D] text-white'
+                                                    : 'bg-[#F5EFEB] text-[#587C8D]'
+                                                }
+                                            `}
+                                        >
+                                            {provider.services.length}
+                                        </span>
+
+                                        <ChevronRight
+                                            className={`
+                                                w-3
+                                                h-3
+                                                flex-shrink-0
+                                                transition-colors
+                                                ${isSelected
+                                                    ? 'text-[#2F416D]'
+                                                    : 'text-[#CBD9E6] group-hover:text-[#587C8D]'
+                                                }
+                                            `}
+                                        />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </aside>
+
+                    {/* Danh sách dịch vụ */}
+                    <section
+                        className="
+                            rounded-2xl
+                            border
+                            border-[#CBD9E6]/45
+                            bg-white
+                            p-3
+                            sm:p-4
+                            shadow-[0_3px_16px_rgba(47,65,109,0.05)]
+                            min-w-0
+                        "
+                    >
+                        <div
+                            className="
+                                flex
+                                flex-col
+                                sm:flex-row
+                                sm:items-center
+                                sm:justify-between
+                                gap-2
+                                mb-3
+                                px-1
+                            "
+                        >
+                            <div className="min-w-0">
+                                <h2 className="text-[13px] font-medium text-[#2F416D] truncate">
+                                    {displayedTitle}
+                                </h2>
+
+                                <p className="mt-1 text-[10px] text-[#587C8D]/70">
+                                    {displayedServices.length} dịch vụ đang hiển thị
+                                </p>
+                            </div>
+
+                            {selectedProvider && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedProviderId('all')}
+                                    className="
+                                        self-start
+                                        sm:self-auto
+                                        rounded-lg
+                                        px-2.5
+                                        py-1.5
+                                        text-[9px]
+                                        font-medium
+                                        text-[#587C8D]
+                                        hover:bg-[#F5EFEB]
+                                        transition-colors
+                                    "
+                                >
+                                    Xem tất cả
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="max-h-[495px] overflow-y-auto pr-1 scrollbar-thin">
+                            {displayedServices.length > 0 ? (
+                                <div className="space-y-3">
+                                    {displayedServices.map((service) => (
+                                        <article
+                                            key={service.id}
+                                            onClick={() =>
+                                                handleGoToServiceDetail(service)
+                                            }
+                                            className="
+                                                group
+                                                rounded-xl
+                                                border
+                                                border-[#CBD9E6]/50
+                                                bg-white
+                                                p-3
+                                                transition-all
+                                                duration-300
+                                                cursor-pointer
+                                                hover:border-[#587C8D]/35
+                                                hover:shadow-[0_8px_24px_rgba(47,65,109,0.08)]
+                                            "
+                                        >
+                                            <div className="flex gap-3 sm:gap-4 min-w-0">
+                                                {/* Ảnh */}
+                                                <div
+                                                    className="
+                                                        w-20
+                                                        h-20
+                                                        sm:w-24
+                                                        sm:h-24
+                                                        rounded-xl
+                                                        overflow-hidden
+                                                        bg-[#F5EFEB]
+                                                        border
+                                                        border-[#CBD9E6]/40
+                                                        flex-shrink-0
+                                                    "
+                                                >
+                                                    {service.image ? (
+                                                        <img
+                                                            src={service.image}
+                                                            alt={service.title}
+                                                            className="
+                                                                w-full
+                                                                h-full
+                                                                object-cover
+                                                                transition-transform
+                                                                duration-300
+                                                                group-hover:scale-105
+                                                            "
+                                                        />
+                                                    ) : (
+                                                        <div className="w-full h-full flex items-center justify-center text-[#587C8D]/35">
+                                                            <Tag className="w-5 h-5" />
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                {/* Nội dung */}
+                                                <div className="flex-1 min-w-0">
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            {selectedProviderId === 'all' && (
+                                                                <p
+                                                                    className="
+                                                                        mb-1
+                                                                        text-[10px]
+                                                                        font-medium
+                                                                        text-[#587C8D]/80
+                                                                        truncate
+                                                                    "
+                                                                >
+                                                                    {service.providerName}
+                                                                </p>
+                                                            )}
+
+                                                            <h3
+                                                                className="
+                                                                    text-[13px]
+                                                                    sm:text-sm
+                                                                    font-medium
+                                                                    text-[#2F416D]
+                                                                    leading-snug
+                                                                    truncate
+                                                                "
+                                                            >
+                                                                {service.title}
+                                                            </h3>
+                                                        </div>
+
+                                                        <button
+                                                            type="button"
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+                                                                handleRemoveService(
+                                                                    service.providerId,
+                                                                    service.id
+                                                                );
+                                                            }}
+                                                            className="
+                                                                p-1.5
+                                                                rounded-lg
+                                                                text-[#587C8D]/55
+                                                                hover:text-rose-500
+                                                                hover:bg-rose-50
+                                                                transition-all
+                                                                flex-shrink-0
+                                                            "
+                                                            title="Xóa khỏi danh sách yêu thích"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5" />
+                                                        </button>
+                                                    </div>
+
+                                                    <p
+                                                        className="
+                                                            mt-1.5
+                                                            text-[11px]
+                                                            sm:text-xs
+                                                            leading-relaxed
+                                                            text-[#587C8D]
+                                                            line-clamp-1
+                                                        "
+                                                    >
+                                                        {service.desc}
+                                                    </p>
+
+                                                    <div
+                                                        className="
+                                                            mt-3
+                                                            flex
+                                                            flex-wrap
+                                                            items-center
+                                                            justify-between
+                                                            gap-2
+                                                        "
+                                                    >
+                                                        <span className="text-[10px] text-[#587C8D]/80">
+                                                            {service.packageCount || 0} gói dịch vụ
+                                                        </span>
+
+                                                        <div className="flex items-center gap-3">
+                                                            {service.minPrice && (
+                                                                <span
+                                                                    className="
+                                                                        text-[12px]
+                                                                        sm:text-[13px]
+                                                                        font-medium
+                                                                        text-rose-500
+                                                                    "
+                                                                >
+                                                                    Từ{" "}
+                                                                    {Number(
+                                                                        service.minPrice
+                                                                    ).toLocaleString("vi-VN")}
+                                                                    đ
+                                                                </span>
+                                                            )}
+
+                                                            <button
+                                                                type="button"
+                                                                onClick={(event) => {
+                                                                    event.stopPropagation();
+                                                                    handleGoToServiceDetail(
+                                                                        service
+                                                                    );
+                                                                }}
+                                                                className="
+                                                                    hidden
+                                                                    sm:inline-flex
+                                                                    items-center
+                                                                    gap-1
+                                                                    rounded-lg
+                                                                    bg-[#2F416D]
+                                                                    px-3
+                                                                    py-1.5
+                                                                    text-[10px]
+                                                                    font-medium
+                                                                    text-white
+                                                                    hover:bg-[#26385F]
+                                                                    active:scale-95
+                                                                    transition-all
+                                                                "
+                                                            >
+                                                                Xem chi tiết
+                                                                <ChevronRight className="w-3 h-3" />
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </article>
+                                    ))}
+                                </div>
+                            ) : (
+                                <div
+                                    className="
+                                        rounded-2xl
+                                        border
+                                        border-dashed
+                                        border-[#CBD9E6]/70
+                                        bg-[#F5EFEB]/25
+                                        px-4
+                                        py-16
+                                        text-center
+                                    "
+                                >
+                                    <div
+                                        className="
+                                            w-12
+                                            h-12
+                                            mx-auto
+                                            rounded-xl
+                                            bg-white
+                                            border
+                                            border-[#CBD9E6]/40
+                                            flex
+                                            items-center
+                                            justify-center
+                                            text-[#587C8D]/45
+                                        "
+                                    >
+                                        <ShoppingBag className="w-5 h-5" />
+                                    </div>
+
+                                    <h3 className="mt-3 text-sm font-medium text-[#2F416D]">
+                                        Chưa có dịch vụ yêu thích
+                                    </h3>
+
+                                    <p className="mt-1 text-[11px] text-[#587C8D]/75">
+                                        Những dịch vụ bạn lưu sẽ xuất hiện tại đây.
+                                    </p>
+                                </div>
+                            )}
+                        </div>
+                    </section>
                 </div>
             </div>
-
         </div>
     );
 }

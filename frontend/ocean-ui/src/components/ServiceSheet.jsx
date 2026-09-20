@@ -1,31 +1,31 @@
 import {
     Briefcase,
     CheckCircle2,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
     Compass,
     MapPin,
-    Maximize2,
-    Minimize2,
     Search,
     Star,
     User,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+} from "react";
+
 import ServiceCard from "./card/ServiceCard";
 
-const DEFAULT_AVATAR = "https://cdn-icons-png.flaticon.com/512/149/149071.png";
+const DEFAULT_AVATAR =
+    "https://cdn-icons-png.flaticon.com/512/149/149071.png";
 
-const HIDDEN = 0;
-const COLLAPSED = 68;
-
-const getSnaps = () => {
-    const h = window.innerHeight;
-    return {
-        hidden: HIDDEN,
-        collapsed: COLLAPSED,
-        half: h * 0.48,
-        expanded: h * 0.82,
-    };
-};
+const DESKTOP_BREAKPOINT = 1024;
+const DESKTOP_COLLAPSED_WIDTH = 58;
+const DESKTOP_EXPANDED_WIDTH = 390;
+const MOBILE_COLLAPSED_HEIGHT = 82;
 
 export default function ServiceSheet({
     hasSearched,
@@ -38,383 +38,1870 @@ export default function ServiceSheet({
     onSelectCard,
     headerHeight = 72,
 }) {
-    const [activeTab, setActiveTab] = useState("providers");
-    const [sheetState, setSheetState] = useState("collapsed");
-    const [sheetHeight, setSheetHeight] = useState(COLLAPSED);
-    const [isFullscreen, setIsFullscreen] = useState(false);
+    const [
+        activeTab,
+        setActiveTab,
+    ] =
+        useState("providers");
 
-    const isDragging = useRef(false);
-    const dragStartY = useRef(0);
-    const dragStartH = useRef(0);
-    const dragStartTime = useRef(0);
+    const [
+        isOpen,
+        setIsOpen,
+    ] =
+        useState(false);
 
-    useEffect(() => {
-        if (hasSearched && !isSearching) {
-            setIsFullscreen(false);
-            setSheetState("half");
+    const [
+        isDesktop,
+        setIsDesktop,
+    ] =
+        useState(() =>
+            typeof window !==
+            "undefined"
+                ? window.innerWidth >=
+                  DESKTOP_BREAKPOINT
+                : true
+        );
 
-            if (providers.length > 0) {
-                setActiveTab("providers");
-            } else if (services.length > 0) {
-                setActiveTab("services");
-            }
-        }
-    }, [hasSearched, isSearching, providers.length, services.length]);
+    const [
+        isServiceSectionOpen,
+        setIsServiceSectionOpen,
+    ] =
+        useState(true);
 
-    useEffect(() => {
-        if (isSearching && sheetState !== "hidden") {
-            setIsFullscreen(false);
-            setSheetState("collapsed");
-        }
-    }, [isSearching]);
+    const autoOpenedForSearchRef =
+        useRef(false);
 
-    useEffect(() => {
-        if (isDragging.current || isFullscreen) return;
-        const snaps = getSnaps();
-        setSheetHeight(snaps[sheetState] ?? HIDDEN);
-    }, [sheetState, isFullscreen]);
-
-    const fullscreenHeight = window.innerHeight - headerHeight;
-    const currentHeight = isFullscreen ? fullscreenHeight : sheetHeight;
+    const hasResults =
+        providers.length > 0 ||
+        services.length > 0;
 
     const priceLabel =
         priceRange === "low"
             ? "Dưới 150k"
             : priceRange === "mid"
-            ? "150k–300k"
-            : priceRange === "high"
-            ? "Trên 300k"
-            : "Mọi giá";
+              ? "150k–300k"
+              : priceRange === "high"
+                ? "Trên 300k"
+                : "Mọi giá";
 
-    const onPointerDown = (e) => {
-        if (isFullscreen) return;
-        isDragging.current = true;
-        dragStartY.current = e.clientY;
-        dragStartH.current = sheetHeight;
-        dragStartTime.current = Date.now();
-        e.currentTarget.setPointerCapture(e.pointerId);
-    };
+    // =========================================================
+    // RESPONSIVE
+    // Desktop: drawer dọc bên phải.
+    // Mobile/tablet: bottom drawer nhỏ để không chiếm ngang màn hình.
+    // =========================================================
 
-    const onPointerMove = (e) => {
-        if (!isDragging.current) return;
-        const delta = dragStartH.current - (e.clientY - dragStartY.current);
-        const snaps = getSnaps();
-        setSheetHeight(Math.max(COLLAPSED, Math.min(snaps.expanded, delta)));
-    };
+    useEffect(() => {
+        const handleResize =
+            () => {
+                setIsDesktop(
+                    window.innerWidth >=
+                        DESKTOP_BREAKPOINT
+                );
+            };
 
-    const onPointerUp = (e) => {
-        if (!isDragging.current) return;
+        handleResize();
 
-        isDragging.current = false;
-        e.currentTarget.releasePointerCapture(e.pointerId);
+        window.addEventListener(
+            "resize",
+            handleResize
+        );
 
-        const delta = e.clientY - dragStartY.current;
-        const duration = Date.now() - dragStartTime.current;
-
-        if (Math.abs(delta) < 8 && duration < 220) {
-            if (!hasSearched) return;
-
-            setSheetState((s) =>
-                s === "collapsed"
-                    ? "half"
-                    : s === "half"
-                    ? "expanded"
-                    : "collapsed"
+        return () =>
+            window.removeEventListener(
+                "resize",
+                handleResize
             );
+    }, []);
+
+    // =========================================================
+    // SEARCH BEHAVIOR
+    //
+    // - Trước khi tìm: drawer luôn xếp vào.
+    // - Đang tìm: tiếp tục xếp vào để nhìn radar.
+    // - Có kết quả: tự trượt ra.
+    // - Không có kết quả: không tự mở.
+    // - User thu gọn thủ công: giữ nguyên cho tới lần search tiếp theo.
+    // =========================================================
+
+    useEffect(() => {
+        if (isSearching) {
+            setIsOpen(false);
+
+            autoOpenedForSearchRef.current =
+                false;
+
             return;
         }
 
-        const snaps = getSnaps();
-        const candidates = hasSearched
-            ? ["collapsed", "half", "expanded"]
-            : ["collapsed"];
+        if (
+            hasSearched &&
+            hasResults &&
+            !autoOpenedForSearchRef.current
+        ) {
+            setIsOpen(true);
 
-        const nearest = candidates.reduce((best, key) =>
-            Math.abs(sheetHeight - snaps[key]) <
-            Math.abs(sheetHeight - snaps[best])
-                ? key
-                : best
-        );
+            autoOpenedForSearchRef.current =
+                true;
 
-        setSheetState(nearest);
-    };
+            if (
+                providers.length > 0
+            ) {
+                setActiveTab(
+                    "providers"
+                );
+            } else {
+                setActiveTab(
+                    "services"
+                );
+            }
+        }
+    }, [
+        hasSearched,
+        isSearching,
+        hasResults,
+        providers.length,
+        services.length,
+    ]);
 
-    const handleFullscreen = (e) => {
-        e.stopPropagation();
-        setIsFullscreen(true);
-        setSheetHeight(fullscreenHeight);
-    };
+    // Bấm trực tiếp marker provider thì mở panel để xem card tương ứng.
+    useEffect(() => {
+        if (
+            selectedItem?.type ===
+                "provider" &&
+            hasResults
+        ) {
+            setActiveTab(
+                "providers"
+            );
 
-    const handleExitFullscreen = (e) => {
-        e.stopPropagation();
-        setIsFullscreen(false);
-        setSheetHeight(getSnaps().half);
-        setSheetState("half");
-    };
+            setIsOpen(true);
+        }
+    }, [
+        selectedItem,
+        hasResults,
+    ]);
+
+    const currentSize =
+        isDesktop
+            ? isOpen
+                ? DESKTOP_EXPANDED_WIDTH
+                : DESKTOP_COLLAPSED_WIDTH
+            : isOpen
+              ? Math.min(
+                    window.innerHeight *
+                        0.58,
+                    window.innerHeight -
+                        Number(
+                            headerHeight ||
+                                72
+                        ) -
+                        12
+                )
+              : MOBILE_COLLAPSED_HEIGHT;
 
     return (
-        <div
-            style={{
-                height: currentHeight,
-                top: isFullscreen ? headerHeight : "auto",
-            }}
+        <aside
+            style={
+                isDesktop
+                    ? {
+                          width:
+                              currentSize,
+                      }
+                    : {
+                          height:
+                              currentSize,
+                      }
+            }
             className={`
-                ${isFullscreen ? "fixed" : "absolute"}
-                bottom-0 left-0 right-0 bg-white rounded-t-3xl
-                shadow-[0_-6px_24px_rgba(0,0,0,0.10)]
-                border-t border-[#CBD9E6] z-20 flex flex-col overflow-hidden
-                ${isDragging.current ? "" : "transition-[height] duration-300 ease-out"}
+                bg-white
+                overflow-hidden
+
+                ${
+                    isDesktop
+                        ? `
+                            relative
+                            z-20
+                            shrink-0
+                            self-stretch
+                            h-auto
+                            border-l
+                            border-[#D8E2E8]
+                            shadow-[-12px_0_30px_rgba(47,65,109,0.08)]
+                            transition-[width]
+                            duration-500
+                            ease-[cubic-bezier(0.22,1,0.36,1)]
+                        `
+                        : `
+                            absolute
+                            z-30
+                            bottom-0
+                            left-0
+                            right-0
+                            rounded-t-[26px]
+                            border-t
+                            border-[#D8E2E8]
+                            shadow-[0_-12px_32px_rgba(47,65,109,0.10)]
+                            transition-[height]
+                            duration-500
+                            ease-[cubic-bezier(0.22,1,0.36,1)]
+                        `
+                }
             `}
         >
-            <div
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                className={`relative w-full px-3 py-2.5 flex items-center justify-end border-b border-slate-100 shrink-0 select-none group touch-none ${
-                    isFullscreen
-                        ? "cursor-default"
-                        : "cursor-row-resize hover:bg-slate-50"
-                } rounded-t-3xl`}
-            >
-                <div className="absolute left-1/2 -translate-x-1/2 flex flex-col items-center gap-1 pointer-events-none">
-                    {!isFullscreen && (
-                        <div className="w-10 h-1 bg-slate-200 group-hover:bg-[#587C8D] rounded-full transition-colors" />
-                    )}
-
-                    <span className="text-[12px] font-semibold text-[#587C8D]">
-                        {isSearching
-                            ? "Đang quét..."
-                            : isFullscreen
-                            ? "Toàn màn hình"
-                            : sheetState === "collapsed"
-                            ? "Xem kết quả"
-                            : sheetState === "half"
-                            ? "Kéo để mở rộng"
-                            : "Kéo xuống thu nhỏ"}
-                    </span>
-                </div>
-
-                {isFullscreen ? (
-                    <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={handleExitFullscreen}
-                        title="Thu nhỏ lại"
-                        className="p-1.5 rounded-xl text-[#587C8D] hover:bg-[#CBD9E6]/50 hover:text-[#2F416D] transition-all"
-                    >
-                        <Minimize2 size={16} />
-                    </button>
-                ) : (
-                    <button
-                        type="button"
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={handleFullscreen}
-                        title="Mở toàn màn hình"
-                        className="p-1.5 rounded-xl text-[#587C8D] hover:bg-[#CBD9E6]/50 hover:text-[#2F416D] transition-all"
-                    >
-                        <Maximize2 size={16} />
-                    </button>
-                )}
-            </div>
-
-            <div className="px-4 py-2.5 bg-[#F5EFEB]/40 border-b border-[#CBD9E6] flex items-center justify-between shrink-0 gap-3 flex-wrap">
-                <div className="flex items-center gap-2">
-                    <TabButton
-                        active={activeTab === "providers"}
-                        icon={User}
-                        label="Nhà Cung Cấp"
-                        count={providers.length}
-                        onClick={() => setActiveTab("providers")}
+            {isDesktop ? (
+                isOpen ? (
+                    <DesktopExpandedPanel
+                        activeTab={
+                            activeTab
+                        }
+                        setActiveTab={
+                            setActiveTab
+                        }
+                        setIsOpen={
+                            setIsOpen
+                        }
+                        hasSearched={
+                            hasSearched
+                        }
+                        isSearching={
+                            isSearching
+                        }
+                        providers={
+                            providers
+                        }
+                        services={
+                            services
+                        }
+                        selectedItem={
+                            selectedItem
+                        }
+                        radiusKm={
+                            radiusKm
+                        }
+                        priceLabel={
+                            priceLabel
+                        }
+                        onSelectCard={
+                            onSelectCard
+                        }
+                        isServiceSectionOpen={
+                            isServiceSectionOpen
+                        }
+                        setIsServiceSectionOpen={
+                            setIsServiceSectionOpen
+                        }
                     />
-
-                    <TabButton
-                        active={activeTab === "services"}
-                        icon={Briefcase}
-                        label="Dịch Vụ"
-                        count={services.length}
-                        onClick={() => setActiveTab("services")}
-                    />
-                </div>
-
-                <span className="text-[10px] font-bold text-[#587C8D] bg-white px-2.5 py-1 rounded-lg border border-[#CBD9E6]">
-                    {radiusKm}km · {priceLabel}
-                </span>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-4 py-4 bg-slate-50/50">
-                {!hasSearched ? (
-                    <StartState />
-                ) : isSearching ? (
-                    <LoadingState />
-                ) : activeTab === "providers" ? (
-                    providers.length === 0 ? (
-                        <EmptyState />
-                    ) : (
-                        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 w-full max-w-6xl">
-                            {providers.map((p) => (
-                                <ProviderCard
-                                    key={p.id || p.providerId}
-                                    provider={p}
-                                    isSelected={
-                                        selectedItem?.id === p.id ||
-                                        selectedItem?.providerId === p.providerId
-                                    }
-                                    onSelect={onSelectCard}
-                                />
-                            ))}
-                        </div>
-                    )
-                ) : services.length === 0 ? (
-                    <EmptyState message="Chưa có dịch vụ phù hợp với bộ lọc." />
                 ) : (
-                    <ServiceSection services={services} />
-                )}
-            </div>
-        </div>
+                    <DesktopCollapsedRail
+                        hasSearched={
+                            hasSearched
+                        }
+                        isSearching={
+                            isSearching
+                        }
+                        hasResults={
+                            hasResults
+                        }
+                        providersCount={
+                            providers.length
+                        }
+                        servicesCount={
+                            services.length
+                        }
+                        onOpen={() => {
+                            if (
+                                hasResults
+                            ) {
+                                setIsOpen(
+                                    true
+                                );
+                            }
+                        }}
+                    />
+                )
+            ) : (
+                <MobileDrawer
+                    isOpen={
+                        isOpen
+                    }
+                    setIsOpen={
+                        setIsOpen
+                    }
+                    activeTab={
+                        activeTab
+                    }
+                    setActiveTab={
+                        setActiveTab
+                    }
+                    hasSearched={
+                        hasSearched
+                    }
+                    isSearching={
+                        isSearching
+                    }
+                    hasResults={
+                        hasResults
+                    }
+                    providers={
+                        providers
+                    }
+                    services={
+                        services
+                    }
+                    selectedItem={
+                        selectedItem
+                    }
+                    radiusKm={
+                        radiusKm
+                    }
+                    priceLabel={
+                        priceLabel
+                    }
+                    onSelectCard={
+                        onSelectCard
+                    }
+                    isServiceSectionOpen={
+                        isServiceSectionOpen
+                    }
+                    setIsServiceSectionOpen={
+                        setIsServiceSectionOpen
+                    }
+                />
+            )}
+        </aside>
     );
 }
 
-const TabButton = ({ active, icon: Icon, label, count, onClick }) => (
-    <button
-        type="button"
-        onClick={onClick}
-        className={`px-3 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition-all ${
-            active
-                ? "bg-[#2F416D] text-white shadow-md"
-                : "bg-white text-[#587C8D] border border-[#CBD9E6] hover:bg-[#CBD9E6]/30"
-        }`}
+// =========================================================
+// DESKTOP - COLLAPSED RAIL
+// =========================================================
+
+const DesktopCollapsedRail = ({
+    hasSearched,
+    isSearching,
+    hasResults,
+    providersCount,
+    servicesCount,
+    onOpen,
+}) => (
+    <div
+        className="
+            relative
+            h-full
+            w-full
+            bg-white/95
+            backdrop-blur-sm
+            flex
+            flex-col
+            items-center
+            border-l
+            border-white
+        "
     >
-        <Icon size={12} />
-        {label}
-        <span className="ml-0.5 text-[10px] opacity-80">({count})</span>
-    </button>
+        <div
+            className="
+                pt-3
+                flex
+                flex-col
+                items-center
+                gap-2
+            "
+        >
+            <button
+                type="button"
+                onClick={onOpen}
+                disabled={!hasResults}
+                title={
+                    hasResults
+                        ? "Mở kết quả"
+                        : isSearching
+                          ? "Đang tìm kiếm..."
+                          : "Chưa có kết quả"
+                }
+                className={`
+                    flex
+                    h-9
+                    w-9
+                    items-center
+                    justify-center
+                    rounded-xl
+                    border
+                    transition-all
+
+                    ${
+                        hasResults
+                            ? `
+                                border-[#CBD9E6]
+                                bg-[#F8FAFB]
+                                text-[#2F416D]
+                                hover:bg-[#EEF3F5]
+                                hover:-translate-x-0.5
+                                cursor-pointer
+                            `
+                            : `
+                                border-[#E5EBEF]
+                                bg-[#F8FAFB]
+                                text-[#AAB8C0]
+                                cursor-default
+                            `
+                    }
+                `}
+            >
+                <ChevronLeft
+                    size={17}
+                />
+            </button>
+
+            {(hasResults ||
+                isSearching) && (
+                <div
+                    className="
+                        relative
+                        flex
+                        h-9
+                        w-9
+                        items-center
+                        justify-center
+                        rounded-xl
+                        bg-[#EEF3F5]
+                        text-[#2F416D]
+                    "
+                >
+                    <Search
+                        size={15}
+                        className={
+                            isSearching
+                                ? "animate-pulse"
+                                : ""
+                        }
+                    />
+
+                    {isSearching && (
+                        <span
+                            className="
+                                absolute
+                                inset-0
+                                rounded-xl
+                                border
+                                border-cyan-400/50
+                                animate-ping
+                            "
+                        />
+                    )}
+                </div>
+            )}
+        </div>
+
+        <button
+            type="button"
+            onClick={onOpen}
+            disabled={!hasResults}
+            className={`
+                flex-1
+                w-full
+                flex
+                items-center
+                justify-center
+
+                ${
+                    hasResults
+                        ? "cursor-pointer"
+                        : "cursor-default"
+                }
+            `}
+        >
+            <div
+                style={{
+                    writingMode:
+                        "vertical-rl",
+                    transform:
+                        "rotate(180deg)",
+                }}
+                className="
+                    flex
+                    items-center
+                    gap-2
+                    text-[10px]
+                    font-extrabold
+                    uppercase
+                    tracking-[0.18em]
+                    text-[#587C8D]
+                "
+            >
+                <span>
+                    {isSearching
+                        ? "Đang quét"
+                        : hasResults
+                          ? "Kết quả"
+                          : hasSearched
+                            ? "Chưa có kết quả"
+                            : "Kết quả"}
+                </span>
+            </div>
+        </button>
+
+        {hasResults && (
+            <div
+                className="
+                    pb-3
+                    flex
+                    flex-col
+                    items-center
+                    gap-1.5
+                "
+            >
+                <span
+                    className="
+                        flex
+                        h-7
+                        min-w-7
+                        items-center
+                        justify-center
+                        rounded-lg
+                        bg-[#2F416D]
+                        px-1.5
+                        text-[9px]
+                        font-extrabold
+                        text-white
+                    "
+                    title={`${providersCount} nhà cung cấp`}
+                >
+                    {providersCount}
+                </span>
+
+                <span
+                    className="
+                        flex
+                        h-7
+                        min-w-7
+                        items-center
+                        justify-center
+                        rounded-lg
+                        bg-[#EEF3F5]
+                        px-1.5
+                        text-[9px]
+                        font-extrabold
+                        text-[#587C8D]
+                    "
+                    title={`${servicesCount} dịch vụ`}
+                >
+                    {servicesCount}
+                </span>
+            </div>
+        )}
+    </div>
 );
 
-const ProviderCard = ({ provider, isSelected, onSelect }) => {
-    const priceMin = Number(provider.priceMin ?? provider.minPrice ?? 0);
-    const rating = Number(provider.rating ?? provider.ratingAvg ?? 0);
-    const distance = Number(provider.distance ?? provider.distanceKm ?? 0);
+// =========================================================
+// DESKTOP - EXPANDED PANEL
+// =========================================================
+
+const DesktopExpandedPanel = ({
+    activeTab,
+    setActiveTab,
+    setIsOpen,
+    hasSearched,
+    isSearching,
+    providers,
+    services,
+    selectedItem,
+    radiusKm,
+    priceLabel,
+    onSelectCard,
+    isServiceSectionOpen,
+    setIsServiceSectionOpen,
+}) => (
+    <div
+        className="
+            h-full
+            w-full
+            flex
+            flex-col
+            bg-[#F8FAFB]
+        "
+    >
+        <div
+            className="
+                shrink-0
+                bg-white
+                border-b
+                border-[#E2E9ED]
+                px-3.5
+                pt-3.5
+                pb-3
+            "
+        >
+            <div
+                className="
+                    flex
+                    items-start
+                    justify-between
+                    gap-3
+                "
+            >
+                <div className="min-w-0">
+                    <div
+                        className="
+                            flex
+                            items-center
+                            gap-2
+                        "
+                    >
+                        <span
+                            className={`
+                                h-2.5
+                                w-2.5
+                                rounded-full
+                                shrink-0
+
+                                ${
+                                    isSearching
+                                        ? "bg-cyan-500 animate-pulse"
+                                        : "bg-emerald-500"
+                                }
+                            `}
+                        />
+
+                        <h2
+                            className="
+                                text-[13px]
+                                font-extrabold
+                                text-[#2F416D]
+                            "
+                        >
+                            Kết quả quanh bạn
+                        </h2>
+                    </div>
+
+                    <p
+                        className="
+                            mt-1
+                            text-[10px]
+                            font-semibold
+                            text-[#7B909C]
+                        "
+                    >
+                        {providers.length} nhà cung cấp
+                        {" · "}
+                        {services.length} dịch vụ
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() =>
+                        setIsOpen(
+                            false
+                        )
+                    }
+                    className="
+                        flex
+                        h-9
+                        w-9
+                        shrink-0
+                        items-center
+                        justify-center
+                        rounded-xl
+                        border
+                        border-[#DCE5EA]
+                        bg-[#F8FAFB]
+                        text-[#587C8D]
+                        transition-all
+                        hover:bg-[#EEF3F5]
+                        hover:text-[#2F416D]
+                        hover:translate-x-0.5
+                    "
+                    title="Thu gọn kết quả"
+                    aria-label="Thu gọn kết quả"
+                >
+                    <ChevronRight
+                        size={17}
+                    />
+                </button>
+            </div>
+
+            <div
+                className="
+                    mt-3
+                    flex
+                    items-center
+                    justify-between
+                    gap-2
+                "
+            >
+                <div
+                    className="
+                        flex
+                        gap-2
+                        min-w-0
+                    "
+                >
+                    <TabButton
+                        active={
+                            activeTab ===
+                            "providers"
+                        }
+                        icon={User}
+                        label="Nhà cung cấp"
+                        count={
+                            providers.length
+                        }
+                        onClick={() =>
+                            setActiveTab(
+                                "providers"
+                            )
+                        }
+                    />
+
+                    <TabButton
+                        active={
+                            activeTab ===
+                            "services"
+                        }
+                        icon={Briefcase}
+                        label="Dịch vụ"
+                        count={
+                            services.length
+                        }
+                        onClick={() =>
+                            setActiveTab(
+                                "services"
+                            )
+                        }
+                    />
+                </div>
+
+                <span
+                    className="
+                        shrink-0
+                        rounded-lg
+                        border
+                        border-[#DCE5EA]
+                        bg-[#F8FAFB]
+                        px-2
+                        py-1
+                        text-[9px]
+                        font-extrabold
+                        text-[#587C8D]
+                    "
+                >
+                    {radiusKm}km ·{" "}
+                    {priceLabel}
+                </span>
+            </div>
+        </div>
+
+        <ResultBody
+            hasSearched={
+                hasSearched
+            }
+            isSearching={
+                isSearching
+            }
+            activeTab={
+                activeTab
+            }
+            providers={
+                providers
+            }
+            services={
+                services
+            }
+            selectedItem={
+                selectedItem
+            }
+            onSelectCard={
+                onSelectCard
+            }
+            isServiceSectionOpen={
+                isServiceSectionOpen
+            }
+            setIsServiceSectionOpen={
+                setIsServiceSectionOpen
+            }
+        />
+    </div>
+);
+
+// =========================================================
+// MOBILE / TABLET
+// =========================================================
+
+const MobileDrawer = ({
+    isOpen,
+    setIsOpen,
+    activeTab,
+    setActiveTab,
+    hasSearched,
+    isSearching,
+    hasResults,
+    providers,
+    services,
+    selectedItem,
+    radiusKm,
+    priceLabel,
+    onSelectCard,
+    isServiceSectionOpen,
+    setIsServiceSectionOpen,
+}) => {
+    if (!isOpen) {
+        return (
+            <button
+                type="button"
+                onClick={() => {
+                    if (
+                        hasResults
+                    ) {
+                        setIsOpen(
+                            true
+                        );
+                    }
+                }}
+                className="
+                    h-full
+                    w-full
+                    bg-white
+                    px-4
+                    pt-2
+                    pb-3
+                    text-left
+                "
+            >
+                <div
+                    className="
+                        mx-auto
+                        mb-2
+                        h-1
+                        w-10
+                        rounded-full
+                        bg-[#CBD5E1]
+                    "
+                />
+
+                <div
+                    className="
+                        flex
+                        items-center
+                        gap-3
+                    "
+                >
+                    <div
+                        className={`
+                            flex
+                            h-9
+                            w-9
+                            shrink-0
+                            items-center
+                            justify-center
+                            rounded-xl
+
+                            ${
+                                isSearching
+                                    ? "bg-cyan-50 text-cyan-600"
+                                    : "bg-[#EEF3F5] text-[#2F416D]"
+                            }
+                        `}
+                    >
+                        <Search
+                            size={15}
+                            className={
+                                isSearching
+                                    ? "animate-pulse"
+                                    : ""
+                            }
+                        />
+                    </div>
+
+                    <div
+                        className="
+                            min-w-0
+                            flex-1
+                        "
+                    >
+                        <p
+                            className="
+                                truncate
+                                text-[11px]
+                                font-extrabold
+                                text-[#2F416D]
+                            "
+                        >
+                            {isSearching
+                                ? "Đang quét khu vực..."
+                                : hasResults
+                                  ? `${providers.length} nhà cung cấp · ${services.length} dịch vụ`
+                                  : hasSearched
+                                    ? "Chưa tìm thấy kết quả"
+                                    : "Kết quả tìm kiếm"}
+                        </p>
+
+                        <p
+                            className="
+                                mt-0.5
+                                truncate
+                                text-[9px]
+                                font-semibold
+                                text-[#7B909C]
+                            "
+                        >
+                            {hasResults
+                                ? `Trong bán kính ${radiusKm} km · ${priceLabel}`
+                                : "Kết quả sẽ xuất hiện sau khi tìm kiếm"}
+                        </p>
+                    </div>
+
+                    {hasResults && (
+                        <ChevronUp
+                            size={16}
+                            className="text-[#587C8D]"
+                        />
+                    )}
+                </div>
+            </button>
+        );
+    }
 
     return (
         <div
-            onClick={() => onSelect?.(provider)}
-            className={`bg-white border rounded-2xl p-4 cursor-pointer transition-all duration-300 flex flex-col justify-between min-h-[130px] ${
-                isSelected
-                    ? "border-[#2F416D] ring-2 ring-[#2F416D]/10 shadow-md"
-                    : "border-[#CBD9E6] shadow-sm hover:border-[#587C8D] hover:shadow"
-            }`}
+            className="
+                h-full
+                w-full
+                flex
+                flex-col
+                bg-[#F8FAFB]
+            "
         >
-            <div className="flex gap-3">
-                <img
-                    src={provider.avatar || provider.avatarUrl || DEFAULT_AVATAR}
-                    alt={provider.name || provider.shopName || "Nhà cung cấp"}
-                    className="w-12 h-12 rounded-full object-cover border-2 border-[#CBD9E6] shrink-0"
-                    onError={(e) => {
-                        e.currentTarget.src = DEFAULT_AVATAR;
-                    }}
+            <div
+                className="
+                    shrink-0
+                    bg-white
+                    border-b
+                    border-[#E2E9ED]
+                    px-3
+                    pt-2
+                    pb-3
+                "
+            >
+                <div
+                    className="
+                        mx-auto
+                        mb-2
+                        h-1
+                        w-10
+                        rounded-full
+                        bg-[#CBD5E1]
+                    "
                 />
 
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                        <h4 className="font-extrabold text-sm text-[#2F416D] truncate">
-                            {provider.name || provider.shopName || "Nhà cung cấp"}
+                <div
+                    className="
+                        flex
+                        items-center
+                        justify-between
+                        gap-2
+                    "
+                >
+                    <div>
+                        <p
+                            className="
+                                text-[11px]
+                                font-extrabold
+                                text-[#2F416D]
+                            "
+                        >
+                            Kết quả quanh bạn
+                        </p>
+
+                        <p
+                            className="
+                                mt-0.5
+                                text-[9px]
+                                font-semibold
+                                text-[#7B909C]
+                            "
+                        >
+                            {providers.length} nhà cung cấp
+                            {" · "}
+                            {services.length} dịch vụ
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setIsOpen(
+                                false
+                            )
+                        }
+                        className="
+                            flex
+                            h-8
+                            w-8
+                            items-center
+                            justify-center
+                            rounded-xl
+                            border
+                            border-[#DCE5EA]
+                            bg-[#F8FAFB]
+                            text-[#587C8D]
+                        "
+                        title="Thu gọn"
+                    >
+                        <ChevronDown
+                            size={16}
+                        />
+                    </button>
+                </div>
+
+                <div
+                    className="
+                        mt-2.5
+                        flex
+                        gap-2
+                    "
+                >
+                    <TabButton
+                        active={
+                            activeTab ===
+                            "providers"
+                        }
+                        icon={User}
+                        label="Nhà cung cấp"
+                        count={
+                            providers.length
+                        }
+                        onClick={() =>
+                            setActiveTab(
+                                "providers"
+                            )
+                        }
+                    />
+
+                    <TabButton
+                        active={
+                            activeTab ===
+                            "services"
+                        }
+                        icon={Briefcase}
+                        label="Dịch vụ"
+                        count={
+                            services.length
+                        }
+                        onClick={() =>
+                            setActiveTab(
+                                "services"
+                            )
+                        }
+                    />
+                </div>
+            </div>
+
+            <ResultBody
+                hasSearched={
+                    hasSearched
+                }
+                isSearching={
+                    isSearching
+                }
+                activeTab={
+                    activeTab
+                }
+                providers={
+                    providers
+                }
+                services={
+                    services
+                }
+                selectedItem={
+                    selectedItem
+                }
+                onSelectCard={
+                    onSelectCard
+                }
+                isServiceSectionOpen={
+                    isServiceSectionOpen
+                }
+                setIsServiceSectionOpen={
+                    setIsServiceSectionOpen
+                }
+            />
+        </div>
+    );
+};
+
+// =========================================================
+// RESULT BODY
+// =========================================================
+
+const ResultBody = ({
+    hasSearched,
+    isSearching,
+    activeTab,
+    providers,
+    services,
+    selectedItem,
+    onSelectCard,
+    isServiceSectionOpen,
+    setIsServiceSectionOpen,
+}) => (
+    <div
+        className="
+            flex-1
+            min-h-0
+            overflow-y-auto
+            overscroll-contain
+            bg-[#F8FAFB]
+            px-3
+            py-3
+        "
+    >
+        {!hasSearched ? (
+            <StartState />
+        ) : isSearching ? (
+            <LoadingState />
+        ) : activeTab ===
+          "providers" ? (
+            providers.length ===
+            0 ? (
+                <EmptyState />
+            ) : (
+                <div
+                    className="
+                        grid
+                        grid-cols-1
+                        gap-2.5
+                    "
+                >
+                    {providers.map(
+                        (provider) => (
+                            <ProviderCard
+                                key={
+                                    provider.id ||
+                                    provider.providerId
+                                }
+                                provider={
+                                    provider
+                                }
+                                isSelected={
+                                    selectedItem?.id ===
+                                        provider.id ||
+                                    selectedItem?.providerId ===
+                                        provider.providerId
+                                }
+                                onSelect={
+                                    onSelectCard
+                                }
+                            />
+                        )
+                    )}
+                </div>
+            )
+        ) : services.length ===
+          0 ? (
+            <EmptyState message="Chưa có dịch vụ phù hợp với bộ lọc." />
+        ) : (
+            <ServiceSection
+                services={
+                    services
+                }
+                isOpen={
+                    isServiceSectionOpen
+                }
+                onToggle={() =>
+                    setIsServiceSectionOpen(
+                        (current) =>
+                            !current
+                    )
+                }
+            />
+        )}
+    </div>
+);
+
+// =========================================================
+// TAB
+// =========================================================
+
+const TabButton = ({
+    active,
+    icon: Icon,
+    label,
+    count,
+    onClick,
+}) => (
+    <button
+        type="button"
+        onClick={onClick}
+        className={`
+            min-w-0
+            rounded-xl
+            px-2.5
+            py-2
+            text-[10px]
+            font-extrabold
+            flex
+            items-center
+            gap-1.5
+            transition-all
+
+            ${
+                active
+                    ? "bg-[#2F416D] text-white shadow-sm"
+                    : "bg-[#F8FAFB] text-[#587C8D] border border-[#DCE5EA] hover:bg-[#EEF3F5]"
+            }
+        `}
+    >
+        <Icon
+            size={12}
+            className="shrink-0"
+        />
+
+        <span className="truncate">
+            {label}
+        </span>
+
+        <span
+            className={`
+                shrink-0
+                rounded-full
+                px-1.5
+                py-0.5
+                text-[9px]
+
+                ${
+                    active
+                        ? "bg-white/15"
+                        : "bg-white"
+                }
+            `}
+        >
+            {count}
+        </span>
+    </button>
+);
+
+// =========================================================
+// PROVIDER CARD
+// =========================================================
+
+const ProviderCard = ({
+    provider,
+    isSelected,
+    onSelect,
+}) => {
+    const priceMin =
+        Number(
+            provider.priceMin ??
+                provider.minPrice ??
+                0
+        );
+
+    const rating =
+        Number(
+            provider.rating ??
+                provider.ratingAvg ??
+                0
+        );
+
+    const distance =
+        Number(
+            provider.distance ??
+                provider.distanceKm ??
+                0
+        );
+
+    return (
+        <button
+            type="button"
+            onClick={() =>
+                onSelect?.(
+                    provider
+                )
+            }
+            className={`
+                w-full
+                text-left
+                rounded-2xl
+                border
+                bg-white
+                p-3
+                transition-all
+                duration-200
+
+                ${
+                    isSelected
+                        ? "border-[#2F416D] ring-2 ring-[#2F416D]/10 shadow-[0_8px_22px_rgba(47,65,109,0.10)]"
+                        : "border-[#E1E8EC] hover:border-[#AFC2CC] hover:shadow-sm"
+                }
+            `}
+        >
+            <div
+                className="
+                    flex
+                    gap-3
+                "
+            >
+                <div className="relative shrink-0">
+                    <img
+                        src={
+                            provider.avatar ||
+                            provider.avatarUrl ||
+                            DEFAULT_AVATAR
+                        }
+                        alt={
+                            provider.name ||
+                            provider.shopName ||
+                            "Nhà cung cấp"
+                        }
+                        className="
+                            h-12
+                            w-12
+                            rounded-2xl
+                            object-cover
+                            border
+                            border-[#DCE5EA]
+                        "
+                        onError={(
+                            event
+                        ) => {
+                            event.currentTarget.src =
+                                DEFAULT_AVATAR;
+                        }}
+                    />
+
+                    <span
+                        className={`
+                            absolute
+                            -right-1
+                            -bottom-1
+                            h-3
+                            w-3
+                            rounded-full
+                            border-2
+                            border-white
+
+                            ${
+                                provider.isOpen
+                                    ? "bg-[#22C55E]"
+                                    : "bg-[#94A3B8]"
+                            }
+                        `}
+                    />
+                </div>
+
+                <div
+                    className="
+                        min-w-0
+                        flex-1
+                    "
+                >
+                    <div
+                        className="
+                            flex
+                            items-center
+                            gap-1.5
+                        "
+                    >
+                        <h4
+                            className="
+                                truncate
+                                text-[12px]
+                                font-extrabold
+                                text-[#2F416D]
+                            "
+                        >
+                            {provider.name ||
+                                provider.shopName ||
+                                "Nhà cung cấp"}
                         </h4>
 
                         {provider.verified && (
                             <CheckCircle2
                                 size={12}
-                                className="text-emerald-500 shrink-0"
+                                className="
+                                    shrink-0
+                                    text-emerald-500
+                                "
                             />
                         )}
                     </div>
 
-                    <p className="text-[10px] text-gray-400 font-bold mt-0.5">
-                        {provider.isOpen ? "Đang mở cửa" : "Đang đóng cửa"}
+                    <p
+                        className="
+                            mt-1
+                            flex
+                            items-center
+                            gap-1
+                            truncate
+                            text-[10px]
+                            font-medium
+                            text-[#7B909C]
+                        "
+                    >
+                        <MapPin
+                            size={10}
+                            className="shrink-0"
+                        />
+
+                        {provider.address ||
+                            "Nhà cung cấp dịch vụ"}
                     </p>
 
-                    <p className="text-[11px] text-[#587C8D] truncate mt-1 flex items-center gap-1">
-                        <MapPin size={10} className="shrink-0" />
-                        {provider.address || "Nhà cung cấp dịch vụ"}
-                    </p>
+                    <div
+                        className="
+                            mt-2
+                            flex
+                            flex-wrap
+                            items-center
+                            gap-x-2
+                            gap-y-1
+                            text-[10px]
+                            font-bold
+                            text-[#587C8D]
+                        "
+                    >
+                        <span>
+                            {distance.toFixed(
+                                2
+                            )}{" "}
+                            km
+                        </span>
+
+                        <span>•</span>
+
+                        <span
+                            className="
+                                flex
+                                items-center
+                                gap-0.5
+                                text-amber-500
+                            "
+                        >
+                            <Star
+                                size={10}
+                                className="fill-current"
+                            />
+
+                            {rating.toFixed(
+                                1
+                            )}
+                        </span>
+
+                        <span>•</span>
+
+                        <span
+                            className={
+                                provider.isOpen
+                                    ? "text-emerald-600"
+                                    : "text-slate-500"
+                            }
+                        >
+                            {provider.isOpen
+                                ? "Đang hoạt động"
+                                : "Đóng cửa"}
+                        </span>
+                    </div>
                 </div>
             </div>
 
-            <div className="flex items-center justify-between pt-2.5 mt-2.5 border-t border-slate-100">
-                <span className="text-xs font-bold text-[#587C8D]">
-                    Cách{" "}
-                    <span className="text-[#2F416D]">
-                        {distance.toFixed(2)} km
-                    </span>
+            <div
+                className="
+                    mt-2.5
+                    flex
+                    items-center
+                    justify-between
+                    gap-3
+                    border-t
+                    border-slate-100
+                    pt-2.5
+                "
+            >
+                <span
+                    className="
+                        text-[9px]
+                        font-semibold
+                        text-[#94A3B8]
+                    "
+                >
+                    {Number(
+                        provider.serviceCount ||
+                            provider.services
+                                ?.length ||
+                            0
+                    )}{" "}
+                    dịch vụ
                 </span>
 
-                <div className="flex items-center gap-3">
-                    <span className="flex items-center gap-0.5 text-amber-500 text-xs font-bold">
-                        <Star size={11} className="fill-current" />
-                        {rating.toFixed(1)}
-                    </span>
-
-                    <span className="text-xs font-extrabold text-[#2F416D]">
-                        Từ {priceMin.toLocaleString("vi-VN")}đ
-                    </span>
-                </div>
+                <span
+                    className="
+                        text-[11px]
+                        font-extrabold
+                        text-[#2F416D]
+                    "
+                >
+                    {priceMin > 0
+                        ? `Từ ${priceMin.toLocaleString(
+                              "vi-VN"
+                          )}đ`
+                        : "Liên hệ"}
+                </span>
             </div>
-        </div>
+        </button>
     );
 };
 
-const ServiceSection = ({ services }) => (
-    <section className="w-full bg-white rounded-2xl shadow-sm border border-sky/20 p-4 mb-6">
-        <div className="flex items-center gap-2 border-b border-sky/20 pb-3 mb-4">
-            <h3 className="text-base font-bold text-[#2F416D]">
-                Dịch vụ gần bạn
-            </h3>
-        </div>
+// =========================================================
+// SERVICE SECTION - CÓ NÚT MŨI TÊN THU GỌN
+// =========================================================
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-            {services.map((s, index) => (
-                <ServiceCard
-                    key={`${s.providerId || "provider"}-${s.serviceId || "service"}-${s.packageId || "package"}-${index}`}
-                    item={s}
-                />
-            ))}
+const ServiceSection = ({
+    services,
+    isOpen,
+    onToggle,
+}) => (
+    <section
+        className="
+            w-full
+            overflow-hidden
+            rounded-2xl
+            border
+            border-[#E1E8EC]
+            bg-white
+            shadow-sm
+        "
+    >
+        <button
+            type="button"
+            onClick={onToggle}
+            className="
+                w-full
+                flex
+                items-center
+                justify-between
+                gap-3
+                px-3
+                py-3
+                text-left
+                transition
+                hover:bg-[#F8FAFB]
+            "
+            aria-expanded={
+                isOpen
+            }
+        >
+            <div
+                className="
+                    flex
+                    items-center
+                    gap-2.5
+                    min-w-0
+                "
+            >
+                <div
+                    className="
+                        flex
+                        h-8
+                        w-8
+                        shrink-0
+                        items-center
+                        justify-center
+                        rounded-xl
+                        bg-[#EEF3F5]
+                        text-[#2F416D]
+                    "
+                >
+                    <Briefcase
+                        size={14}
+                    />
+                </div>
+
+                <div className="min-w-0">
+                    <h3
+                        className="
+                            text-[12px]
+                            font-extrabold
+                            text-[#2F416D]
+                        "
+                    >
+                        Dịch vụ gần bạn
+                    </h3>
+
+                    <p
+                        className="
+                            mt-0.5
+                            text-[9px]
+                            font-semibold
+                            text-[#7B909C]
+                        "
+                    >
+                        {services.length} dịch vụ phù hợp
+                    </p>
+                </div>
+            </div>
+
+            <div
+                className="
+                    flex
+                    h-8
+                    w-8
+                    shrink-0
+                    items-center
+                    justify-center
+                    rounded-xl
+                    border
+                    border-[#DCE5EA]
+                    bg-[#F8FAFB]
+                    text-[#587C8D]
+                "
+            >
+                {isOpen ? (
+                    <ChevronUp
+                        size={15}
+                    />
+                ) : (
+                    <ChevronDown
+                        size={15}
+                    />
+                )}
+            </div>
+        </button>
+
+        <div
+            className={`
+                grid
+                transition-all
+                duration-300
+                ease-out
+
+                ${
+                    isOpen
+                        ? "grid-rows-[1fr] opacity-100"
+                        : "grid-rows-[0fr] opacity-0"
+                }
+            `}
+        >
+            <div
+                className="
+                    min-h-0
+                    overflow-hidden
+                "
+            >
+                <div
+                    className="
+                        border-t
+                        border-[#EEF2F4]
+                        bg-[#F8FAFB]
+                        p-2.5
+                    "
+                >
+                    <div
+                        className="
+                            grid
+                            grid-cols-1
+                            gap-2
+                        "
+                    >
+                        {services.map(
+                            (
+                                service,
+                                index
+                            ) => (
+                                <ServiceCard
+                                    key={`${service.providerId || "provider"}-${service.serviceId || "service"}-${service.packageId || "package"}-${index}`}
+                                    item={
+                                        service
+                                    }
+                                />
+                            )
+                        )}
+                    </div>
+                </div>
+            </div>
         </div>
     </section>
 );
 
+// =========================================================
+// STATES
+// =========================================================
+
 const StartState = () => (
-    <div className="h-full flex flex-col items-center justify-center text-center py-10 text-[#587C8D]">
-        <div className="p-4 bg-[#F5EFEB] rounded-full mb-3">
+    <div
+        className="
+            h-full
+            min-h-[220px]
+            flex
+            flex-col
+            items-center
+            justify-center
+            text-center
+            px-4
+            py-8
+        "
+    >
+        <div
+            className="
+                mb-3
+                flex
+                h-14
+                w-14
+                items-center
+                justify-center
+                rounded-2xl
+                bg-[#EEF3F5]
+                text-[#2F416D]
+            "
+        >
             <Compass
-                size={32}
-                className="text-[#2F416D] animate-[spin_6s_linear_infinite]"
+                size={25}
             />
         </div>
 
-        <p className="text-xs font-extrabold text-[#2F416D] mb-1">
+        <p
+            className="
+                text-[12px]
+                font-extrabold
+                text-[#2F416D]
+            "
+        >
             Bắt đầu tìm kiếm dịch vụ
         </p>
 
-        <p className="text-[11px] text-[#587C8D] max-w-xs leading-relaxed">
-            Chọn bộ lọc và nhấn{" "}
-            <strong className="text-[#2F416D]">Tìm kiếm</strong> để tìm dịch vụ
-            gần bạn.
+        <p
+            className="
+                mt-1
+                max-w-[230px]
+                text-[10px]
+                leading-4
+                font-medium
+                text-[#7B909C]
+            "
+        >
+            Sau khi tìm thấy kết quả,
+            bảng này sẽ tự động trượt ra
+            từ bên phải.
         </p>
     </div>
 );
 
 const LoadingState = () => (
-    <div className="h-full flex flex-col items-center justify-center gap-3 text-[#587C8D]">
-        <div className="w-10 h-10 border-4 border-[#2F416D] border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-bold">Đang quét radar...</p>
+    <div
+        className="
+            h-full
+            min-h-[220px]
+            flex
+            flex-col
+            items-center
+            justify-center
+            gap-3
+            text-center
+        "
+    >
+        <div className="relative">
+            <div
+                className="
+                    h-12
+                    w-12
+                    rounded-full
+                    border
+                    border-cyan-400/25
+                    animate-ping
+                "
+            />
+
+            <div
+                className="
+                    absolute
+                    inset-2
+                    rounded-full
+                    border-2
+                    border-[#2F416D]
+                    border-t-cyan-400
+                    animate-spin
+                "
+            />
+        </div>
+
+        <div>
+            <p
+                className="
+                    text-[12px]
+                    font-extrabold
+                    text-[#2F416D]
+                "
+            >
+                Radar đang quét khu vực
+            </p>
+
+            <p
+                className="
+                    mt-1
+                    text-[10px]
+                    font-medium
+                    text-[#7B909C]
+                "
+            >
+                Đang tìm nhà cung cấp phù hợp...
+            </p>
+        </div>
     </div>
 );
 
-const EmptyState = ({ message = "Không tìm thấy kết quả phù hợp." }) => (
-    <div className="h-full flex flex-col items-center justify-center text-center py-12 text-[#587C8D]">
-        <Search size={30} className="opacity-40 mb-2" />
-        <p className="text-xs font-bold">{message}</p>
-        <p className="text-[10px] mt-1 text-gray-400">
-            Thử mở rộng bán kính hoặc thay đổi bộ lọc.
+const EmptyState = ({
+    message =
+        "Không tìm thấy kết quả phù hợp.",
+}) => (
+    <div
+        className="
+            h-full
+            min-h-[220px]
+            flex
+            flex-col
+            items-center
+            justify-center
+            text-center
+            px-4
+            py-8
+        "
+    >
+        <div
+            className="
+                mb-3
+                flex
+                h-12
+                w-12
+                items-center
+                justify-center
+                rounded-2xl
+                bg-[#F1F5F7]
+                text-[#94A3B8]
+            "
+        >
+            <Search
+                size={21}
+            />
+        </div>
+
+        <p
+            className="
+                text-[12px]
+                font-extrabold
+                text-[#2F416D]
+            "
+        >
+            {message}
+        </p>
+
+        <p
+            className="
+                mt-1
+                text-[10px]
+                font-medium
+                text-[#94A3B8]
+            "
+        >
+            Thử mở rộng bán kính hoặc
+            thay đổi bộ lọc.
         </p>
     </div>
 );

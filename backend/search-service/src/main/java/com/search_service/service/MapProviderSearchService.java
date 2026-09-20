@@ -185,7 +185,9 @@ public class MapProviderSearchService {
                 .minPrice(providerMinPriceMap.get(provider.getProfileId()))
                 .ratingAvg(provider.getRatingAvg())
                 .ratingCount(provider.getRatingCount())
-                .isOpen(provider.getIsOpen())
+                .isOpen(Boolean.TRUE.equals(
+                        provider.getIsOpen())
+                )
                 .packages(packageMap.getOrDefault(provider.getProfileId(), List.of()))
                 .build();
     }

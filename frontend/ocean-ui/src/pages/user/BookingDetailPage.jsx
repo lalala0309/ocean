@@ -31,14 +31,7 @@ import BookingCallButton from "../../components/call/BookingCallButton";
 import CustomerTrackingMap from "../../components/map/CustomerTrackingMap";
 import BookingCallHistory from "../../components/call/BookingCallHistory";
 import { useAuth } from "../../context/AuthContext";
-
-const IMAGE_BASE_URL = "http://localhost:8080";
-
-const resolveImageUrl = (path) => {
-    if (!path) return "";
-    if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${IMAGE_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
-};
+import { resolveApiUrl } from "../../utils/apiUrl";
 
 const formatVND = (amount) =>
     amount != null ? Number(amount).toLocaleString("vi-VN") + "đ" : "—";
@@ -514,7 +507,7 @@ export default function BookingDetailPage() {
     };
     const c = colorMap[cfg.color] || colorMap.amber;
     const proofImages = booking.proofImageUrls?.length > 0
-        ? booking.proofImageUrls.map(resolveImageUrl)
+        ? booking.proofImageUrls.map(resolveApiUrl)
         : [];
     const originalPrice = Number(
         booking.basePrice ?? 0
@@ -818,7 +811,7 @@ export default function BookingDetailPage() {
 
                     <div className="px-6 py-5 flex gap-4 items-start">
                         <img
-                            src={resolveImageUrl(booking.serviceImage)}
+                            src={resolveApiUrl(booking.serviceImage)}
                             alt={booking.serviceName}
                             className="w-20 h-20 rounded-sm object-cover border border-[#CBD9E6] shrink-0"
                         />
@@ -912,7 +905,7 @@ export default function BookingDetailPage() {
                                 <div className="mb-3 flex items-center gap-3">
                                     {staffProfile?.avatarUrl ? (
                                         <img
-                                            src={resolveImageUrl(
+                                            src={resolveApiUrl(
                                                 staffProfile.avatarUrl
                                             )}
                                             alt={
@@ -944,7 +937,7 @@ export default function BookingDetailPage() {
                                 <div className="mb-3 flex items-center gap-3">
                                     {booking.providerAvatarUrl ? (
                                         <img
-                                            src={resolveImageUrl(
+                                            src={resolveApiUrl(
                                                 booking.providerAvatarUrl
                                             )}
                                             alt={
@@ -1451,7 +1444,7 @@ export default function BookingDetailPage() {
 
                                             <div className="grid grid-cols-3 md:grid-cols-8">
                                                 {existingReview.imageUrls.map((url, index) => {
-                                                    const src = resolveImageUrl(url);
+                                                    const src = resolveApiUrl(url);
 
                                                     return (
                                                         <button

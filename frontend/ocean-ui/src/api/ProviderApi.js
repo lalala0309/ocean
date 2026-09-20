@@ -290,3 +290,22 @@ export const getProviderDashboardLocation = async (userId) => {
 
     return response.data;
 };
+
+export const updateProviderAvailability = async (
+    userId,
+    isOpen
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/profile/${userId}/availability`,
+        {
+            isOpen,
+        },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};

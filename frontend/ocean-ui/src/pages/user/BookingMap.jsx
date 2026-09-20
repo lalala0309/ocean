@@ -1,5 +1,7 @@
 import {
+    Check,
     ChevronDown,
+    LocateFixed,
     MapPin,
     Search,
     X,
@@ -7,18 +9,26 @@ import {
 
 import {
     useEffect,
+    useMemo,
     useRef,
     useState,
 } from "react";
 
 import RadarMap from "../../components/map/RadarMap";
 import ServiceSheet from "../../components/ServiceSheet";
-
+import { resolveApiUrl } from "../../utils/apiUrl";
 import {
     getMapSearchCategories,
     searchMapCategories,
     searchProvidersForMap,
 } from "../../api/searchApi";
+
+import {
+    autocompleteAddress,
+    forwardGeocode,
+    getPlaceDetail,
+    reverseGeocode,
+} from "../../api/GeocodingApi";
 
 // =========================================================
 // CONSTANTS
@@ -29,6 +39,21 @@ const DEFAULT_AVATAR =
 
 const DEFAULT_SERVICE_IMAGE =
     "https://cdn-icons-png.flaticon.com/512/3004/3004613.png";
+
+// =========================================================
+// GPS CONFIG
+// =========================================================
+
+// Nếu browser trả accuracy > 500m thì xem là vị trí kém.
+const MAX_ACCEPTED_ACCURACY_METERS = 500;
+
+// Nếu vị trí mới nhảy hơn 1km so với vị trí trước,
+// ta sẽ kiểm tra kỹ accuracy.
+const SUSPICIOUS_JUMP_METERS = 1000;
+
+// Nếu nhảy > 1km nhưng accuracy > 100m
+// thì không tin tọa độ mới.
+const MAX_ACCURACY_FOR_BIG_JUMP = 100;
 
 // =========================================================
 // FILTER SELECT
@@ -43,14 +68,16 @@ const FilterSelect = ({
 }) => {
     return (
         <div
-            className={`flex flex-col gap-1 ${className}`}
+            className={`min-w-0 ${className}`}
         >
             <label
                 className="
-                    hidden
-                    xl:block
-                    text-[12px]
-                    font-bold
+                    mb-1
+                    block
+                    text-[10px]
+                    font-extrabold
+                    uppercase
+                    tracking-[0.08em]
                     text-[#587C8D]
                 "
             >
@@ -61,48 +88,62 @@ const FilterSelect = ({
                 <select
                     value={value}
                     onChange={(e) =>
-                        onChange(e.target.value)
+                        onChange(
+                            e.target.value
+                        )
                     }
                     className="
                         w-full
-                        h-[38px]
+                        h-11
                         appearance-none
-                        bg-[#F5EFEB]/60
+                        bg-white
                         border
-                        border-[#CBD9E6]
+                        border-[#D9E2E8]
                         rounded-xl
-                        px-3
-                        py-2
+                        pl-3
+                        pr-9
                         text-xs
-                        font-semibold
+                        font-bold
                         text-[#2F416D]
                         outline-none
-                        focus:border-[#2F416D]
-                        transition-colors
                         cursor-pointer
-                        pr-8
+                        shadow-sm
+                        transition-all
+                        hover:border-[#AFC2CC]
+                        focus:border-[#587C8D]
+                        focus:ring-2
+                        focus:ring-[#587C8D]/10
                     "
                 >
                     {options.map(
                         ({
-                            value: optionValue,
-                            label: optionLabel,
+                            value:
+                                optionValue,
+
+                            label:
+                                optionLabel,
                         }) => (
                             <option
-                                key={optionValue}
-                                value={optionValue}
+                                key={
+                                    optionValue
+                                }
+                                value={
+                                    optionValue
+                                }
                             >
-                                {optionLabel}
+                                {
+                                    optionLabel
+                                }
                             </option>
                         )
                     )}
                 </select>
 
                 <ChevronDown
-                    size={13}
+                    size={14}
                     className="
                         absolute
-                        right-2.5
+                        right-3
                         top-1/2
                         -translate-y-1/2
                         text-[#587C8D]
@@ -115,84 +156,85 @@ const FilterSelect = ({
 };
 
 // =========================================================
-// COMPACT RADIUS SLIDER
-// 0 -> 10 KM
-// STEP: 0.5 KM
-// =========================================================
-
-// =========================================================
-// COMPACT RADIUS SLIDER
-// 0 -> 10 KM
+// RADIUS SLIDER
+// 0.5 -> 10 KM
 // STEP: 0.5 KM
 // =========================================================
 
 const RadiusSlider = ({
     value,
     onChange,
-    min = 0,
+    min = 0.5,
     max = 10,
     step = 0.5,
 }) => {
-    const numericValue = Number(value);
+    const numericValue =
+        Math.max(
+            min,
+            Math.min(
+                Number(value) ||
+                    min,
+                max
+            )
+        );
 
     const percentage =
-        ((numericValue - min) / (max - min)) * 100;
-
-    const formatRadius = (radius) => {
-        return `${radius} km`;
-    };
-
-    // Các nấc thưa
-    const ticks = [0, 2.5, 5, 7.5, 10];
+        ((numericValue -
+            min) /
+            (max - min)) *
+        100;
 
     return (
-        <div
-            className="
-                flex
-                flex-col
-                gap-1
-                flex-[1.8]
-                min-w-[250px]
-                max-w-[340px]
-            "
-        >
-            {/* =========================
-                LABEL
-            ========================= */}
-            <label
-                className="
-                    hidden
-                    xl:block
-                    text-[12px]
-                    font-bold
-                    text-[#587C8D]
-                "
-            >
-                Bán kính
-            </label>
-
-            {/* =========================
-                SLIDER BOX
-            ========================= */}
+        <div className="min-w-0">
             <div
                 className="
-                    relative
-                    w-full
-                    h-[38px]
-                    bg-[#F5EFEB]/60
-                    border
-                    border-[#CBD9E6]
-                    rounded-xl
-                    px-3
+                    mb-1
                     flex
                     items-center
-                    focus-within:border-[#2F416D]
-                    transition-colors
+                    justify-between
+                    gap-2
                 "
             >
-                {/* =========================
-                    SLIDER AREA
-                ========================= */}
+                <label
+                    className="
+                        text-[10px]
+                        font-extrabold
+                        uppercase
+                        tracking-[0.08em]
+                        text-[#587C8D]
+                    "
+                >
+                    Bán kính
+                </label>
+
+                <span
+                    className="
+                        text-[10px]
+                        font-extrabold
+                        text-[#2F416D]
+                    "
+                >
+                    {numericValue} km
+                </span>
+            </div>
+
+            <div
+                className="
+                    h-11
+                    rounded-xl
+                    border
+                    border-[#D9E2E8]
+                    bg-white
+                    px-3
+                    shadow-sm
+                    flex
+                    items-center
+                    transition-all
+                    focus-within:border-[#587C8D]
+                    focus-within:ring-2
+                    focus-within:ring-[#587C8D]/10
+                "
+            >
                 <div
                     className="
                         relative
@@ -200,94 +242,53 @@ const RadiusSlider = ({
                         h-full
                         flex
                         items-center
-                        mr-2
                     "
                 >
-                    {/* -------------------------
-                        BACKGROUND TRACK
-                    ------------------------- */}
                     <div
                         className="
                             absolute
                             left-0
                             right-0
-                            h-[4px]
+                            h-[3px]
                             rounded-full
-                            bg-[#D7E0E6]
+                            bg-[#DCE5EA]
+                            pointer-events-none
                         "
                     />
 
-                    {/* -------------------------
-                        ACTIVE TRACK
-                    ------------------------- */}
                     <div
                         className="
                             absolute
                             left-0
-                            h-[4px]
+                            h-[3px]
                             rounded-full
                             bg-[#2F416D]
                             pointer-events-none
                         "
                         style={{
-                            width: `${percentage}%`,
+                            width:
+                                `${percentage}%`,
                         }}
                     />
 
-                    {/* -------------------------
-                        TICKS
-                    ------------------------- */}
-                    {ticks.map((tick) => {
-                        const tickPercentage =
-                            ((tick - min) /
-                                (max - min)) *
-                            100;
-
-                        const isActive =
-                            tick <= numericValue;
-
-                        return (
-                            <span
-                                key={tick}
-                                className={`
-                                    absolute
-                                    top-1/2
-                                    -translate-y-1/2
-                                    -translate-x-1/2
-                                    w-[5px]
-                                    h-[5px]
-                                    rounded-full
-                                    pointer-events-none
-                                    transition-colors
-                                    ${
-                                        isActive
-                                            ? "bg-[#2F416D]"
-                                            : "bg-[#AEBFC8]"
-                                    }
-                                `}
-                                style={{
-                                    left: `${tickPercentage}%`,
-                                }}
-                            />
-                        );
-                    })}
-
-                    {/* -------------------------
-                        RANGE INPUT
-                    ------------------------- */}
                     <input
                         type="range"
                         min={min}
                         max={max}
                         step={step}
-                        value={numericValue}
+                        value={
+                            numericValue
+                        }
                         onChange={(e) =>
-                            onChange(e.target.value)
+                            onChange(
+                                e.target
+                                    .value
+                            )
                         }
                         aria-label="Bán kính tìm kiếm"
                         className="
                             relative
-                            z-20
+                            z-10
                             w-full
                             h-6
                             appearance-none
@@ -299,16 +300,16 @@ const RadiusSlider = ({
                             bg-transparent
 
                             [&::-webkit-slider-runnable-track]:
-                            h-[4px]
+                            h-[3px]
 
                             [&::-webkit-slider-thumb]:
                             appearance-none
 
                             [&::-webkit-slider-thumb]:
-                            w-[16px]
+                            w-[15px]
 
                             [&::-webkit-slider-thumb]:
-                            h-[16px]
+                            h-[15px]
 
                             [&::-webkit-slider-thumb]:
                             rounded-full
@@ -323,28 +324,19 @@ const RadiusSlider = ({
                             border-white
 
                             [&::-webkit-slider-thumb]:
-                            shadow-[0_1px_5px_rgba(47,65,109,0.35)]
-
-                            [&::-webkit-slider-thumb]:
-                            transition-transform
-
-                            [&::-webkit-slider-thumb]:
-                            duration-150
-
-                            [&::-webkit-slider-thumb]:
-                            hover:scale-110
+                            shadow-[0_1px_4px_rgba(47,65,109,0.28)]
 
                             [&::-moz-range-track]:
                             background:transparent
 
                             [&::-moz-range-track]:
-                            height:4px
+                            height:3px
 
                             [&::-moz-range-thumb]:
-                            width:16px
+                            width:15px
 
                             [&::-moz-range-thumb]:
-                            height:16px
+                            height:15px
 
                             [&::-moz-range-thumb]:
                             border-radius:9999px
@@ -353,91 +345,81 @@ const RadiusSlider = ({
                             background:#2F416D
 
                             [&::-moz-range-thumb]:
-                            border:3px solid white
+                            border-[3px]
+
+                            [&::-moz-range-thumb]:
+                            border-white
                         "
                     />
                 </div>
-
-                {/* =========================
-                    VALUE
-                ========================= */}
-                <span
-                    className="
-                        shrink-0
-                        min-w-[42px]
-                        text-right
-                        text-[11px]
-                        font-extrabold
-                        text-[#2F416D]
-                    "
-                >
-                    {formatRadius(numericValue)}
-                </span>
-            </div>
-
-            {/* =========================
-                MOBILE
-            ========================= */}
-            <div
-                className="
-                    xl:hidden
-                    text-[10px]
-                    font-bold
-                    text-[#587C8D]
-                    text-center
-                "
-            >
-                Bán kính:{" "}
-                <span className="text-[#2F416D]">
-                    {formatRadius(numericValue)}
-                </span>
             </div>
         </div>
     );
 };
+
 // =========================================================
-// USER LOCATION
+// USER LOCATION - SAVED
 // =========================================================
 
-const getSavedUserLocation = () => {
-    try {
-        const raw =
-            localStorage.getItem(
-                "userLocation"
+const getSavedUserLocation =
+    () => {
+        try {
+            const raw =
+                localStorage.getItem(
+                    "userLocation"
+                );
+
+            if (!raw) {
+                return null;
+            }
+
+            const parsed =
+                JSON.parse(
+                    raw
+                );
+
+            const longitude =
+                Number(
+                    parsed?.longitude
+                );
+
+            const latitude =
+                Number(
+                    parsed?.latitude
+                );
+
+            if (
+                Number.isFinite(
+                    longitude
+                ) &&
+                Number.isFinite(
+                    latitude
+                )
+            ) {
+                return [
+                    longitude,
+                    latitude,
+                ];
+            }
+        } catch (error) {
+            console.warn(
+                "Không đọc được userLocation:",
+                error
             );
-
-        if (!raw) {
-            return null;
         }
 
-        const parsed = JSON.parse(raw);
+        return null;
+    };
 
-        if (
-            parsed &&
-            typeof parsed.longitude ===
-                "number" &&
-            typeof parsed.latitude ===
-                "number"
-        ) {
-            return [
-                parsed.longitude,
-                parsed.latitude,
-            ];
-        }
-    } catch (error) {
-        console.warn(
-            "Không đọc được userLocation:",
-            error
-        );
-    }
+// =========================================================
+// SAVE LOCATION
+// =========================================================
 
-    return null;
-};
-
-const saveUserLocation = (
+const saveUserLocation = ({
     longitude,
-    latitude
-) => {
+    latitude,
+    accuracy,
+}) => {
     localStorage.setItem(
         "userLocation",
         JSON.stringify({
@@ -445,37 +427,179 @@ const saveUserLocation = (
             latitude,
         })
     );
+
+    // Lưu thêm metadata phục vụ debug.
+    localStorage.setItem(
+        "userLocationMeta",
+        JSON.stringify({
+            accuracy:
+                accuracy ??
+                null,
+
+            savedAt:
+                Date.now(),
+        })
+    );
 };
 
-const getCurrentBrowserLocation = () =>
-    new Promise((resolve, reject) => {
-        if (!navigator.geolocation) {
-            reject(
-                new Error(
-                    "Trình duyệt không hỗ trợ định vị."
+// =========================================================
+// DISTANCE BETWEEN TWO GPS POINTS
+// =========================================================
+
+const calculateDistanceMeters = (
+    lon1,
+    lat1,
+    lon2,
+    lat2
+) => {
+    const earthRadius =
+        6371000;
+
+    const toRadians =
+        (value) =>
+            (
+                value *
+                Math.PI
+            ) /
+            180;
+
+    const dLat =
+        toRadians(
+            lat2 -
+                lat1
+        );
+
+    const dLon =
+        toRadians(
+            lon2 -
+                lon1
+        );
+
+    const a =
+        Math.sin(
+            dLat / 2
+        ) **
+            2 +
+        Math.cos(
+            toRadians(
+                lat1
+            )
+        ) *
+            Math.cos(
+                toRadians(
+                    lat2
                 )
-            );
+            ) *
+            Math.sin(
+                dLon / 2
+            ) **
+                2;
 
-            return;
-        }
+    const c =
+        2 *
+        Math.atan2(
+            Math.sqrt(
+                a
+            ),
 
-        navigator.geolocation.getCurrentPosition(
-            (position) => {
-                resolve([
-                    position.coords.longitude,
-                    position.coords.latitude,
-                ]);
-            },
-            (error) => {
-                reject(error);
-            },
-            {
-                enableHighAccuracy: true,
-                timeout: 10000,
-                maximumAge: 60000,
+            Math.sqrt(
+                1 - a
+            )
+        );
+
+    return (
+        earthRadius *
+        c
+    );
+};
+
+// =========================================================
+// BROWSER LOCATION
+// =========================================================
+
+const getCurrentBrowserLocation =
+    () =>
+        new Promise(
+            (
+                resolve,
+                reject
+            ) => {
+                if (
+                    !navigator.geolocation
+                ) {
+                    reject(
+                        new Error(
+                            "Trình duyệt không hỗ trợ định vị."
+                        )
+                    );
+
+                    return;
+                }
+
+                navigator.geolocation.getCurrentPosition(
+                    (
+                        position
+                    ) => {
+                        const {
+                            longitude,
+                            latitude,
+                            accuracy,
+                        } =
+                            position.coords;
+
+                        const gps =
+                            {
+                                longitude:
+                                    Number(
+                                        longitude
+                                    ),
+
+                                latitude:
+                                    Number(
+                                        latitude
+                                    ),
+
+                                accuracy:
+                                    Number(
+                                        accuracy
+                                    ),
+                            };
+
+                        console.log(
+                            "===== GPS RESULT =====",
+                            gps
+                        );
+
+                        resolve(
+                            gps
+                        );
+                    },
+
+                    (
+                        error
+                    ) => {
+                        reject(
+                            error
+                        );
+                    },
+
+                    {
+                        // Yêu cầu độ chính xác cao nếu thiết bị hỗ trợ.
+                        enableHighAccuracy:
+                            true,
+
+                        // Cho GPS thêm thời gian.
+                        timeout:
+                            15000,
+
+                        // Cho phép browser dùng kết quả tốt
+                        // trong vòng 10 giây gần nhất.
+                        maximumAge:
+                            10000,
+                    }
+                );
             }
         );
-    });
 
 // =========================================================
 // PRICE FILTER
@@ -484,50 +608,52 @@ const getCurrentBrowserLocation = () =>
 const getPriceFilter = (
     priceRange
 ) => {
-    if (priceRange === "low") {
+    if (
+        priceRange ===
+        "low"
+    ) {
         return {
-            minPrice: null,
-            maxPrice: 150000,
+            minPrice:
+                null,
+
+            maxPrice:
+                150000,
         };
     }
 
-    if (priceRange === "mid") {
+    if (
+        priceRange ===
+        "mid"
+    ) {
         return {
-            minPrice: 150000,
-            maxPrice: 300000,
+            minPrice:
+                150000,
+
+            maxPrice:
+                300000,
         };
     }
 
-    if (priceRange === "high") {
+    if (
+        priceRange ===
+        "high"
+    ) {
         return {
-            minPrice: 300000,
-            maxPrice: null,
+            minPrice:
+                300000,
+
+            maxPrice:
+                null,
         };
     }
 
     return {
-        minPrice: null,
-        maxPrice: null,
+        minPrice:
+            null,
+
+        maxPrice:
+            null,
     };
-};
-
-// =========================================================
-// IMAGE URL
-// =========================================================
-
-const buildImageUrl = (url) => {
-    if (!url) {
-        return null;
-    }
-
-    if (
-        url.startsWith("http") ||
-        url.startsWith("blob:")
-    ) {
-        return url;
-    }
-
-    return `http://localhost:8080${url}`;
 };
 
 // =========================================================
@@ -545,7 +671,9 @@ const getProviderPackages = (
         provider.providerServices ||
         [];
 
-    return Array.isArray(packages)
+    return Array.isArray(
+        packages
+    )
         ? packages
         : [];
 };
@@ -572,28 +700,35 @@ const normalizeServicePackage = (
         "";
 
     const imageUrl =
-        buildImageUrl(
+        resolveApiUrl(
             pkg.serviceImageUrl ||
-                pkg.service?.imageUrl ||
+                pkg.service
+                    ?.imageUrl ||
                 pkg.imageUrl ||
                 pkg.packageImageUrl ||
                 provider.serviceImageUrl
-        ) || DEFAULT_SERVICE_IMAGE;
+        ) ||
+        DEFAULT_SERVICE_IMAGE;
 
-    const priceValue = Number(
-        pkg.basePrice ??
-            pkg.price ??
-            pkg.minPrice ??
-            provider.minPrice ??
-            0
-    );
+    const priceValue =
+        Number(
+            pkg.basePrice ??
+                pkg.price ??
+                pkg.minPrice ??
+                provider.minPrice ??
+                0
+        );
 
-    const distanceKm = Number(
-        provider.distanceKm ?? 0
-    );
+    const distanceKm =
+        Number(
+            provider.distanceKm ??
+                0
+        );
 
     const categoryName =
-        categoryMap[pkg.categoryId] ||
+        categoryMap[
+            pkg.categoryId
+        ] ||
         "Dịch vụ";
 
     return {
@@ -607,15 +742,18 @@ const normalizeServicePackage = (
         packageId:
             pkg.packageId,
 
-        title: serviceName,
+        title:
+            serviceName,
 
-        name: serviceName,
+        name:
+            serviceName,
 
         serviceName,
 
         packageName,
 
-        image: imageUrl,
+        image:
+            imageUrl,
 
         providerId:
             provider.providerId,
@@ -633,54 +771,67 @@ const normalizeServicePackage = (
                 "Nhà cung cấp",
 
             avatar:
-                buildImageUrl(
+                resolveApiUrl(
                     provider.avatarUrl
                 ) ||
                 DEFAULT_AVATAR,
 
-            verified: true,
+            verified:
+                true,
         },
 
         location:
-            `Cách bạn ${distanceKm.toFixed(
+            `Cách vị trí tìm kiếm ${distanceKm.toFixed(
                 2
             )} km`,
 
-        rating: Number(
-            pkg.ratingAvg ??
-                provider.ratingAvg ??
-                0
-        ).toFixed(1),
+        rating:
+            Number(
+                pkg.ratingAvg ??
+                    provider.ratingAvg ??
+                    0
+            ).toFixed(
+                1
+            ),
 
         reviewCount:
-            provider.ratingCount || 0,
+            provider.ratingCount ||
+            0,
 
-        price: priceValue
-            ? `${priceValue.toLocaleString(
-                  "vi-VN"
-              )}đ`
-            : "Liên hệ",
+        price:
+            priceValue
+                ? `${priceValue.toLocaleString(
+                      "vi-VN"
+                  )}đ`
+                : "Liên hệ",
 
-        basePrice: priceValue,
+        basePrice:
+            priceValue,
 
-        distance: distanceKm,
+        distance:
+            distanceKm,
 
         distanceKm,
 
-        badge: categoryName,
+        badge:
+            categoryName,
 
         categoryId:
             pkg.categoryId,
 
         categoryName,
 
-        isDiscount: false,
+        isDiscount:
+            false,
 
-        discountPercent: null,
+        discountPercent:
+            null,
 
-        oldPrice: null,
+        oldPrice:
+            null,
 
-        type: "service",
+        type:
+            "service",
     };
 };
 
@@ -688,57 +839,82 @@ const normalizeServicePackage = (
 // GROUP SERVICES BY LOWEST PRICE
 // =========================================================
 
-const groupServicesByLowestPrice = (
-    services
-) => {
-    const map = new Map();
+const groupServicesByLowestPrice =
+    (
+        services
+    ) => {
+        const map =
+            new Map();
 
-    services.forEach((service) => {
-        const key =
-            `${service.providerId}-${
-                service.serviceId ||
-                service.serviceName
-            }`;
+        services.forEach(
+            (
+                service
+            ) => {
+                const key =
+                    `${service.providerId}-${
+                        service.serviceId ||
+                        service.serviceName
+                    }`;
 
-        const currentPrice = Number(
-            service.basePrice || 0
+                const currentPrice =
+                    Number(
+                        service.basePrice ||
+                            0
+                    );
+
+                const oldService =
+                    map.get(
+                        key
+                    );
+
+                const oldPrice =
+                    Number(
+                        oldService
+                            ?.basePrice ||
+                            0
+                    );
+
+                if (
+                    !oldService ||
+                    oldPrice ===
+                        0 ||
+                    (
+                        currentPrice >
+                            0 &&
+                        currentPrice <
+                            oldPrice
+                    )
+                ) {
+                    map.set(
+                        key,
+                        {
+                            ...service,
+
+                            packageName:
+                                "",
+
+                            badge:
+                                service.badge,
+
+                            price:
+                                currentPrice
+                                    ? `${currentPrice.toLocaleString(
+                                          "vi-VN"
+                                      )}đ`
+                                    : "Liên hệ",
+
+                            basePrice:
+                                currentPrice,
+                        }
+                    );
+                }
+            }
         );
 
-        const oldService =
-            map.get(key);
-
-        const oldPrice = Number(
-            oldService?.basePrice || 0
+        return Array.from(
+            map.values()
         );
-
-        if (
-            !oldService ||
-            oldPrice === 0 ||
-            (currentPrice > 0 &&
-                currentPrice < oldPrice)
-        ) {
-            map.set(key, {
-                ...service,
-
-                packageName: "",
-
-                badge: service.badge,
-
-                price: currentPrice
-                    ? `${currentPrice.toLocaleString(
-                          "vi-VN"
-                      )}đ`
-                    : "Liên hệ",
-
-                basePrice: currentPrice,
-            });
-        }
-    });
-
-    return Array.from(
-        map.values()
-    );
-};
+    };
 
 // =========================================================
 // MAIN COMPONENT
@@ -754,67 +930,116 @@ export default function ServiceBookingMap() {
     const searchInputRef =
         useRef(null);
 
+    const addressInputRef =
+        useRef(null);
+
+    const addressAbortRef =
+        useRef(null);
+
+    const mapReverseAbortRef =
+        useRef(null);
+
+    const skipNextAddressAutocompleteRef =
+        useRef(false);
+
+    // =====================================================
+    // LOCATION REF
+    // =====================================================
+
+    // Quan trọng:
+    // ref luôn chứa vị trí tốt mới nhất.
+    // Khi async GPS chạy, không bị lấy state cũ.
+    const userLocationRef =
+        useRef(
+            getSavedUserLocation()
+        );
+
     // =====================================================
     // FILTER
     // =====================================================
 
-    const [serviceType, setServiceType] =
+    const [
+        serviceType,
+        setServiceType,
+    ] =
         useState("");
 
     const [
         serviceKeyword,
         setServiceKeyword,
-    ] = useState("");
+    ] =
+        useState("");
 
     const [
         categorySuggestions,
         setCategorySuggestions,
-    ] = useState([]);
+    ] =
+        useState([]);
 
     const [
         showSuggestions,
         setShowSuggestions,
-    ] = useState(false);
+    ] =
+        useState(false);
 
     const [
         isLoadingSuggestions,
         setIsLoadingSuggestions,
-    ] = useState(false);
+    ] =
+        useState(false);
 
     const [
         categoryOptions,
         setCategoryOptions,
-    ] = useState([
-        {
-            value: "",
-            label: "Loại dịch vụ",
-        },
-    ]);
+    ] =
+        useState([
+            {
+                value:
+                    "",
+
+                label:
+                    "Loại dịch vụ",
+            },
+        ]);
 
     // =====================================================
     // RADIUS
-    // 0 -> 10 KM
-    // DEFAULT = 3 KM
-    // STEP = 0.5 KM
     // =====================================================
 
-    const [radius, setRadius] =
+    const [
+        radius,
+        setRadius,
+    ] =
         useState("3");
 
-    const [priceRange, setPriceRange] =
-        useState("all");
+    const [
+        priceRange,
+        setPriceRange,
+    ] =
+        useState(
+            "all"
+        );
 
     // =====================================================
     // STATUS
     // =====================================================
 
-    const [hasSearched, setHasSearched] =
+    const [
+        hasSearched,
+        setHasSearched,
+    ] =
         useState(false);
 
-    const [isSearching, setIsSearching] =
+    const [
+        isSearching,
+        setIsSearching,
+    ] =
         useState(false);
 
-    const [isLocating, setIsLocating] =
+    const [
+        isLocating,
+        setIsLocating,
+    ] =
         useState(false);
 
     // =====================================================
@@ -824,22 +1049,26 @@ export default function ServiceBookingMap() {
     const [
         filteredProviders,
         setFilteredProviders,
-    ] = useState([]);
+    ] =
+        useState([]);
 
     const [
         filteredServices,
         setFilteredServices,
-    ] = useState([]);
+    ] =
+        useState([]);
 
     const [
         selectedItem,
         setSelectedItem,
-    ] = useState(null);
+    ] =
+        useState(null);
 
     const [
         errorMessage,
         setErrorMessage,
-    ] = useState("");
+    ] =
+        useState("");
 
     // =====================================================
     // LOCATION
@@ -848,9 +1077,88 @@ export default function ServiceBookingMap() {
     const [
         userLocation,
         setUserLocation,
-    ] = useState(() =>
-        getSavedUserLocation()
-    );
+    ] =
+        useState(
+            () =>
+                getSavedUserLocation()
+        );
+
+    /*
+     * Khi bấm nút "Về vị trí hiện tại", giữ tâm radar tại GPS hiện tại.
+     * State riêng này ngăn effect searchCenter kéo radar trở lại
+     * địa chỉ tìm kiếm cũ ngay sau khi userLocation cập nhật.
+     */
+    const [
+        radarCenterOverride,
+        setRadarCenterOverride,
+    ] =
+        useState(null);
+
+    // =====================================================
+    // ADDRESS / SEARCH LOCATION
+    // =====================================================
+
+    const [
+        currentAddress,
+        setCurrentAddress,
+    ] =
+        useState("");
+
+    const [
+        addressKeyword,
+        setAddressKeyword,
+    ] =
+        useState("");
+
+    const [
+        addressSuggestions,
+        setAddressSuggestions,
+    ] =
+        useState([]);
+
+    const [
+        showAddressSuggestions,
+        setShowAddressSuggestions,
+    ] =
+        useState(false);
+
+    const [
+        isLoadingAddressSuggestions,
+        setIsLoadingAddressSuggestions,
+    ] =
+        useState(false);
+
+    const [
+        isResolvingAddress,
+        setIsResolvingAddress,
+    ] =
+        useState(false);
+
+    const [
+        addressError,
+        setAddressError,
+    ] =
+        useState("");
+
+    const [
+        isAddressDirty,
+        setIsAddressDirty,
+    ] =
+        useState(false);
+
+    // Vị trí đang xem/chỉnh nhưng chưa xác nhận.
+    const [
+        draftSearchLocation,
+        setDraftSearchLocation,
+    ] =
+        useState(null);
+
+    // Vị trí đã xác nhận và sẽ dùng để search provider.
+    const [
+        confirmedSearchLocation,
+        setConfirmedSearchLocation,
+    ] =
+        useState(null);
 
     // =====================================================
     // CATEGORY MAP
@@ -859,7 +1167,436 @@ export default function ServiceBookingMap() {
     const [
         categoryMap,
         setCategoryMap,
-    ] = useState({});
+    ] =
+        useState({});
+
+    // =====================================================
+    // SYNC LOCATION REF
+    // =====================================================
+
+    useEffect(() => {
+        userLocationRef.current =
+            userLocation;
+    }, [userLocation]);
+
+    // =====================================================
+    // ADDRESS HELPERS
+    // =====================================================
+
+    const getLocationDisplayText =
+        (location) => {
+            if (!location) {
+                return "";
+            }
+
+            if (
+                location.formattedAddress
+            ) {
+                return (
+                    location.formattedAddress
+                );
+            }
+
+            if (location.address) {
+                return (
+                    location.address
+                );
+            }
+
+            if (location.name) {
+                return (
+                    location.name
+                );
+            }
+
+            const longitude =
+                Number(
+                    location.longitude
+                );
+
+            const latitude =
+                Number(
+                    location.latitude
+                );
+
+            if (
+                Number.isFinite(
+                    longitude
+                ) &&
+                Number.isFinite(
+                    latitude
+                )
+            ) {
+                return `${latitude.toFixed(
+                    6
+                )}, ${longitude.toFixed(
+                    6
+                )}`;
+            }
+
+            return "";
+        };
+
+    const resetSearchResultsForLocationChange =
+        () => {
+            setFilteredProviders(
+                []
+            );
+
+            setFilteredServices(
+                []
+            );
+
+            setSelectedItem(
+                null
+            );
+
+            setHasSearched(
+                false
+            );
+        };
+
+    const focusMapToLocation =
+        (
+            location
+        ) => {
+            const longitude =
+                Number(
+                    location
+                        ?.longitude
+                );
+
+            const latitude =
+                Number(
+                    location
+                        ?.latitude
+                );
+
+            if (
+                !Number.isFinite(
+                    longitude
+                ) ||
+                !Number.isFinite(
+                    latitude
+                ) ||
+                !mapInstanceRef.current ||
+                !window.ol
+            ) {
+                return;
+            }
+
+            /*
+             * Chỉ đổi tâm bản đồ, KHÔNG ép zoom lớn.
+             * Zoom hiện tại đang được RadiusSlider/RadarMap quản lý,
+             * nên radar giữ kích thước trực quan như trước.
+             */
+            mapInstanceRef.current
+                .getView()
+                .animate({
+                    center:
+                        window.ol.proj.fromLonLat(
+                            [
+                                longitude,
+                                latitude,
+                            ]
+                        ),
+
+                    duration:
+                        450,
+                });
+        };
+
+    const loadCurrentAddress =
+        async (
+            longitude,
+            latitude
+        ) => {
+            try {
+                const result =
+                    await reverseGeocode({
+                        latitude,
+                        longitude,
+                    });
+
+                const displayAddress =
+                    getLocationDisplayText(
+                        result
+                    );
+
+                setCurrentAddress(
+                    displayAddress
+                );
+
+                return (
+                    displayAddress
+                );
+            } catch (
+                error
+            ) {
+                console.error(
+                    "REVERSE CURRENT LOCATION ERROR:",
+                    error
+                );
+
+                // Reverse lỗi không được làm hỏng GPS hiện tại.
+                return "";
+            }
+        };
+
+    const applyDraftSearchLocation =
+        (
+            location,
+            fallbackAddress = "",
+            shouldFocusMap = true
+        ) => {
+            const longitude =
+                Number(
+                    location
+                        ?.longitude
+                );
+
+            const latitude =
+                Number(
+                    location
+                        ?.latitude
+                );
+
+            if (
+                !Number.isFinite(
+                    longitude
+                ) ||
+                !Number.isFinite(
+                    latitude
+                )
+            ) {
+                setAddressError(
+                    "Vị trí được chọn không có tọa độ hợp lệ."
+                );
+
+                return;
+            }
+
+            const formattedAddress =
+                getLocationDisplayText(
+                    location
+                ) ||
+                fallbackAddress ||
+                `${latitude.toFixed(
+                    6
+                )}, ${longitude.toFixed(
+                    6
+                )}`;
+
+            const normalizedLocation =
+                {
+                    ...location,
+
+                    longitude,
+
+                    latitude,
+
+                    formattedAddress,
+                };
+
+            setRadarCenterOverride(
+                null
+            );
+
+            skipNextAddressAutocompleteRef.current =
+                true;
+
+            setAddressKeyword(
+                formattedAddress
+            );
+
+            setDraftSearchLocation(
+                normalizedLocation
+            );
+
+            setIsAddressDirty(
+                false
+            );
+
+            setAddressSuggestions(
+                []
+            );
+
+            setShowAddressSuggestions(
+                false
+            );
+
+            setAddressError(
+                ""
+            );
+
+            resetSearchResultsForLocationChange();
+
+            if (
+                shouldFocusMap
+            ) {
+                focusMapToLocation(
+                    normalizedLocation
+                );
+            }
+        };
+
+    // =====================================================
+    // ADDRESS AUTOCOMPLETE
+    // =====================================================
+
+    useEffect(() => {
+        if (
+            skipNextAddressAutocompleteRef.current
+        ) {
+            skipNextAddressAutocompleteRef.current =
+                false;
+
+            return;
+        }
+
+        const keyword =
+            addressKeyword.trim();
+
+        if (
+            keyword.length <
+            3
+        ) {
+            addressAbortRef.current
+                ?.abort();
+
+            setAddressSuggestions(
+                []
+            );
+
+            setIsLoadingAddressSuggestions(
+                false
+            );
+
+            return;
+        }
+
+        const timer =
+            setTimeout(
+                async () => {
+                    addressAbortRef.current
+                        ?.abort();
+
+                    const controller =
+                        new AbortController();
+
+                    addressAbortRef.current =
+                        controller;
+
+                    try {
+                        setIsLoadingAddressSuggestions(
+                            true
+                        );
+
+                        setAddressError(
+                            ""
+                        );
+
+                        const location =
+                            userLocationRef.current;
+
+                        const latitude =
+                            Array.isArray(
+                                location
+                            )
+                                ? location[
+                                      1
+                                  ]
+                                : null;
+
+                        const longitude =
+                            Array.isArray(
+                                location
+                            )
+                                ? location[
+                                      0
+                                  ]
+                                : null;
+
+                        const data =
+                            await autocompleteAddress({
+                                input:
+                                    keyword,
+
+                                latitude,
+
+                                longitude,
+
+                                signal:
+                                    controller.signal,
+                            });
+
+                        setAddressSuggestions(
+                            Array.isArray(
+                                data
+                            )
+                                ? data
+                                : []
+                        );
+
+                        setShowAddressSuggestions(
+                            true
+                        );
+                    } catch (
+                        error
+                    ) {
+                        if (
+                            error
+                                ?.name ===
+                                "CanceledError" ||
+                            error
+                                ?.name ===
+                                "AbortError" ||
+                            error
+                                ?.code ===
+                                "ERR_CANCELED"
+                        ) {
+                            return;
+                        }
+
+                        console.error(
+                            "ADDRESS AUTOCOMPLETE ERROR:",
+                            error
+                        );
+
+                        setAddressSuggestions(
+                            []
+                        );
+
+                        setAddressError(
+                            error
+                                ?.response
+                                ?.data
+                                ?.message ||
+                                "Không lấy được gợi ý địa chỉ."
+                        );
+                    } finally {
+                        if (
+                            addressAbortRef.current ===
+                            controller
+                        ) {
+                            setIsLoadingAddressSuggestions(
+                                false
+                            );
+                        }
+                    }
+                },
+
+                350
+            );
+
+        return () => {
+            clearTimeout(
+                timer
+            );
+        };
+    }, [
+        addressKeyword,
+    ]);
 
     // =====================================================
     // INITIAL LOAD
@@ -871,36 +1608,85 @@ export default function ServiceBookingMap() {
         const savedLocation =
             getSavedUserLocation();
 
-        if (savedLocation) {
+        if (
+            savedLocation
+        ) {
+            userLocationRef.current =
+                savedLocation;
+
             setUserLocation(
                 savedLocation
+            );
+
+            const [
+                longitude,
+                latitude,
+            ] =
+                savedLocation;
+
+            loadCurrentAddress(
+                longitude,
+                latitude
+            ).then(
+                (
+                    address
+                ) => {
+                    if (
+                        !address
+                    ) {
+                        return;
+                    }
+
+                    skipNextAddressAutocompleteRef.current =
+                        true;
+
+                    setAddressKeyword(
+                        address
+                    );
+                }
             );
 
             return;
         }
 
-        requestCurrentLocation(false);
+        requestCurrentLocation(
+            false
+        );
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     // =====================================================
-    // CLOSE SUGGESTIONS WHEN CLICK OUTSIDE
+    // CLOSE SUGGESTIONS
     // =====================================================
 
     useEffect(() => {
-        const handleClickOutside = (
-            event
-        ) => {
-            if (
-                searchInputRef.current &&
-                !searchInputRef.current.contains(
-                    event.target
-                )
-            ) {
-                setShowSuggestions(
-                    false
-                );
-            }
-        };
+        const handleClickOutside =
+            (
+                event
+            ) => {
+                if (
+                    searchInputRef.current &&
+                    !searchInputRef.current.contains(
+                        event.target
+                    )
+                ) {
+                    setShowSuggestions(
+                        false
+                    );
+                }
+
+                if (
+                    addressInputRef.current &&
+                    !addressInputRef.current.contains(
+                        event.target
+                    )
+                ) {
+                    setShowAddressSuggestions(
+                        false
+                    );
+                }
+            };
 
         document.addEventListener(
             "mousedown",
@@ -916,7 +1702,21 @@ export default function ServiceBookingMap() {
     }, []);
 
     // =====================================================
-    // LOAD ALL CATEGORIES
+    // CLEANUP GEOCODING REQUESTS
+    // =====================================================
+
+    useEffect(() => {
+        return () => {
+            addressAbortRef.current
+                ?.abort();
+
+            mapReverseAbortRef.current
+                ?.abort();
+        };
+    }, []);
+
+    // =====================================================
+    // LOAD CATEGORIES
     // =====================================================
 
     const loadCategories =
@@ -926,38 +1726,55 @@ export default function ServiceBookingMap() {
                     await getMapSearchCategories();
 
                 const categories =
-                    Array.isArray(data)
+                    Array.isArray(
+                        data
+                    )
                         ? data
                         : [];
 
                 const options =
                     categories
                         .filter(
-                            (item) =>
+                            (
+                                item
+                            ) =>
                                 item &&
                                 item.parentId ==
                                     null
                         )
-                        .map((item) => ({
-                            value: String(
-                                item.categoryId
-                            ),
+                        .map(
+                            (
+                                item
+                            ) => ({
+                                value:
+                                    String(
+                                        item.categoryId
+                                    ),
 
-                            label: item.name,
-                        }));
+                                label:
+                                    item.name,
+                            })
+                        );
 
                 setCategoryOptions([
                     {
-                        value: "",
-                        label: "Loại dịch vụ",
+                        value:
+                            "",
+
+                        label:
+                            "Loại dịch vụ",
                     },
+
                     ...options,
                 ]);
 
-                const map = {};
+                const map =
+                    {};
 
                 categories.forEach(
-                    (item) => {
+                    (
+                        item
+                    ) => {
                         if (
                             item &&
                             item.categoryId !=
@@ -965,13 +1782,18 @@ export default function ServiceBookingMap() {
                         ) {
                             map[
                                 item.categoryId
-                            ] = item.name;
+                            ] =
+                                item.name;
                         }
                     }
                 );
 
-                setCategoryMap(map);
-            } catch (error) {
+                setCategoryMap(
+                    map
+                );
+            } catch (
+                error
+            ) {
                 console.error(
                     "Lỗi tải danh mục dịch vụ:",
                     error
@@ -984,11 +1806,19 @@ export default function ServiceBookingMap() {
     // =====================================================
 
     const handleCategoryInput =
-        async (value) => {
-            setServiceKeyword(value);
+        async (
+            value
+        ) => {
+            setServiceKeyword(
+                value
+            );
 
-            if (!value.trim()) {
-                setServiceType("");
+            if (
+                !value.trim()
+            ) {
+                setServiceType(
+                    ""
+                );
 
                 setCategorySuggestions(
                     []
@@ -1001,7 +1831,9 @@ export default function ServiceBookingMap() {
                 return;
             }
 
-            setServiceType("");
+            setServiceType(
+                ""
+            );
 
             try {
                 setIsLoadingSuggestions(
@@ -1014,7 +1846,9 @@ export default function ServiceBookingMap() {
                     );
 
                 const suggestions =
-                    Array.isArray(data)
+                    Array.isArray(
+                        data
+                    )
                         ? data
                         : [];
 
@@ -1025,7 +1859,9 @@ export default function ServiceBookingMap() {
                 setShowSuggestions(
                     true
                 );
-            } catch (error) {
+            } catch (
+                error
+            ) {
                 console.error(
                     "Lỗi tìm gợi ý danh mục:",
                     error
@@ -1049,131 +1885,316 @@ export default function ServiceBookingMap() {
     // SELECT CATEGORY
     // =====================================================
 
-    const handleSelectCategory = (
-        category
-    ) => {
-        if (!category) {
-            return;
-        }
+    const handleSelectCategory =
+        (
+            category
+        ) => {
+            if (
+                !category
+            ) {
+                return;
+            }
 
-        const categoryId =
-            category.categoryId;
+            const categoryId =
+                category.categoryId;
 
-        const categoryName =
-            category.name;
+            const categoryName =
+                category.name;
 
-        setServiceType(
-            categoryId != null
-                ? String(categoryId)
-                : ""
-        );
+            setServiceType(
+                categoryId !=
+                    null
+                    ? String(
+                          categoryId
+                      )
+                    : ""
+            );
 
-        setServiceKeyword(
-            categoryName || ""
-        );
+            setServiceKeyword(
+                categoryName ||
+                    ""
+            );
 
-        setCategorySuggestions(
-            []
-        );
+            setCategorySuggestions(
+                []
+            );
 
-        setShowSuggestions(
-            false
-        );
+            setShowSuggestions(
+                false
+            );
 
-        setErrorMessage("");
-    };
+            setErrorMessage(
+                ""
+            );
+        };
 
     // =====================================================
     // CLEAR CATEGORY
     // =====================================================
 
-    const handleClearCategory = () => {
-        setServiceType("");
+    const handleClearCategory =
+        () => {
+            setServiceType(
+                ""
+            );
 
-        setServiceKeyword("");
+            setServiceKeyword(
+                ""
+            );
 
-        setCategorySuggestions(
-            []
-        );
+            setCategorySuggestions(
+                []
+            );
 
-        setShowSuggestions(
-            false
-        );
+            setShowSuggestions(
+                false
+            );
 
-        searchInputRef.current?.focus();
-    };
+            searchInputRef.current
+                ?.querySelector(
+                    "input"
+                )
+                ?.focus();
+        };
 
     // =====================================================
     // KEYBOARD CATEGORY
     // =====================================================
 
-    const handleCategoryKeyDown = (
-        event
-    ) => {
-        if (
-            event.key === "Enter"
-        ) {
-            event.preventDefault();
-
+    const handleCategoryKeyDown =
+        (
+            event
+        ) => {
             if (
-                categorySuggestions.length >
-                0
+                event.key ===
+                "Enter"
             ) {
-                handleSelectCategory(
-                    categorySuggestions[0]
-                );
+                event.preventDefault();
+
+                if (
+                    categorySuggestions.length >
+                    0
+                ) {
+                    handleSelectCategory(
+                        categorySuggestions[
+                            0
+                        ]
+                    );
+                }
+
+                return;
             }
 
-            return;
-        }
-
-        if (
-            event.key === "Escape"
-        ) {
-            setShowSuggestions(
-                false
-            );
-        }
-    };
+            if (
+                event.key ===
+                "Escape"
+            ) {
+                setShowSuggestions(
+                    false
+                );
+            }
+        };
 
     // =====================================================
     // REQUEST CURRENT LOCATION
     // =====================================================
 
     const requestCurrentLocation =
-        async (showError = true) => {
+        async (
+            showError = true
+        ) => {
             try {
-                setIsLocating(true);
-
-                const [
-                    longitude,
-                    latitude,
-                ] =
-                    await getCurrentBrowserLocation();
-
-                saveUserLocation(
-                    longitude,
-                    latitude
+                setIsLocating(
+                    true
                 );
 
-                setUserLocation([
+                const gps =
+                    await getCurrentBrowserLocation();
+
+                const {
                     longitude,
                     latitude,
-                ]);
+                    accuracy,
+                } =
+                    gps;
 
-                setErrorMessage("");
+                const currentLocation =
+                    userLocationRef.current;
 
-                return [
+                console.log(
+                    "GPS accuracy:",
+                    accuracy,
+                    "m"
+                );
+
+                // =================================================
+                // GPS QUÁ KÉM
+                // =================================================
+
+                if (
+                    currentLocation &&
+                    Number.isFinite(
+                        accuracy
+                    ) &&
+                    accuracy >
+                        MAX_ACCEPTED_ACCURACY_METERS
+                ) {
+                    console.warn(
+                        "Bỏ GPS vì accuracy quá thấp:",
+                        accuracy,
+                        "m"
+                    );
+
+                    return (
+                        currentLocation
+                    );
+                }
+
+                // =================================================
+                // GPS NHẢY XA BẤT THƯỜNG
+                // =================================================
+
+                if (
+                    currentLocation
+                ) {
+                    const [
+                        oldLongitude,
+                        oldLatitude,
+                    ] =
+                        currentLocation;
+
+                    const movedMeters =
+                        calculateDistanceMeters(
+                            oldLongitude,
+                            oldLatitude,
+                            longitude,
+                            latitude
+                        );
+
+                    console.log(
+                        "GPS moved:",
+                        movedMeters.toFixed(
+                            1
+                        ),
+                        "m"
+                    );
+
+                    if (
+                        movedMeters >
+                            SUSPICIOUS_JUMP_METERS &&
+                        Number.isFinite(
+                            accuracy
+                        ) &&
+                        accuracy >
+                            MAX_ACCURACY_FOR_BIG_JUMP
+                    ) {
+                        console.warn(
+                            "Bỏ GPS nhảy bất thường:",
+                            {
+                                movedMeters,
+                                accuracy,
+                            }
+                        );
+
+                        return (
+                            currentLocation
+                        );
+                    }
+                }
+
+                // =================================================
+                // GPS HỢP LỆ
+                // =================================================
+
+                const acceptedLocation =
+                    [
+                        longitude,
+                        latitude,
+                    ];
+
+                saveUserLocation({
                     longitude,
                     latitude,
-                ];
-            } catch (error) {
+                    accuracy,
+                });
+
+                userLocationRef.current =
+                    acceptedLocation;
+
+                setUserLocation(
+                    acceptedLocation
+                );
+
+                /*
+                 * GPS thật -> tên đường.
+                 *
+                 * Reverse chạy nền. Nếu Goong lỗi,
+                 * GPS/search cũ vẫn tiếp tục hoạt động.
+                 */
+                loadCurrentAddress(
+                    longitude,
+                    latitude
+                ).then(
+                    (
+                        address
+                    ) => {
+                        if (
+                            !address ||
+                            confirmedSearchLocation ||
+                            draftSearchLocation ||
+                            isAddressDirty
+                        ) {
+                            return;
+                        }
+
+                        skipNextAddressAutocompleteRef.current =
+                            true;
+
+                        setAddressKeyword(
+                            address
+                        );
+                    }
+                );
+
+                setErrorMessage(
+                    ""
+                );
+
+                return (
+                    acceptedLocation
+                );
+            } catch (
+                error
+            ) {
                 console.error(
                     "Không lấy được vị trí hiện tại:",
                     error
                 );
 
-                if (showError) {
+                // =================================================
+                // FALLBACK VỊ TRÍ TỐT TRƯỚC ĐÓ
+                // =================================================
+
+                const fallback =
+                    userLocationRef.current ||
+                    getSavedUserLocation();
+
+                if (
+                    fallback
+                ) {
+                    console.warn(
+                        "Dùng lại vị trí trước đó:",
+                        fallback
+                    );
+
+                    return (
+                        fallback
+                    );
+                }
+
+                if (
+                    showError
+                ) {
                     setErrorMessage(
                         "Không lấy được vị trí hiện tại. Vui lòng cho phép trình duyệt truy cập vị trí."
                     );
@@ -1181,7 +2202,639 @@ export default function ServiceBookingMap() {
 
                 return null;
             } finally {
-                setIsLocating(false);
+                setIsLocating(
+                    false
+                );
+            }
+        };
+
+    // =====================================================
+    // ADDRESS INPUT
+    // =====================================================
+
+    const handleAddressInputChange =
+        (
+            value
+        ) => {
+            setAddressKeyword(
+                value
+            );
+
+            setAddressError(
+                ""
+            );
+
+            setDraftSearchLocation(
+                null
+            );
+
+            setAddressSuggestions(
+                []
+            );
+
+            setShowAddressSuggestions(
+                true
+            );
+
+            if (
+                !value.trim()
+            ) {
+                setIsAddressDirty(
+                    false
+                );
+
+                setConfirmedSearchLocation(
+                    null
+                );
+
+                setAddressSuggestions(
+                    []
+                );
+
+                resetSearchResultsForLocationChange();
+
+                return;
+            }
+
+            setIsAddressDirty(
+                true
+            );
+        };
+
+    // =====================================================
+    // USE CURRENT LOCATION
+    // =====================================================
+
+    const handleUseCurrentLocation =
+        async () => {
+            try {
+                setIsResolvingAddress(
+                    true
+                );
+
+                setAddressError(
+                    ""
+                );
+
+                let location =
+                    userLocationRef.current;
+
+                if (
+                    !location
+                ) {
+                    location =
+                        await requestCurrentLocation(
+                            true
+                        );
+                }
+
+                if (
+                    !location
+                ) {
+                    return;
+                }
+
+                const [
+                    longitude,
+                    latitude,
+                ] =
+                    location;
+
+                let displayAddress =
+                    currentAddress;
+
+                if (
+                    !displayAddress
+                ) {
+                    displayAddress =
+                        await loadCurrentAddress(
+                            longitude,
+                            latitude
+                        );
+                }
+
+                applyDraftSearchLocation(
+                    {
+                        longitude,
+
+                        latitude,
+
+                        formattedAddress:
+                            displayAddress ||
+                            "Vị trí hiện tại",
+                    },
+
+                    "Vị trí hiện tại"
+                );
+            } catch (
+                error
+            ) {
+                console.error(
+                    "USE CURRENT LOCATION ERROR:",
+                    error
+                );
+
+                setAddressError(
+                    "Không thể sử dụng vị trí hiện tại."
+                );
+            } finally {
+                setIsResolvingAddress(
+                    false
+                );
+            }
+        };
+
+    // =====================================================
+    // SELECT GOONG SUGGESTION
+    // =====================================================
+
+    const handleSelectAddressSuggestion =
+        async (
+            suggestion
+        ) => {
+            if (
+                !suggestion
+                    ?.placeId
+            ) {
+                return;
+            }
+
+            try {
+                setIsResolvingAddress(
+                    true
+                );
+
+                setAddressError(
+                    ""
+                );
+
+                addressAbortRef.current
+                    ?.abort();
+
+                const location =
+                    await getPlaceDetail(
+                        suggestion.placeId
+                    );
+
+                applyDraftSearchLocation(
+                    location,
+                    suggestion.description
+                );
+            } catch (
+                error
+            ) {
+                if (
+                    error
+                        ?.name ===
+                        "CanceledError" ||
+                    error
+                        ?.name ===
+                        "AbortError" ||
+                    error
+                        ?.code ===
+                        "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "PLACE DETAIL ERROR:",
+                    error
+                );
+
+                setAddressError(
+                    error
+                        ?.response
+                        ?.data
+                        ?.message ||
+                        "Không lấy được chi tiết địa chỉ."
+                );
+            } finally {
+                setIsResolvingAddress(
+                    false
+                );
+            }
+        };
+
+    // =====================================================
+    // FORWARD GEOCODE FALLBACK
+    // =====================================================
+
+    const handleFindAddress =
+        async () => {
+            const keyword =
+                addressKeyword.trim();
+
+            if (
+                !keyword
+            ) {
+                setAddressError(
+                    "Vui lòng nhập địa chỉ."
+                );
+
+                return;
+            }
+
+            try {
+                setIsResolvingAddress(
+                    true
+                );
+
+                setAddressError(
+                    ""
+                );
+
+                setShowAddressSuggestions(
+                    false
+                );
+
+                addressAbortRef.current
+                    ?.abort();
+
+                /*
+                 * Nếu autocomplete đã có kết quả,
+                 * ưu tiên kết quả đầu tiên.
+                 */
+                if (
+                    addressSuggestions.length >
+                    0
+                ) {
+                    const firstSuggestion =
+                        addressSuggestions[
+                            0
+                        ];
+
+                    const location =
+                        await getPlaceDetail(
+                            firstSuggestion.placeId
+                        );
+
+                    applyDraftSearchLocation(
+                        location,
+                        firstSuggestion.description
+                    );
+
+                    return;
+                }
+
+                /*
+                 * Không có suggestion:
+                 * dùng forward geocode để lấy best match.
+                 */
+                const location =
+                    await forwardGeocode(
+                        keyword
+                    );
+
+                applyDraftSearchLocation(
+                    location,
+                    keyword
+                );
+            } catch (
+                error
+            ) {
+                if (
+                    error
+                        ?.name ===
+                        "CanceledError" ||
+                    error
+                        ?.name ===
+                        "AbortError" ||
+                    error
+                        ?.code ===
+                        "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "FORWARD GEOCODE ERROR:",
+                    error
+                );
+
+                setAddressError(
+                    error
+                        ?.response
+                        ?.data
+                        ?.message ||
+                        "Không tìm thấy địa chỉ phù hợp."
+                );
+            } finally {
+                setIsResolvingAddress(
+                    false
+                );
+            }
+        };
+
+    // =====================================================
+    // ADDRESS KEYBOARD
+    // =====================================================
+
+    const handleAddressKeyDown =
+        (
+            event
+        ) => {
+            if (
+                event.key ===
+                "Enter"
+            ) {
+                event.preventDefault();
+
+                handleFindAddress();
+
+                return;
+            }
+
+            if (
+                event.key ===
+                "Escape"
+            ) {
+                setShowAddressSuggestions(
+                    false
+                );
+            }
+        };
+
+    // =====================================================
+    // CONFIRM SEARCH LOCATION
+    // =====================================================
+
+    const handleConfirmSearchLocation =
+        () => {
+            if (
+                !draftSearchLocation
+            ) {
+                return;
+            }
+
+            setConfirmedSearchLocation(
+                draftSearchLocation
+            );
+
+            setDraftSearchLocation(
+                null
+            );
+
+            setIsAddressDirty(
+                false
+            );
+
+            setAddressError(
+                ""
+            );
+
+            setErrorMessage(
+                ""
+            );
+        };
+
+    // =====================================================
+    // CANCEL DRAFT SEARCH LOCATION
+    // =====================================================
+
+    const handleCancelDraftLocation =
+        () => {
+            setDraftSearchLocation(
+                null
+            );
+
+            setIsAddressDirty(
+                false
+            );
+
+            const fallbackLocation =
+                confirmedSearchLocation;
+
+            const fallbackAddress =
+                fallbackLocation
+                    ? getLocationDisplayText(
+                          fallbackLocation
+                      )
+                    : currentAddress;
+
+            skipNextAddressAutocompleteRef.current =
+                true;
+
+            setAddressKeyword(
+                fallbackAddress ||
+                ""
+            );
+
+            setAddressError(
+                ""
+            );
+
+            if (
+                fallbackLocation
+            ) {
+                focusMapToLocation(
+                    fallbackLocation
+                );
+            } else if (
+                Array.isArray(
+                    userLocationRef.current
+                )
+            ) {
+                const [
+                    longitude,
+                    latitude,
+                ] =
+                    userLocationRef.current;
+
+                focusMapToLocation(
+                    {
+                        longitude,
+                        latitude,
+                    },
+
+                    14
+                );
+            }
+        };
+
+    // =====================================================
+    // CLEAR ADDRESS
+    // =====================================================
+
+    const handleClearAddress =
+        () => {
+            addressAbortRef.current
+                ?.abort();
+
+            mapReverseAbortRef.current
+                ?.abort();
+
+            setAddressKeyword(
+                ""
+            );
+
+            setAddressSuggestions(
+                []
+            );
+
+            setShowAddressSuggestions(
+                true
+            );
+
+            setDraftSearchLocation(
+                null
+            );
+
+            setConfirmedSearchLocation(
+                null
+            );
+
+            setIsAddressDirty(
+                false
+            );
+
+            setAddressError(
+                ""
+            );
+
+            resetSearchResultsForLocationChange();
+
+            addressInputRef.current
+                ?.querySelector(
+                    "input"
+                )
+                ?.focus();
+        };
+
+    // =====================================================
+    // PICK / DRAG LOCATION ON MAP
+    // =====================================================
+
+    const handleMapLocationPicked =
+        async ({
+            longitude,
+            latitude,
+        }) => {
+            const safeLongitude =
+                Number(
+                    longitude
+                );
+
+            const safeLatitude =
+                Number(
+                    latitude
+                );
+
+            if (
+                !Number.isFinite(
+                    safeLongitude
+                ) ||
+                !Number.isFinite(
+                    safeLatitude
+                )
+            ) {
+                return;
+            }
+
+            mapReverseAbortRef.current
+                ?.abort();
+
+            const controller =
+                new AbortController();
+
+            mapReverseAbortRef.current =
+                controller;
+
+            const rawLocation =
+                {
+                    longitude:
+                        safeLongitude,
+
+                    latitude:
+                        safeLatitude,
+
+                    formattedAddress:
+                        `${safeLatitude.toFixed(
+                            6
+                        )}, ${safeLongitude.toFixed(
+                            6
+                        )}`,
+                };
+
+            /*
+             * Đặt marker ngay để UI phản hồi tức thì.
+             * Reverse geocode cập nhật địa chỉ sau.
+             */
+            applyDraftSearchLocation(
+                rawLocation,
+                "",
+                false
+            );
+
+            try {
+                setIsResolvingAddress(
+                    true
+                );
+
+                const location =
+                    await reverseGeocode({
+                        latitude:
+                            safeLatitude,
+
+                        longitude:
+                            safeLongitude,
+
+                        signal:
+                            controller.signal,
+                    });
+
+                if (
+                    mapReverseAbortRef.current !==
+                    controller
+                ) {
+                    return;
+                }
+
+                applyDraftSearchLocation(
+                    location,
+                    getLocationDisplayText(
+                        rawLocation
+                    ),
+                    false
+                );
+            } catch (
+                error
+            ) {
+                if (
+                    error
+                        ?.name ===
+                        "CanceledError" ||
+                    error
+                        ?.name ===
+                        "AbortError" ||
+                    error
+                        ?.code ===
+                        "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "REVERSE PICKED LOCATION ERROR:",
+                    error
+                );
+
+                /*
+                 * Reverse lỗi vẫn giữ tọa độ để khách
+                 * có thể xác nhận vị trí chính xác trên map.
+                 */
+                setAddressError(
+                    "Không lấy được tên đường tại vị trí này. Bạn vẫn có thể chọn tọa độ hiện tại."
+                );
+            } finally {
+                if (
+                    mapReverseAbortRef.current ===
+                    controller
+                ) {
+                    setIsResolvingAddress(
+                        false
+                    );
+                }
             }
         };
 
@@ -1192,28 +2845,110 @@ export default function ServiceBookingMap() {
     const handleSearch =
         async () => {
             try {
-                setIsSearching(true);
+                setRadarCenterOverride(
+                    null
+                );
 
-                setSelectedItem(null);
+                setIsSearching(
+                    true
+                );
 
-                setErrorMessage("");
+                setSelectedItem(
+                    null
+                );
+
+                setErrorMessage(
+                    ""
+                );
 
                 setShowSuggestions(
                     false
                 );
 
-                let currentLocation =
-                    userLocation;
+                setShowAddressSuggestions(
+                    false
+                );
 
-                if (!currentLocation) {
-                    currentLocation =
-                        await requestCurrentLocation(
-                            true
-                        );
+                // =================================================
+                // XÁC ĐỊNH TÂM TÌM KIẾM
+                // =================================================
+
+                if (
+                    isAddressDirty
+                ) {
+                    setHasSearched(
+                        true
+                    );
+
+                    setErrorMessage(
+                        "Bạn đã nhập địa chỉ nhưng chưa chọn một địa chỉ phù hợp."
+                    );
+
+                    return;
                 }
 
-                if (!currentLocation) {
-                    setHasSearched(true);
+                if (
+                    draftSearchLocation
+                ) {
+                    setHasSearched(
+                        true
+                    );
+
+                    setErrorMessage(
+                        'Vui lòng bấm "Chọn vị trí này" trước khi tìm nhà cung cấp.'
+                    );
+
+                    return;
+                }
+
+                let currentLocation =
+                    null;
+
+                /*
+                 * Ưu tiên vị trí đã được khách xác nhận.
+                 */
+                if (
+                    confirmedSearchLocation
+                ) {
+                    currentLocation =
+                        [
+                            Number(
+                                confirmedSearchLocation.longitude
+                            ),
+
+                            Number(
+                                confirmedSearchLocation.latitude
+                            ),
+                        ];
+                } else {
+                    /*
+                     * Không chọn địa chỉ khác:
+                     * giữ hành vi cũ và dùng GPS thật.
+                     */
+                    currentLocation =
+                        await requestCurrentLocation(
+                            false
+                        );
+
+                    if (
+                        !currentLocation &&
+                        userLocationRef.current
+                    ) {
+                        currentLocation =
+                            userLocationRef.current;
+                    }
+                }
+
+                if (
+                    !currentLocation
+                ) {
+                    setHasSearched(
+                        true
+                    );
+
+                    setErrorMessage(
+                        "Không xác định được vị trí tìm kiếm."
+                    );
 
                     return;
                 }
@@ -1221,7 +2956,8 @@ export default function ServiceBookingMap() {
                 const [
                     longitude,
                     latitude,
-                ] = currentLocation;
+                ] =
+                    currentLocation;
 
                 const {
                     minPrice,
@@ -1235,26 +2971,28 @@ export default function ServiceBookingMap() {
                 // PAYLOAD
                 // =================================================
 
-                const payload = {
-                    longitude,
+                const payload =
+                    {
+                        longitude,
 
-                    latitude,
+                        latitude,
 
-                    serviceCategoryId:
-                        serviceType
-                            ? Number(
-                                  serviceType
-                              )
-                            : null,
+                        serviceCategoryId:
+                            serviceType
+                                ? Number(
+                                      serviceType
+                                  )
+                                : null,
 
-                    // 0 -> 10 KM
-                    radiusKm:
-                        Number(radius),
+                        radiusKm:
+                            Number(
+                                radius
+                            ),
 
-                    minPrice,
+                        minPrice,
 
-                    maxPrice,
-                };
+                        maxPrice,
+                    };
 
                 console.log(
                     "================================"
@@ -1264,7 +3002,9 @@ export default function ServiceBookingMap() {
                     "MAP SEARCH PAYLOAD"
                 );
 
-                console.log(payload);
+                console.log(
+                    payload
+                );
 
                 console.log(
                     "================================"
@@ -1293,11 +3033,15 @@ export default function ServiceBookingMap() {
 
                 const rawServices =
                     resultList.flatMap(
-                        (provider) =>
+                        (
+                            provider
+                        ) =>
                             getProviderPackages(
                                 provider
                             ).map(
-                                (pkg) =>
+                                (
+                                    pkg
+                                ) =>
                                     normalizeServicePackage(
                                         pkg,
                                         provider,
@@ -1318,137 +3062,156 @@ export default function ServiceBookingMap() {
                 const providers =
                     resultList
                         .filter(
-                            (item) =>
+                            (
+                                item
+                            ) =>
                                 item.longitude !=
                                     null &&
                                 item.latitude !=
                                     null
                         )
-                        .map((item) => {
-                            const rawProviderServices =
-                                getProviderPackages(
-                                    item
-                                ).map(
-                                    (pkg) =>
-                                        normalizeServicePackage(
-                                            pkg,
-                                            item,
-                                            categoryMap
-                                        )
-                                );
+                        .map(
+                            (
+                                item
+                            ) => {
+                                const rawProviderServices =
+                                    getProviderPackages(
+                                        item
+                                    ).map(
+                                        (
+                                            pkg
+                                        ) =>
+                                            normalizeServicePackage(
+                                                pkg,
+                                                item,
+                                                categoryMap
+                                            )
+                                    );
 
-                            const providerServices =
-                                groupServicesByLowestPrice(
-                                    rawProviderServices
-                                );
+                                const providerServices =
+                                    groupServicesByLowestPrice(
+                                        rawProviderServices
+                                    );
 
-                            return {
-                                id: item.providerId,
+                                return {
+                                    id:
+                                        item.providerId,
 
-                                providerId:
-                                    item.providerId,
+                                    providerId:
+                                        item.providerId,
 
-                                userId:
-                                    item.userId,
+                                    userId:
+                                        item.userId,
 
-                                name:
-                                    item.shopName ||
-                                    "Nhà cung cấp",
+                                    name:
+                                        item.shopName ||
+                                        "Nhà cung cấp",
 
-                                shopName:
-                                    item.shopName ||
-                                    "Nhà cung cấp",
+                                    shopName:
+                                        item.shopName ||
+                                        "Nhà cung cấp",
 
-                                lon: Number(
-                                    item.longitude
-                                ),
+                                    lon:
+                                        Number(
+                                            item.longitude
+                                        ),
 
-                                lat: Number(
-                                    item.latitude
-                                ),
+                                    lat:
+                                        Number(
+                                            item.latitude
+                                        ),
 
-                                longitude:
-                                    Number(
-                                        item.longitude
-                                    ),
+                                    longitude:
+                                        Number(
+                                            item.longitude
+                                        ),
 
-                                latitude:
-                                    Number(
-                                        item.latitude
-                                    ),
+                                    latitude:
+                                        Number(
+                                            item.latitude
+                                        ),
 
-                                distance:
-                                    Number(
-                                        item.distanceKm ??
-                                            0
-                                    ),
+                                    distance:
+                                        Number(
+                                            item.distanceKm ??
+                                                0
+                                        ),
 
-                                distanceKm:
-                                    Number(
-                                        item.distanceKm ??
-                                            0
-                                    ),
+                                    distanceKm:
+                                        Number(
+                                            item.distanceKm ??
+                                                0
+                                        ),
 
-                                priceMin:
-                                    Number(
-                                        item.minPrice ??
-                                            0
-                                    ),
+                                    priceMin:
+                                        Number(
+                                            item.minPrice ??
+                                                0
+                                        ),
 
-                                minPrice:
-                                    Number(
-                                        item.minPrice ??
-                                            0
-                                    ),
+                                    minPrice:
+                                        Number(
+                                            item.minPrice ??
+                                                0
+                                        ),
 
-                                rating:
-                                    Number(
-                                        item.ratingAvg ??
-                                            0
-                                    ),
+                                    rating:
+                                        Number(
+                                            item.ratingAvg ??
+                                                0
+                                        ),
 
-                                ratingAvg:
-                                    Number(
-                                        item.ratingAvg ??
-                                            0
-                                    ),
+                                    ratingAvg:
+                                        Number(
+                                            item.ratingAvg ??
+                                                0
+                                        ),
 
-                                ratingCount:
-                                    Number(
-                                        item.ratingCount ??
-                                            0
-                                    ),
+                                    ratingCount:
+                                        Number(
+                                            item.ratingCount ??
+                                                0
+                                        ),
 
-                                avatar:
-                                    buildImageUrl(
-                                        item.avatarUrl
-                                    ) ||
-                                    DEFAULT_AVATAR,
+                                    avatar:
+                                        resolveApiUrl(
+                                            item.avatarUrl
+                                        ) ||
+                                        DEFAULT_AVATAR,
 
-                                avatarUrl:
-                                    buildImageUrl(
-                                        item.avatarUrl
-                                    ) ||
-                                    DEFAULT_AVATAR,
+                                    avatarUrl:
+                                        resolveApiUrl(
+                                            item.avatarUrl
+                                        ) ||
+                                        DEFAULT_AVATAR,
 
-                                isOpen:
-                                    item.isOpen,
+                                    // =========================================
+                                    // PROVIDER MAP STATUS
+                                    // =========================================
 
-                                address:
-                                    item.address ||
-                                    "Nhà cung cấp dịch vụ",
+                                    isOpen:
+                                        Boolean(
+                                            item.isOpen
+                                        ),
 
-                                services:
-                                    providerServices,
+                                    address:
+                                        item.address ||
+                                        "Nhà cung cấp dịch vụ",
 
-                                serviceCount:
-                                    providerServices.length,
+                                    services:
+                                        providerServices,
 
-                                type: "provider",
+                                    serviceCount:
+                                        providerServices.length,
 
-                                verified: true,
-                            };
-                        });
+                                    type:
+                                        "provider",
+
+                                    verified:
+                                        true,
+                                };
+                            }
+                        );
 
                 // =================================================
                 // UPDATE UI
@@ -1462,7 +3225,9 @@ export default function ServiceBookingMap() {
                     groupedServices
                 );
 
-                setHasSearched(true);
+                setHasSearched(
+                    true
+                );
 
                 if (
                     providers.length ===
@@ -1474,7 +3239,9 @@ export default function ServiceBookingMap() {
                         "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
                     );
                 }
-            } catch (error) {
+            } catch (
+                error
+            ) {
                 console.error(
                     "Lỗi quét nhà cung cấp:",
                     error
@@ -1482,7 +3249,9 @@ export default function ServiceBookingMap() {
 
                 console.error(
                     "Response:",
-                    error?.response?.data
+                    error
+                        ?.response
+                        ?.data
                 );
 
                 setFilteredProviders(
@@ -1493,13 +3262,17 @@ export default function ServiceBookingMap() {
                     []
                 );
 
-                setHasSearched(true);
+                setHasSearched(
+                    true
+                );
 
                 setErrorMessage(
                     "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại."
                 );
             } finally {
-                setIsSearching(false);
+                setIsSearching(
+                    false
+                );
             }
         };
 
@@ -1507,40 +3280,255 @@ export default function ServiceBookingMap() {
     // SELECT CARD
     // =====================================================
 
-    const handleSelectCard = (
-        item
-    ) => {
-        if (!item) {
-            return;
-        }
+    const handleSelectCard =
+        (
+            item
+        ) => {
+            if (
+                !item
+            ) {
+                return;
+            }
 
-        setSelectedItem(item);
+            setSelectedItem(
+                item
+            );
 
-        if (
-            item.type ===
-                "provider" &&
-            mapInstanceRef.current &&
-            window.ol &&
-            item.lon != null &&
-            item.lat != null
-        ) {
-            mapInstanceRef.current
-                .getView()
-                .animate({
-                    center:
-                        window.ol.proj.fromLonLat(
-                            [
-                                item.lon,
-                                item.lat,
+            if (
+                item.type ===
+                    "provider" &&
+                mapInstanceRef.current &&
+                window.ol &&
+                item.lon !=
+                    null &&
+                item.lat !=
+                    null
+            ) {
+                mapInstanceRef.current
+                    .getView()
+                    .animate({
+                        center:
+                            window.ol.proj.fromLonLat(
+                                [
+                                    item.lon,
+                                    item.lat,
+                                ]
+                            ),
+
+                        zoom:
+                            15.5,
+
+                        duration:
+                            450,
+                    });
+            }
+        };
+
+    // =====================================================
+    // RECENTER TO CURRENT LOCATION - INSTANT / SMOOTH
+    // =====================================================
+
+    const handleRecenterToCurrentLocation =
+        () => {
+            /*
+             * Không xin GPS mới ở đây.
+             *
+             * Nút này hoạt động giống nút "Hủy" vị trí:
+             * dùng ngay vị trí tốt nhất đang có trong ref/state/localStorage,
+             * nên phản hồi tức thì và không phải chờ navigator.geolocation.
+             */
+            const location =
+                userLocationRef.current ||
+                userLocation ||
+                getSavedUserLocation();
+
+            if (
+                !Array.isArray(
+                    location
+                ) ||
+                location.length < 2
+            ) {
+                setErrorMessage(
+                    "Chưa có vị trí hiện tại để điều hướng."
+                );
+
+                return null;
+            }
+
+            const longitude =
+                Number(
+                    location[0]
+                );
+
+            const latitude =
+                Number(
+                    location[1]
+                );
+
+            if (
+                !Number.isFinite(
+                    longitude
+                ) ||
+                !Number.isFinite(
+                    latitude
+                )
+            ) {
+                return null;
+            }
+
+            /*
+             * Hủy toàn bộ vị trí khác đã chọn.
+             */
+            addressAbortRef.current
+                ?.abort();
+
+            mapReverseAbortRef.current
+                ?.abort();
+
+            setDraftSearchLocation(
+                null
+            );
+
+            setConfirmedSearchLocation(
+                null
+            );
+
+            setIsAddressDirty(
+                false
+            );
+
+            setAddressSuggestions(
+                []
+            );
+
+            setShowAddressSuggestions(
+                false
+            );
+
+            setAddressError(
+                ""
+            );
+
+            setErrorMessage(
+                ""
+            );
+
+            setSelectedItem(
+                null
+            );
+
+            /*
+             * Thanh địa chỉ đổi ngay về vị trí hiện tại.
+             * Không chờ reverse geocode nên nút phản hồi tức thì.
+             *
+             * currentAddress là địa chỉ GPS thật đã tải trước đó.
+             */
+            skipNextAddressAutocompleteRef.current =
+                true;
+
+            setAddressKeyword(
+                currentAddress ||
+                    "Vị trí hiện tại"
+            );
+
+            /*
+             * Kết quả cũ thuộc tâm tìm kiếm trước -> xóa ngay.
+             */
+            resetSearchResultsForLocationChange();
+
+            /*
+             * Radar bám GPS hiện tại ngay lập tức.
+             */
+            setRadarCenterOverride([
+                longitude,
+                latitude,
+            ]);
+
+            /*
+             * Nếu trước đó chưa lấy được tên đường,
+             * reverse geocode chạy NỀN sau khi UI đã cập nhật.
+             * Không await -> không làm nút bị loading/chậm.
+             */
+            if (!currentAddress) {
+                loadCurrentAddress(
+                    longitude,
+                    latitude
+                ).then(
+                    (address) => {
+                        if (!address) {
+                            return;
+                        }
+
+                        skipNextAddressAutocompleteRef.current =
+                            true;
+
+                        setAddressKeyword(
+                            address
+                        );
+                    }
+                );
+            }
+
+            return [
+                longitude,
+                latitude,
+            ];
+        };
+
+    // =====================================================
+    // ACTIVE SEARCH LOCATION FOR MAP
+    // =====================================================
+
+    const activeSearchLocation =
+        draftSearchLocation ||
+        confirmedSearchLocation;
+
+    const mapSearchCenter =
+        useMemo(
+            () => {
+                if (
+                    Array.isArray(
+                        radarCenterOverride
+                    ) &&
+                    radarCenterOverride.length >=
+                        2
+                ) {
+                    return [
+                        Number(
+                            radarCenterOverride[
+                                0
                             ]
                         ),
 
-                    zoom: 15.5,
+                        Number(
+                            radarCenterOverride[
+                                1
+                            ]
+                        ),
+                    ];
+                }
 
-                    duration: 450,
-                });
-        }
-    };
+                return activeSearchLocation
+                    ? [
+                          Number(
+                              activeSearchLocation.longitude
+                          ),
+
+                          Number(
+                              activeSearchLocation.latitude
+                          ),
+                      ]
+                    : null;
+            },
+
+            [
+                radarCenterOverride,
+                activeSearchLocation
+                    ?.longitude,
+                activeSearchLocation
+                    ?.latitude,
+            ]
+        );
 
     // =========================================================
     // RENDER
@@ -1562,7 +3550,9 @@ export default function ServiceBookingMap() {
             ================================================= */}
 
             <header
-                ref={headerRef}
+                ref={
+                    headerRef
+                }
                 className="
                     bg-white
                     border-b
@@ -1570,7 +3560,7 @@ export default function ServiceBookingMap() {
                     shadow-sm
                     px-3
                     sm:px-4
-                    py-2
+                    py-3
                     z-50
                     shrink-0
                 "
@@ -1579,105 +3569,509 @@ export default function ServiceBookingMap() {
                     className="
                         max-w-7xl
                         mx-auto
-                        flex
-                        flex-col
-                        xl:flex-row
-                        items-stretch
-                        xl:items-end
-                        gap-2
-                        xl:gap-4
                     "
                 >
-                    {/* =================================================
-                        TITLE
-                    ================================================= */}
+                    {/* TITLE */}
 
                     <div
                         className="
+                            mb-2.5
                             flex
-                            items-center
-                            gap-2.5
-                            pt-2
-                            shrink-0
+                            items-end
+                            justify-between
+                            gap-3
                         "
                     >
                         <div>
                             <h1
                                 className="
-                                    text-sm
-                                    font-black
+                                    text-[15px]
+                                    font-extrabold
                                     text-[#2F416D]
-                                    uppercase
                                     tracking-tight
-                                    leading-none
                                 "
                             >
-                                Tìm kiếm dịch vụ
+                                Tìm dịch vụ quanh bạn
                             </h1>
-
+{/* 
                             <p
                                 className="
                                     hidden
                                     sm:block
-                                    text-[10px]
-                                    text-[#587C8D]
-                                    font-semibold
                                     mt-0.5
+                                    text-[11px]
+                                    font-medium
+                                    text-[#7B909C]
                                 "
                             >
-                                Bản đồ tìm kiếm nhà
-                                cung cấp gần bạn
-                            </p>
+                                Chọn vị trí, dịch vụ và phạm vi tìm kiếm
+                            </p> */}
                         </div>
                     </div>
 
-                    {/* =================================================
-                        FILTERS
-                    ================================================= */}
+                    {/* FILTERS */}
 
                     <div
                         className="
-                            flex
-                            items-center
+                            grid
+                            grid-cols-1
+                            sm:grid-cols-2
+                            xl:grid-cols-[minmax(300px,1.7fr)_minmax(210px,1.1fr)_minmax(190px,1fr)_140px_auto]
+                            items-end
                             gap-2
-                            flex-1
-                            xl:items-end
-                            sm:flex-nowrap
+                            rounded-2xl
+                            border
+                            border-[#E1E8EC]
+                            bg-[#F8FAFB]
+                            p-2.5
                         "
                     >
-                        {/* =================================================
-                            SERVICE SEARCH
-                        ================================================= */}
+                        {/* ADDRESS SEARCH */}
 
                         <div
-                            ref={searchInputRef}
+                            ref={
+                                addressInputRef
+                            }
                             className="
-                                flex
-                                flex-col
-                                gap-1
-                                flex-[2]
                                 relative
                                 min-w-0
                             "
                         >
                             <label
                                 className="
-                                    hidden
-                                    xl:block
-                                    text-[12px]
-                                    font-bold
+                                    mb-1
+                                    block
+                                    text-[10px]
+                                    font-extrabold
+                                    uppercase
+                                    tracking-[0.08em]
+                                    text-[#587C8D]
+                                "
+                            >
+                                Địa chỉ
+                            </label>
+
+                            <div className="relative w-full">
+                                <MapPin
+                                    size={15}
+                                    className="
+                                        absolute
+                                        left-3
+                                        top-1/2
+                                        -translate-y-1/2
+                                        text-[#587C8D]
+                                        pointer-events-none
+                                    "
+                                />
+
+                                <input
+                                    type="text"
+                                    value={
+                                        addressKeyword
+                                    }
+                                    onChange={(
+                                        event
+                                    ) =>
+                                        handleAddressInputChange(
+                                            event
+                                                .target
+                                                .value
+                                        )
+                                    }
+                                    onFocus={() =>
+                                        setShowAddressSuggestions(
+                                            true
+                                        )
+                                    }
+                                    onKeyDown={
+                                        handleAddressKeyDown
+                                    }
+                                    placeholder="Nhập địa chỉ tìm kiếm..."
+                                    autoComplete="off"
+                                    className="
+                                        w-full
+                                        h-11
+                                        bg-white
+                                        border
+                                        border-[#D9E2E8]
+                                        rounded-xl
+                                        pl-9
+                                        pr-[68px]
+                                        text-xs
+                                        font-semibold
+                                        shadow-sm
+                                        text-[#2F416D]
+                                        placeholder:text-[#8FA2AD]
+                                        outline-none
+                                        hover:border-[#AFC2CC]
+                                        focus:border-[#587C8D]
+                                        focus:ring-2
+                                        focus:ring-[#587C8D]/10
+                                        transition-all
+                                    "
+                                />
+
+                                {addressKeyword && (
+                                    <button
+                                        type="button"
+                                        onClick={
+                                            handleClearAddress
+                                        }
+                                        className="
+                                            absolute
+                                            right-9
+                                            top-1/2
+                                            -translate-y-1/2
+                                            w-5
+                                            h-5
+                                            rounded-full
+                                            flex
+                                            items-center
+                                            justify-center
+                                            text-[#587C8D]
+                                            hover:bg-[#CBD9E6]
+                                            transition
+                                        "
+                                        title="Xóa địa chỉ"
+                                        aria-label="Xóa địa chỉ"
+                                    >
+                                        <X
+                                            size={12}
+                                        />
+                                    </button>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={
+                                        handleFindAddress
+                                    }
+                                    disabled={
+                                        isResolvingAddress
+                                    }
+                                    className="
+                                        absolute
+                                        right-1
+                                        top-1/2
+                                        -translate-y-1/2
+                                        w-8
+                                        h-8
+                                        rounded-lg
+                                        flex
+                                        items-center
+                                        justify-center
+                                        bg-[#2F416D]
+                                        text-white
+                                        hover:bg-[#587C8D]
+                                        disabled:opacity-50
+                                        transition
+                                    "
+                                    title="Tìm địa chỉ"
+                                    aria-label="Tìm địa chỉ"
+                                >
+                                    <Search
+                                        size={13}
+                                        className={
+                                            isResolvingAddress
+                                                ? "animate-pulse"
+                                                : ""
+                                        }
+                                    />
+                                </button>
+                            </div>
+
+                            {showAddressSuggestions && (
+                                <div
+                                    className="
+                                        absolute
+                                        top-full
+                                        left-0
+                                        right-0
+                                        mt-1
+                                        bg-white
+                                        border
+                                        border-[#CBD9E6]
+                                        rounded-xl
+                                        shadow-xl
+                                        overflow-hidden
+                                        z-[10000]
+                                    "
+                                >
+                                    <button
+                                        type="button"
+                                        onClick={
+                                            handleUseCurrentLocation
+                                        }
+                                        disabled={
+                                            isResolvingAddress
+                                        }
+                                        className="
+                                            w-full
+                                            text-left
+                                            px-3
+                                            py-2.5
+                                            border-b
+                                            border-gray-100
+                                            hover:bg-[#F5EFEB]
+                                            disabled:opacity-60
+                                            transition
+                                        "
+                                    >
+                                        <div
+                                            className="
+                                                flex
+                                                items-start
+                                                gap-2
+                                            "
+                                        >
+                                            <div
+                                                className="
+                                                    w-7
+                                                    h-7
+                                                    rounded-lg
+                                                    bg-[#CBD9E6]/50
+                                                    flex
+                                                    items-center
+                                                    justify-center
+                                                    shrink-0
+                                                "
+                                            >
+                                                <LocateFixed
+                                                    size={14}
+                                                    className="text-[#2F416D]"
+                                                />
+                                            </div>
+
+                                            <div className="min-w-0">
+                                                <p
+                                                    className="
+                                                        text-xs
+                                                        font-bold
+                                                        text-[#2F416D]
+                                                    "
+                                                >
+                                                    Vị trí hiện tại
+                                                </p>
+
+                                                {currentAddress && (
+                                                    <p
+                                                        className="
+                                                            mt-0.5
+                                                            text-[10px]
+                                                            text-[#8FA2AD]
+                                                            line-clamp-2
+                                                        "
+                                                    >
+                                                        {
+                                                            currentAddress
+                                                        }
+                                                    </p>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </button>
+
+                                    {isLoadingAddressSuggestions && (
+                                        <div
+                                            className="
+                                                px-3
+                                                py-3
+                                                text-xs
+                                                text-[#587C8D]
+                                                font-semibold
+                                            "
+                                        >
+                                            Đang tìm địa chỉ...
+                                        </div>
+                                    )}
+
+                                    {!isLoadingAddressSuggestions &&
+                                        addressSuggestions.length >
+                                            0 && (
+                                            <div
+                                                className="
+                                                    max-h-64
+                                                    overflow-y-auto
+                                                "
+                                            >
+                                                {addressSuggestions.map(
+                                                    (
+                                                        suggestion,
+                                                        index
+                                                    ) => (
+                                                        <button
+                                                            key={
+                                                                suggestion.placeId ||
+                                                                index
+                                                            }
+                                                            type="button"
+                                                            onClick={() =>
+                                                                handleSelectAddressSuggestion(
+                                                                    suggestion
+                                                                )
+                                                            }
+                                                            className="
+                                                                w-full
+                                                                text-left
+                                                                px-3
+                                                                py-2.5
+                                                                border-b
+                                                                border-gray-100
+                                                                last:border-b-0
+                                                                hover:bg-[#F5EFEB]
+                                                                transition
+                                                            "
+                                                        >
+                                                            <div
+                                                                className="
+                                                                    flex
+                                                                    items-start
+                                                                    gap-2
+                                                                "
+                                                            >
+                                                                <MapPin
+                                                                    size={14}
+                                                                    className="
+                                                                        mt-0.5
+                                                                        shrink-0
+                                                                        text-[#587C8D]
+                                                                    "
+                                                                />
+
+                                                                <div className="min-w-0">
+                                                                    <p
+                                                                        className="
+                                                                            text-xs
+                                                                            font-bold
+                                                                            text-[#2F416D]
+                                                                        "
+                                                                    >
+                                                                        {
+                                                                            suggestion.mainText ||
+                                                                            suggestion.description
+                                                                        }
+                                                                    </p>
+
+                                                                    {suggestion.secondaryText && (
+                                                                        <p
+                                                                            className="
+                                                                                mt-0.5
+                                                                                text-[10px]
+                                                                                text-[#8FA2AD]
+                                                                            "
+                                                                        >
+                                                                            {
+                                                                                suggestion.secondaryText
+                                                                            }
+                                                                        </p>
+                                                                    )}
+
+                                                                    {suggestion.distanceMeters !=
+                                                                        null && (
+                                                                        <p
+                                                                            className="
+                                                                                mt-1
+                                                                                text-[10px]
+                                                                                text-[#587C8D]
+                                                                            "
+                                                                        >
+                                                                            Cách vị trí hiện tại khoảng{" "}
+                                                                            {(
+                                                                                Number(
+                                                                                    suggestion.distanceMeters
+                                                                                ) /
+                                                                                1000
+                                                                            ).toFixed(
+                                                                                1
+                                                                            )}{" "}
+                                                                            km
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </button>
+                                                    )
+                                                )}
+                                            </div>
+                                        )}
+
+                                    {!isLoadingAddressSuggestions &&
+                                        addressKeyword.trim()
+                                            .length >=
+                                            3 &&
+                                        addressSuggestions.length ===
+                                            0 &&
+                                        !addressError && (
+                                            <div
+                                                className="
+                                                    px-3
+                                                    py-3
+                                                    text-xs
+                                                    text-gray-400
+                                                    font-semibold
+                                                "
+                                            >
+                                                Không có gợi ý. Bấm nút tìm để tìm vị trí gần đúng nhất.
+                                            </div>
+                                        )}
+
+                                    {addressError && (
+                                        <div
+                                            className="
+                                                px-3
+                                                py-2
+                                                text-[11px]
+                                                font-semibold
+                                                text-red-500
+                                            "
+                                        >
+                                            {
+                                                addressError
+                                            }
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {/* SERVICE SEARCH */}
+
+                        <div
+                            ref={
+                                searchInputRef
+                            }
+                            className="
+                                relative
+                                min-w-0
+                            "
+                        >
+                            <label
+                                className="
+                                    mb-1
+                                    block
+                                    text-[10px]
+                                    font-extrabold
+                                    uppercase
+                                    tracking-[0.08em]
                                     text-[#587C8D]
                                 "
                             >
                                 Loại dịch vụ
                             </label>
 
-                            <div
-                                className="
-                                    relative
-                                    w-full
-                                "
-                            >
+                            <div className="relative w-full">
+                                <Search
+                                    size={14}
+                                    className="
+                                        absolute
+                                        left-3
+                                        top-1/2
+                                        -translate-y-1/2
+                                        text-[#7B909C]
+                                        pointer-events-none
+                                    "
+                                />
+
                                 <input
                                     type="text"
                                     value={
@@ -1685,7 +4079,9 @@ export default function ServiceBookingMap() {
                                     }
                                     onChange={(e) =>
                                         handleCategoryInput(
-                                            e.target.value
+                                            e
+                                                .target
+                                                .value
                                         )
                                     }
                                     onFocus={() => {
@@ -1704,21 +4100,23 @@ export default function ServiceBookingMap() {
                                     autoComplete="off"
                                     className="
                                         w-full
-                                        h-[38px]
-                                        bg-[#F5EFEB]/60
+                                        h-11
+                                        bg-white
                                         border
-                                        border-[#CBD9E6]
+                                        border-[#D9E2E8]
                                         rounded-xl
-                                        px-3
+                                        pl-9
                                         pr-9
                                         text-xs
                                         font-semibold
+                                        shadow-sm
                                         text-[#2F416D]
                                         placeholder:text-[#8FA2AD]
                                         outline-none
-                                        focus:border-[#2F416D]
-                                        focus:ring-1
-                                        focus:ring-[#2F416D]/20
+                                        hover:border-[#AFC2CC]
+                                        focus:border-[#587C8D]
+                                        focus:ring-2
+                                        focus:ring-[#587C8D]/10
                                         transition-all
                                     "
                                 />
@@ -1754,9 +4152,7 @@ export default function ServiceBookingMap() {
                                 )}
                             </div>
 
-                            {/* =================================================
-                                SUGGESTIONS
-                            ================================================= */}
+                            {/* SUGGESTIONS */}
 
                             {showSuggestions && (
                                 <div
@@ -1785,8 +4181,7 @@ export default function ServiceBookingMap() {
                                                 font-semibold
                                             "
                                         >
-                                            Đang tìm
-                                            gợi ý...
+                                            Đang tìm gợi ý...
                                         </div>
                                     ) : categorySuggestions.length >
                                       0 ? (
@@ -1847,9 +4242,7 @@ export default function ServiceBookingMap() {
                                                                     size={
                                                                         13
                                                                     }
-                                                                    className="
-                                                                        text-[#2F416D]
-                                                                    "
+                                                                    className="text-[#2F416D]"
                                                                 />
                                                             </div>
 
@@ -1896,31 +4289,29 @@ export default function ServiceBookingMap() {
                                                 font-semibold
                                             "
                                         >
-                                            Không tìm
-                                            thấy loại
-                                            dịch vụ
-                                            phù hợp
+                                            Không tìm thấy loại
+                                            dịch vụ phù hợp
                                         </div>
                                     )}
                                 </div>
                             )}
                         </div>
 
-                        {/* =================================================
-                            RADIUS SLIDER
-                        ================================================= */}
+                        {/* RADIUS */}
 
                         <RadiusSlider
-                            value={radius}
-                            onChange={setRadius}
+                            value={
+                                radius
+                            }
+                            onChange={
+                                setRadius
+                            }
                         />
 
-                        {/* =================================================
-                            PRICE
-                        ================================================= */}
+                        {/* PRICE */}
 
                         <FilterSelect
-                            className="flex-1 min-w-[110px]"
+                            className="min-w-0"
                             label="Mức giá"
                             value={
                                 priceRange
@@ -1930,50 +4321,42 @@ export default function ServiceBookingMap() {
                             }
                             options={[
                                 {
-                                    value: "all",
-                                    label: "Mọi giá",
+                                    value:
+                                        "all",
+                                    label:
+                                        "Mọi giá",
                                 },
                                 {
-                                    value: "low",
-                                    label: "< 150k",
+                                    value:
+                                        "low",
+                                    label:
+                                        "< 150k",
                                 },
                                 {
-                                    value: "mid",
-                                    label: "150–300k",
+                                    value:
+                                        "mid",
+                                    label:
+                                        "150–300k",
                                 },
                                 {
-                                    value: "high",
-                                    label: "> 300k",
+                                    value:
+                                        "high",
+                                    label:
+                                        "> 300k",
                                 },
                             ]}
                         />
 
-                        {/* =================================================
-                            SEARCH BUTTON
-                        ================================================= */}
+                        {/* SEARCH BUTTON */}
 
                         <div
                             className="
                                 flex
-                                flex-col
-                                gap-1
-                                shrink-0
+                                items-end
+                                sm:col-span-2
+                                xl:col-span-1
                             "
                         >
-                            <label
-                                className="
-                                    hidden
-                                    xl:block
-                                    text-[11px]
-                                    font-bold
-                                    text-transparent
-                                    select-none
-                                "
-                            >
-                                _
-                            </label>
-
-                            {/* MOBILE */}
                             <button
                                 type="button"
                                 onClick={
@@ -1981,80 +4364,244 @@ export default function ServiceBookingMap() {
                                 }
                                 disabled={
                                     isSearching ||
-                                    isLocating
+                                    isLocating ||
+                                    isResolvingAddress
                                 }
-                                aria-label="Tìm kiếm"
+                                aria-label="Tìm nhà cung cấp"
+                                title="Tìm nhà cung cấp"
                                 className="
-                                    xl:hidden
-                                    h-[38px]
-                                    w-[38px]
+                                    h-11
+                                    w-full
+                                    xl:w-auto
+                                    min-w-[104px]
+                                    px-4
                                     bg-[#2F416D]
-                                    hover:bg-[#587C8D]
+                                    hover:bg-[#3E557F]
                                     disabled:opacity-50
                                     text-white
                                     rounded-xl
                                     flex
                                     items-center
                                     justify-center
+                                    gap-2
+                                    text-xs
+                                    font-extrabold
                                     transition-all
-                                    shadow-md
+                                    shadow-sm
+                                    active:scale-[0.98]
                                 "
                             >
                                 <Search
                                     size={15}
                                     className={
-                                        isSearching ||
-                                        isLocating
-                                            ? "animate-spin"
+                                        isSearching
+                                            ? "animate-pulse"
                                             : ""
                                     }
                                 />
-                            </button>
 
-                            {/* DESKTOP */}
-                            <button
-                                type="button"
-                                onClick={
-                                    handleSearch
-                                }
-                                disabled={
-                                    isSearching ||
-                                    isLocating
-                                }
-                                title="Quét nhà cung cấp"
-                                className="
-                                    hidden
-                                    xl:flex
-                                    h-[38px]
-                                    w-[38px]
-                                    bg-[#2F416D]
-                                    hover:bg-[#587C8D]
-                                    disabled:opacity-50
-                                    text-white
-                                    rounded-xl
-                                    items-center
-                                    justify-center
-                                    transition-all
-                                    shadow-md
-                                "
-                            >
-                                <Search
-                                    size={16}
-                                    className={
-                                        isSearching ||
-                                        isLocating
-                                            ? "animate-spin"
-                                            : ""
-                                    }
-                                />
+                                <span>
+                                    {isSearching
+                                        ? "Đang tìm"
+                                        : "Tìm kiếm"}
+                                </span>
                             </button>
                         </div>
                     </div>
                 </div>
 
-                {/* =================================================
-                    ERROR
-                ================================================= */}
+                {/* SEARCH LOCATION CONFIRM */}
+
+                {draftSearchLocation && (
+                    <div
+                        className="
+                            max-w-7xl
+                            mx-auto
+                            mt-2
+                            flex
+                            flex-col
+                            sm:flex-row
+                            sm:items-center
+                            sm:justify-between
+                            gap-2
+                            rounded-xl
+                            border
+                            border-[#E1E8EC]
+                            bg-[#F8FAFB]
+                            px-3
+                            py-2
+                        "
+                    >
+                        <div
+                            className="
+                                flex
+                                items-start
+                                gap-2
+                                min-w-0
+                            "
+                        >
+                            <MapPin
+                                size={16}
+                                className="
+                                    mt-0.5
+                                    shrink-0
+                                    text-[#F97316]
+                                "
+                            />
+
+                            <div className="min-w-0">
+                                <p
+                                    className="
+                                        text-[10px]
+                                        font-bold
+                                        text-[#587C8D]
+                                    "
+                                >
+                                    Vị trí đang chọn
+                                </p>
+
+                                <p
+                                    className="
+                                        text-xs
+                                        font-bold
+                                        text-[#2F416D]
+                                        break-words
+                                    "
+                                >
+                                    {
+                                        getLocationDisplayText(
+                                            draftSearchLocation
+                                        )
+                                    }
+                                </p>
+
+                                <p
+                                    className="
+                                        mt-0.5
+                                        text-[10px]
+                                        text-[#8FA2AD]
+                                    "
+                                >
+                                    Có thể bấm vị trí khác trên bản đồ hoặc kéo ghim cam để chỉnh chính xác.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div
+                            className="
+                                flex
+                                gap-2
+                                shrink-0
+                            "
+                        >
+                            <button
+                                type="button"
+                                onClick={
+                                    handleCancelDraftLocation
+                                }
+                                className="
+                                    h-8
+                                    px-3
+                                    rounded-lg
+                                    border
+                                    border-[#CBD9E6]
+                                    bg-white
+                                    text-[11px]
+                                    font-bold
+                                    text-[#587C8D]
+                                    hover:bg-gray-50
+                                    transition
+                                "
+                            >
+                                Hủy
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={
+                                    handleConfirmSearchLocation
+                                }
+                                className="
+                                    h-8
+                                    px-3
+                                    rounded-lg
+                                    bg-[#2F416D]
+                                    text-white
+                                    text-[11px]
+                                    font-bold
+                                    flex
+                                    items-center
+                                    gap-1
+                                    hover:bg-[#587C8D]
+                                    transition
+                                "
+                            >
+                                <Check
+                                    size={13}
+                                />
+
+                                Chọn vị trí này
+                            </button>
+                        </div>
+                    </div>
+                )}
+
+                {!draftSearchLocation &&
+                    confirmedSearchLocation && (
+                        <div
+                            className="
+                                max-w-7xl
+                                mx-auto
+                                mt-2
+                                flex
+                                items-start
+                                gap-2
+                                text-[11px]
+                                font-semibold
+                                text-[#2F416D]
+                            "
+                        >
+                            <Check
+                                size={14}
+                                className="
+                                    mt-0.5
+                                    shrink-0
+                                    text-green-600
+                                "
+                            />
+
+                            <span>
+                                Đang tìm quanh:{" "}
+                                <b>
+                                    {
+                                        getLocationDisplayText(
+                                            confirmedSearchLocation
+                                        )
+                                    }
+                                </b>
+                            </span>
+                        </div>
+                    )}
+
+                {addressError &&
+                    !showAddressSuggestions && (
+                        <div
+                            className="
+                                max-w-7xl
+                                mx-auto
+                                mt-2
+                                text-[11px]
+                                font-semibold
+                                text-red-500
+                            "
+                        >
+                            {
+                                addressError
+                            }
+                        </div>
+                    )}
+
+                {/* ERROR */}
 
                 {errorMessage && (
                     <div
@@ -2067,7 +4614,9 @@ export default function ServiceBookingMap() {
                             text-red-500
                         "
                     >
-                        {errorMessage}
+                        {
+                            errorMessage
+                        }
                     </div>
                 )}
             </header>
@@ -2081,11 +4630,19 @@ export default function ServiceBookingMap() {
                     flex-1
                     relative
                     min-h-0
+                    overflow-hidden
+                    lg:flex
+                    lg:flex-row
+                    lg:items-stretch
                 "
             >
                 <div
                     className="
                         h-[80vh]
+                        flex-1
+                        min-w-0
+                        relative
+                        overflow-hidden
                     "
                 >
                     {userLocation ? (
@@ -2093,18 +4650,46 @@ export default function ServiceBookingMap() {
                             userLocation={
                                 userLocation
                             }
-                            radiusKm={Number(
-                                radius
-                            )}
+                            searchCenter={
+                                mapSearchCenter
+                            }
+                            selectedLocation={
+                                activeSearchLocation
+                            }
+                            selectedLocationDraggable={
+                                Boolean(
+                                    draftSearchLocation
+                                )
+                            }
+                            radiusKm={
+                                Number(
+                                    radius
+                                )
+                            }
+                            isScanning={
+                                isSearching
+                            }
+                            onRecenter={
+                                handleRecenterToCurrentLocation
+                            }
                             markers={
                                 filteredProviders
+                            }
+                            onLocationPicked={
+                                handleMapLocationPicked
                             }
                             onMarkerClick={(
                                 item
                             ) => {
-                                if (item) {
+                                if (
+                                    item
+                                ) {
                                     handleSelectCard(
                                         item
+                                    );
+                                } else {
+                                    setSelectedItem(
+                                        null
                                     );
                                 }
                             }}
@@ -2144,11 +4729,9 @@ export default function ServiceBookingMap() {
                                         text-[#2F416D]
                                     "
                                 >
-                                    Cần vị trí
-                                    hiện tại
-                                    để quét
-                                    dịch vụ
-                                    gần bạn.
+                                    Cần vị trí hiện tại
+                                    để quét dịch vụ gần
+                                    bạn.
                                 </p>
 
                                 <button
@@ -2175,257 +4758,13 @@ export default function ServiceBookingMap() {
                                     "
                                 >
                                     {isLocating
-                                        ? "Đang lấy vị trí ..."
+                                        ? "Đang lấy vị trí..."
                                         : "Lấy vị trí hiện tại"}
                                 </button>
                             </div>
                         </div>
                     )}
                 </div>
-
-                {/* =================================================
-                    SELECTED PROVIDER
-                ================================================= */}
-
-                {selectedItem &&
-                    selectedItem.type ===
-                        "provider" && (
-                        <div
-                            className="
-                                absolute
-                                top-4
-                                left-3
-                                right-3
-                                sm:left-4
-                                sm:right-auto
-                                sm:w-80
-                                bg-white/95
-                                backdrop-blur-md
-                                p-4
-                                rounded-2xl
-                                shadow-xl
-                                border
-                                border-[#CBD9E6]
-                                z-10
-                            "
-                        >
-                            <div
-                                className="
-                                    flex
-                                    justify-between
-                                    items-start
-                                    mb-1.5
-                                "
-                            >
-                                <h3
-                                    className="
-                                        font-bold
-                                        text-sm
-                                        text-[#2F416D]
-                                        line-clamp-1
-                                        flex-1
-                                        pr-2
-                                    "
-                                >
-                                    {selectedItem.name ||
-                                        selectedItem.shopName}
-                                </h3>
-
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        setSelectedItem(
-                                            null
-                                        )
-                                    }
-                                    className="
-                                        text-gray-400
-                                        hover:text-gray-600
-                                        bg-gray-100
-                                        hover:bg-gray-200
-                                        rounded-full
-                                        w-5
-                                        h-5
-                                        flex
-                                        items-center
-                                        justify-center
-                                        text-xs
-                                        font-bold
-                                    "
-                                >
-                                    ✕
-                                </button>
-                            </div>
-
-                            <p
-                                className="
-                                    text-xs
-                                    text-[#587C8D]
-                                    flex
-                                    items-center
-                                    gap-1
-                                    mb-2
-                                "
-                            >
-                                <MapPin
-                                    size={11}
-                                />
-
-                                {
-                                    selectedItem.address
-                                }
-                            </p>
-
-                            <div
-                                className="
-                                    flex
-                                    items-center
-                                    gap-2
-                                    text-[11px]
-                                    text-[#587C8D]
-                                    mb-3
-                                "
-                            >
-                                <span>
-                                    Cách bạn{" "}
-                                    <b className="text-[#2F416D]">
-                                        {Number(
-                                            selectedItem.distance ||
-                                                0
-                                        ).toFixed(
-                                            2
-                                        )}{" "}
-                                        km
-                                    </b>
-                                </span>
-
-                                <span>
-                                    • ⭐{" "}
-                                    <b className="text-[#2F416D]">
-                                        {Number(
-                                            selectedItem.rating ??
-                                                0
-                                        ).toFixed(
-                                            1
-                                        )}
-                                    </b>
-                                </span>
-
-                                <span>
-                                    •{" "}
-                                    <b
-                                        className={
-                                            selectedItem.isOpen
-                                                ? "text-green-600"
-                                                : "text-gray-500"
-                                        }
-                                    >
-                                        {selectedItem.isOpen
-                                            ? "Đang mở"
-                                            : "Đang đóng"}
-                                    </b>
-                                </span>
-                            </div>
-
-                            {selectedItem
-                                .services
-                                ?.length >
-                                0 && (
-                                <div
-                                    className="
-                                        mb-3
-                                        flex
-                                        flex-wrap
-                                        gap-1.5
-                                    "
-                                >
-                                    {selectedItem.services
-                                        .slice(
-                                            0,
-                                            3
-                                        )
-                                        .map(
-                                            (
-                                                service
-                                            ) => (
-                                                <span
-                                                    key={`${service.providerId}-${service.serviceId}`}
-                                                    className="
-                                                        px-2
-                                                        py-1
-                                                        rounded-full
-                                                        bg-[#CBD9E6]/50
-                                                        text-[10px]
-                                                        font-bold
-                                                        text-[#2F416D]
-                                                    "
-                                                >
-                                                    {
-                                                        service.title
-                                                    }
-                                                </span>
-                                            )
-                                        )}
-                                </div>
-                            )}
-
-                            <div
-                                className="
-                                    flex
-                                    items-center
-                                    justify-between
-                                    border-t
-                                    border-gray-100
-                                    pt-2.5
-                                "
-                            >
-                                <div>
-                                    <span
-                                        className="
-                                            text-[10px]
-                                            text-gray-400
-                                            block
-                                        "
-                                    >
-                                        Giá từ
-                                    </span>
-
-                                    <span
-                                        className="
-                                            text-sm
-                                            font-extrabold
-                                            text-red-500
-                                        "
-                                    >
-                                        {Number(
-                                            selectedItem.priceMin ??
-                                                0
-                                        ).toLocaleString(
-                                            "vi-VN"
-                                        )}
-                                        đ
-                                    </span>
-                                </div>
-
-                                <button
-                                    type="button"
-                                    className="
-                                        bg-[#2F416D]
-                                        hover:bg-[#587C8D]
-                                        text-white
-                                        text-xs
-                                        font-bold
-                                        px-4
-                                        py-2
-                                        rounded-xl
-                                        transition-all
-                                    "
-                                >
-                                    Xem cửa hàng
-                                </button>
-                            </div>
-                        </div>
-                    )}
 
                 {/* =================================================
                     SERVICE SHEET
@@ -2447,12 +4786,19 @@ export default function ServiceBookingMap() {
                     selectedItem={
                         selectedItem
                     }
-                    radiusKm={radius}
+                    radiusKm={
+                        radius
+                    }
                     priceRange={
                         priceRange
                     }
                     onSelectCard={
                         handleSelectCard
+                    }
+                    onClearSelection={() =>
+                        setSelectedItem(
+                            null
+                        )
                     }
                     headerHeight={
                         headerRef.current

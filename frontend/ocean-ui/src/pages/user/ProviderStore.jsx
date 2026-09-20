@@ -26,13 +26,7 @@ import {
     removeFavoriteService,
 } from "../../api/FavoriteApi";
 
-const API_BASE_URL = "http://localhost:8080";
-
-function getImageUrl(url) {
-    if (!url) return null;
-    if (url.startsWith("http")) return url;
-    return `${API_BASE_URL}${url}`;
-}
+import { resolveApiUrl } from "../../utils/apiUrl";
 
 
 export default function ProviderStore() {
@@ -145,7 +139,7 @@ export default function ProviderStore() {
         id: item.serviceId,
         serviceId: item.serviceId,
         title: item.name,
-        image: getImageUrl(item.imageUrl) || "/service/dondep.jpg",
+        image: resolveApiUrl(item.imageUrl) || "/service/dondep.jpg",
         rating: item.ratingAvg ?? item.rating ?? store?.ratingAvg ?? 0,
         reviewCount: item.ratingCount ?? store?.ratingCount ?? 0,
         bookingCount: item.bookingCount ?? item.booked ?? 0,
@@ -249,7 +243,7 @@ export default function ProviderStore() {
                     <section className="overflow-hidden rounded-md border border-sky/25 bg-white shadow-sm">
                         <div className="relative h-[250px] overflow-hidden">
                             <img
-                                src={getImageUrl(store?.coverUrl) || "/service/dondep.jpg"}
+                                src={resolveApiUrl(store?.coverUrl) || "/service/dondep.jpg"}
                                 alt={store?.shopName || "Cửa hàng"}
                                 className="h-full w-full object-cover object-center"
                             />
@@ -261,7 +255,7 @@ export default function ProviderStore() {
                                 <div className="flex items-start gap-4">
                                     <div className="relative z-20 h-[110px] w-[110px] shrink-0 rounded-full border-[5px] border-white bg-white p-1 shadow-lg">
                                         <img
-                                            src={getImageUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg"}
+                                            src={resolveApiUrl(store?.avatarUrl) || "/avata-provider/dondep.jpg"}
                                             alt={store?.shopName || "Cửa hàng"}
                                             className="h-full w-full rounded-full object-cover"
                                         />

@@ -387,4 +387,39 @@ public class ProviderProfileService {
 
         return result;
     }
+
+    @Transactional
+    public ProviderProfileResponseDTO updateAvailability(
+            Long userId,
+            UpdateProviderProfileRequestDTO request
+    ) {
+
+        if (request == null || request.getIsOpen() == null) {
+            throw new IllegalArgumentException(
+                    "Trạng thái hoạt động không được để trống"
+            );
+        }
+
+        ProviderProfile profile =
+                providerProfileRepository
+                        .findByUserId(userId)
+                        .orElseThrow(() ->
+                                new RuntimeException(
+                                        "Không tìm thấy hồ sơ nhà cung cấp"
+                                )
+                        );
+
+        if (!"ACTIVE".equalsIgnoreCase(profile.getStatus())) {
+            throw new IllegalStateException(
+                    "Nhà cung cấp hiện không ở trạng thái hoạt động"
+            );
+        }
+
+        profile.setIsOpen(request.getIsOpen());
+        profile.setUpdatedAt(LocalDateTime.now());
+
+        providerProfileRepository.save(profile);
+
+        return getProfileByUserId(userId);
+    }
 }

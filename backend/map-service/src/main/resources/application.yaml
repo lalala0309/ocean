@@ -42,3 +42,10 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+goong:
+  api:
+    base-url: https://rsapi.goong.io
+    key: ${GOONG_API_KEY:}
+    connect-timeout-ms: 5000
+    read-timeout-ms: 8000

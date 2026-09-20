@@ -6,7 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { createChatClient } from "../../websocket/chatSocket";
 
 import EmojiPicker, { EmojiStyle } from "emoji-picker-react";
-
+import { resolveApiUrl } from "../../utils/apiUrl";
 import { getMyChatRooms, getRoomMessagesPage, markRoomAsRead, revokeMessage, searchRoomMessages, uploadChatImages } from "../../api/ChatApi";
 
 export default function ChatPage() {
@@ -43,11 +43,7 @@ export default function ChatPage() {
         reviews: selectedRoom?.providerRatingCount ?? 0,
     };
 
-    const getImageUrl = (url) => {
-        if (!url) return null;
-        if (url.startsWith("http")) return url;
-        return `http://localhost:8080${url}`;
-    };
+
     // State phục vụ bộ lọc tìm kiếm và bộ lọc trạng thái đọc tin nhắn
     const [searchQuery, setSearchQuery] = useState("");
     const [filterTab, setFilterTab] = useState("all"); // "all" | "unread" | "read"
@@ -681,7 +677,7 @@ export default function ChatPage() {
 
     const handleDownloadImage = async (attachment) => {
         try {
-            const imageUrl = `http://localhost:8080${attachment.fileUrl}`;
+            const imageUrl = resolveApiUrl(attachment.fileUrl);
 
             const response = await fetch(imageUrl, {
                 headers: {
@@ -989,9 +985,9 @@ export default function ChatPage() {
                                     }`}
                             >
                                 <div className="relative shrink-0">
-                                    {getImageUrl(room.roomAvatar || room.providerAvatarUrl) ? (
+                                    {resolveApiUrl(room.roomAvatar || room.providerAvatarUrl) ? (
                                         <img
-                                            src={getImageUrl(room.roomAvatar || room.providerAvatarUrl)}
+                                            src={resolveApiUrl(room.roomAvatar || room.providerAvatarUrl)}
                                             alt={room.roomName}
                                             className="w-11 h-11 rounded-full object-cover border border-sky"
                                         />
@@ -1051,9 +1047,9 @@ export default function ChatPage() {
                             <ArrowLeft size={18} />
                         </button>
 
-                        {getImageUrl(selectedRoom?.providerAvatarUrl || selectedRoom?.roomAvatar) ? (
+                        {resolveApiUrl(selectedRoom?.providerAvatarUrl || selectedRoom?.roomAvatar) ? (
                             <img
-                                src={getImageUrl(selectedRoom?.providerAvatarUrl || selectedRoom?.roomAvatar)}
+                                src={resolveApiUrl(selectedRoom?.providerAvatarUrl || selectedRoom?.roomAvatar)}
                                 alt={selectedRoom?.providerName}
                                 className="w-10 h-10 rounded-full object-cover border border-sky"
                             />
@@ -1436,7 +1432,7 @@ export default function ChatPage() {
                                                         {msg.attachments?.map((att) => (
                                                             <div key={att.attachmentId}>
                                                                 <img
-                                                                    src={`http://localhost:8080${att.fileUrl}`}
+                                                                    src={resolveApiUrl(att.fileUrl)}
                                                                     alt="chat"
                                                                     className={
                                                                         msg.attachments?.length >= 2
@@ -1563,9 +1559,9 @@ export default function ChatPage() {
                 <div className="w-80 lg:w-96 bg-beige/20 border-l border-sky h-full flex flex-col overflow-y-auto shrink-0 hidden lg:flex">
                     {/* Phần Cover & Avatar lớn */}
                     <div className="p-6 text-center border-b border-sky bg-white">
-                        {getImageUrl(providerInfo.avatar) ? (
+                        {resolveApiUrl(providerInfo.avatar) ? (
                             <img
-                                src={getImageUrl(providerInfo.avatar)}
+                                src={resolveApiUrl(providerInfo.avatar)}
                                 alt={providerInfo.name}
                                 className="w-20 h-20 rounded-2xl object-cover mx-auto mb-3 shadow-md border border-sky"
                             />
@@ -1660,9 +1656,9 @@ export default function ChatPage() {
 
                             {/* Nội dung chi tiết nhà cung cấp sao chép nguyên vẹn từ bản desktop */}
                             <div className="p-6 text-center border-b border-sky bg-white">
-                                {getImageUrl(providerInfo.avatar) ? (
+                                {resolveApiUrl(providerInfo.avatar) ? (
                                     <img
-                                        src={getImageUrl(providerInfo.avatar)}
+                                        src={resolveApiUrl(providerInfo.avatar)}
                                         alt={providerInfo.name}
                                         className="w-20 h-20 rounded-2xl object-cover mx-auto mb-3 shadow-md border border-sky"
                                     />

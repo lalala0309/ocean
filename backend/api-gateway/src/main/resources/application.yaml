@@ -92,8 +92,8 @@ spring:
           predicates:
             - Path=/api/areas/**
 
-        - id: favorite-service
-          uri: lb://FAVORITE-SERVICE
+        - id: service-favorite
+          uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/api/favorites/**
 

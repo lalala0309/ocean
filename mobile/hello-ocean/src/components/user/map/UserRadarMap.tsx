@@ -1,4 +1,5 @@
 import {
+    MapPin,
     Navigation,
     Store,
 } from "lucide-react-native";
@@ -16,8 +17,10 @@ import {
 import {
     Animated,
     Easing,
+    Keyboard,
     LayoutChangeEvent,
     Pressable,
+    Text,
     View,
 } from "react-native";
 
@@ -52,10 +55,20 @@ export type RadarProviderMarker = {
     [key: string]: any;
 };
 
+export type RadarSearchLocation = {
+    latitude: number;
+    longitude: number;
+};
+
 export type UserRadarMapRef = {
     focusProvider: (
         provider:
             RadarProviderMarker,
+    ) => void;
+
+    focusLocation: (
+        location:
+            RadarSearchLocation,
     ) => void;
 
     recenter: () => void;
@@ -65,6 +78,16 @@ type Props = {
     latitude: number;
 
     longitude: number;
+
+    searchLocation?:
+        RadarSearchLocation |
+        null;
+
+    selectedLocation?:
+        RadarSearchLocation |
+        null;
+
+    locationSelectionEnabled?: boolean;
 
     radiusKm: number;
 
@@ -76,6 +99,14 @@ type Props = {
         provider:
             RadarProviderMarker,
     ) => void;
+
+    onLocationPicked?: (
+        location:
+            RadarSearchLocation,
+    ) => void;
+
+    onRecenterPress?: () =>
+        void | Promise<void>;
 };
 
 // =====================================================
@@ -98,7 +129,13 @@ const RADAR_WAVE_DURATION =
 // RADAR EFFECT
 // =====================================================
 
-function MobileRadarEffect() {
+function MobileRadarEffect({
+    centerColor = "#2563EB",
+    showCenterDot = true,
+}: {
+    centerColor?: string;
+    showCenterDot?: boolean;
+}) {
     const rotation =
         useRef(
             new Animated.Value(
@@ -514,9 +551,7 @@ function MobileRadarEffect() {
                     ],
                 }}
             >
-                {/* ================================= */}
-                {/* SOFT SWEEP - LAYER 1 */}
-                {/* ================================= */}
+                {/* SOFT SWEEP 1 */}
 
                 <View
                     style={{
@@ -543,9 +578,7 @@ function MobileRadarEffect() {
                     }}
                 />
 
-                {/* ================================= */}
-                {/* SOFT SWEEP - LAYER 2 */}
-                {/* ================================= */}
+                {/* SOFT SWEEP 2 */}
 
                 <View
                     style={{
@@ -578,9 +611,7 @@ function MobileRadarEffect() {
                     }}
                 />
 
-                {/* ================================= */}
-                {/* SOFT SWEEP - LAYER 3 */}
-                {/* ================================= */}
+                {/* SOFT SWEEP 3 */}
 
                 <View
                     style={{
@@ -613,9 +644,7 @@ function MobileRadarEffect() {
                     }}
                 />
 
-                {/* ================================= */}
-                {/* SOFT SWEEP - LAYER 4 */}
-                {/* ================================= */}
+                {/* SOFT SWEEP 4 */}
 
                 <View
                     style={{
@@ -649,9 +678,7 @@ function MobileRadarEffect() {
                     }}
                 />
 
-                {/* ================================= */}
-                {/* SOFT GLOW AROUND SCAN LINE */}
-                {/* ================================= */}
+                {/* GLOW */}
 
                 <View
                     style={{
@@ -680,9 +707,7 @@ function MobileRadarEffect() {
                     }}
                 />
 
-                {/* ================================= */}
-                {/* SOFT RADAR NEEDLE */}
-                {/* ================================= */}
+                {/* RADAR NEEDLE */}
 
                 <View
                     style={{
@@ -725,84 +750,303 @@ function MobileRadarEffect() {
             </Animated.View>
 
             {/* ================================= */}
-            {/* USER POSITION */}
+            {/* RADAR CENTER */}
+            {/* Khi đang có marker kéo/chọn vị trí, ẩn chấm tâm */}
+            {/* để không bị chồng 2 marker tại cùng tọa độ. */}
             {/* ================================= */}
 
-            <View
-                style={{
-                    width:
-                        20,
+            {showCenterDot && (
+                <View
+                    style={{
+                        width:
+                            16,
 
-                    height:
-                        20,
+                        height:
+                            16,
 
-                    borderRadius:
-                        10,
+                        borderRadius:
+                            8,
 
-                    backgroundColor:
-                        "#2563EB",
+                        backgroundColor:
+                            centerColor,
 
-                    borderWidth:
-                        3,
+                        borderWidth:
+                            2.5,
 
-                    borderColor:
-                        "#FFFFFF",
+                        borderColor:
+                            "#FFFFFF",
 
-                    elevation:
-                        8,
+                        elevation:
+                            5,
 
-                    shadowColor:
-                        "#2563EB",
+                        shadowColor:
+                            centerColor,
 
-                    shadowOpacity:
-                        0.35,
+                        shadowOpacity:
+                            0.25,
 
-                    shadowRadius:
-                        5,
-                }}
-            />
+                        shadowRadius:
+                            4,
+                    }}
+                />
+            )}
         </View>
     );
 }
 
 // =====================================================
-// PROVIDER MARKER
+// MAP MARKERS + COMPACT LEGEND
+// Đồng bộ màu với bản web:
+// - Provider mở cửa: xanh lá
+// - Provider đóng cửa: xám
+// - GPS khách: xanh dương
+// - Vị trí tìm kiếm: cam
 // =====================================================
 
 function ProviderMarker({
     selected,
+    isOpen,
 }: {
     selected: boolean;
+    isOpen: boolean;
 }) {
+    const markerColor =
+        isOpen
+            ? "#22C55E"
+            : "#94A3B8";
+
+    // Marker dạng giọt nước giống web, nhưng thu gọn cho mobile.
+    // Chỉ dùng 1 hình pin + 1 phần lõi, không ghép thêm đuôi riêng.
+    const markerSize =
+        selected
+            ? 36
+            : 32;
+
+    const innerSize =
+        selected
+            ? 17
+            : 15;
+
     return (
-        <View className="items-center">
-            <View
-                className={`items-center justify-center border-2 border-white shadow-lg ${
+        <View
+            pointerEvents="none"
+            style={{
+                width:
+                    markerSize,
+
+                height:
+                    markerSize + 3,
+
+                alignItems:
+                    "center",
+
+                justifyContent:
+                    "flex-start",
+            }}
+        >
+            <MapPin
+                size={
+                    markerSize
+                }
+                color="#FFFFFF"
+                fill={
+                    markerColor
+                }
+                strokeWidth={
                     selected
-                        ? "h-11 w-11 rounded-2xl bg-[#2F416D]"
-                        : "h-9 w-9 rounded-xl bg-[#587C8D]"
-                }`}
+                        ? 1.9
+                        : 1.7
+                }
+            />
+
+            <View
+                style={{
+                    position:
+                        "absolute",
+
+                    top:
+                        selected
+                            ? 7.5
+                            : 6.7,
+
+                    width:
+                        innerSize,
+
+                    height:
+                        innerSize,
+
+                    borderRadius:
+                        innerSize / 2,
+
+                    backgroundColor:
+                        "#FFFFFF",
+
+                    alignItems:
+                        "center",
+
+                    justifyContent:
+                        "center",
+                }}
             >
                 <Store
                     size={
                         selected
-                            ? 18
-                            : 15
+                            ? 10.5
+                            : 9.5
                     }
-                    color="#FFFFFF"
+                    color={
+                        markerColor
+                    }
                     strokeWidth={
-                        2
+                        2.15
                     }
                 />
             </View>
+        </View>
+    );
+}
+
+function SearchLocationMarker() {
+    const markerSize = 32;
+    const innerSize = 14;
+
+    return (
+        <View
+            pointerEvents="none"
+            style={{
+                width:
+                    markerSize,
+
+                height:
+                    markerSize + 3,
+
+                alignItems:
+                    "center",
+
+                justifyContent:
+                    "flex-start",
+            }}
+        >
+            <MapPin
+                size={
+                    markerSize
+                }
+                color="#FFFFFF"
+                fill="#F97316"
+                strokeWidth={1.7}
+            />
 
             <View
-                className={`-mt-1 h-2 w-2 rotate-45 ${
-                    selected
-                        ? "bg-[#2F416D]"
-                        : "bg-[#587C8D]"
-                }`}
+                style={{
+                    position:
+                        "absolute",
+
+                    top: 6.7,
+
+                    width:
+                        innerSize,
+
+                    height:
+                        innerSize,
+
+                    borderRadius:
+                        innerSize / 2,
+
+                    backgroundColor:
+                        "#FFFFFF",
+
+                    alignItems:
+                        "center",
+
+                    justifyContent:
+                        "center",
+                }}
+            >
+                <View
+                    style={{
+                        width: 4.5,
+                        height: 4.5,
+                        borderRadius: 2.25,
+                        backgroundColor:
+                            "#F97316",
+                    }}
+                />
+            </View>
+        </View>
+    );
+}
+
+function LegendItem({
+    color,
+    label,
+}: {
+    color: string;
+    label: string;
+}) {
+    return (
+        <View className="flex-row items-center">
+            <View
+                style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius:
+                        3.5,
+                    backgroundColor:
+                        color,
+                }}
             />
+
+            <Text
+                numberOfLines={1}
+                className="ml-1 text-[8px] font-medium text-[#64748B]"
+            >
+                {label}
+            </Text>
+        </View>
+    );
+}
+
+function CompactMapLegend({
+    showSearchLocation,
+}: {
+    showSearchLocation: boolean;
+}) {
+    return (
+        <View
+            pointerEvents="none"
+            className="absolute bottom-24 left-3 z-20 rounded-xl border border-[#DCE5EA] bg-white/95 px-2.5 py-2 shadow-sm"
+        >
+            <View className="flex-row items-center">
+                <LegendItem
+                    color="#22C55E"
+                    label="Hoạt động"
+                />
+
+                <View className="w-3" />
+
+                <LegendItem
+                    color="#94A3B8"
+                    label="Đóng cửa"
+                />
+            </View>
+
+            <View className="mt-1.5 flex-row items-center">
+                <LegendItem
+                    color="#2563EB"
+                    label="Vị trí của bạn"
+                />
+
+                {showSearchLocation && (
+                    <>
+                        <View className="w-3" />
+
+                        <LegendItem
+                            color="#F97316"
+                            label="Vị trí tìm"
+                        />
+                    </>
+                )}
+            </View>
         </View>
     );
 }
@@ -820,10 +1064,15 @@ const UserRadarMap =
             {
                 latitude,
                 longitude,
+                searchLocation = null,
+                selectedLocation = null,
+                locationSelectionEnabled = false,
                 radiusKm,
                 markers = [],
                 selectedProvider,
                 onMarkerPress,
+                onLocationPicked,
+                onRecenterPress,
             },
             ref,
         ) => {
@@ -831,6 +1080,9 @@ const UserRadarMap =
                 useRef<MapView>(
                     null,
                 );
+
+            const draggingSelectedMarkerRef =
+                useRef(false);
 
             const [
                 mapReady,
@@ -849,6 +1101,32 @@ const UserRadarMap =
                     height:
                         0,
                 });
+
+            const hasCustomSearchLocation =
+                Number.isFinite(
+                    Number(
+                        searchLocation?.latitude,
+                    ),
+                ) &&
+                Number.isFinite(
+                    Number(
+                        searchLocation?.longitude,
+                    ),
+                );
+
+            const searchLatitude =
+                hasCustomSearchLocation
+                    ? Number(
+                        searchLocation?.latitude,
+                    )
+                    : latitude;
+
+            const searchLongitude =
+                hasCustomSearchLocation
+                    ? Number(
+                        searchLocation?.longitude,
+                    )
+                    : longitude;
 
             // ==========================================
             // MAP ZOOM
@@ -900,7 +1178,7 @@ const UserRadarMap =
                 );
 
             // ==========================================
-            // RECENTER
+            // RECENTER USER LOCATION
             // ==========================================
 
             const recenter =
@@ -931,33 +1209,79 @@ const UserRadarMap =
                 );
 
             // ==========================================
+            // FOCUS SEARCH LOCATION
+            // ==========================================
+
+            const focusLocation =
+                useCallback(
+                    (
+                        location:
+                            RadarSearchLocation,
+                    ) => {
+                        const delta =
+                            getLatitudeDelta();
+
+                        mapRef.current?.animateToRegion(
+                            {
+                                latitude:
+                                    Number(
+                                        location.latitude,
+                                    ),
+
+                                longitude:
+                                    Number(
+                                        location.longitude,
+                                    ),
+
+                                latitudeDelta:
+                                    delta,
+
+                                longitudeDelta:
+                                    delta,
+                            },
+                            450,
+                        );
+                    },
+                    [
+                        getLatitudeDelta,
+                    ],
+                );
+
+            // ==========================================
             // FOCUS PROVIDER
             // ==========================================
 
             const focusProvider =
-                (
-                    provider:
-                        RadarProviderMarker,
-                ) => {
-                    mapRef.current?.animateCamera(
-                        {
-                            center: {
-                                latitude:
-                                    provider.latitude,
+                useCallback(
+                    (
+                        provider:
+                            RadarProviderMarker,
+                    ) => {
+                        mapRef.current?.animateCamera(
+                            {
+                                center: {
+                                    latitude:
+                                        Number(
+                                            provider.latitude,
+                                        ),
 
-                                longitude:
-                                    provider.longitude,
+                                    longitude:
+                                        Number(
+                                            provider.longitude,
+                                        ),
+                                },
+
+                                zoom:
+                                    17,
                             },
-
-                            zoom:
-                                17,
-                        },
-                        {
-                            duration:
-                                450,
-                        },
-                    );
-                };
+                            {
+                                duration:
+                                    450,
+                            },
+                        );
+                    },
+                    [],
+                );
 
             // ==========================================
             // REF
@@ -968,10 +1292,14 @@ const UserRadarMap =
                 () => ({
                     recenter,
 
+                    focusLocation,
+
                     focusProvider,
                 }),
                 [
                     recenter,
+                    focusLocation,
+                    focusProvider,
                 ],
             );
 
@@ -986,15 +1314,23 @@ const UserRadarMap =
                     return;
                 }
 
-                recenter();
+                focusLocation({
+                    latitude:
+                        searchLatitude,
+
+                    longitude:
+                        searchLongitude,
+                });
             }, [
                 radiusKm,
                 mapReady,
-                recenter,
+                searchLatitude,
+                searchLongitude,
+                focusLocation,
             ]);
 
             // ==========================================
-            // LOCATION CHANGE
+            // REAL USER LOCATION CHANGE
             // ==========================================
 
             useEffect(() => {
@@ -1004,12 +1340,42 @@ const UserRadarMap =
                     return;
                 }
 
-                recenter();
+                if (
+                    !hasCustomSearchLocation
+                ) {
+                    recenter();
+                }
             }, [
                 latitude,
                 longitude,
                 mapReady,
+                hasCustomSearchLocation,
                 recenter,
+            ]);
+
+            // ==========================================
+            // SEARCH LOCATION CHANGE
+            // ==========================================
+
+            useEffect(() => {
+                if (
+                    !mapReady
+                ) {
+                    return;
+                }
+
+                focusLocation({
+                    latitude:
+                        searchLatitude,
+
+                    longitude:
+                        searchLongitude,
+                });
+            }, [
+                mapReady,
+                searchLatitude,
+                searchLongitude,
+                focusLocation,
             ]);
 
             // ==========================================
@@ -1054,6 +1420,54 @@ const UserRadarMap =
                 radarSize /
                 RADAR_BASE_SIZE;
 
+            const handleMapPress =
+                useCallback(
+                    (event: any) => {
+                        if (
+                            draggingSelectedMarkerRef.current ||
+                            !locationSelectionEnabled ||
+                            !onLocationPicked
+                        ) {
+                            return;
+                        }
+
+                        const coordinate =
+                            event.nativeEvent.coordinate;
+
+                        if (
+                            !coordinate ||
+                            !Number.isFinite(
+                                Number(
+                                    coordinate.latitude,
+                                ),
+                            ) ||
+                            !Number.isFinite(
+                                Number(
+                                    coordinate.longitude,
+                                ),
+                            )
+                        ) {
+                            return;
+                        }
+
+                        onLocationPicked({
+                            latitude:
+                                Number(
+                                    coordinate.latitude,
+                                ),
+
+                            longitude:
+                                Number(
+                                    coordinate.longitude,
+                                ),
+                        });
+                    },
+                    [
+                        locationSelectionEnabled,
+                        onLocationPicked,
+                    ],
+                );
+
             return (
                 <View
                     className="flex-1"
@@ -1074,14 +1488,21 @@ const UserRadarMap =
                                 1,
                         }}
                         initialRegion={{
-                            latitude,
-                            longitude,
+                            latitude:
+                                searchLatitude,
+
+                            longitude:
+                                searchLongitude,
 
                             latitudeDelta:
                                 delta,
 
                             longitudeDelta:
                                 delta,
+                        }}
+                        onPress={(event) => {
+                            Keyboard.dismiss();
+                            handleMapPress(event);
                         }}
                         mapType="standard"
                         showsCompass={
@@ -1120,8 +1541,11 @@ const UserRadarMap =
 
                         <Circle
                             center={{
-                                latitude,
-                                longitude,
+                                latitude:
+                                    searchLatitude,
+
+                                longitude:
+                                    searchLongitude,
                             }}
                             radius={
                                 radiusKm *
@@ -1133,6 +1557,166 @@ const UserRadarMap =
                             strokeColor="rgba(37,99,235,0.10)"
                             fillColor="rgba(37,99,235,0.015)"
                         />
+
+                        {/* ================================= */}
+                        {/* SEARCH RADAR CENTER */}
+                        {/* ================================= */}
+
+                        <Marker
+                            coordinate={{
+                                latitude:
+                                    searchLatitude,
+
+                                longitude:
+                                    searchLongitude,
+                            }}
+                            anchor={{
+                                x:
+                                    0.5,
+
+                                y:
+                                    0.5,
+                            }}
+                            draggable={
+                                false
+                            }
+                            tracksViewChanges={
+                                true
+                            }
+                            zIndex={
+                                900
+                            }
+                        >
+                            <View
+                                pointerEvents="none"
+                                style={{
+                                    width:
+                                        RADAR_BASE_SIZE,
+
+                                    height:
+                                        RADAR_BASE_SIZE,
+
+                                    alignItems:
+                                        "center",
+
+                                    justifyContent:
+                                        "center",
+
+                                    transform: [
+                                        {
+                                            scale:
+                                                radarScale,
+                                        },
+                                    ],
+                                }}
+                            >
+                                <MobileRadarEffect
+                                    centerColor={
+                                        hasCustomSearchLocation
+                                            ? "#F97316"
+                                            : "#2563EB"
+                                    }
+                                    showCenterDot={
+                                        !selectedLocation
+                                    }
+                                />
+                            </View>
+                        </Marker>
+
+                        {/* ================================= */}
+                        {/* TRUE USER GPS */}
+                        {/* ================================= */}
+
+                        {hasCustomSearchLocation && (
+                            <Marker
+                                coordinate={{
+                                    latitude:
+                                        Number(
+                                            latitude,
+                                        ),
+
+                                    longitude:
+                                        Number(
+                                            longitude,
+                                        ),
+                                }}
+                                anchor={{
+                                    x: 0.5,
+                                    y: 0.5,
+                                }}
+                                tracksViewChanges
+                                zIndex={1000}
+                            >
+                                <View className="h-5 w-5 items-center justify-center rounded-full border-[3px] border-white bg-[#2563EB] shadow-lg">
+                                    <View className="h-1.5 w-1.5 rounded-full bg-white/90" />
+                                </View>
+                            </Marker>
+                        )}
+
+                        {/* ================================= */}
+                        {/* DRAFT SEARCH LOCATION */}
+                        {/* ================================= */}
+
+                        {selectedLocation && (
+                            <Marker
+                                coordinate={{
+                                    latitude:
+                                        Number(
+                                            selectedLocation.latitude,
+                                        ),
+
+                                    longitude:
+                                        Number(
+                                            selectedLocation.longitude,
+                                        ),
+                                }}
+                                anchor={{
+                                    x: 0.5,
+                                    y: 1,
+                                }}
+                                draggable={
+                                    locationSelectionEnabled
+                                }
+                                tracksViewChanges
+                                onDragStart={() => {
+                                    draggingSelectedMarkerRef.current =
+                                        true;
+                                }}
+                                onDragEnd={(event) => {
+                                    const coordinate =
+                                        event.nativeEvent.coordinate;
+
+                                    if (
+                                        onLocationPicked &&
+                                        coordinate
+                                    ) {
+                                        onLocationPicked({
+                                            latitude:
+                                                Number(
+                                                    coordinate.latitude,
+                                                ),
+
+                                            longitude:
+                                                Number(
+                                                    coordinate.longitude,
+                                                ),
+                                        });
+                                    }
+
+                                    // iOS đôi khi phát thêm onPress ngay sau drag end.
+                                    setTimeout(
+                                        () => {
+                                            draggingSelectedMarkerRef.current =
+                                                false;
+                                        },
+                                        120,
+                                    );
+                                }}
+                                zIndex={1100}
+                            >
+                                <SearchLocationMarker />
+                            </Marker>
+                        )}
 
                         {/* ================================= */}
                         {/* PROVIDERS */}
@@ -1172,15 +1756,24 @@ const UserRadarMap =
                                             y:
                                                 1,
                                         }}
-                                        onPress={() =>
+                                        draggable={
+                                            false
+                                        }
+                                        onPress={(event) => {
+                                            event.stopPropagation?.();
+
                                             onMarkerPress?.(
                                                 provider,
-                                            )
-                                        }
+                                            );
+                                        }}
                                     >
                                         <ProviderMarker
                                             selected={
                                                 selected
+                                            }
+                                            isOpen={
+                                                provider.isOpen ===
+                                                true
                                             }
                                         />
                                     </Marker>
@@ -1190,54 +1783,33 @@ const UserRadarMap =
                     </MapView>
 
                     {/* ================================= */}
-                    {/* RADAR */}
+                    {/* COMPACT MAP LEGEND */}
                     {/* ================================= */}
 
-                    <View
-                        pointerEvents="none"
-                        style={{
-                            position:
-                                "absolute",
-
-                            left:
-                                "50%",
-
-                            top:
-                                "50%",
-
-                            width:
-                                RADAR_BASE_SIZE,
-
-                            height:
-                                RADAR_BASE_SIZE,
-
-                            marginLeft:
-                                -RADAR_BASE_SIZE /
-                                2,
-
-                            marginTop:
-                                -RADAR_BASE_SIZE /
-                                2,
-
-                            transform: [
-                                {
-                                    scale:
-                                        radarScale,
-                                },
-                            ],
-                        }}
-                    >
-                        <MobileRadarEffect />
-                    </View>
+                    <CompactMapLegend
+                        showSearchLocation={
+                            hasCustomSearchLocation ||
+                            Boolean(
+                                selectedLocation,
+                            )
+                        }
+                    />
 
                     {/* ================================= */}
-                    {/* RECENTER */}
+                    {/* RECENTER USER LOCATION */}
                     {/* ================================= */}
 
                     <Pressable
-                        onPress={
-                            recenter
-                        }
+                        onPress={() => {
+                            if (
+                                onRecenterPress
+                            ) {
+                                void onRecenterPress();
+                                return;
+                            }
+
+                            recenter();
+                        }}
                         hitSlop={
                             6
                         }

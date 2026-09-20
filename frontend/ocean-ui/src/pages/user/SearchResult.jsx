@@ -19,16 +19,8 @@ import {
     searchServicesFull
 } from "../../api/SearchApi";
 import ServiceCard from "../../components/card/ServiceCard";
-
+import { resolveApiUrl } from "../../utils/apiUrl";
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const BASE_URL = "http://localhost:8080";
-
-const resolveUrl = (url) => {
-    if (!url) return null;
-    if (url.startsWith("http") || url.startsWith("blob:")) return url;
-    return `${BASE_URL}${url}`;
-};
 
 const formatCurrency = (value) => {
     if (value === null || value === undefined || value === "") {
@@ -46,7 +38,7 @@ const ProviderSliderCard = ({ provider, onClick }) => (
     >
         <div className="relative">
             <img
-                src={resolveUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
+                src={resolveApiUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
                 alt={provider.shopName}
                 className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-white shadow-sm group-hover:scale-105 transition-transform duration-300"
                 onError={(e) => { e.target.src = "/placeholder-avatar.jpg"; }}
@@ -72,7 +64,7 @@ const ProviderGridCard = ({ provider, onClick }) => (
     >
         <div className="relative">
             <img
-                src={resolveUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
+                src={resolveApiUrl(provider.avatarUrl) || "/placeholder-avatar.jpg"}
                 alt={provider.shopName}
                 className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover border-2 border-sky/10 shadow-sm group-hover:scale-105 transition-transform duration-300"
                 onError={(e) => { e.target.src = "/placeholder-avatar.jpg"; }}
@@ -262,7 +254,7 @@ export default function SearchResult() {
     const mapToCardItem = (service) => ({
         id: service.serviceId,
         title: service.serviceName,
-        image: resolveUrl(service.thumbnail) || "/placeholder-service.jpg",
+        image: resolveApiUrl(service.thumbnail) || "/placeholder-service.jpg",
         badge: service.adminCategoryName || null,
 
         isDiscount: service.hasDiscount === true,
@@ -308,7 +300,7 @@ export default function SearchResult() {
             .join(", ") || "Chưa cập nhật",
 
         provider: {
-            avatar: resolveUrl(service.providerAvatar) || "/avatar-icon.svg",
+            avatar: resolveApiUrl(service.providerAvatar) || "/avatar-icon.svg",
             name: service.providerName || "",
             verified: false,
             profileId: service.providerId,

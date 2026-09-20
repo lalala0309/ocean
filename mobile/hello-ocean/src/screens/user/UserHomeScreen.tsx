@@ -19,10 +19,15 @@ import {
 import {
     ActivityIndicator,
     Image,
+    Keyboard,
+    KeyboardAvoidingView,
     Modal,
+    Platform,
     Pressable,
     ScrollView,
     Text,
+    TextInput,
+    TouchableWithoutFeedback,
     View,
 } from "react-native";
 
@@ -30,8 +35,18 @@ import * as Location from "expo-location";
 
 import {
     getMapSearchCategories,
+    searchMapCategories,
     searchProvidersForMap,
 } from "../../api/MapSearchApi";
+
+import {
+    autocompleteAddress,
+    forwardGeocode,
+    getPlaceDetail,
+    reverseGeocode,
+    type AddressSuggestion,
+    type GeocodingLocation,
+} from "../../api/GeocodingApi";
 
 import {
     useAuth,
@@ -72,6 +87,9 @@ type SelectOption = {
     value: string;
     label: string;
 };
+
+type SearchLocation =
+    GeocodingLocation;
 
 // =====================================================
 // IMAGE
@@ -267,7 +285,7 @@ const normalizeServicePackage =
             },
 
             location:
-                `Cách bạn ${distanceKm.toFixed(
+                `Cách vị trí tìm kiếm ${distanceKm.toFixed(
                     2,
                 )} km`,
 
@@ -409,6 +427,22 @@ export default function UserHomeScreen({
             null,
         );
 
+    const addressAbortRef =
+        useRef<AbortController | null>(
+            null,
+        );
+
+    const mapReverseAbortRef =
+        useRef<AbortController | null>(
+            null,
+        );
+
+    const addressSuggestionQueryRef =
+        useRef("");
+
+    const categorySearchRequestRef =
+        useRef(0);
+
     // =================================================
     // NOTIFICATION
     // =================================================
@@ -432,6 +466,30 @@ export default function UserHomeScreen({
         setServiceType,
     ] =
         useState("");
+
+    const [
+        serviceKeyword,
+        setServiceKeyword,
+    ] =
+        useState("");
+
+    const [
+        categorySuggestions,
+        setCategorySuggestions,
+    ] =
+        useState<any[]>([]);
+
+    const [
+        showCategorySuggestions,
+        setShowCategorySuggestions,
+    ] =
+        useState(false);
+
+    const [
+        isLoadingCategorySuggestions,
+        setIsLoadingCategorySuggestions,
+    ] =
+        useState(false);
 
     const [
         radius,
@@ -483,6 +541,412 @@ export default function UserHomeScreen({
                 string
             >
         >({});
+
+    // =================================================
+    // ADDRESS ACTIONS
+    // =================================================
+
+    const setDraftLocation =
+        (
+            location:
+                Partial<SearchLocation>,
+            fallbackAddress = "",
+            shouldFocusMap = true,
+        ) => {
+            const normalized =
+                normalizeSearchLocation(
+                    location,
+                    fallbackAddress,
+                );
+
+            if (!normalized) {
+                setAddressError(
+                    "Vị trí được chọn không có tọa độ hợp lệ.",
+                );
+
+                return;
+            }
+
+            setDraftSearchLocation(
+                normalized,
+            );
+
+            setIsAddressDirty(false);
+            setAddressError("");
+            resetSearchResultsForLocationChange();
+
+            if (shouldFocusMap) {
+                mapRef.current?.focusLocation({
+                    latitude:
+                        normalized.latitude,
+
+                    longitude:
+                        normalized.longitude,
+                });
+            }
+        };
+
+    const handleUseCurrentAddress =
+        async () => {
+            try {
+                setIsResolvingAddress(
+                    true,
+                );
+
+                setAddressError("");
+
+                let location =
+                    userLocation;
+
+                if (!location) {
+                    location =
+                        await requestCurrentLocation(
+                            true,
+                        );
+                }
+
+                if (!location) {
+                    return;
+                }
+
+                let formattedAddress =
+                    currentAddress;
+
+                if (
+                    !formattedAddress
+                ) {
+                    const geocoded =
+                        await loadAddressForCoordinate(
+                            location.latitude,
+                            location.longitude,
+                        );
+
+                    formattedAddress =
+                        getLocationDisplayText(
+                            geocoded,
+                        ) ||
+                        "Vị trí hiện tại";
+
+                    setCurrentAddress(
+                        formattedAddress,
+                    );
+                }
+
+                setDraftLocation(
+                    {
+                        latitude:
+                            location.latitude,
+
+                        longitude:
+                            location.longitude,
+
+                        formattedAddress,
+                    },
+                    "Vị trí hiện tại",
+                );
+
+                closeAddressSearch();
+            } finally {
+                setIsResolvingAddress(
+                    false,
+                );
+            }
+        };
+
+    const handleSelectAddressSuggestion =
+        async (
+            suggestion:
+                AddressSuggestion,
+        ) => {
+            if (
+                !suggestion.placeId
+            ) {
+                return;
+            }
+
+            try {
+                setIsResolvingAddress(
+                    true,
+                );
+
+                setAddressError("");
+
+                addressAbortRef.current
+                    ?.abort();
+
+                const location =
+                    await getPlaceDetail(
+                        suggestion.placeId,
+                        accessToken,
+                    );
+
+                setDraftLocation(
+                    location,
+                    suggestion.description ||
+                    "",
+                );
+
+                closeAddressSearch();
+            } catch (
+                error
+            ) {
+                console.error(
+                    "PLACE DETAIL ERROR:",
+                    error,
+                );
+
+                setAddressError(
+                    "Không lấy được chi tiết địa chỉ.",
+                );
+            } finally {
+                setIsResolvingAddress(
+                    false,
+                );
+            }
+        };
+
+    const handleFindTypedAddress =
+        async () => {
+            const keyword =
+                addressQuery.trim();
+
+            if (!keyword) {
+                setAddressError(
+                    "Vui lòng nhập địa chỉ cần tìm.",
+                );
+
+                return;
+            }
+
+            try {
+                setIsResolvingAddress(
+                    true,
+                );
+
+                setAddressError("");
+
+                const suggestionsMatchCurrentQuery =
+                    addressSuggestions.length > 0 &&
+                    addressSuggestionQueryRef.current ===
+                        keyword;
+
+                if (
+                    suggestionsMatchCurrentQuery
+                ) {
+                    await handleSelectAddressSuggestion(
+                        addressSuggestions[0],
+                    );
+
+                    return;
+                }
+
+                const location =
+                    await forwardGeocode(
+                        keyword,
+                        accessToken,
+                    );
+
+                setDraftLocation(
+                    location,
+                    keyword,
+                );
+
+                closeAddressSearch();
+            } catch (
+                error
+            ) {
+                console.error(
+                    "FORWARD GEOCODING ERROR:",
+                    error,
+                );
+
+                setAddressError(
+                    "Không tìm thấy địa chỉ phù hợp.",
+                );
+            } finally {
+                setIsResolvingAddress(
+                    false,
+                );
+            }
+        };
+
+    const handleQuickCurrentLocation =
+        async () => {
+            const location =
+                userLocation ||
+                await requestCurrentLocation(
+                    true,
+                );
+
+            if (!location) {
+                return;
+            }
+
+            setDraftSearchLocation(
+                null,
+            );
+
+            setConfirmedSearchLocation(
+                null,
+            );
+
+            setIsAddressDirty(false);
+            resetSearchResultsForLocationChange();
+            mapRef.current?.recenter();
+        };
+
+    const handleConfirmSearchLocation =
+        () => {
+            if (
+                !draftSearchLocation
+            ) {
+                return;
+            }
+
+            setConfirmedSearchLocation(
+                draftSearchLocation,
+            );
+
+            setDraftSearchLocation(
+                null,
+            );
+
+            setIsAddressDirty(false);
+            setErrorMessage("");
+        };
+
+    const handleCancelDraftSearchLocation =
+        () => {
+            setDraftSearchLocation(
+                null,
+            );
+
+            setIsAddressDirty(false);
+            setAddressError("");
+
+            if (
+                confirmedSearchLocation
+            ) {
+                mapRef.current?.focusLocation({
+                    latitude:
+                        confirmedSearchLocation.latitude,
+
+                    longitude:
+                        confirmedSearchLocation.longitude,
+                });
+            } else {
+                mapRef.current?.recenter();
+            }
+        };
+
+    const handleMapLocationPicked =
+        async (
+            location: {
+                latitude: number;
+                longitude: number;
+            },
+        ) => {
+            const latitude =
+                Number(
+                    location.latitude,
+                );
+
+            const longitude =
+                Number(
+                    location.longitude,
+                );
+
+            if (
+                !Number.isFinite(
+                    latitude,
+                ) ||
+                !Number.isFinite(
+                    longitude,
+                )
+            ) {
+                return;
+            }
+
+            const coordinateText =
+                `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
+
+            setDraftLocation(
+                {
+                    latitude,
+                    longitude,
+                    formattedAddress:
+                        coordinateText,
+                },
+                coordinateText,
+                false,
+            );
+
+            mapReverseAbortRef.current
+                ?.abort();
+
+            const controller =
+                new AbortController();
+
+            mapReverseAbortRef.current =
+                controller;
+
+            try {
+                setIsResolvingAddress(
+                    true,
+                );
+
+                const geocoded =
+                    await reverseGeocode({
+                        latitude,
+                        longitude,
+                        accessToken,
+                        signal:
+                            controller.signal,
+                    });
+
+                if (
+                    mapReverseAbortRef.current !==
+                    controller
+                ) {
+                    return;
+                }
+
+                setDraftLocation(
+                    geocoded,
+                    coordinateText,
+                    false,
+                );
+            } catch (
+                error: any
+            ) {
+                if (
+                    error?.name ===
+                        "AbortError" ||
+                    error?.name ===
+                        "CanceledError"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "REVERSE MAP LOCATION ERROR:",
+                    error,
+                );
+
+                setAddressError(
+                    "Không lấy được tên đường tại vị trí này. Bạn vẫn có thể xác nhận vị trí đã chọn.",
+                );
+            } finally {
+                if (
+                    mapReverseAbortRef.current ===
+                    controller
+                ) {
+                    setIsResolvingAddress(
+                        false,
+                    );
+                }
+            }
+        };
 
     // =================================================
     // SEARCH
@@ -552,6 +1016,78 @@ export default function UserHomeScreen({
         useState("");
 
     // =================================================
+    // ADDRESS / SEARCH LOCATION
+    // =================================================
+
+    const [
+        currentAddress,
+        setCurrentAddress,
+    ] =
+        useState("");
+
+    const [
+        addressVisible,
+        setAddressVisible,
+    ] =
+        useState(false);
+
+    const [
+        addressQuery,
+        setAddressQuery,
+    ] =
+        useState("");
+
+    const [
+        addressSuggestions,
+        setAddressSuggestions,
+    ] =
+        useState<
+            AddressSuggestion[]
+        >([]);
+
+    const [
+        isAddressLoading,
+        setIsAddressLoading,
+    ] =
+        useState(false);
+
+    const [
+        isResolvingAddress,
+        setIsResolvingAddress,
+    ] =
+        useState(false);
+
+    const [
+        addressError,
+        setAddressError,
+    ] =
+        useState("");
+
+    const [
+        isAddressDirty,
+        setIsAddressDirty,
+    ] =
+        useState(false);
+
+    const [
+        draftSearchLocation,
+        setDraftSearchLocation,
+    ] =
+        useState<
+            SearchLocation |
+            null
+        >(null);
+
+    const [
+        confirmedSearchLocation,
+        setConfirmedSearchLocation,
+    ] =
+        useState<
+            SearchLocation |
+            null
+        >(null);
+
+    // =================================================
     // FILTER OPTIONS
     // =================================================
 
@@ -608,6 +1144,298 @@ export default function UserHomeScreen({
                     "Trên 300.000đ",
             },
         ];
+
+    // =================================================
+    // ADDRESS HELPERS
+    // =================================================
+
+    const getLocationDisplayText =
+        (
+            location?:
+                Partial<SearchLocation> |
+                null,
+        ) => {
+            if (!location) {
+                return "";
+            }
+
+            return (
+                location.formattedAddress ||
+                location.address ||
+                location.name ||
+                ""
+            );
+        };
+
+    const resetSearchResultsForLocationChange =
+        () => {
+            setFilteredProviders([]);
+            setFilteredServices([]);
+            setSelectedItem(null);
+            setHasSearched(false);
+        };
+
+    const normalizeSearchLocation =
+        (
+            location:
+                Partial<SearchLocation>,
+            fallbackAddress = "",
+        ): SearchLocation | null => {
+            const latitude =
+                Number(
+                    location.latitude,
+                );
+
+            const longitude =
+                Number(
+                    location.longitude,
+                );
+
+            if (
+                !Number.isFinite(
+                    latitude,
+                ) ||
+                !Number.isFinite(
+                    longitude,
+                )
+            ) {
+                return null;
+            }
+
+            return {
+                ...location,
+                latitude,
+                longitude,
+                formattedAddress:
+                    getLocationDisplayText(
+                        location,
+                    ) ||
+                    fallbackAddress ||
+                    `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`,
+            } as SearchLocation;
+        };
+
+    const loadAddressForCoordinate =
+        async (
+            latitude: number,
+            longitude: number,
+            signal?: AbortSignal,
+        ) => {
+            try {
+                const result =
+                    await reverseGeocode({
+                        latitude,
+                        longitude,
+                        accessToken,
+                        signal,
+                    });
+
+                return result;
+            } catch (
+                error
+            ) {
+                console.error(
+                    "REVERSE GEOCODING ERROR:",
+                    error,
+                );
+
+                return null;
+            }
+        };
+
+    const openAddressSearch =
+        () => {
+            categorySearchRequestRef.current += 1;
+            setShowCategorySuggestions(false);
+
+            addressAbortRef.current
+                ?.abort();
+
+            addressSuggestionQueryRef.current =
+                "";
+
+            setAddressQuery("");
+            setAddressSuggestions([]);
+            setIsAddressDirty(false);
+            setAddressError("");
+            setAddressVisible(true);
+        };
+
+    const closeAddressSearch =
+        () => {
+            addressAbortRef.current
+                ?.abort();
+
+            addressSuggestionQueryRef.current =
+                "";
+
+            setAddressVisible(false);
+            setAddressQuery("");
+            setAddressSuggestions([]);
+            setIsAddressDirty(false);
+            setAddressError("");
+        };
+
+    const handleAddressQueryChange =
+        (value: string) => {
+            const normalizedValue =
+                value;
+
+            setAddressQuery(
+                normalizedValue,
+            );
+
+            setAddressError("");
+            setIsAddressDirty(
+                Boolean(
+                    normalizedValue.trim(),
+                ),
+            );
+
+            // Không để nút tìm dùng suggestion của từ khóa cũ.
+            addressSuggestionQueryRef.current =
+                "";
+
+            setAddressSuggestions([]);
+        };
+
+    useEffect(() => {
+        if (
+            !addressVisible
+        ) {
+            return;
+        }
+
+        const keyword =
+            addressQuery.trim();
+
+        if (
+            keyword.length < 3
+        ) {
+            addressAbortRef.current
+                ?.abort();
+
+            addressSuggestionQueryRef.current =
+                "";
+
+            setAddressSuggestions([]);
+            setIsAddressLoading(false);
+
+            return;
+        }
+
+        const timer =
+            setTimeout(
+                async () => {
+                    addressAbortRef.current
+                        ?.abort();
+
+                    const controller =
+                        new AbortController();
+
+                    addressAbortRef.current =
+                        controller;
+
+                    try {
+                        setIsAddressLoading(
+                            true,
+                        );
+
+                        setAddressError("");
+
+                        const data =
+                            await autocompleteAddress({
+                                input:
+                                    keyword,
+
+                                latitude:
+                                    userLocation?.latitude ??
+                                    null,
+
+                                longitude:
+                                    userLocation?.longitude ??
+                                    null,
+
+                                accessToken,
+
+                                signal:
+                                    controller.signal,
+                            });
+
+                        if (
+                            addressAbortRef.current !==
+                            controller
+                        ) {
+                            return;
+                        }
+
+                        addressSuggestionQueryRef.current =
+                            keyword;
+
+                        setAddressSuggestions(
+                            Array.isArray(data)
+                                ? data
+                                : [],
+                        );
+                    } catch (
+                        error: any
+                    ) {
+                        if (
+                            error?.name ===
+                                "AbortError" ||
+                            error?.name ===
+                                "CanceledError"
+                        ) {
+                            return;
+                        }
+
+                        console.error(
+                            "ADDRESS AUTOCOMPLETE ERROR:",
+                            error,
+                        );
+
+                        addressSuggestionQueryRef.current =
+                            "";
+
+                        setAddressSuggestions([]);
+                        setAddressError(
+                            "Không lấy được gợi ý địa chỉ.",
+                        );
+                    } finally {
+                        if (
+                            addressAbortRef.current ===
+                            controller
+                        ) {
+                            setIsAddressLoading(
+                                false,
+                            );
+                        }
+                    }
+                },
+                350,
+            );
+
+        return () =>
+            clearTimeout(
+                timer,
+            );
+    }, [
+        addressQuery,
+        addressVisible,
+        userLocation?.latitude,
+        userLocation?.longitude,
+        accessToken,
+    ]);
+
+    useEffect(() => {
+        return () => {
+            addressAbortRef.current
+                ?.abort();
+
+            mapReverseAbortRef.current
+                ?.abort();
+        };
+    }, []);
 
     // =================================================
     // INIT
@@ -700,6 +1528,196 @@ export default function UserHomeScreen({
         };
 
     // =================================================
+    // CATEGORY TEXT SEARCH - SAME FLOW AS WEB
+    // =================================================
+
+    const handleCategoryInput =
+        async (
+            value: string,
+        ) => {
+            setServiceKeyword(
+                value,
+            );
+
+            setErrorMessage(
+                "",
+            );
+
+            // Khi người dùng sửa chữ, category cũ không còn được dùng.
+            setServiceType(
+                "",
+            );
+
+            const keyword =
+                value.trim();
+
+            if (!keyword) {
+                categorySearchRequestRef.current += 1;
+
+                setCategorySuggestions(
+                    [],
+                );
+
+                setShowCategorySuggestions(
+                    false,
+                );
+
+                setIsLoadingCategorySuggestions(
+                    false,
+                );
+
+                return;
+            }
+
+            const requestId =
+                categorySearchRequestRef.current +
+                1;
+
+            categorySearchRequestRef.current =
+                requestId;
+
+            setShowCategorySuggestions(
+                true,
+            );
+
+            try {
+                setIsLoadingCategorySuggestions(
+                    true,
+                );
+
+                const data =
+                    await searchMapCategories(
+                        keyword,
+                    );
+
+                if (
+                    categorySearchRequestRef.current !==
+                    requestId
+                ) {
+                    return;
+                }
+
+                setCategorySuggestions(
+                    Array.isArray(data)
+                        ? data
+                        : [],
+                );
+            } catch (error) {
+                if (
+                    categorySearchRequestRef.current !==
+                    requestId
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "SEARCH MAP CATEGORIES ERROR:",
+                    error,
+                );
+
+                setCategorySuggestions(
+                    [],
+                );
+
+                setShowCategorySuggestions(
+                    true,
+                );
+            } finally {
+                if (
+                    categorySearchRequestRef.current ===
+                    requestId
+                ) {
+                    setIsLoadingCategorySuggestions(
+                        false,
+                    );
+                }
+            }
+        };
+
+    const handleSelectCategory =
+        (category: any) => {
+            if (
+                !category ||
+                category.categoryId ==
+                    null
+            ) {
+                return;
+            }
+
+            categorySearchRequestRef.current += 1;
+
+            setServiceType(
+                String(
+                    category.categoryId,
+                ),
+            );
+
+            setServiceKeyword(
+                category.name ||
+                    "",
+            );
+
+            setCategorySuggestions(
+                [],
+            );
+
+            setShowCategorySuggestions(
+                false,
+            );
+
+            setIsLoadingCategorySuggestions(
+                false,
+            );
+
+            setErrorMessage(
+                "",
+            );
+
+            Keyboard.dismiss();
+        };
+
+    const handleClearCategory =
+        () => {
+            categorySearchRequestRef.current += 1;
+
+            setServiceType(
+                "",
+            );
+
+            setServiceKeyword(
+                "",
+            );
+
+            setCategorySuggestions(
+                [],
+            );
+
+            setShowCategorySuggestions(
+                false,
+            );
+
+            setIsLoadingCategorySuggestions(
+                false,
+            );
+
+            setErrorMessage(
+                "",
+            );
+        };
+
+    const handleCategorySubmit =
+        () => {
+            if (
+                categorySuggestions.length >
+                0
+            ) {
+                handleSelectCategory(
+                    categorySuggestions[0],
+                );
+            }
+        };
+
+    // =================================================
     // GPS
     // =================================================
 
@@ -751,6 +1769,34 @@ export default function UserHomeScreen({
 
                 setUserLocation(
                     location,
+                );
+
+                void loadAddressForCoordinate(
+                    location.latitude,
+                    location.longitude,
+                ).then(
+                    (
+                        geocoded,
+                    ) => {
+                        if (
+                            !geocoded
+                        ) {
+                            return;
+                        }
+
+                        const text =
+                            getLocationDisplayText(
+                                geocoded,
+                            );
+
+                        if (
+                            text
+                        ) {
+                            setCurrentAddress(
+                                text,
+                            );
+                        }
+                    },
                 );
 
                 setErrorMessage(
@@ -811,8 +1857,48 @@ export default function UserHomeScreen({
                     "",
                 );
 
+                categorySearchRequestRef.current += 1;
+                setShowCategorySuggestions(false);
+
+                if (
+                    isAddressDirty &&
+                    addressVisible
+                ) {
+                    setHasSearched(
+                        true,
+                    );
+
+                    setErrorMessage(
+                        "Bạn đã nhập địa chỉ nhưng chưa chọn một địa chỉ phù hợp.",
+                    );
+
+                    return;
+                }
+
+                if (
+                    draftSearchLocation
+                ) {
+                    setHasSearched(
+                        true,
+                    );
+
+                    setErrorMessage(
+                        'Vui lòng bấm "Chọn vị trí này" trước khi tìm nhà cung cấp.',
+                    );
+
+                    return;
+                }
+
                 let currentLocation =
-                    userLocation;
+                    confirmedSearchLocation
+                        ? {
+                            latitude:
+                                confirmedSearchLocation.latitude,
+
+                            longitude:
+                                confirmedSearchLocation.longitude,
+                        }
+                        : userLocation;
 
                 if (
                     !currentLocation
@@ -873,7 +1959,6 @@ export default function UserHomeScreen({
 
                 const result =
                     await searchProvidersForMap(
-                        accessToken,
                         payload,
                     );
 
@@ -1171,6 +2256,32 @@ export default function UserHomeScreen({
                     ? "Trên 300k"
                     : "Mọi mức giá";
 
+    const activeSearchLocation =
+        draftSearchLocation ||
+        confirmedSearchLocation;
+
+    const addressBarText =
+        getLocationDisplayText(
+            activeSearchLocation,
+        ) ||
+        currentAddress ||
+        (
+            isLocating
+                ? "Đang xác định vị trí..."
+                : "Chọn địa chỉ tìm kiếm"
+        );
+
+    const selectedCategoryLabel =
+        categoryOptions.find(
+            (
+                option,
+            ) =>
+                option.value ===
+                serviceType,
+        )?.label ||
+        serviceKeyword ||
+        "Chọn loại dịch vụ";
+
     // =================================================
     // RENDER
     // =================================================
@@ -1182,242 +2293,454 @@ export default function UserHomeScreen({
                 false
             }
         >
-            <View className="flex-1 bg-[#F8FAFC]">
+            <TouchableWithoutFeedback
+                onPress={Keyboard.dismiss}
+                accessible={false}
+            >
+                <View className="flex-1 bg-[#F8FAFC]">
                 {/* ================================= */}
                 {/* HEADER */}
                 {/* ================================= */}
 
-                <View className="bg-[#2F416D] px-4 pb-4 pt-3">
-                    {/* ================================= */}
-                    {/* OCEAN BRAND */}
-                    {/* ================================= */}
+                <View className="bg-[#2F416D] px-4 pb-3 pt-3">
+                    {/* BRAND + ACTIONS */}
 
-                    <View className="flex-row items-center">
-                        <View className="h-[34px] w-[34px] items-center justify-center">
-                            <Image
-                                source={
-                                    OCEAN_LOGO
-                                }
-                                resizeMode="contain"
-                                className="h-[32px] w-[32px]"
-                            />
-                        </View>
-
-                        <Text
-                            style={{
-                                fontStyle:
-                                    "italic",
-
-                                letterSpacing:
-                                    -0.5,
-                            }}
-                            className="ml-1.5 text-[20px] font-bold text-[#CBD9E6]"
-                        >
-                            Ocean
-                        </Text>
-                    </View>
-
-                    {/* ================================= */}
-                    {/* SEARCH + ACTION ROW */}
-                    {/* ================================= */}
-
-                    <View className="mt-2.5 flex-row items-center">
-                        {/* ================================= */}
-                        {/* COMBINED SEARCH BAR */}
-                        {/* ================================= */}
-
-                        <View className="h-[34px] w-[78%] flex-row items-center overflow-hidden rounded-[10px] bg-white">
-                            {/* CATEGORY */}
-
-                            <View className="flex-1">
-                                <FilterSelect
-                                    label="Chọn loại dịch vụ"
-                                    value={
-                                        serviceType
+                    <View className="flex-row items-center justify-between">
+                        <View className="flex-row items-center">
+                            <View className="h-[34px] w-[34px] items-center justify-center">
+                                <Image
+                                    source={
+                                        OCEAN_LOGO
                                     }
-                                    options={
-                                        categoryOptions
-                                    }
-                                    onChange={
-                                        setServiceType
-                                    }
-                                    fullWidth
-                                    embedded
+                                    resizeMode="contain"
+                                    className="h-[32px] w-[32px]"
                                 />
                             </View>
 
-                            {/* DIVIDER */}
+                            <View className="ml-1.5">
+                                <Text
+                                    style={{
+                                        fontStyle:
+                                            "italic",
 
-                            <View className="h-4 w-px bg-[#E2E8F0]" />
+                                        letterSpacing:
+                                            -0.5,
+                                    }}
+                                    className="text-[20px] font-bold text-[#CBD9E6]"
+                                >
+                                    Ocean
+                                </Text>
 
-                            {/* FILTER */}
+                                <Text className="-mt-0.5 text-[8px] font-medium text-white/50">
+                                    Dịch vụ quanh bạn
+                                </Text>
+                            </View>
+                        </View>
+
+                        <View className="flex-row items-center">
+                            <Pressable
+                                onPress={() =>
+                                    navigation
+                                        .getParent()
+                                        ?.navigate(
+                                            "UserFavorites",
+                                        )
+                                }
+                                hitSlop={8}
+                                className="h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
+                            >
+                                <Heart
+                                    size={20}
+                                    color="#FFFFFF"
+                                    strokeWidth={1.9}
+                                />
+                            </Pressable>
 
                             <Pressable
                                 onPress={() =>
-                                    setFilterVisible(
+                                    setNotificationVisible(
                                         true,
                                     )
                                 }
-                                hitSlop={
-                                    4
-                                }
-                                className="relative h-[34px] w-[34px] items-center justify-center active:bg-[#F1F5F9]"
+                                hitSlop={8}
+                                className="relative ml-1 h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
                             >
-                                <SlidersHorizontal
-                                    size={
-                                        14
-                                    }
-                                    color="#587C8D"
-                                    strokeWidth={
-                                        2
-                                    }
+                                <Bell
+                                    size={21}
+                                    color="#FFFFFF"
+                                    strokeWidth={2}
                                 />
 
-                                {activeFilter && (
-                                    <View className="absolute right-[5px] top-[5px] h-[5px] w-[5px] rounded-full bg-[#F59E0B]" />
-                                )}
-                            </Pressable>
-
-                            {/* DIVIDER */}
-
-                            <View className="h-4 w-px bg-[#E2E8F0]" />
-
-                            {/* SEARCH */}
-
-                            <Pressable
-                                onPress={() =>
-                                    void handleSearch()
-                                }
-                                disabled={
-                                    isSearching ||
-                                    isLocating
-                                }
-                                hitSlop={
-                                    4
-                                }
-                                className="h-[34px] w-[35px] items-center justify-center active:bg-[#F1F5F9] disabled:opacity-50"
-                            >
-                                {isSearching ? (
-                                    <ActivityIndicator
-                                        size="small"
-                                        color="#2F416D"
-                                    />
-                                ) : (
-                                    <Search
-                                        size={
-                                            14
-                                        }
-                                        color="#2F416D"
-                                        strokeWidth={
-                                            2
-                                        }
-                                    />
-                                )}
+                                <View className="absolute right-[7px] top-[6px] h-[6px] w-[6px] rounded-full border border-[#2F416D] bg-red-500" />
                             </Pressable>
                         </View>
+                    </View>
 
-                        {/* ================================= */}
-                        {/* FAVORITES */}
-                        {/* ================================= */}
+                    {/* ADDRESS BAR */}
 
+                    <View className="mt-2.5 rounded-[14px] bg-white px-1 shadow-sm">
                         <Pressable
-                            onPress={() =>
-                                navigation
-                                    .getParent()
-                                    ?.navigate(
-                                        "UserFavorites",
-                                    )
-                            }
-                            hitSlop={
-                                8
-                            }
-                            className="ml-3 items-center justify-center active:opacity-60"
+                            onPress={() => {
+                                Keyboard.dismiss();
+                                openAddressSearch();
+                            }}
+                            className="h-[42px] flex-row items-center rounded-[12px] px-2.5 active:bg-[#F8FAFC]"
                         >
-                            <Heart
-                                size={
-                                    22
-                                }
-                                color="#FFFFFF"
-                                strokeWidth={
-                                    1.9
-                                }
+                            <View className="h-7 w-7 items-center justify-center rounded-[9px] bg-[#CBD9E6]/40">
+                                <MapPin
+                                    size={14}
+                                    color="#2F416D"
+                                    strokeWidth={2.1}
+                                />
+                            </View>
+
+                            <View className="ml-2 min-w-0 flex-1">
+                                <Text className="text-[7px] font-bold uppercase tracking-[0.08em] text-[#94A3B8]">
+                                    Vị trí tìm kiếm
+                                </Text>
+
+                                <Text
+                                    numberOfLines={1}
+                                    className="mt-[1px] text-[10px] font-semibold text-[#172033]"
+                                >
+                                    {addressBarText}
+                                </Text>
+                            </View>
+
+                            <ChevronDown
+                                size={14}
+                                color="#94A3B8"
                             />
                         </Pressable>
+                    </View>
 
-                        {/* ================================= */}
-                        {/* NOTIFICATION */}
-                        {/* ================================= */}
+                    {/* SERVICE + FILTER + SEARCH */}
+
+                    <View
+                        className="mt-2 flex-row items-center"
+                        style={{
+                            zIndex: 120,
+                            elevation: 12,
+                        }}
+                    >
+                        {/* SERVICE TEXT SEARCH - SAME UX AS WEB */}
+
+                        <View
+                            className="relative min-w-0 flex-1"
+                            style={{
+                                zIndex: 130,
+                                elevation: 13,
+                            }}
+                        >
+                            <View className="h-[42px] flex-row items-center rounded-[13px] bg-white px-3">
+                                <Search
+                                    size={15}
+                                    color="#587C8D"
+                                    strokeWidth={2}
+                                />
+
+                                <TextInput
+                                    value={
+                                        serviceKeyword
+                                    }
+                                    onChangeText={(value) =>
+                                        void handleCategoryInput(
+                                            value,
+                                        )
+                                    }
+                                    onFocus={() => {
+                                        if (
+                                            serviceKeyword.trim()
+                                        ) {
+                                            setShowCategorySuggestions(
+                                                true,
+                                            );
+                                        }
+                                    }}
+                                    onBlur={() => {
+                                        setTimeout(
+                                            () =>
+                                                setShowCategorySuggestions(
+                                                    false,
+                                                ),
+                                            120,
+                                        );
+                                    }}
+                                    onSubmitEditing={
+                                        handleCategorySubmit
+                                    }
+                                    returnKeyType="search"
+                                    autoCorrect={false}
+                                    placeholder="Nhập loại dịch vụ..."
+                                    placeholderTextColor="#94A3B8"
+                                    className="ml-2 h-[42px] min-w-0 flex-1 p-0 text-[11px] font-semibold text-[#172033]"
+                                />
+
+                                {isLoadingCategorySuggestions ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#587C8D"
+                                    />
+                                ) : serviceKeyword ? (
+                                    <Pressable
+                                        onPress={
+                                            handleClearCategory
+                                        }
+                                        hitSlop={6}
+                                        className="h-7 w-7 items-center justify-center rounded-full active:bg-[#F1F5F9]"
+                                    >
+                                        <X
+                                            size={13}
+                                            color="#64748B"
+                                        />
+                                    </Pressable>
+                                ) : null}
+                            </View>
+
+                            {showCategorySuggestions &&
+                                serviceKeyword.trim() && (
+                                    <View
+                                        className="absolute left-0 right-0 top-[46px] overflow-hidden rounded-[14px] border border-[#E2E8F0] bg-white"
+                                        style={{
+                                            zIndex: 500,
+                                            elevation: 20,
+                                            shadowColor: "#0F172A",
+                                            shadowOpacity: 0.14,
+                                            shadowRadius: 12,
+                                            shadowOffset: {
+                                                width: 0,
+                                                height: 6,
+                                            },
+                                        }}
+                                    >
+                                        {isLoadingCategorySuggestions ? (
+                                            <View className="flex-row items-center px-3 py-3">
+                                                <ActivityIndicator
+                                                    size="small"
+                                                    color="#587C8D"
+                                                />
+
+                                                <Text className="ml-2 text-[10px] font-medium text-[#64748B]">
+                                                    Đang tìm loại dịch vụ...
+                                                </Text>
+                                            </View>
+                                        ) : categorySuggestions.length >
+                                          0 ? (
+                                            <ScrollView
+                                                keyboardShouldPersistTaps="handled"
+                                                showsVerticalScrollIndicator={false}
+                                                style={{
+                                                    maxHeight: 220,
+                                                }}
+                                            >
+                                                {categorySuggestions.map(
+                                                    (
+                                                        category,
+                                                        index,
+                                                    ) => (
+                                                        <Pressable
+                                                            key={
+                                                                category.categoryId ??
+                                                                index
+                                                            }
+                                                            onPress={() =>
+                                                                handleSelectCategory(
+                                                                    category,
+                                                                )
+                                                            }
+                                                            className="flex-row items-center border-b border-slate-100 px-3 py-3 last:border-b-0 active:bg-[#F5EFEB]"
+                                                        >
+                                                            <View className="h-8 w-8 items-center justify-center rounded-[10px] bg-[#CBD9E6]/40">
+                                                                <Search
+                                                                    size={13}
+                                                                    color="#2F416D"
+                                                                />
+                                                            </View>
+
+                                                            <View className="ml-2.5 min-w-0 flex-1">
+                                                                <Text
+                                                                    numberOfLines={1}
+                                                                    className="text-[11px] font-semibold text-[#172033]"
+                                                                >
+                                                                    {
+                                                                        category.name
+                                                                    }
+                                                                </Text>
+
+                                                                {!!category.parentName && (
+                                                                    <Text
+                                                                        numberOfLines={1}
+                                                                        className="mt-0.5 text-[9px] text-[#94A3B8]"
+                                                                    >
+                                                                        {
+                                                                            category.parentName
+                                                                        }
+                                                                    </Text>
+                                                                )}
+                                                            </View>
+                                                        </Pressable>
+                                                    ),
+                                                )}
+                                            </ScrollView>
+                                        ) : (
+                                            <View className="px-3 py-3">
+                                                <Text className="text-[10px] text-[#94A3B8]">
+                                                    Không tìm thấy loại dịch vụ phù hợp.
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </View>
+                                )}
+                        </View>
 
                         <Pressable
-                            onPress={() =>
-                                setNotificationVisible(
+                            onPress={() => {
+                                Keyboard.dismiss();
+                                categorySearchRequestRef.current += 1;
+                                setShowCategorySuggestions(false);
+                                setFilterVisible(
                                     true,
-                                )
-                            }
-                            hitSlop={8}
-                            className="relative ml-5 items-center justify-center active:opacity-60"
+                                );
+                            }}
+                            className="relative ml-2 h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-white active:bg-[#F1F5F9]"
                         >
-                            <Bell
-                                size={24}
-                                color="#FFFFFF"
+                            <SlidersHorizontal
+                                size={17}
+                                color="#587C8D"
                                 strokeWidth={2}
                             />
 
-                            <View className="absolute -right-1 -top-1 h-[6px] w-[6px] rounded-full border border-[#2F416D] bg-red-500" />
+                            {activeFilter && (
+                                <View className="absolute right-[7px] top-[7px] h-[6px] w-[6px] rounded-full bg-[#F59E0B]" />
+                            )}
+                        </Pressable>
+
+                        <Pressable
+                            onPress={() => {
+                                Keyboard.dismiss();
+                                setShowCategorySuggestions(false);
+                                void handleSearch();
+                            }}
+                            disabled={
+                                isSearching ||
+                                isLocating ||
+                                isResolvingAddress
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel="Tìm kiếm"
+                            className="ml-2 h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-[#CBD9E6] active:opacity-80 disabled:opacity-50"
+                        >
+                            {isSearching ? (
+                                <ActivityIndicator
+                                    size="small"
+                                    color="#2F416D"
+                                />
+                            ) : (
+                                <Search
+                                    size={17}
+                                    color="#2F416D"
+                                    strokeWidth={2.3}
+                                />
+                            )}
                         </Pressable>
                     </View>
 
-                    {/* ================================= */}
                     {/* FILTER SUMMARY */}
-                    {/* ================================= */}
 
                     <View className="mt-2 flex-row items-center">
-                        <MapPin
-                            size={
-                                10
-                            }
-                            color="rgba(255,255,255,0.60)"
-                        />
-
-                        <Text
-                            numberOfLines={
-                                1
-                            }
-                            className="ml-1.5 flex-1 text-[9px] text-white/55"
-                        >
-                            Bán kính{" "}
-
-                            <Text className="font-medium text-white/90">
-                                {Number(
-                                    radius,
-                                ) <
-                                    1
-                                    ? `${Number(
-                                        radius,
-                                    ) * 1000} m`
+                        <View className="rounded-full bg-white/10 px-2.5 py-1">
+                            <Text className="text-[8px] font-semibold text-white/75">
+                                {Number(radius) < 1
+                                    ? `${Number(radius) * 1000} m`
                                     : `${radius} km`}
                             </Text>
+                        </View>
 
-                            {"  •  "}
-
-                            <Text className="font-medium text-white/90">
-                                {
-                                    priceLabel
-                                }
+                        <View className="ml-1.5 rounded-full bg-white/10 px-2.5 py-1">
+                            <Text className="text-[8px] font-semibold text-white/75">
+                                {priceLabel}
                             </Text>
-                        </Text>
+                        </View>
+
+                        {!!serviceType && (
+                            <View className="ml-1.5 max-w-[42%] rounded-full bg-white/10 px-2.5 py-1">
+                                <Text
+                                    numberOfLines={1}
+                                    className="text-[8px] font-semibold text-white/75"
+                                >
+                                    {selectedCategoryLabel}
+                                </Text>
+                            </View>
+                        )}
                     </View>
 
                     {!!errorMessage && (
-                        <View className="mt-3 rounded-xl bg-white/10 px-3 py-2">
+                        <View className="mt-2 rounded-xl bg-white/10 px-3 py-2">
                             <Text className="text-[10px] leading-4 text-red-100">
-                                {
-                                    errorMessage
-                                }
+                                {errorMessage}
                             </Text>
                         </View>
                     )}
                 </View>
+
+                {draftSearchLocation && (
+                    <View className="border-b border-[#E2E8F0] bg-white px-4 py-2.5">
+                        <View className="flex-row items-center">
+                            <View className="h-8 w-8 items-center justify-center rounded-[10px] bg-orange-50">
+                                <MapPin
+                                    size={15}
+                                    color="#F97316"
+                                />
+                            </View>
+
+                            <View className="ml-2.5 min-w-0 flex-1">
+                                <Text className="text-[8px] font-bold uppercase tracking-[0.08em] text-[#94A3B8]">
+                                    Vị trí đang chọn
+                                </Text>
+
+                                <Text
+                                    numberOfLines={1}
+                                    className="mt-0.5 text-[10px] font-semibold text-[#172033]"
+                                >
+                                    {getLocationDisplayText(
+                                        draftSearchLocation,
+                                    )}
+                                </Text>
+                            </View>
+
+                            <Pressable
+                                onPress={
+                                    handleCancelDraftSearchLocation
+                                }
+                                className="ml-2 h-8 items-center justify-center rounded-lg border border-[#E2E8F0] px-3 active:bg-slate-50"
+                            >
+                                <Text className="text-[9px] font-semibold text-[#64748B]">
+                                    Hủy
+                                </Text>
+                            </Pressable>
+
+                            <Pressable
+                                onPress={
+                                    handleConfirmSearchLocation
+                                }
+                                className="ml-2 h-8 flex-row items-center justify-center rounded-lg bg-[#2F416D] px-3 active:opacity-80"
+                            >
+                                <Check
+                                    size={12}
+                                    color="#FFFFFF"
+                                />
+
+                                <Text className="ml-1 text-[9px] font-semibold text-white">
+                                    Chọn vị trí này
+                                </Text>
+                            </Pressable>
+                        </View>
+
+                        <Text className="mt-1.5 text-[8px] text-[#94A3B8]">
+                            Bạn có thể kéo ghim cam hoặc chạm vị trí khác trên bản đồ để chỉnh chính xác.
+                        </Text>
+                    </View>
+                )}
 
                 {/* ================================= */}
                 {/* MAP */}
@@ -1435,6 +2758,30 @@ export default function UserHomeScreen({
                             longitude={
                                 userLocation.longitude
                             }
+                            searchLocation={
+                                activeSearchLocation
+                                    ? {
+                                        latitude:
+                                            activeSearchLocation.latitude,
+
+                                        longitude:
+                                            activeSearchLocation.longitude,
+                                    }
+                                    : null
+                            }
+                            selectedLocation={
+                                draftSearchLocation
+                                    ? {
+                                        latitude:
+                                            draftSearchLocation.latitude,
+
+                                        longitude:
+                                            draftSearchLocation.longitude,
+                                    }
+                                    : null
+                            }
+                            locationSelectionEnabled
+
                             radiusKm={
                                 Number(
                                     radius,
@@ -1448,6 +2795,12 @@ export default function UserHomeScreen({
                             }
                             onMarkerPress={
                                 handleSelectCard
+                            }
+                            onLocationPicked={
+                                handleMapLocationPicked
+                            }
+                            onRecenterPress={
+                                handleQuickCurrentLocation
                             }
                         />
                     ) : (
@@ -1675,6 +3028,47 @@ export default function UserHomeScreen({
                     />
                 </View>
 
+                <AddressSearchModal
+                    visible={
+                        addressVisible
+                    }
+                    query={
+                        addressQuery
+                    }
+                    currentAddress={
+                        currentAddress
+                    }
+                    suggestions={
+                        addressSuggestions
+                    }
+                    loading={
+                        isAddressLoading
+                    }
+                    resolving={
+                        isResolvingAddress
+                    }
+                    error={
+                        addressError
+                    }
+                    onQueryChange={
+                        handleAddressQueryChange
+                    }
+                    onClose={
+                        closeAddressSearch
+                    }
+                    onUseCurrent={() =>
+                        void handleUseCurrentAddress()
+                    }
+                    onSearch={() =>
+                        void handleFindTypedAddress()
+                    }
+                    onSelect={(suggestion) =>
+                        void handleSelectAddressSuggestion(
+                            suggestion,
+                        )
+                    }
+                />
+
                 <MapFilterModal
                     visible={
                         filterVisible
@@ -1717,8 +3111,337 @@ export default function UserHomeScreen({
                         notificationSections
                     }
                 />
-            </View>
+                </View>
+            </TouchableWithoutFeedback>
         </UserLayout>
+    );
+}
+
+// =====================================================
+// ADDRESS SEARCH MODAL
+// =====================================================
+
+function AddressSearchModal({
+    visible,
+    query,
+    currentAddress,
+    suggestions,
+    loading,
+    resolving,
+    error,
+    onQueryChange,
+    onClose,
+    onUseCurrent,
+    onSearch,
+    onSelect,
+}: {
+    visible: boolean;
+    query: string;
+    currentAddress: string;
+    suggestions: AddressSuggestion[];
+    loading: boolean;
+    resolving: boolean;
+    error: string;
+    onQueryChange: (
+        value: string,
+    ) => void;
+    onClose: () => void;
+    onUseCurrent: () => void;
+    onSearch: () => void;
+    onSelect: (
+        suggestion:
+            AddressSuggestion,
+    ) => void;
+}) {
+    return (
+        <Modal
+            visible={
+                visible
+            }
+            transparent
+            animationType="slide"
+            onRequestClose={
+                onClose
+            }
+        >
+            <KeyboardAvoidingView
+                behavior={
+                    Platform.OS ===
+                    "ios"
+                        ? "padding"
+                        : undefined
+                }
+                className="flex-1"
+            >
+                <Pressable
+                    onPress={
+                        onClose
+                    }
+                    className="flex-1 justify-end bg-black/35"
+                >
+                    <Pressable
+                        onPress={(
+                            event,
+                        ) =>
+                            event.stopPropagation()
+                        }
+                        className="max-h-[82%] rounded-t-[28px] bg-white pb-6"
+                    >
+                        <View className="items-center pb-2 pt-2">
+                            <View className="h-1 w-10 rounded-full bg-slate-300" />
+                        </View>
+
+                        <View className="flex-row items-center px-4 pb-3 pt-1">
+                            <View className="flex-1">
+                                <Text className="text-[15px] font-semibold text-[#172033]">
+                                    Chọn vị trí tìm kiếm
+                                </Text>
+
+                                <Text className="mt-0.5 text-[10px] text-[#94A3B8]">
+                                    Nhập địa chỉ, dùng GPS hoặc chạm bản đồ để chọn
+                                </Text>
+                            </View>
+
+                            <Pressable
+                                onPress={
+                                    onClose
+                                }
+                                className="h-8 w-8 items-center justify-center rounded-lg bg-slate-100"
+                            >
+                                <X
+                                    size={17}
+                                    color="#64748B"
+                                />
+                            </Pressable>
+                        </View>
+
+                        <View className="px-4">
+                            <View className="h-12 flex-row items-center rounded-[15px] border border-[#D9E2E8] bg-[#F8FAFC] px-3">
+                                <Search
+                                    size={17}
+                                    color="#587C8D"
+                                />
+
+                                <TextInput
+                                    value={
+                                        query
+                                    }
+                                    onChangeText={
+                                        onQueryChange
+                                    }
+                                    onSubmitEditing={
+                                        onSearch
+                                    }
+                                    returnKeyType="search"
+                                    autoFocus
+                                    placeholder="Nhập số nhà, tên đường, khu vực..."
+                                    placeholderTextColor="#94A3B8"
+                                    className="ml-2 flex-1 text-[12px] text-[#172033]"
+                                />
+
+                                {!!query && (
+                                    <Pressable
+                                        onPress={() =>
+                                            onQueryChange(
+                                                "",
+                                            )
+                                        }
+                                        className="h-7 w-7 items-center justify-center rounded-full active:bg-slate-200"
+                                    >
+                                        <X
+                                            size={14}
+                                            color="#64748B"
+                                        />
+                                    </Pressable>
+                                )}
+
+                                <Pressable
+                                    onPress={
+                                        onSearch
+                                    }
+                                    disabled={
+                                        resolving
+                                    }
+                                    className="ml-1 h-8 w-8 items-center justify-center rounded-[10px] bg-[#2F416D] disabled:opacity-50"
+                                >
+                                    {resolving ? (
+                                        <ActivityIndicator
+                                            size="small"
+                                            color="#FFFFFF"
+                                        />
+                                    ) : (
+                                        <Search
+                                            size={14}
+                                            color="#FFFFFF"
+                                        />
+                                    )}
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={
+                                false
+                            }
+                            contentContainerStyle={{
+                                paddingHorizontal:
+                                    16,
+                                paddingTop:
+                                    12,
+                            }}
+                        >
+                            <Pressable
+                                onPress={
+                                    onUseCurrent
+                                }
+                                disabled={
+                                    resolving
+                                }
+                                className="flex-row items-center rounded-[16px] border border-[#E2E8F0] bg-white p-3 active:bg-[#F8FAFC] disabled:opacity-60"
+                            >
+                                <View className="h-10 w-10 items-center justify-center rounded-[13px] bg-[#CBD9E6]/40">
+                                    <LocateFixed
+                                        size={18}
+                                        color="#2F416D"
+                                    />
+                                </View>
+
+                                <View className="ml-3 min-w-0 flex-1">
+                                    <Text className="text-[11px] font-semibold text-[#172033]">
+                                        Vị trí hiện tại
+                                    </Text>
+
+                                    <Text
+                                        numberOfLines={2}
+                                        className="mt-0.5 text-[9px] leading-4 text-[#94A3B8]"
+                                    >
+                                        {currentAddress ||
+                                            "Sử dụng GPS của thiết bị"}
+                                    </Text>
+                                </View>
+
+                                <LocateFixed
+                                    size={15}
+                                    color="#587C8D"
+                                />
+                            </Pressable>
+
+                            {loading && (
+                                <View className="items-center py-5">
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#2F416D"
+                                    />
+
+                                    <Text className="mt-2 text-[9px] text-[#94A3B8]">
+                                        Đang tìm địa chỉ...
+                                    </Text>
+                                </View>
+                            )}
+
+                            {!loading &&
+                                suggestions.length >
+                                    0 && (
+                                    <View className="mt-3 overflow-hidden rounded-[16px] border border-[#E2E8F0] bg-white">
+                                        {suggestions.map(
+                                            (
+                                                suggestion,
+                                                index,
+                                            ) => (
+                                                <Pressable
+                                                    key={
+                                                        suggestion.placeId ||
+                                                        String(index)
+                                                    }
+                                                    onPress={() =>
+                                                        onSelect(
+                                                            suggestion,
+                                                        )
+                                                    }
+                                                    className={`flex-row items-start px-3 py-3 active:bg-[#F8FAFC] ${
+                                                        index <
+                                                        suggestions.length -
+                                                            1
+                                                            ? "border-b border-slate-100"
+                                                            : ""
+                                                    }`}
+                                                >
+                                                    <View className="mt-0.5 h-8 w-8 items-center justify-center rounded-[10px] bg-[#F1F5F9]">
+                                                        <MapPin
+                                                            size={14}
+                                                            color="#587C8D"
+                                                        />
+                                                    </View>
+
+                                                    <View className="ml-2.5 min-w-0 flex-1">
+                                                        <Text
+                                                            numberOfLines={1}
+                                                            className="text-[11px] font-semibold text-[#172033]"
+                                                        >
+                                                            {suggestion.mainText ||
+                                                                suggestion.description ||
+                                                                "Địa chỉ"}
+                                                        </Text>
+
+                                                        {!!suggestion.secondaryText && (
+                                                            <Text
+                                                                numberOfLines={2}
+                                                                className="mt-0.5 text-[9px] leading-4 text-[#94A3B8]"
+                                                            >
+                                                                {suggestion.secondaryText}
+                                                            </Text>
+                                                        )}
+
+                                                        {suggestion.distanceMeters !=
+                                                            null && (
+                                                            <Text className="mt-1 text-[8px] font-medium text-[#587C8D]">
+                                                                Cách bạn khoảng {(
+                                                                    Number(
+                                                                        suggestion.distanceMeters,
+                                                                    ) /
+                                                                    1000
+                                                                ).toFixed(1)} km
+                                                            </Text>
+                                                        )}
+                                                    </View>
+                                                </Pressable>
+                                            ),
+                                        )}
+                                    </View>
+                                )}
+
+                            {!loading &&
+                                query.trim()
+                                    .length >=
+                                    3 &&
+                                suggestions.length ===
+                                    0 &&
+                                !error && (
+                                    <View className="items-center px-4 py-6">
+                                        <MapPin
+                                            size={22}
+                                            color="#CBD5E1"
+                                        />
+
+                                        <Text className="mt-2 text-center text-[10px] leading-4 text-[#94A3B8]">
+                                            Chưa có gợi ý phù hợp. Bạn có thể bấm nút tìm để lấy vị trí gần đúng nhất.
+                                        </Text>
+                                    </View>
+                                )}
+
+                            {!!error && (
+                                <View className="mt-3 rounded-xl bg-red-50 px-3 py-2.5">
+                                    <Text className="text-[10px] leading-4 text-red-500">
+                                        {error}
+                                    </Text>
+                                </View>
+                            )}
+                        </ScrollView>
+                    </Pressable>
+                </Pressable>
+            </KeyboardAvoidingView>
+        </Modal>
     );
 }
 
@@ -1787,7 +3510,7 @@ function FilterSelect({
                 }
                 className={
                     embedded
-                        ? "h-[33px] flex-row items-center px-2.5 active:bg-[#F8FAFC]"
+                        ? "h-[42px] flex-row items-center px-3 active:bg-[#F8FAFC]"
                         : "h-[34px] flex-row items-center rounded-[10px] bg-white px-2.5 active:opacity-90"
                 }
             >
@@ -2101,7 +3824,7 @@ function MapFilterModal({
                             </Text>
 
                             <Text className="mt-1 text-[10px] text-[#94A3B8]">
-                                Khoảng cách tối đa từ vị trí của bạn
+                                Khoảng cách tối đa từ vị trí tìm kiếm
                             </Text>
 
                             <View className="mt-3 flex-row flex-wrap">
