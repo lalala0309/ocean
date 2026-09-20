@@ -34,7 +34,6 @@ build/
 
 .git
 .gitignore
-.env
 .idea
 .vscode
 README.md
