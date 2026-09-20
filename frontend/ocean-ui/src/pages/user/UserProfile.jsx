@@ -25,7 +25,7 @@ import {
     refreshRefundBankAccount,
     refreshMyRefundBankAccounts,
 } from "../../api/PaymentRefundApi";
-
+import { resolveApiUrl } from "../../utils/apiUrl";
 export default function UserProfile() {
     const navigate = useNavigate();
     const mapGender = (g) => ({
@@ -47,14 +47,6 @@ export default function UserProfile() {
 
     const DEFAULT_COVER =
         "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80";
-
-    const getImageUrl = (url, fallback) => {
-        if (!url) return fallback;
-        if (url.startsWith("blob:")) return url;
-        if (url.startsWith("http")) return url;
-
-        return `http://localhost:8081${url}`;
-    };
 
     const [userData, setUserData] = useState({
         // ĐỌC từ localStorage thay vì hardcode
@@ -338,7 +330,7 @@ export default function UserProfile() {
             {/* TẦNG ẢNH BÌA */}
             <div className="w-full h-52 md:h-64 relative bg-navy/20 select-none group">
                 <img
-                    src={getImageUrl(userData.cover_url, DEFAULT_COVER)}
+                    src={resolveApiUrl(userData.cover_url, DEFAULT_COVER)}
                     alt="Ảnh bìa"
                     className="w-full h-full object-cover"
                 />
@@ -361,7 +353,7 @@ export default function UserProfile() {
                         {/* Hình ảnh Avatar lớn nằm trên, gọn gàng */}
                         <div className="relative w-28 h-28 mx-auto -mt-14 mb-3 select-none">
                             <img
-                                src={getImageUrl(userData.avatar_url, DEFAULT_AVATAR)}
+                                src={resolveApiUrl(userData.avatar_url, DEFAULT_AVATAR)}
                                 alt="Ảnh đại diện"
                                 referrerPolicy="no-referrer"
                                 className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"

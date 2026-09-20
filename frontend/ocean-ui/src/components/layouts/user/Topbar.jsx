@@ -19,6 +19,14 @@ export default function Topbar() {
     const loadingSearchHistoryRef = useRef(false);
     const SEARCH_HISTORY_PAGE_SIZE = 10;
 
+    /*
+     * ""       : không chạy hiệu ứng
+     * "add"    : pulse mạnh + ripple khi thêm yêu thích
+     * "remove" : thu nhẹ khi bỏ yêu thích
+     */
+    const [favoritePulse, setFavoritePulse] = useState("");
+    const favoritePulseTimerRef = useRef(null);
+
     useEffect(() => {
         const authId = localStorage.getItem("authId");
 
@@ -107,6 +115,70 @@ export default function Topbar() {
         return () => {
             window.removeEventListener("ocean-chat-read", handleChatRead);
             window.removeEventListener("search-history-updated", handleSearchHistoryUpdated);
+        };
+    }, []);
+
+    /*
+     * ServiceCard phát event này sau khi API thêm/bỏ yêu thích thành công.
+     *
+     * Khi nhận event:
+     * - cập nhật lại badge;
+     * - icon tim trên Topbar nảy nhẹ;
+     * - tạo ripple ngắn để người dùng biết thao tác đã thành công.
+     */
+    useEffect(() => {
+        const handleFavoriteUpdated = (
+            event
+        ) => {
+            if (
+                favoritePulseTimerRef.current
+            ) {
+                clearTimeout(
+                    favoritePulseTimerRef.current
+                );
+            }
+
+            const isAdding =
+                event?.detail?.isFavorite === true;
+
+            /*
+             * Reset trước để các lần bấm liên tiếp
+             * vẫn chạy lại animation.
+             */
+            setFavoritePulse("");
+
+            requestAnimationFrame(() => {
+                setFavoritePulse(
+                    isAdding
+                        ? "add"
+                        : "remove"
+                );
+            });
+
+            favoritePulseTimerRef.current =
+                setTimeout(() => {
+                    setFavoritePulse("");
+                }, 450);
+        };
+
+        window.addEventListener(
+            "ocean-favorite-updated",
+            handleFavoriteUpdated
+        );
+
+        return () => {
+            window.removeEventListener(
+                "ocean-favorite-updated",
+                handleFavoriteUpdated
+            );
+
+            if (
+                favoritePulseTimerRef.current
+            ) {
+                clearTimeout(
+                    favoritePulseTimerRef.current
+                );
+            }
         };
     }, []);
 
@@ -561,15 +633,63 @@ export default function Topbar() {
 
                     {/* Khối chức năng bên phải */}
                     <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-                        <button
-                            onClick={() => navigate("/user/favorites")}
-                            className={`p-2 sm:p-2.5 rounded-xl transition-all group ${location.pathname === "/user/favorites" ? "bg-white/10" : "hover:bg-white/10"}`}
-                            title="Danh mục yêu thích"
-                        >
-                            <Heart size={18}
-                                className={`transition-all ${location.pathname === "/user/favorites" ? "text-red-400 fill-red-400" : "text-white group-hover:text-red-400 group-hover:fill-red-400"}`}
-                            />
-                        </button>
+                        <div className="relative">
+                            <button
+                                onClick={() => navigate("/user/favorites")}
+                                className={`
+                                    relative
+                                    p-2
+                                    sm:p-2.5
+                                    rounded-xl
+                                    transition-all
+                                    duration-300
+                                    group
+                                    ${favoritePulse === "add"
+                                        ? "scale-110 bg-white/10"
+                                        : favoritePulse === "remove"
+                                            ? "scale-95"
+                                            : ""
+                                    }
+                                    ${location.pathname === "/user/favorites"
+                                        ? "bg-white/10"
+                                        : "hover:bg-white/10"
+                                    }
+                                `}
+                                title="Danh mục yêu thích"
+                            >
+                                {/* Ripple khi danh sách yêu thích vừa thay đổi */}
+                                {favoritePulse === "add" && (
+                                    <span
+                                        className="
+                                            pointer-events-none
+                                            absolute
+                                            inset-1
+                                            rounded-full
+                                            bg-red-400/25
+                                            animate-ping
+                                        "
+                                    />
+                                )}
+
+                                <Heart
+                                    size={18}
+                                    className={`
+                                        relative
+                                        z-10
+                                        transition-all
+                                        duration-300
+                                        ${favoritePulse === "add"
+                                            ? "text-red-400 fill-red-400 scale-125 -rotate-6"
+                                            : favoritePulse === "remove"
+                                                ? "scale-90"
+                                                : location.pathname === "/user/favorites"
+                                                    ? "text-red-400 fill-red-400"
+                                                    : "text-white group-hover:text-red-400 group-hover:fill-red-400"
+                                        }
+                                    `}
+                                />
+                            </button>
+                        </div>
 
                         <div className="relative">
                             <button

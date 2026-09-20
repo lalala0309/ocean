@@ -21,7 +21,10 @@
     "axios": "^1.18.1",
     "expo": "~57.0.20",
     "expo-clipboard": "~57.0.1",
+<<<<<<< HEAD
     "expo-font": "~57.0.3",
+=======
+>>>>>>> origin/ThaoVy
     "expo-image-picker": "~57.0.16",
     "expo-location": "~57.0.16",
     "expo-secure-store": "~57.0.3",
@@ -37,7 +40,10 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
     "react-native-svg": "15.15.4",
+<<<<<<< HEAD
     "react-native-worklets": "0.10.1",
+=======
+>>>>>>> origin/ThaoVy
     "sockjs-client": "^1.6.1"
   },
   "devDependencies": {

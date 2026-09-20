@@ -50,7 +50,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/service-packages/**")
                         .hasAnyRole("SERVICE_PROVIDER_INDIVIDUAL", "SERVICE_PROVIDER_ORGANIZATION")
                         .requestMatchers("/api/staff/**").hasRole("STAFF")
-                        .anyRequest().authenticated())
+                        .requestMatchers("/api/favorites/internal/**").permitAll()
+                        .requestMatchers("/api/favorites/**").authenticated()
+                .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

@@ -31,14 +31,7 @@ import { useAuth } from "../../context/AuthContext";
 import ComplaintDetailModal from "../../components/complaint/ComplaintDetailModal";
 import ComplaintModal from "../../components/complaint/ComplaintModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
-
-const IMAGE_BASE_URL = "http://localhost:8080";
-
-const resolveImageUrl = (path) => {
-    if (!path) return null;
-    if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${IMAGE_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
-};
+import { resolveApiUrl } from "../../utils/apiUrl";
 
 const normalizeStatus = (rawStatus = "") => {
     switch (rawStatus?.toUpperCase()) {
@@ -642,7 +635,7 @@ export default function BookingHistory() {
                                     <div className="flex gap-3 lg:gap-2 py-2.5 lg:py-2">
                                         {booking.providerAvatar ? (
                                             <img
-                                                src={resolveImageUrl(booking.providerAvatar)}
+                                                src={resolveApiUrl(booking.providerAvatar)}
                                                 alt={booking.providerName}
                                                 className="w-12 h-12 lg:w-11 lg:h-11 rounded-full object-cover border border-sky shrink-0"
                                             />
@@ -961,7 +954,7 @@ function BookingDetail({ booking, onClose }) {
                 <div className="flex items-center gap-2.5">
                     {booking.providerAvatar ? (
                         <img
-                            src={resolveImageUrl(booking.providerAvatar)}
+                            src={resolveApiUrl(booking.providerAvatar)}
                             alt={booking.providerName}
                             className="w-12 h-12 rounded-full object-cover ring-1 ring-slate-100"
                         />
@@ -1218,7 +1211,7 @@ function BookingDetail({ booking, onClose }) {
                             {proofImages.map((img, index) => (
                                 <img
                                     key={index}
-                                    src={resolveImageUrl(img)}
+                                    src={resolveApiUrl(img)}
                                     alt={`Ảnh nghiệm thu ${index + 1}`}
                                     className="w-full rounded-lg border border-slate-200 object-cover"
                                 />

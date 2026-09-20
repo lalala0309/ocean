@@ -290,56 +290,6 @@ export const getProviderDashboardLocation = async (userId) => {
 
     return response.data;
 };
-
-
-// =====================================================
-// ADMIN USER MANAGEMENT
-// =====================================================
-
-const ADMIN_API_BASE_URL = "http://localhost:8080";
-
-export const getUsers = async () => {
-    const response = await fetch(
-        `${ADMIN_API_BASE_URL}/api/users`
-    );
-
-    if (!response.ok) {
-        throw new Error(
-            `Không thể tải danh sách người dùng (${response.status})`
-        );
-    }
-
-    return response.json();
-};
-
-export const resolveApiAssetUrl = (url) => {
-    if (!url) {
-        return "";
-    }
-
-    if (
-        url.startsWith("http://") ||
-        url.startsWith("https://")
-    ) {
-        return url;
-    }
-
-    return `${ADMIN_API_BASE_URL}${url.startsWith("/") ? url : `/${url}`
-        }`;
-};
-
-/*
- * =========================================================
- * PROVIDER PUBLIC FILE URL
- * =========================================================
- *
- * Không hard-code localhost trong component/page.
- *
- * Nếu apiClient:
- * - http://localhost:8080      -> lấy origin đó
- * - https://api.ocean.vn/api  -> lấy https://api.ocean.vn
- * - /api                      -> dùng origin hiện tại
- */
 const getProviderApiOrigin = () => {
     try {
         const baseURL =
@@ -355,17 +305,13 @@ const getProviderApiOrigin = () => {
     }
 };
 
-export const resolveProviderFileUrl = (
-    value
-) => {
+export const resolveProviderFileUrl = (value) => {
     if (!value) {
         return "";
     }
 
     if (
-        /^(https?:\/\/|blob:|data:)/i.test(
-            value
-        )
+        /^(https?:\/\/|blob:|data:)/i.test(value)
     ) {
         return value;
     }
@@ -386,4 +332,23 @@ export const resolveProviderFileUrl = (
     } catch {
         return value;
     }
+};
+
+export const updateProviderAvailability = async (
+    userId,
+    isOpen
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/profile/${userId}/availability`,
+        {
+            isOpen,
+        },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
 };

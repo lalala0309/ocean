@@ -24,43 +24,10 @@ import {
     getPersonalizedRecommendations,
 } from "../../api/RecommendationApi";
 
-
-/* =========================================================
- * CONFIG
- * ========================================================= */
-
-const API_BASE_URL =
-    import.meta.env.VITE_API_URL ??
-    "http://localhost:8080";
-
-
+import { resolveApiUrl } from "../../utils/apiUrl";
 /* =========================================================
  * HELPERS
  * ========================================================= */
-
-const resolveImageUrl = (
-    imageUrl,
-) => {
-    if (!imageUrl) {
-        return "";
-    }
-
-    if (
-        imageUrl.startsWith("http://") ||
-        imageUrl.startsWith("https://") ||
-        imageUrl.startsWith("data:") ||
-        imageUrl.startsWith("blob:")
-    ) {
-        return imageUrl;
-    }
-
-    return `${API_BASE_URL}${
-        imageUrl.startsWith("/")
-            ? ""
-            : "/"
-    }${imageUrl}`;
-};
-
 
 const formatPrice = (
     value,
@@ -109,14 +76,14 @@ const normalizeRecommendation = (
         service.price;
 
     const image =
-        resolveImageUrl(
+        resolveApiUrl(
             service.imageUrl ??
                 service.serviceImage ??
                 service.image,
         );
 
     const providerAvatar =
-        resolveImageUrl(
+        resolveApiUrl(
             service.providerAvatarUrl ??
                 service.providerAvatar ??
                 service.provider?.avatar,

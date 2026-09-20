@@ -16,4 +16,5 @@ public class UpdateProviderProfileRequestDTO {
     // code của area-service
     private String provinceCode;
     private String communeCode;
+    private Boolean isOpen;
 }

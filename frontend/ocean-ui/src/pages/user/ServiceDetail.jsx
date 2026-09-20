@@ -30,11 +30,10 @@ import {
     unmarkReviewHelpful
 } from "../../api/ReviewApi";
 import { getPackagesByService, getServiceById } from "../../api/ServiceApi";
-import { useAuth } from "../../context/AuthContext";
-
 import SimilarServices from "../../components/service/SimilarServices";
+import { useAuth } from "../../context/AuthContext";
+import { resolveApiUrl } from "../../utils/apiUrl";
 
-const BASE_URL = "http://localhost:8080";
 
 const getAddressByCommuneCode = async (communeCode) => {
     if (!communeCode) {
@@ -366,7 +365,7 @@ export default function ServiceDetail() {
                 }
 
                 if (data.imageUrl) {
-                    setActiveImg(`${BASE_URL}${data.imageUrl}`);
+                    setActiveImg(resolveApiUrl(data.imageUrl));
                 }
 
                 // load package
@@ -1185,11 +1184,11 @@ export default function ServiceDetail() {
                                                             {(rev.images || rev.imageUrls || []).map((imgUrl, imgIdx) => (
                                                                 <div
                                                                     key={imgIdx}
-                                                                    onClick={() => setPreviewImage(imgUrl.startsWith("http") ? imgUrl : `${BASE_URL}${imgUrl}`)}
+                                                                    onClick={() => setPreviewImage(imgUrl.startsWith("http") ? imgUrl : resolveApiUrl(imgUrl))}
                                                                     className="w-20 h-20 rounded-sm overflow-hidden border border-[#CBD9E6] bg-[#F5EFEB] hover:border-red-500 transition-all cursor-zoom-in shrink-0"
                                                                 >
                                                                     <img
-                                                                        src={imgUrl.startsWith("http") ? imgUrl : `${BASE_URL}${imgUrl}`}
+                                                                        src={imgUrl.startsWith("http") ? imgUrl : resolveApiUrl(imgUrl)}
                                                                         alt="Review"
                                                                         className="w-full h-full object-cover"
                                                                     />
@@ -1277,7 +1276,7 @@ export default function ServiceDetail() {
                             <div className="relative shrink-0">
                                 <img src={
                                     provider?.avatarUrl
-                                        ? `${BASE_URL}${provider.avatarUrl}`
+                                        ? resolveApiUrl(provider.avatarUrl)
                                         : "/default-avatar.png"
                                 }
                                     alt={provider?.businessName} className="w-12 h-12 rounded-full object-cover border border-[#CBD9E6]" />

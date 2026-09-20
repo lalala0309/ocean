@@ -8,6 +8,7 @@ import {
 
 import {
     useEffect,
+    useRef,
     useState,
 } from "react";
 
@@ -46,6 +47,59 @@ export default function ServiceCard({
         liked,
         setLiked,
     ] = useState(isFavorite);
+
+    /*
+     * Hiệu ứng khi thêm / bỏ yêu thích.
+     *
+     * "add":
+     * - tim phóng nhẹ;
+     * - xuất hiện vòng ripple quanh tim.
+     *
+     * "remove":
+     * - tim thu nhẹ rồi trở về bình thường.
+     */
+    const [
+        favoriteEffect,
+        setFavoriteEffect,
+    ] = useState("");
+
+    const favoriteEffectTimerRef =
+        useRef(null);
+
+    const playFavoriteEffect = (
+        isAdding
+    ) => {
+        if (
+            favoriteEffectTimerRef.current
+        ) {
+            clearTimeout(
+                favoriteEffectTimerRef.current
+            );
+        }
+
+        setFavoriteEffect(
+            isAdding
+                ? "add"
+                : "remove"
+        );
+
+        favoriteEffectTimerRef.current =
+            setTimeout(() => {
+                setFavoriteEffect("");
+            }, 420);
+    };
+
+    useEffect(() => {
+        return () => {
+            if (
+                favoriteEffectTimerRef.current
+            ) {
+                clearTimeout(
+                    favoriteEffectTimerRef.current
+                );
+            }
+        };
+    }, []);
 
     /*
      * Đồng bộ lại khi prop isFavorite thay đổi.
@@ -128,6 +182,13 @@ export default function ServiceCard({
          */
         setLiked(!previousLiked);
 
+        /*
+         * Chạy hiệu ứng ngay khi người dùng bấm.
+         */
+        playFavoriteEffect(
+            !previousLiked
+        );
+
         try {
             if (previousLiked) {
                 await removeFavoriteService(
@@ -146,11 +207,29 @@ export default function ServiceCard({
                 serviceId,
                 !previousLiked
             );
+
+            /*
+             * Báo cho Topbar biết danh sách yêu thích vừa thay đổi.
+             * Topbar sẽ pulse icon và cập nhật badge số lượng.
+             */
+            window.dispatchEvent(
+                new CustomEvent(
+                    "ocean-favorite-updated",
+                    {
+                        detail: {
+                            serviceId,
+                            isFavorite:
+                                !previousLiked,
+                        },
+                    }
+                )
+            );
         } catch (error) {
             /*
              * API lỗi thì trả giao diện về trạng thái cũ.
              */
             setLiked(previousLiked);
+            setFavoriteEffect("");
 
             console.error(
                 "FAVORITE ERROR:",
@@ -463,12 +542,16 @@ export default function ServiceCard({
                         type="button"
                         onClick={handleFavorite}
                         className="
+                            relative
                             p-1.5
                             transition-transform
                             duration-200
                             active:scale-95
                             outline-none
                             group/btn
+                            flex
+                            items-center
+                            justify-center
                         "
                         title={
                             liked
@@ -476,11 +559,36 @@ export default function ServiceCard({
                                 : "Yêu thích"
                         }
                     >
+                        {/* Ripple chỉ xuất hiện khi thêm vào yêu thích */}
+                        {favoriteEffect === "add" && (
+                            <span
+                                className="
+                                    pointer-events-none
+                                    absolute
+                                    inset-0
+                                    m-auto
+                                    w-6
+                                    h-6
+                                    rounded-full
+                                    bg-red-400/25
+                                    animate-ping
+                                "
+                            />
+                        )}
+
                         <Heart
                             size={16}
                             className={`
+                                relative
+                                z-10
                                 transition-all
-                                duration-200
+                                duration-300
+                                ${favoriteEffect === "add"
+                                    ? "scale-125 -rotate-6"
+                                    : favoriteEffect === "remove"
+                                        ? "scale-90"
+                                        : "scale-100 rotate-0"
+                                }
                                 ${liked
                                     ? "fill-red-500 stroke-red-500 text-red-500"
                                     : "text-gray-500 stroke-current hover:text-red-500 hover:fill-red-500 hover:stroke-red-500 group-hover/btn:fill-red-500 group-hover/btn:stroke-red-500 group-hover/btn:text-red-500"
