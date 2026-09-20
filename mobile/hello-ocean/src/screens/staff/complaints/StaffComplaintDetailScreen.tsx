@@ -200,10 +200,13 @@ export default function StaffComplaintDetailScreen({
                         },
                     );
 
+                const responseData =
+                    response?.data as {
+                        responseId?: number;
+                    };
+
                 const responseId =
-                    response?.responseId ??
-                    response?.id ??
-                    response?.complaintResponseId;
+                    responseData?.responseId;
 
                 if (
                     selectedImages.length >

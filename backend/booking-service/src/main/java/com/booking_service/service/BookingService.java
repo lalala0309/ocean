@@ -26,6 +26,7 @@ import com.booking_service.client.PaymentServiceClient;
 import com.booking_service.client.ProviderClient;
 import com.booking_service.client.RecommendationClient;
 import com.booking_service.client.ServiceClient;
+import com.booking_service.client.MapClient;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingRecommendationDTO;
@@ -71,6 +72,7 @@ public class BookingService {
     private final RecommendationClient recommendationClient;
     private final AuthReputationClient authReputationClient;
     private final PaymentServiceClient paymentServiceClient;
+    private final MapClient mapClient;
 
     /**
      * Khách hàng tạo booking mới
@@ -500,16 +502,16 @@ public class BookingService {
     }
 
     /**
-     * Bắt đầu thực hiện dịch vụ
-     * Status: ARRIVED -> IN_PROGRESS
-     **/
+    * Bắt đầu thực hiện dịch vụ
+    * Status: ARRIVED -> IN_PROGRESS
+    **/
     public Booking startBooking(Long bookingId) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.ARRIVED) {
-            throw new RuntimeException(
-                    "Chỉ có thể bắt đầu khi đơn đã ở trạng thái đã đến");
+                throw new RuntimeException(
+                        "Chỉ có thể bắt đầu khi đơn đã ở trạng thái đã đến");
         }
 
         booking.setStatus(BookingStatus.IN_PROGRESS);
@@ -564,23 +566,48 @@ public class BookingService {
      * Provider gửi yêu cầu khách xác nhận sau khi upload một ảnh
      * Status: IN_PROGRESS -> COMPLETION_CONFIRMING
      **/
-    public Booking requestCompletion(Long bookingId) {
+    public Booking requestCompletion(
+                Long bookingId,
+                String authorization) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.IN_PROGRESS) {
-            throw new RuntimeException(
-                    "Chỉ có thể gửi yêu cầu hoàn thành khi đơn đang thực hiện");
+                throw new RuntimeException(
+                        "Chỉ có thể gửi yêu cầu hoàn thành khi đơn đang thực hiện");
         }
 
         if (booking.getCompletionImageUrl() == null
                 || booking.getCompletionImageUrl().isBlank()) {
-            throw new RuntimeException("Vui lòng upload ảnh nghiệm thu trước");
+                throw new RuntimeException(
+                        "Vui lòng upload ảnh nghiệm thu trước");
         }
 
-        booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
+        booking.setStatus(
+                BookingStatus.COMPLETION_CONFIRMING);
 
-        return bookingRepository.save(booking);
+        Booking savedBooking = bookingRepository.save(
+                booking);
+
+        try {
+                mapClient.stopTracking(
+                        bookingId,
+                        authorization);
+
+                System.out.println(
+                        "STOP-TRACKING success bookingId="
+                                + bookingId);
+
+        } catch (Exception exception) {
+
+                System.err.println(
+                        "STOP-TRACKING failed bookingId="
+                                + bookingId
+                                + ", message="
+                                + exception.getMessage());
+        }
+
+        return savedBooking;
     }
 
     /**
@@ -588,9 +615,10 @@ public class BookingService {
      * Status: IN_PROGRESS -> COMPLETION_CONFIRMING
      **/
     public Booking requestCompleteBooking(
-            Long bookingId,
-            Long staffId,
-            List<MultipartFile> images) {
+                Long bookingId,
+                Long staffId,
+                List<MultipartFile> images,
+                String authorization) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
@@ -639,10 +667,32 @@ public class BookingService {
                 throw new RuntimeException("Vui lòng tải ít nhất 1 ảnh nghiệm thu hợp lệ");
             }
 
-            booking.setCompletionImageUrl(firstImageUrl);
-            booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
+           booking.setCompletionImageUrl(firstImageUrl);
+            booking.setStatus(
+                BookingStatus.COMPLETION_CONFIRMING);
 
-            return bookingRepository.save(booking);
+            Booking savedBooking = bookingRepository.save(
+                booking);
+
+            try {
+            mapClient.stopTracking(
+                bookingId,
+                authorization);
+
+            System.out.println(
+                "STOP-TRACKING success bookingId="
+                        + bookingId);
+
+            } catch (Exception exception) {
+
+            System.err.println(
+                "STOP-TRACKING failed bookingId="
+                        + bookingId
+                        + ", message="
+                        + exception.getMessage());
+            }
+
+            return savedBooking;
 
         } catch (IOException e) {
             throw new RuntimeException("Lỗi khi lưu ảnh nghiệm thu", e);

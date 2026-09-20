@@ -1,4 +1,5 @@
 import { Client } from "@stomp/stompjs";
+import { API_BASE_URL } from "./apiClient";
 
 let stompClient = null;
 let connectionPromise = null;
@@ -19,12 +20,8 @@ const getWebSocketUrl = () => {
         return customUrl;
     }
 
-    const apiBaseUrl =
-        import.meta.env.VITE_API_BASE_URL
-        || "http://localhost:8080";
-
     return (
-        apiBaseUrl
+        API_BASE_URL
             .replace(/^http:/, "ws:")
             .replace(/^https:/, "wss:")
             .replace(/\/$/, "")

@@ -18,7 +18,7 @@ import {
     uploadResponseEvidences,
 } from "../../api/ComplaintApi";
 
-const API_BASE = "http://localhost:8080";
+import { API_BASE_URL } from "../../api/apiClient";
 
 const STATUS_MAP = {
     OPEN: {
@@ -98,7 +98,7 @@ const formatDateTime = (value) => {
 const resolveImageUrl = (path) => {
     if (!path) return "";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${API_BASE}${path.startsWith("/") ? "" : "/"}${path}`;
+    return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
 const getEvidenceUrl = (evidence) => {

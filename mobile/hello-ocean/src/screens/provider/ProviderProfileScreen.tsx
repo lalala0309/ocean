@@ -179,9 +179,7 @@ export default function ProviderProfileScreen() {
     if (loading) {
         return (
             <ProviderLayout>
-                <ProviderHeader
-                    providerName="Hồ sơ"
-                />
+                <ProviderHeader/>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB]">
                     <ActivityIndicator
@@ -200,9 +198,7 @@ export default function ProviderProfileScreen() {
     if (!profile) {
         return (
             <ProviderLayout>
-                <ProviderHeader
-                    providerName="Hồ sơ"
-                />
+                <ProviderHeader/>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB] px-6">
                     <Text className="text-center text-[12px] font-semibold text-red-500">
@@ -239,10 +235,7 @@ export default function ProviderProfileScreen() {
 
     return (
         <ProviderLayout>
-            <ProviderHeader
-                providerName="Hồ sơ"
-                avatarUrl={avatarUrl}
-            />
+            <ProviderHeader/>
 
             <ScrollView
                 className="flex-1 bg-[#F5EFEB]"

@@ -31,13 +31,16 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      */
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
-        registry.addEndpoint("/ws-map")
-                // Cho phép frontend khác port gọi vào, ví dụ Vite port 5173
-                .setAllowedOriginPatterns("http://localhost:5173")
 
-                // Dùng SockJS để hỗ trợ fallback nếu WebSocket native lỗi
+        // Web frontend - SockJS
+        registry.addEndpoint("/ws-map")
+                .setAllowedOriginPatterns("http://localhost:5173")
                 .withSockJS()
                 .setSuppressCors(true);
+
+        // Mobile - Native WebSocket
+        registry.addEndpoint("/ws-map-native")
+                .setAllowedOriginPatterns("*");
     }
 
     /**

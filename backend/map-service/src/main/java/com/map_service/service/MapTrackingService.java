@@ -127,6 +127,11 @@ public class MapTrackingService {
                         request.getBookingId())
                 .moverUserId(
                         currentUserId)
+                .providerId(
+                        booking.getProviderId())
+                .trackingStatus(
+                        booking.getStatus())
+                .stopped(false)
                 .latitude(
                         request.getLatitude())
                 .longitude(
@@ -151,15 +156,28 @@ public class MapTrackingService {
                 .build();
 
         /*
-         * Redis lưu trạng thái backend đã xử lý.
-         */
+        * Redis lưu trạng thái backend đã xử lý.
+        */
         redisService.saveLatestLocation(location);
 
         /*
-         * Sau khi lưu thành công, publish đúng object đó.
-         * Marker và nút frontend cùng nhận một nguồn dữ liệu.
-         */
+        * Publish realtime cho tracking theo booking.
+        */
         publishService.publishLocation(location);
+
+        /*
+        * Nếu booking được phân công cho Staff thì:
+        * - lưu thêm vị trí mới nhất theo nhân viên;
+        * - publish realtime cho bản đồ tổng nhân viên của Provider.
+        */
+        if (booking.getStaffUserId() != null) {
+        redisService.saveLatestEmployeeLocation(location);
+
+        publishService.publishEmployeeLocation(
+                booking.getProviderId(),
+                location
+        );
+        }
 
         return location;
     }
@@ -338,10 +356,44 @@ public class MapTrackingService {
     }
 
     public void stopTracking(
-            Long bookingId) {
-        redisService.deleteTracking(bookingId);
-        publishService.publishStopped(bookingId);
-        validationService.evictBooking(bookingId);
+                Long bookingId
+    ) {
+        TrackingLocationDTO latest =
+                redisService
+                        .getLatestLocationObject(
+                                bookingId);
+
+        redisService.deleteTracking(
+                bookingId);
+
+        if (latest != null) {
+
+                redisService
+                        .deleteEmployeeLocationIfBookingMatches(
+                                latest.getMoverUserId(),
+                                bookingId
+                        );
+
+                /*
+                * Báo cho màn hình tổng Provider
+                * xóa marker nhân viên ngay.
+                */
+                publishService
+                        .publishEmployeeStopped(
+                                latest.getProviderId(),
+                                latest
+                        );
+        }
+
+        /*
+        * Giữ nguyên event cho màn hình
+        * tracking một booking.
+        */
+        publishService.publishStopped(
+                bookingId);
+
+        validationService.evictBooking(
+                bookingId);
     }
 
     private void validateGpsRequest(

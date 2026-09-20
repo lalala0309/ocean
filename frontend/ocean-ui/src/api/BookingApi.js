@@ -210,8 +210,20 @@ export const uploadCompletionImage = async (bookingId, file) => {
  * Dùng sau khi đã upload ảnh qua uploadCompletionImage
  **/
 export const requestCompletion = async (bookingId) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
+    }
+
     const response = await apiClient.put(
-        `/api/bookings/${bookingId}/request-completion`
+        `/api/bookings/${bookingId}/request-completion`,
+        null,
+        {
+            headers: authHeaders(token),
+        }
     );
 
     return response.data;
@@ -235,12 +247,26 @@ export const requestCompleteBooking = async (
         formData.append("images", file);
     });
 
-    return (
-        await apiClient.post(
-            `/api/bookings/${bookingId}/complete-request`,
-            formData
-        )
-    ).data;
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
+    }
+
+    const response = await apiClient.post(
+        `/api/bookings/${bookingId}/complete-request`,
+        formData,
+        {
+            headers: {
+                ...authHeaders(token),
+                "Content-Type": "multipart/form-data",
+            },
+        }
+    );
+
+    return response.data;
 };
 
 /**

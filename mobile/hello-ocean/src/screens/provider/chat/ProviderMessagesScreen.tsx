@@ -159,12 +159,94 @@ export default function ProviderMessagesScreen() {
     const getRoomName = (
         room: ChatRoom,
     ) => {
+        if (
+            room.roomType ===
+            "STORE_CUSTOMER"
+        ) {
+            return (
+                room.targetDisplayName ||
+                room.roomName ||
+                "Khách hàng"
+            );
+        }
+
+        if (
+            room.roomType ===
+            "OWNER_STAFF"
+        ) {
+            return (
+                room.targetDisplayName ||
+                room.roomName ||
+                "Nhân viên"
+            );
+        }
+
+        if (
+            room.roomType ===
+            "BOOKING_STAFF_CUSTOMER"
+        ) {
+            return (
+                room.targetDisplayName ||
+                room.roomName ||
+                "Khách hàng theo đơn"
+            );
+        }
+
+        if (
+            room.roomType ===
+            "INTERNAL_STORE"
+        ) {
+            const providerName =
+                room.providerName ||
+                room.roomName ||
+                "Cửa hàng";
+
+            return `${providerName} - Nội bộ`;
+        }
+
         return (
             room.targetDisplayName ||
             room.roomName ||
             room.providerName ||
             "Đoạn chat"
         );
+    };
+
+    const getRoomTypeText = (
+        room: ChatRoom,
+    ) => {
+        if (
+            room.roomType ===
+            "STORE_CUSTOMER"
+        ) {
+            return "Khách hàng";
+        }
+
+        if (
+            room.roomType ===
+            "OWNER_STAFF"
+        ) {
+            return "Nhân viên";
+        }
+
+        if (
+            room.roomType ===
+            "BOOKING_STAFF_CUSTOMER"
+        ) {
+            return (
+                room.roomName ||
+                "Khách hàng theo đơn"
+            );
+        }
+
+        if (
+            room.roomType ===
+            "INTERNAL_STORE"
+        ) {
+            return "Kênh chat chung";
+        }
+
+        return null;
     };
 
     const getRoomPreview = (
@@ -212,18 +294,23 @@ export default function ProviderMessagesScreen() {
                         user.authId,
                     );
 
-                    const data =
+                   const response =
                         await getMyChatRooms(
                             user.authId,
                         );
 
                     console.log(
                         "CHAT ROOMS:",
-                        data,
+                        response.data,
                     );
 
+                    const roomList =
+                        Array.isArray(response.data)
+                            ? response.data
+                            : [];
+
                     const sorted =
-                        [...(data || [])].sort(
+                        [...roomList].sort(
                             (a, b) =>
                                 new Date(
                                     b.lastMessageAt ||
@@ -369,6 +456,9 @@ export default function ProviderMessagesScreen() {
         const roomName =
             getRoomName(item);
 
+        const roomTypeText =
+            getRoomTypeText(item);
+
         const avatarUrl =
             getImageUrl(
                 item.targetAvatarUrl ||
@@ -436,6 +526,15 @@ export default function ProviderMessagesScreen() {
                             )}
                         </Text>
                     </View>
+
+                    {roomTypeText && (
+                        <Text
+                            numberOfLines={1}
+                            className="mt-0.5 text-[10px] font-medium text-[#587C8D]"
+                        >
+                            {roomTypeText}
+                        </Text>
+                    )}
 
                     <View className="mt-1 flex-row items-center">
                         <Text

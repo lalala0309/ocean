@@ -566,6 +566,7 @@ function MapFocusControls({
 export default function LiveTrackingMap({
     bookingId,
     role = "CUSTOMER",
+    moverName = null,
     onArrivalEligibilityChange,
 }) {
     const [loading, setLoading] =
@@ -713,6 +714,11 @@ export default function LiveTrackingMap({
     const isStaff =
         normalizedRole === "STAFF" ||
         normalizedRole === "SERVICE_STAFF";
+
+    const isOrganizationProvider =
+        normalizedRole === "ORGANIZATION" ||
+        normalizedRole ===
+        "SERVICE_PROVIDER_ORGANIZATION";
 
     const isIndividualProvider =
         normalizedRole === "PROVIDER" ||
@@ -2296,11 +2302,13 @@ export default function LiveTrackingMap({
                             </p>
 
                             <p className="mt-0.5 truncate font-semibold text-slate-700">
-                                {isCustomer
-                                    ? "Người thực hiện"
-                                    : isStaff
-                                        ? "Nhân viên"
-                                        : "Nhà cung cấp"}
+                                {isOrganizationProvider
+                                    ? moverName || "Nhân viên"
+                                    : isCustomer
+                                        ? "Người thực hiện"
+                                        : isStaff
+                                            ? "Nhân viên"
+                                            : "Nhà cung cấp"}
                             </p>
                         </div>
                     </div>
@@ -2411,7 +2419,7 @@ export default function LiveTrackingMap({
 
                     <TileLayer
                         attribution="&copy; OpenStreetMap contributors"
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
                     />
 
                     <Marker

@@ -469,6 +469,15 @@ export type ProviderStackParamList = {
         bookingId: number;
     };
 
+    ProviderRouteMap: {
+        bookingId: number;
+    };
+
+    ProviderTrackStaffMap: {
+        bookingId: number;
+        staffName?: string;
+    };
+
     ProviderServiceDetail: {
         serviceId: number;
     };
@@ -529,6 +538,10 @@ export type StaffStackParamList = {
         bookingId: number;
     };
 
+    StaffRouteMap: {
+        bookingId: number;
+    };
+
     StaffProfileForm: undefined;
 
     StaffComplaints: undefined;
@@ -536,6 +549,15 @@ export type StaffStackParamList = {
     StaffComplaintDetail: {
         complaintId: number;
         complaint?: any;
+    };
+
+    StaffMessages: undefined;
+
+    StaffChatDetail: {
+        roomId: number;
+        roomName: string;
+        roomType: string;
+        avatarUrl?: string | null;
     };
 
     StaffReviews: undefined;

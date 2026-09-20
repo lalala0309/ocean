@@ -7,9 +7,15 @@ import {
     Store
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { API_BASE_URL } from "../../api/apiClient";
 import { getStaffReviews } from "../../api/ReviewApi";
 import { useAuth } from "../../context/AuthContext";
 
+const resolveImageUrl = (path) => {
+    if (!path) return "";
+    if (path.startsWith("http://") || path.startsWith("https://")) return path;
+    return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+};
 
 export default function StaffReviews() {
     const { user } = useAuth();
@@ -262,7 +268,7 @@ export default function StaffReviews() {
                                         <div className="flex items-center gap-2.5 bg-[#F5EFEB]/50 border border-[#CBD9E6]/40 p-2 rounded-xl">
                                             <div className="w-14 h-14 rounded-lg overflow-hidden border border-[#CBD9E6] bg-slate-100 shrink-0">
                                                 <img
-                                                    src={review.serviceImage?.startsWith("http") ? review.serviceImage : `http://localhost:8080${review.serviceImage}`}
+                                                    src={resolveImageUrl(review.serviceImage)}
                                                     alt="Gói dịch vụ"
                                                     className="w-full h-full object-cover"
                                                 />

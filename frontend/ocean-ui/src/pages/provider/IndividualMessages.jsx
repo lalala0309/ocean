@@ -24,6 +24,7 @@ import {
     searchRoomMessages,
     uploadChatImages,
 } from "../../api/ChatApi";
+import { API_BASE_URL } from "../../api/apiClient";
 import { useAuth } from "../../context/AuthContext";
 import { createChatClient } from "../../websocket/chatSocket";
 
@@ -267,7 +268,7 @@ export default function MessagesIndividual() {
     const getImageUrl = (url) => {
         if (!url) return null;
         if (url.startsWith("http")) return url;
-        return `http://localhost:8080${url}`;
+        return `${API_BASE_URL}${url}`;
     };
 
     const handleEmojiClick = (emojiData) => {

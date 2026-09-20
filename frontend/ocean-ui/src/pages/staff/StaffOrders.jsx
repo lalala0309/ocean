@@ -25,6 +25,7 @@ import {
     resolveArrivalNoShow,
     startBooking
 } from "../../api/BookingApi";
+import { API_BASE_URL } from "../../api/apiClient";
 import NoShowResolutionModal from "../../components/booking/NoShowResolutionModal";
 
 import { createBookingStaffCustomerRoom } from "../../api/ChatApi";
@@ -34,13 +35,10 @@ import LiveTrackingMap from "../../components/map/LiveTrackingMap";
 import { useAuth } from "../../context/AuthContext";
 import BookingCallHistory from "../../components/call/BookingCallHistory";
 
-const IMAGE_BASE_URL = "http://localhost:8080";
-
-
 const resolveImageUrl = (path) => {
     if (!path) return "";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${IMAGE_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+    return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
 const fmt = (value) => {

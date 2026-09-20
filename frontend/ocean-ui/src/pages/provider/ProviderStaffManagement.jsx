@@ -18,16 +18,10 @@ import {
     updateProviderEmployee,
     uploadEmployeeAvatar
 } from "../../api/ProviderApi";
+
+import { API_BASE_URL } from "../../api/apiClient";
+
 import { useAuth } from "../../context/AuthContext";
-
-const getApiOrigin = () => {
-    const baseUrl =
-        import.meta.env.VITE_API_BASE_URL ||
-        import.meta.env.VITE_API_URL ||
-        "http://localhost:8080";
-
-    return baseUrl.replace(/\/api\/?$/, "").replace(/\/$/, "");
-};
 
 const getAvatarUrl = (avatarUrl) => {
     if (!avatarUrl) return "";
@@ -39,7 +33,7 @@ const getAvatarUrl = (avatarUrl) => {
     }
 
     if (avatarUrl.startsWith("/uploads")) {
-        return `http://localhost:8081${avatarUrl}`;
+        return `${API_BASE_URL}${avatarUrl}`;
     }
 
     return avatarUrl;

@@ -3,6 +3,7 @@ import {
     Check,
     Clock,
     ImageOff,
+    MapPin,
     MessageSquare,
     Package,
     Phone,
@@ -18,11 +19,15 @@ import {
 } from "lucide-react";
 
 import { useEffect, useState } from "react";
+
+import { useNavigate } from "react-router-dom";
+
 import {
     assignStaffToBooking,
     getProviderBookings,
     rejectBooking,
 } from "../../api/BookingApi";
+import { API_BASE_URL } from "../../api/apiClient";
 import {
     getProviderEmployees,
     getProviderProfile,
@@ -96,12 +101,10 @@ const TAB_LABELS = [
     { key: "BOOM", label: "Khách không tiếp nhận" },
 ];
 
-const IMAGE_BASE_URL = "http://localhost:8080";
-
 const resolveImageUrl = (path) => {
     if (!path) return "";
     if (path.startsWith("http://") || path.startsWith("https://")) return path;
-    return `${IMAGE_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+    return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
 };
 
 const formatMoney = (value) => {
@@ -328,6 +331,7 @@ const mapBookingToOrder = (booking) => {
     };
 };
 export default function OrderConfirmation() {
+    const navigate = useNavigate();
     const { user } = useAuth();
     const [orders, setOrders] = useState([]);
     const [selectedOrder, setSelectedOrder] = useState(null);
@@ -335,6 +339,15 @@ export default function OrderConfirmation() {
     const [employees, setEmployees] = useState([]);
     const [loadingEmployees, setLoadingEmployees] = useState(false);
     const [activeTab, setActiveTab] = useState("ALL");
+
+    useEffect(() => {
+        if (
+            user?.authId
+            || localStorage.getItem("authId")
+        ) {
+            loadBookings();
+        }
+    }, [user?.authId]);
 
     useEffect(() => {
         if (
@@ -724,6 +737,18 @@ export default function OrderConfirmation() {
                             onConfirmClick={handleOpenAssign}
                             onReject={handleReject}
                             getInitials={getInitials}
+                            onTrackLocation={() =>
+                                navigate(
+                                    `/provider/live-map/${selectedOrder.booking_id}`,
+                                    {
+                                        state: {
+                                            staffName:
+                                                selectedOrder.assigned_staff?.name ||
+                                                "Nhân viên",
+                                        },
+                                    }
+                                )
+                            }
                         />
                     ) : (
                         <div className="m-auto flex flex-col items-center justify-center text-center p-8 max-w-sm">
@@ -765,9 +790,34 @@ export default function OrderConfirmation() {
         </div>
     );
 }
-function OrderDetailPane({ order, onConfirmClick, onReject, getInitials }) {
+function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrackLocation }) {
     const [previewImage, setPreviewImage] = useState(null);
     const isRejected = REJECTED_STATUSES.includes(order.status);
+
+    const getProgressText = (status) => {
+        switch (status) {
+            case "ON_THE_WAY":
+                return "Nhân viên đang di chuyển đến khách hàng.";
+
+            case "ARRIVAL_CONFIRMING":
+                return "Nhân viên đã đến nơi, đang chờ khách xác nhận.";
+
+            case "ARRIVED":
+                return "Nhân viên đã đến và sẵn sàng thực hiện dịch vụ.";
+
+            case "IN_PROGRESS":
+                return "Nhân viên đang thực hiện dịch vụ.";
+
+            case "COMPLETION_CONFIRMING":
+                return "Đang chờ khách hàng xác nhận hoàn thành.";
+
+            case "COMPLETED":
+                return "Dịch vụ đã hoàn thành.";
+
+            default:
+                return null;
+        }
+    };
 
     return (
         <>
@@ -1071,14 +1121,25 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials }) {
                     )}
 
                     {order.status === "ON_THE_WAY" && (
-                        <div className="h-7 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
-                            Nhân viên đã được phân công và đang di chuyển.
+                        <div className="flex items-center gap-2">
+                            <div className="h-8 flex-1 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
+                                Nhân viên đang di chuyển đến khách hàng.
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={onTrackLocation}
+                                className="h-8 px-3 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1.5 text-[10px]"
+                            >
+                                <MapPin size={12} />
+                                Theo dõi vị trí
+                            </button>
                         </div>
                     )}
 
                     {["ARRIVAL_CONFIRMING", "ARRIVED", "IN_PROGRESS", "COMPLETION_CONFIRMING"].includes(order.status) && (
                         <div className="h-7 rounded-lg bg-blue-50 text-blue-600 font-semibold flex items-center justify-center text-[10px] border border-blue-100">
-                            Đơn đang được nhân viên xử lý.
+                            {getProgressText(order.status)}
                         </div>
                     )}
 

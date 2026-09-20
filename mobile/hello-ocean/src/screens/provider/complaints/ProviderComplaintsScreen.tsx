@@ -101,16 +101,16 @@ export default function ProviderComplaintsScreen({
             try {
                 setLoading(true);
 
-                const data =
+                const response =
                     await getProviderComplaints();
 
                 console.log(
                     "PROVIDER COMPLAINTS DATA:",
-                    data,
+                    response.data,
                 );
 
                 setComplaints(
-                    data ?? [],
+                    response.data ?? [],
                 );
             } catch (error) {
                 console.error(
@@ -200,7 +200,31 @@ export default function ProviderComplaintsScreen({
                 >
                     {/* PAGE HEADER */}
                     <View className="px-5 pb-4 pt-6">
-                        <View className="flex-row items-start justify-between">
+                        <View className="flex-row items-start">
+                            {/* BACK */}
+                            <Pressable
+                                onPress={() => navigation.goBack()}
+                                className="
+                                    mr-3
+                                    mt-0.5
+                                    h-10
+                                    w-10
+                                    items-center
+                                    justify-center
+                                    rounded-xl
+                                    border
+                                    border-border
+                                    bg-white
+                                    active:opacity-70
+                                "
+                            >
+                                <ArrowLeft
+                                    size={22}
+                                    color="#2F416D"
+                                />
+                            </Pressable>
+
+                            {/* TITLE */}
                             <View className="flex-1 pr-3">
                                 <Text className="text-[24px] font-black text-primary">
                                     Quản lý khiếu nại
@@ -211,12 +235,14 @@ export default function ProviderComplaintsScreen({
                                 </Text>
                             </View>
 
+                            {/* REFRESH */}
                             <Pressable
                                 disabled={loading}
                                 onPress={() =>
                                     void loadComplaints()
                                 }
                                 className="
+                                    mt-0.5
                                     h-10
                                     w-10
                                     items-center

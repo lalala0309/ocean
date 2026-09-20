@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
-
 import { AlertCircle, Calendar, FileText, Image as ImageIcon, MessageSquare, ShieldAlert, X } from "lucide-react";
-
-
-
+import { API_BASE_URL } from "../../api/apiClient";
 import { cancelComplaint, getComplaintDetail } from "../../api/ComplaintApi";
 
-
+const resolveImageUrl = (path) => {
+    if (!path) return "";
+    if (path.startsWith("http://") || path.startsWith("https://")) return path;
+    return `${API_BASE_URL}${path.startsWith("/") ? "" : "/"}${path}`;
+};
 
 const complaintTypeLabels = {
 
@@ -412,9 +413,7 @@ export default function ComplaintDetailModal({ complaintId, onClose }) {
 
                                         {complaint.evidences.map((evidence, index) => {
 
-                                            const imageUrl = `http://localhost:8080${evidence.fileUrl}`;
-
-
+                                            const imageUrl = resolveImageUrl(evidence.fileUrl);
 
                                             return (
 

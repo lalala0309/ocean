@@ -5,6 +5,7 @@ import {
     CreditCard,
     Image as ImageIcon,
     MessageSquare,
+    Navigation,
     Package,
     Phone,
     Star,
@@ -32,6 +33,10 @@ import {
     Text,
     View,
 } from "react-native";
+
+import {
+    useFocusEffect,
+} from "@react-navigation/native";
 
 import {
     SafeAreaView,
@@ -152,9 +157,55 @@ export default function StaffOrderDetailScreen({
             }
         }, [bookingId]);
 
-    useEffect(() => {
-        void loadBookingDetail();
-    }, [loadBookingDetail]);
+    useFocusEffect(
+        useCallback(() => {
+            void loadBookingDetail();
+        }, [loadBookingDetail]),
+    );
+
+    useFocusEffect(
+        useCallback(() => {
+            if (
+                order?.status !== "ARRIVAL_CONFIRMING" &&
+                order?.status !== "COMPLETION_CONFIRMING"
+            ) {
+                return undefined;
+            }
+
+            const intervalId = setInterval(async () => {
+                try {
+                    const data =
+                        await getBookingDetail(
+                            bookingId,
+                        );
+
+                    setOrder(data);
+
+                    console.log(
+                        "STAFF ARRIVAL POLLING:",
+                        {
+                            bookingId,
+                            status: data?.status,
+                            customerMetConfirmed:
+                                data?.customerMetConfirmed,
+                        },
+                    );
+                } catch (err) {
+                    console.error(
+                        "STAFF ARRIVAL POLLING ERROR:",
+                        err,
+                    );
+                }
+            }, 5000);
+
+            return () => {
+                clearInterval(intervalId);
+            };
+        }, [
+            bookingId,
+            order?.status,
+        ]),
+    );
     
     const handleConfirmArrival =
         async () => {
@@ -402,9 +453,18 @@ export default function StaffOrderDetailScreen({
 
                 await requestCompleteBooking(
                     order.bookingId,
-                    completionImages,
-                    order.staffUserId ??
-                        undefined,
+                    order.staffUserId ?? null,
+                    completionImages.map(
+                        (image, index) => ({
+                            uri: image.uri,
+                            name:
+                                image.name ??
+                                `completion-${index}.jpg`,
+                            type:
+                                image.type ??
+                                "image/jpeg",
+                        }),
+                    ),
                 );
 
                 setCompletionImages([]);
@@ -969,9 +1029,14 @@ export default function StaffOrderDetailScreen({
                 <View className="absolute bottom-0 left-0 right-0 border-t border-[#DDE5EC] bg-white px-5 pb-4 pt-3">
                     {order.status === "ON_THE_WAY" && (
                         <Pressable
-                            disabled={processing}
                             onPress={() =>
-                                void handleConfirmArrival()
+                                navigation.navigate(
+                                    "StaffRouteMap",
+                                    {
+                                        bookingId:
+                                            order.bookingId,
+                                    },
+                                )
                             }
                             className="
                                 flex-row
@@ -981,19 +1046,16 @@ export default function StaffOrderDetailScreen({
                                 bg-[#2F416D]
                                 py-3
                                 active:opacity-80
-                                disabled:opacity-50
                             "
                         >
-                            {processing ? (
-                                <ActivityIndicator
-                                    size="small"
-                                    color="#FFFFFF"
-                                />
-                            ) : (
-                                <Text className="text-[12px] font-bold text-white">
-                                    Tôi đã đến nơi
-                                </Text>
-                            )}
+                            <Navigation
+                                size={16}
+                                color="#FFFFFF"
+                            />
+
+                            <Text className="ml-2 text-[12px] font-bold text-white">
+                                Bản đồ chỉ đường
+                            </Text>
                         </Pressable>
                     )}
 

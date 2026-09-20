@@ -12,6 +12,7 @@ import StaffCustomTabBar from "../components/staff/StaffCustomTabBar";
 import StaffHomeScreen from "../screens/staff/StaffHomeScreen";
 import StaffOrdersScreen from "../screens/staff/orders/StaffOrdersScreen";
 import StaffProfileScreen from "../screens/staff/StaffProfileScreen";
+import StaffMessagesScreen from "../screens/staff/chat/StaffMessagesScreen";
 
 export type StaffTabParamList = {
     StaffHome: undefined;
@@ -34,12 +35,6 @@ function PlaceholderScreen({
                 {title}
             </Text>
         </View>
-    );
-}
-
-function StaffMessagesPlaceholder() {
-    return (
-        <PlaceholderScreen title="Tin nhắn" />
     );
 }
 
@@ -83,7 +78,7 @@ export default function StaffBottomTabs() {
 
             <Tab.Screen
                 name="StaffMessages"
-                component={StaffMessagesPlaceholder}
+                component={StaffMessagesScreen}
                 options={{
                     title: "Tin nhắn",
                 }}

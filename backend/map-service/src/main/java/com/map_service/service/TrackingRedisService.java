@@ -25,51 +25,51 @@ public class TrackingRedisService {
         return "tracking:booking:" + bookingId;
     }
 
-    /**
-     * Lưu kết quả GPS mới nhất đã được Map Service xử lý.
-     *
-     * Redis không quyết định arrivalAllowed. MapTrackingService quyết định,
-     * sau đó lưu toàn bộ kết quả vào Redis để:
-     * - khôi phục marker khi reload;
-     * - kiểm tra lại khi bấm báo đã đến;
-     * - không phụ thuộc WebSocket đang kết nối hay không.
-     */
-    public void saveLatestLocation(
-            TrackingLocationDTO location) {
-        if (location == null
-                || location.getBookingId() == null) {
-            throw new IllegalArgumentException(
-                    "Dữ liệu GPS lưu Redis không hợp lệ");
+    private String employeeRedisKey(Long moverUserId) {
+        return "tracking:employee:" + moverUserId;
+    }
+
+    public void saveLatestLocation(TrackingLocationDTO location) {
+        if (location == null || location.getBookingId() == null) {
+            throw new IllegalArgumentException("Dữ liệu GPS lưu Redis không hợp lệ");
         }
 
         try {
-            String json = objectMapper.writeValueAsString(
-                    location);
+            String json = objectMapper.writeValueAsString(location);
 
-            stringRedisTemplate
-                    .opsForValue()
-                    .set(
-                            redisKey(
-                                    location.getBookingId()),
-                            json,
-                            Duration.ofMinutes(
-                                    redisTtlMinutes));
+            stringRedisTemplate.opsForValue().set(
+                    redisKey(location.getBookingId()),
+                    json,
+                    Duration.ofMinutes(redisTtlMinutes)
+            );
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Không thể lưu GPS vào Redis",
-                    e);
+            throw new RuntimeException("Không thể lưu GPS vào Redis", e);
         }
     }
 
-    public String getLatestLocation(
-            Long bookingId) {
-        return stringRedisTemplate
-                .opsForValue()
-                .get(redisKey(bookingId));
+    public void saveLatestEmployeeLocation(TrackingLocationDTO location) {
+        if (location == null || location.getMoverUserId() == null) {
+            throw new IllegalArgumentException("Dữ liệu vị trí nhân viên không hợp lệ");
+        }
+
+        try {
+            String json = objectMapper.writeValueAsString(location);
+
+            stringRedisTemplate.opsForValue().set(
+                    employeeRedisKey(location.getMoverUserId()),
+                    json,
+                    Duration.ofMinutes(redisTtlMinutes)
+            );
+        } catch (Exception e) {
+            throw new RuntimeException("Không thể lưu vị trí nhân viên vào Redis", e);
+        }
     }
 
-    public TrackingLocationDTO getLatestLocationObject(
-            Long bookingId) {
+    public String getLatestLocation(Long bookingId) {
+        return stringRedisTemplate.opsForValue().get(redisKey(bookingId));
+    }
+
+    public TrackingLocationDTO getLatestLocationObject(Long bookingId) {
         String json = getLatestLocation(bookingId);
 
         if (json == null || json.isBlank()) {
@@ -77,19 +77,44 @@ public class TrackingRedisService {
         }
 
         try {
-            return objectMapper.readValue(
-                    json,
-                    TrackingLocationDTO.class);
+            return objectMapper.readValue(json, TrackingLocationDTO.class);
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Không thể đọc dữ liệu GPS từ Redis",
-                    e);
+            throw new RuntimeException("Không thể đọc dữ liệu GPS từ Redis", e);
         }
     }
 
-    public void deleteTracking(
-            Long bookingId) {
-        stringRedisTemplate.delete(
-                redisKey(bookingId));
+    public TrackingLocationDTO getLatestEmployeeLocation(Long moverUserId) {
+        String json = stringRedisTemplate.opsForValue().get(
+                employeeRedisKey(moverUserId)
+        );
+
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+
+        try {
+            return objectMapper.readValue(json, TrackingLocationDTO.class);
+        } catch (Exception e) {
+            throw new RuntimeException("Không thể đọc vị trí nhân viên từ Redis", e);
+        }
+    }
+
+    public void deleteEmployeeLocationIfBookingMatches(
+            Long moverUserId,
+            Long bookingId
+    ) {
+        if (moverUserId == null || bookingId == null) {
+            return;
+        }
+
+        TrackingLocationDTO current = getLatestEmployeeLocation(moverUserId);
+
+        if (current != null && bookingId.equals(current.getBookingId())) {
+            stringRedisTemplate.delete(employeeRedisKey(moverUserId));
+        }
+    }
+
+    public void deleteTracking(Long bookingId) {
+        stringRedisTemplate.delete(redisKey(bookingId));
     }
 }

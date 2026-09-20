@@ -33,6 +33,28 @@ public class TrackingLocationDTO {
      */
     private Long moverUserId;
 
+    /**
+     * Provider sở hữu booking.
+     */
+    private Long providerId;
+
+    /**
+     * Trạng thái booking hiện tại.
+     *
+     * Ví dụ:
+     * ON_THE_WAY
+     * ARRIVAL_CONFIRMING
+     * ARRIVED
+     * IN_PROGRESS
+     */
+    private String trackingStatus;
+
+    /**
+     * true khi Map Service yêu cầu
+     * Provider xóa marker nhân viên.
+     */
+    private Boolean stopped;
+
     private Double latitude;
     private Double longitude;
     private Double accuracy;

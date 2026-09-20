@@ -74,6 +74,54 @@ public class ProviderEmployeeService {
         return employees;
     }
 
+    public List<ProviderEmployeeResponseDTO> getEmployeesByProviderId(Long providerId) {
+        ProviderProfile profile = providerProfileRepository.findByProfileId(providerId)
+                .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
+
+        List<ProviderEmployeeResponseDTO> employees = providerEmployeeRepository
+                .findByProvider_ProfileId(profile.getProfileId())
+                .stream()
+                .filter(employee -> !"DELETED".equals(employee.getWorkStatus()))
+                .map(this::toResponseDTO)
+                .toList();
+
+        List<Long> employeeIds = employees.stream()
+                .filter(emp -> Boolean.TRUE.equals(emp.getIsActive()))
+                .map(ProviderEmployeeResponseDTO::getEmployeeId)
+                .toList();
+
+        try {
+            List<Long> busyIds = employeeIds.isEmpty()
+                    ? List.of()
+                    : bookingClient.getBusyEmployeeIds(employeeIds);
+
+            employees.forEach(emp -> {
+                if (!Boolean.TRUE.equals(emp.getIsActive())) {
+                    emp.setWorkStatus("LOCKED");
+                } else if (busyIds.contains(emp.getEmployeeId())) {
+                    emp.setWorkStatus("BUSY");
+                } else {
+                    emp.setWorkStatus("AVAILABLE");
+                }
+            });
+
+        } catch (Exception e) {
+            System.out.println(
+                    "Không lấy được trạng thái bận từ booking-service: " + e.getMessage()
+            );
+
+            employees.forEach(emp -> {
+                if (Boolean.TRUE.equals(emp.getIsActive())) {
+                    emp.setWorkStatus("AVAILABLE");
+                } else {
+                    emp.setWorkStatus("LOCKED");
+                }
+            });
+        }
+
+        return employees;
+    }
+
     @Transactional
     public ProviderEmployeeResponseDTO createEmployee(
             Long providerUserId,

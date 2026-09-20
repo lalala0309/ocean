@@ -328,8 +328,10 @@ public class BookingArrivalService {
      */
     @Transactional
     public Booking startServiceAfterArrival(
-            Long bookingId,
-            Long currentUserId) {
+                Long bookingId,
+                Long currentUserId,
+                String authorization) {
+
         Booking booking = getBookingOrThrow(
                 bookingId);
 
@@ -443,6 +445,7 @@ public class BookingArrivalService {
         bookingArrivalRepository.save(arrival);
         Booking savedBooking = bookingRepository.save(
                 booking);
+
 
         log.info(
                 "START-SERVICE-AFTER-ARRIVAL success bookingId={}, executorId={}",
