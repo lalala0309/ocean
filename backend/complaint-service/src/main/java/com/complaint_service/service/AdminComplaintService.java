@@ -1,54 +1,47 @@
 package com.complaint_service.service;
 
-import com.common_security.jwt.JwtUser;
-
-import com.complaint_service.client.ProviderClient;
-import com.complaint_service.client.AuthClient;
-import com.complaint_service.client.BookingClient;
-
-import com.complaint_service.dto.ComplaintResponse;
-import com.complaint_service.dto.AdminComplaintDetailResponse;
-import com.complaint_service.dto.ComplaintEvidenceResponse;
-import com.complaint_service.dto.ComplaintReplyEvidenceResponse;
-import com.complaint_service.dto.ComplaintResponseResponse;
-import com.complaint_service.dto.ComplaintStatusHistoryResponse;
-import com.complaint_service.dto.AdminDecisionRequest;
-import com.complaint_service.dto.AdminDecisionResponse;
-import com.complaint_service.dto.ProviderProfileResponse;
-import com.complaint_service.dto.UpdateAccountStatusRequest;
-import com.complaint_service.dto.UserInfoResponse;
-import com.complaint_service.dto.UpdateProviderStatusRequest;
-import com.complaint_service.dto.BookingInfoResponse;
-
-import com.complaint_service.entity.Complaint;
-import com.complaint_service.entity.ComplaintEvidence;
-import com.complaint_service.entity.ComplaintReplyEvidence;
-import com.complaint_service.entity.ComplaintStatusHistory;
-import com.complaint_service.entity.AdminDecision;
-import com.complaint_service.entity.ComplaintPenalty;
-
-import com.complaint_service.enums.ComplaintPriority;
-import com.complaint_service.enums.ComplaintStatus;
-import com.complaint_service.enums.ComplaintType;
-import com.complaint_service.enums.DecisionType;
-import com.complaint_service.enums.PenaltyType;
-
-import com.complaint_service.repository.ComplaintRepository;
-import com.complaint_service.repository.ComplaintEvidenceRepository;
-import com.complaint_service.repository.ComplaintResponseRepository;
-import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
-import com.complaint_service.repository.ComplaintStatusHistoryRepository;
-import com.complaint_service.repository.AdminDecisionRepository;
-import com.complaint_service.repository.ComplaintPenaltyRepository;
-
-import lombok.RequiredArgsConstructor;
-
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import org.springframework.security.core.context.SecurityContextHolder;
-
 import java.time.LocalDateTime;
 import java.util.List;
+
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.common_security.jwt.JwtUser;
+import com.complaint_service.client.AuthClient;
+import com.complaint_service.client.BookingClient;
+import com.complaint_service.client.ProviderClient;
+import com.complaint_service.dto.AdminComplaintDetailResponse;
+import com.complaint_service.dto.AdminDecisionRequest;
+import com.complaint_service.dto.AdminDecisionResponse;
+import com.complaint_service.dto.BookingInfoResponse;
+import com.complaint_service.dto.ComplaintEvidenceResponse;
+import com.complaint_service.dto.ComplaintReplyEvidenceResponse;
+import com.complaint_service.dto.ComplaintResponse;
+import com.complaint_service.dto.ComplaintResponseResponse;
+import com.complaint_service.dto.ComplaintStatusHistoryResponse;
+import com.complaint_service.dto.ProviderProfileResponse;
+import com.complaint_service.dto.UpdateAccountStatusRequest;
+import com.complaint_service.dto.UpdateProviderStatusRequest;
+import com.complaint_service.dto.UserInfoResponse;
+import com.complaint_service.entity.AdminDecision;
+import com.complaint_service.entity.Complaint;
+import com.complaint_service.entity.ComplaintEvidence;
+import com.complaint_service.entity.ComplaintPenalty;
+import com.complaint_service.entity.ComplaintReplyEvidence;
+import com.complaint_service.entity.ComplaintStatusHistory;
+import com.complaint_service.enums.ComplaintStatus;
+import com.complaint_service.enums.DecisionType;
+import com.complaint_service.enums.PenaltyType;
+import com.complaint_service.repository.AdminDecisionRepository;
+import com.complaint_service.repository.ComplaintEvidenceRepository;
+import com.complaint_service.repository.ComplaintPenaltyRepository;
+import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
+import com.complaint_service.repository.ComplaintRepository;
+import com.complaint_service.repository.ComplaintResponseRepository;
+import com.complaint_service.repository.ComplaintStatusHistoryRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -64,7 +57,7 @@ public class AdminComplaintService {
     private final ProviderClient providerClient;
     private final AuthClient authClient;
     private final BookingClient bookingClient;
-        
+
     @Transactional(readOnly = true)
     public List<ComplaintResponse> getAllComplaints(ComplaintStatus status) {
 
@@ -88,58 +81,53 @@ public class AdminComplaintService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy khiếu nại"));
 
         BookingInfoResponse booking = null;
-                try {
-                booking = bookingClient.getBookingById(complaint.getBookingId());
-                } catch (Exception e) {
-                e.printStackTrace();
-                }
+        try {
+            booking = bookingClient.getBookingById(complaint.getBookingId());
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
 
-        List<ComplaintEvidenceResponse> evidences =
-                complaintEvidenceRepository.findByComplaintId(complaintId)
-                        .stream()
-                        .map(this::toEvidenceResponse)
-                        .toList();
+        List<ComplaintEvidenceResponse> evidences = complaintEvidenceRepository.findByComplaintId(complaintId)
+                .stream()
+                .map(this::toEvidenceResponse)
+                .toList();
 
-        List<ComplaintStatusHistoryResponse> histories =
-                complaintStatusHistoryRepository.findByComplaintIdOrderByChangedAtAsc(complaintId)
-                        .stream()
-                        .map(this::toHistoryResponse)
-                        .toList();
+        List<ComplaintStatusHistoryResponse> histories = complaintStatusHistoryRepository
+                .findByComplaintIdOrderByChangedAtAsc(complaintId)
+                .stream()
+                .map(this::toHistoryResponse)
+                .toList();
 
-        List<ComplaintResponseResponse> replies =
-                complaintResponseRepository
-                        .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaintId)
-                        .stream()
-                        .map(reply -> {
+        List<ComplaintResponseResponse> replies = complaintResponseRepository
+                .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaintId)
+                .stream()
+                .map(reply -> {
 
-                            List<ComplaintReplyEvidenceResponse> replyEvidences =
-                                    complaintReplyEvidenceRepository
-                                            .findByComplaintReply_ResponseIdOrderByUploadedAtAsc(reply.getResponseId())
-                                            .stream()
-                                            .map(this::toReplyEvidenceResponse)
-                                            .toList();
+                    List<ComplaintReplyEvidenceResponse> replyEvidences = complaintReplyEvidenceRepository
+                            .findByComplaintReply_ResponseIdOrderByUploadedAtAsc(reply.getResponseId())
+                            .stream()
+                            .map(this::toReplyEvidenceResponse)
+                            .toList();
 
-                            return ComplaintResponseResponse.builder()
-                                    .responseId(reply.getResponseId())
-                                    .complaintId(reply.getComplaint().getComplaintId())
-                                    .responderId(reply.getResponderId())
-                                    .responderRole(reply.getResponderRole())
-                                    .message(reply.getMessage())
-                                    .createdAt(reply.getCreatedAt())
-                                    .evidences(replyEvidences)
-                                    .build();
-                        })
-                        .toList();
+                    return ComplaintResponseResponse.builder()
+                            .responseId(reply.getResponseId())
+                            .complaintId(reply.getComplaint().getComplaintId())
+                            .responderId(reply.getResponderId())
+                            .responderRole(reply.getResponderRole())
+                            .message(reply.getMessage())
+                            .createdAt(reply.getCreatedAt())
+                            .evidences(replyEvidences)
+                            .build();
+                })
+                .toList();
 
-                AdminDecisionResponse adminDecision =
-                        adminDecisionRepository.findByComplaintId(complaintId)
-                                .map(this::toAdminDecisionResponse)
-                                .orElse(null);
+        AdminDecisionResponse adminDecision = adminDecisionRepository.findByComplaintId(complaintId)
+                .map(this::toAdminDecisionResponse)
+                .orElse(null);
 
-                PenaltyType penaltyType =
-                        complaintPenaltyRepository.findTopByComplaintIdOrderByCreatedAtDesc(complaintId)
-                                .map(ComplaintPenalty::getPenaltyType)
-                                .orElse(null);
+        PenaltyType penaltyType = complaintPenaltyRepository.findTopByComplaintIdOrderByCreatedAtDesc(complaintId)
+                .map(ComplaintPenalty::getPenaltyType)
+                .orElse(null);
 
         System.out.println("Penalty Type = " + penaltyType);
 
@@ -176,7 +164,7 @@ public class AdminComplaintService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy khiếu nại"));
 
         if (adminDecisionRepository.existsByComplaintId(complaintId)) {
-                throw new RuntimeException("Khiếu nại này đã được xử lý.");
+            throw new RuntimeException("Khiếu nại này đã được xử lý.");
         }
 
         if (complaint.getStatus() != ComplaintStatus.UNDER_REVIEW) {
@@ -193,27 +181,25 @@ public class AdminComplaintService {
 
         validateRequiredRepliesBeforeDecision(complaint);
 
-        ProviderProfileResponse provider =
-                providerClient.getProviderProfileById(
-                        complaint.getProviderId());
+        ProviderProfileResponse provider = providerClient.getProviderProfileById(
+                complaint.getProviderId());
 
         if (request.getAccountStatus() != null
                 && !"ACTIVE".equalsIgnoreCase(request.getAccountStatus())) {
 
-            UpdateAccountStatusRequest accountRequest =
-                        new UpdateAccountStatusRequest();
+            UpdateAccountStatusRequest accountRequest = new UpdateAccountStatusRequest();
 
             accountRequest.setStatus(request.getAccountStatus());
             accountRequest.setSuspendDays(request.getSuspendDays());
             accountRequest.setReason(request.getDecisionNote());
 
             authClient.updateAccountStatus(
-                        provider.getUserId(),
-                        accountRequest);
+                    provider.getUserId(),
+                    accountRequest);
 
             providerClient.updateProviderStatus(
-                        provider.getUserId(),
-                        new UpdateProviderStatusRequest(request.getAccountStatus()));
+                    provider.getUserId(),
+                    new UpdateProviderStatusRequest(request.getAccountStatus()));
         }
 
         JwtUser admin = getCurrentUser();
@@ -225,22 +211,20 @@ public class AdminComplaintService {
                 .decisionNote(request.getDecisionNote())
                 .build();
 
-System.out.println("============== ADMIN REQUEST ==============");
-System.out.println("Decision = " + request.getDecision());
-System.out.println("PenaltyType = " + request.getPenaltyType());
-System.out.println("AccountStatus = " + request.getAccountStatus());
-System.out.println("SuspendDays = " + request.getSuspendDays());
-System.out.println("DecisionNote = " + request.getDecisionNote());
-System.out.println("===========================================");
+        System.out.println("============== ADMIN REQUEST ==============");
+        System.out.println("Decision = " + request.getDecision());
+        System.out.println("PenaltyType = " + request.getPenaltyType());
+        System.out.println("AccountStatus = " + request.getAccountStatus());
+        System.out.println("SuspendDays = " + request.getSuspendDays());
+        System.out.println("DecisionNote = " + request.getDecisionNote());
+        System.out.println("===========================================");
 
-        AdminDecision savedDecision =
-                adminDecisionRepository.save(adminDecision);
+        AdminDecision savedDecision = adminDecisionRepository.save(adminDecision);
 
-
-System.out.println("==============");
-System.out.println("PenaltyType = " + request.getPenaltyType());
-System.out.println("Decision = " + request.getDecision());
-System.out.println("==============");
+        System.out.println("==============");
+        System.out.println("PenaltyType = " + request.getPenaltyType());
+        System.out.println("Decision = " + request.getDecision());
+        System.out.println("==============");
 
         System.out.println("Decision = " + request.getDecision());
         System.out.println("PenaltyType = " + request.getPenaltyType());
@@ -248,34 +232,32 @@ System.out.println("==============");
         if (request.getDecision() == DecisionType.APPROVED_COMPLAINT
                 && request.getPenaltyType() != null) {
 
-        System.out.println(">>> SAVE PENALTY <<<");
+            System.out.println(">>> SAVE PENALTY <<<");
 
-        ComplaintPenalty penalty = ComplaintPenalty.builder()
-                .complaintId(complaintId)
-                .providerId(complaint.getProviderId())
-                .penaltyType(request.getPenaltyType())
-                .penaltyReason(request.getDecisionNote())
-                .penaltyScore(0)
-                .startDate(LocalDateTime.now())
-                .endDate(
-                        request.getSuspendDays() != null
-                                ? LocalDateTime.now().plusDays(request.getSuspendDays())
-                                : null
-                )
-                .createdBy(admin.authId())
-                .build();
+            ComplaintPenalty penalty = ComplaintPenalty.builder()
+                    .complaintId(complaintId)
+                    .providerId(complaint.getProviderId())
+                    .penaltyType(request.getPenaltyType())
+                    .penaltyReason(request.getDecisionNote())
+                    .penaltyScore(0)
+                    .startDate(LocalDateTime.now())
+                    .endDate(
+                            request.getSuspendDays() != null
+                                    ? LocalDateTime.now().plusDays(request.getSuspendDays())
+                                    : null)
+                    .createdBy(admin.authId())
+                    .build();
 
-        complaintPenaltyRepository.save(penalty);
+            complaintPenaltyRepository.save(penalty);
 
-        System.out.println(">>> SAVED <<<");
+            System.out.println(">>> SAVED <<<");
         }
 
         ComplaintStatus oldStatus = complaint.getStatus();
 
-        ComplaintStatus newStatus =
-                request.getDecision() == DecisionType.APPROVED_COMPLAINT
-                        ? ComplaintStatus.RESOLVED
-                        : ComplaintStatus.REJECTED;
+        ComplaintStatus newStatus = request.getDecision() == DecisionType.APPROVED_COMPLAINT
+                ? ComplaintStatus.RESOLVED
+                : ComplaintStatus.REJECTED;
 
         complaint.setStatus(newStatus);
         complaint.setResolvedAt(LocalDateTime.now());
@@ -304,42 +286,39 @@ System.out.println("==============");
 
     private void validateRequiredRepliesBeforeDecision(Complaint complaint) {
 
-        ProviderProfileResponse provider =
-                providerClient.getProviderProfileById(complaint.getProviderId());
+        ProviderProfileResponse provider = providerClient.getProviderProfileById(complaint.getProviderId());
 
         if (provider == null || provider.getProviderType() == null) {
-                throw new RuntimeException("Không xác định được loại nhà cung cấp");
+            throw new RuntimeException("Không xác định được loại nhà cung cấp");
         }
 
-        boolean hasIndividualProviderReply =
-                complaintResponseRepository.existsByComplaint_ComplaintIdAndResponderRole(
-                        complaint.getComplaintId(),
-                        "SERVICE_PROVIDER_INDIVIDUAL");
+        boolean hasIndividualProviderReply = complaintResponseRepository.existsByComplaint_ComplaintIdAndResponderRole(
+                complaint.getComplaintId(),
+                "SERVICE_PROVIDER_INDIVIDUAL");
 
-        boolean hasOrganizationProviderReply =
-                complaintResponseRepository.existsByComplaint_ComplaintIdAndResponderRole(
+        boolean hasOrganizationProviderReply = complaintResponseRepository
+                .existsByComplaint_ComplaintIdAndResponderRole(
                         complaint.getComplaintId(),
                         "SERVICE_PROVIDER_ORGANIZATION");
 
-        boolean hasStaffReply =
-                complaintResponseRepository.existsByComplaint_ComplaintIdAndResponderRole(
-                        complaint.getComplaintId(),
-                        "STAFF");
+        boolean hasStaffReply = complaintResponseRepository.existsByComplaint_ComplaintIdAndResponderRole(
+                complaint.getComplaintId(),
+                "STAFF");
 
         if ("INDIVIDUAL".equalsIgnoreCase(provider.getProviderType())) {
-                if (!hasIndividualProviderReply) {
+            if (!hasIndividualProviderReply) {
                 throw new RuntimeException(
                         "Nhà cung cấp cá nhân chưa gửi phản hồi, chưa thể ra quyết định");
-                }
-                return;
+            }
+            return;
         }
 
         if ("ORGANIZATION".equalsIgnoreCase(provider.getProviderType())) {
-                if (!hasStaffReply || !hasOrganizationProviderReply) {
+            if (!hasStaffReply || !hasOrganizationProviderReply) {
                 throw new RuntimeException(
                         "Cần đủ phản hồi từ nhân viên và nhà cung cấp tập thể trước khi ra quyết định");
-                }
-                return;
+            }
+            return;
         }
 
         throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
@@ -351,21 +330,21 @@ System.out.println("==============");
         ProviderProfileResponse provider = null;
 
         try {
-                customer = authClient.getUserInfoById(complaint.getCustomerId());
+            customer = authClient.getUserInfoById(complaint.getCustomerId());
         } catch (Exception e) {
-                e.printStackTrace();
+            e.printStackTrace();
         }
 
         try {
-                provider = providerClient.getProviderProfileById(complaint.getProviderId());
+            provider = providerClient.getProviderProfileById(complaint.getProviderId());
         } catch (Exception e) {
-                e.printStackTrace();
+            e.printStackTrace();
         }
 
-        PenaltyType penaltyType =
-                complaintPenaltyRepository.findTopByComplaintIdOrderByCreatedAtDesc(complaint.getComplaintId())
-                        .map(ComplaintPenalty::getPenaltyType)
-                        .orElse(null);
+        PenaltyType penaltyType = complaintPenaltyRepository
+                .findTopByComplaintIdOrderByCreatedAtDesc(complaint.getComplaintId())
+                .map(ComplaintPenalty::getPenaltyType)
+                .orElse(null);
 
         return ComplaintResponse.builder()
                 .complaintId(complaint.getComplaintId())

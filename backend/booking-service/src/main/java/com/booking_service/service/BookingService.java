@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -58,6 +59,15 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class BookingService {
+
+    @Value("${app.upload.completion-dir:uploads/bookings/completions}")
+    private String completionUploadDir;
+
+    @Value("${app.upload.proof-dir:uploads/booking-proofs}")
+    private String proofUploadDir;
+
+    @Value("${app.upload.completed-dir:uploads/booking-completions}")
+    private String completedUploadDir;
 
     private final BookingRepository bookingRepository;
     private final GeometryFactory geometryFactory;
@@ -537,7 +547,7 @@ public class BookingService {
         }
 
         try {
-            Path uploadDir = Paths.get("uploads/bookings/completions");
+            Path uploadDir = Paths.get(completionUploadDir);
             Files.createDirectories(uploadDir);
 
             String imageUrl = saveImage(
@@ -605,7 +615,7 @@ public class BookingService {
         }
 
         try {
-            Path uploadDir = Paths.get("uploads/booking-proofs");
+            Path uploadDir = Paths.get(proofUploadDir);
             Files.createDirectories(uploadDir);
 
             int index = 1;
@@ -701,7 +711,7 @@ public class BookingService {
         }
 
         try {
-            Path uploadDir = Paths.get("uploads/booking-completions");
+            Path uploadDir = Paths.get(completedUploadDir);
             Files.createDirectories(uploadDir);
 
             String imageUrl = saveImage(

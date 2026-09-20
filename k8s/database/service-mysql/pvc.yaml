@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: service-mysql-pvc, namespace: ocean}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: manual
+  volumeName: service-mysql-pv
+  resources: {requests: {storage: 1Gi}}

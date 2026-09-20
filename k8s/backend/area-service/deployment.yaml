@@ -3,29 +3,39 @@ kind: Deployment
 metadata:
   name: area-service
   namespace: ocean
+
 spec:
   replicas: 1
+
   selector:
     matchLabels:
       app: area-service
+
   template:
     metadata:
       labels:
         app: area-service
+
     spec:
       containers:
         - name: area-service
-          image: <dockerhub-user>/area-service:v1
+          image: kietm16a4/area-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8086
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: area-service-secret
+
           resources:
             requests:
               cpu: "100m"
               memory: "256Mi"
             limits:
               cpu: "500m"
-              memory: "768Mi"
+              memory: "512Mi"

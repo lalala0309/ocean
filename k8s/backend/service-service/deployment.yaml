@@ -1,31 +1,52 @@
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: service-service
   namespace: ocean
+
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
+
   selector:
     matchLabels:
       app: service-service
+
   template:
     metadata:
       labels:
         app: service-service
+
     spec:
       containers:
         - name: service-service
-          image: <dockerhub-user>/service-service:v1
+          image: kietm16a4/service-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8082
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: service-service-secret
+          volumeMounts:
+            - name: service-uploads
+              mountPath: /app/uploads
+
           resources:
             requests:
               cpu: "100m"
               memory: "256Mi"
+
             limits:
               cpu: "500m"
               memory: "768Mi"
+      volumes:
+        - name: service-uploads
+          persistentVolumeClaim:
+            claimName: service-uploads-pvc

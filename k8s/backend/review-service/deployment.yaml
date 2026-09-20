@@ -3,29 +3,55 @@ kind: Deployment
 metadata:
   name: review-service
   namespace: ocean
+
 spec:
   replicas: 1
+
+  strategy:
+    type: Recreate
+
   selector:
     matchLabels:
       app: review-service
+
   template:
     metadata:
       labels:
         app: review-service
+
     spec:
       containers:
         - name: review-service
-          image: <dockerhub-user>/review-service:v1
+          image: kietm16a4/review-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8091
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: review-service-secret
+
+          env:
+            - name: REVIEW_UPLOAD_DIR
+              value: "/app/uploads/reviews"
+
           resources:
             requests:
               cpu: "100m"
               memory: "256Mi"
             limits:
               cpu: "500m"
-              memory: "768Mi"
+              memory: "512Mi"
+
+          volumeMounts:
+            - name: review-uploads
+              mountPath: /app/uploads/reviews
+
+      volumes:
+        - name: review-uploads
+          persistentVolumeClaim:
+            claimName: review-uploads-pvc

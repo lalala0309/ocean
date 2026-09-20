@@ -10,28 +10,12 @@ import PublicLayout from "../layouts/PublicLayout";
 import StaffLayout from "../layouts/StaffLayout";
 import UserLayout from "../layouts/UserLayout";
 
+// =========================
+// USER
+// =========================
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
-
-import ProviderCategoryServicesPage from "../pages/admin/business/providers/ProviderCategoryServicesPage";
-import ProviderDetailPage from "../pages/admin/business/providers/ProviderDetailPage";
-import ProviderServiceDetailPage from "../pages/admin/business/providers/ProviderServiceDetailPage";
-import ProvidersPage from "../pages/admin/business/providers/ProvidersPage";
-import ComplaintManagement from "../pages/admin/ComplaintManagement";
-import DashboardManagement from "../pages/admin/dashboard/DashboardManagement";
-import ModerationTest from "../pages/admin/ModerationTest";
-import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
-import ProviderApproval from "../pages/admin/ProviderApproval";
-import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
-import UserManagement from "../pages/admin/UserManagement";
-import ForgotPassword from "../pages/public/ForgotPassword";
-import Index from "../pages/public/Index";
-import Login from "../pages/public/Login";
-import Register from "../pages/public/Register";
-import Search from "../pages/public/Search";
-import ServiceCatalog from "../pages/public/ServiceCatalog";
-import ServiceRegistration from "../pages/public/ServiceRegistration";
 
 import BookingDetailPage from "../pages/user/BookingDetailPage";
 import BookingPage from "../pages/user/BookingPage";
@@ -42,6 +26,43 @@ import ServiceDetail from "../pages/user/ServiceDetail";
 import ServiceGroupPage from "../pages/user/ServiceGroupPage";
 import UserProfile from "../pages/user/UserProfile";
 
+// =========================
+// ADMIN - USERS
+// =========================
+
+import UsersPage from "../pages/admin/business/users/UsersPage";
+
+// =========================
+// ADMIN - PROVIDERS
+// =========================
+
+import ProviderCategoryServicesPage from "../pages/admin/business/providers/ProviderCategoryServicesPage";
+import ProviderDetailPage from "../pages/admin/business/providers/ProviderDetailPage";
+import ProviderServiceDetailPage from "../pages/admin/business/providers/ProviderServiceDetailPage";
+import ProvidersPage from "../pages/admin/business/providers/ProvidersPage";
+
+
+import ProviderApproval from "../pages/admin/business/registrations/ProviderApproval";
+import DashboardManagement from "../pages/admin/dashboard/DashboardManagement";
+import ModerationTest from "../pages/admin/ModerationTest";
+import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
+import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
+import ComplaintManagement from "../pages/admin/support/complaints/ComplaintManagement";
+
+// =========================
+// PUBLIC
+// =========================
+import ForgotPassword from "../pages/public/ForgotPassword";
+import Index from "../pages/public/Index";
+import Login from "../pages/public/Login";
+import Register from "../pages/public/Register";
+import Search from "../pages/public/Search";
+import ServiceCatalog from "../pages/public/ServiceCatalog";
+import ServiceRegistration from "../pages/public/ServiceRegistration";
+
+// =========================
+// PROVIDER
+// =========================
 import IndividualMessages from "../pages/provider/IndividualMessages";
 import OrderConfirmationIndividual from "../pages/provider/OrderConfirmationIndividual";
 import OrderConfirmationOrganization from "../pages/provider/OrderConfirmationOranization";
@@ -53,8 +74,9 @@ import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
 
-import RouteTestPage from "../pages/RouteTestPage";
-
+// =========================
+// STAFF
+// =========================
 import StaffComplaints from "../pages/staff/StaffComplaints";
 import StaffDashboard from "../pages/staff/StaffDashboard";
 import StaffMessages from "../pages/staff/StaffMessages";
@@ -63,10 +85,19 @@ import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
 
+// =========================
+// TEST
+// =========================
+import RouteTestPage from "../pages/RouteTestPage";
+
 const AppRouter = () => {
     return (
         <BrowserRouter>
             <Routes>
+                {/* =========================
+                    AUTH
+                ========================= */}
+
                 <Route
                     path="/login"
                     element={<Login />}
@@ -91,9 +122,7 @@ const AppRouter = () => {
                     PUBLIC
                 ========================= */}
 
-                <Route
-                    element={<PublicLayout />}
-                >
+                <Route element={<PublicLayout />}>
                     <Route
                         path="/"
                         element={<Index />}
@@ -118,6 +147,7 @@ const AppRouter = () => {
                 {/* =========================
                     USER
                 ========================= */}
+
                 <Route
                     path="/user"
                     element={<UserLayout />}
@@ -197,10 +227,24 @@ const AppRouter = () => {
                     path="/admin"
                     element={<AdminLayout />}
                 >
+                    {/* DASHBOARD */}
                     <Route
                         index
                         element={<DashboardManagement />}
                     />
+
+                    {/* =========================
+                        NGƯỜI DÙNG
+                    ========================= */}
+
+                    <Route
+                        path="users"
+                        element={<UsersPage />}
+                    />
+
+                    {/* =========================
+                        NHÀ CUNG CẤP
+                    ========================= */}
 
                     <Route
                         path="providers"
@@ -222,37 +266,50 @@ const AppRouter = () => {
                         element={<ProviderServiceDetailPage />}
                     />
 
-                    <Route
-                        path="users"
-                        element={<UserManagement />}
-                    />
+                    {/* =========================
+                        DỊCH VỤ
+                    ========================= */}
 
                     <Route
                         path="services"
                         element={<ServiceCategoryManagement />}
                     />
 
+                    {/* =========================
+                        ĐĂNG KÝ KINH DOANH
+                    ========================= */}
+
                     <Route
-                        path="approvals"
+                        path="business/registrations"
                         element={<ProviderApproval />}
                     />
+
+                    {/* =========================
+                        KHIẾU NẠI
+                    ========================= */}
 
                     <Route
                         path="complaints"
                         element={<ComplaintManagement />}
                     />
+                    {/* =========================
+                        MODERATION
+                    ========================= */}
 
                     <Route
                         path="moderation-test"
                         element={<ModerationTest />}
                     />
 
+                    {/* =========================
+                        HOÀN TIỀN
+                    ========================= */}
+
                     <Route
                         path="refunds"
                         element={<PaymentRefundManagement />}
                     />
                 </Route>
-
 
                 {/* =========================
                     PROVIDER
@@ -357,7 +414,7 @@ const AppRouter = () => {
                     />
                 </Route>
             </Routes>
-        </BrowserRouter >
+        </BrowserRouter>
     );
 };
 

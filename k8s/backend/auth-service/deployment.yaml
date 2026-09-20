@@ -7,6 +7,8 @@ metadata:
 
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: auth-service
@@ -17,17 +19,32 @@ spec:
     spec:
       containers:
         - name: auth-service
-          image: <dockerhub-user>/auth-service:v1
+          image: kietm16a4/auth-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8081
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - configMapRef:
+                name: auth-service-config
+
+            - secretRef:
+                name: auth-service-secret
+          volumeMounts:
+            - name: auth-uploads
+              mountPath: /app/uploads
+
           resources:
             requests:
               cpu: "100m"
               memory: "256Mi"
+
             limits:
               cpu: "500m"
               memory: "768Mi"
+      volumes:
+        - name: auth-uploads
+          persistentVolumeClaim:
+            claimName: auth-uploads-pvc

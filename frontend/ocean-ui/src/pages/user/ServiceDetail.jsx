@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import apiClient from "../../api/ApiClient";
+import apiClient from "../../api/apiClient";
 import { createStoreCustomerRoom } from "../../api/ChatApi";
 import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
 import { getPublicProviderProfile } from "../../api/ProviderApi";

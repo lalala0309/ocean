@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: area-mysql-pvc
+  namespace: ocean
+
+spec:
+  volumeName: area-mysql-pv
+  accessModes:
+    - ReadWriteOnce
+
+  storageClassName: manual
+
+  resources:
+    requests:
+      storage: 1Gi

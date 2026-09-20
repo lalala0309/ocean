@@ -3,11 +3,15 @@ kind: Service
 metadata:
   name: booking-service
   namespace: ocean
+
 spec:
   selector:
     app: booking-service
+
   ports:
-    - protocol: TCP
+    - name: http
+      protocol: TCP
       port: 8087
       targetPort: 8087
+
   type: ClusterIP

@@ -17,10 +17,12 @@ spec:
     spec:
       containers:
         - name: discovery-server
-          image: <dockerhub-user>/discovery-server:v1
+          image: kietm16a4/discovery-server:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8761
+
           resources:
             requests:
               cpu: "100m"

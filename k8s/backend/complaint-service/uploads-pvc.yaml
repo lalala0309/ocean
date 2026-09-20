@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: complaint-uploads-pvc
+  namespace: ocean
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  storageClassName: manual
+
+  volumeName: complaint-uploads-pv
+
+  resources:
+    requests:
+      storage: 1Gi

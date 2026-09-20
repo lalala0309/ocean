@@ -15,13 +15,15 @@ spec:
     spec:
       containers:
         - name: recommendation-service
-          image: <dockerhub-user>/recommendation-service:v1
+          image: kietm16a4/recommendation-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8094
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: recommendation-service-secret
           resources:
             requests:
               cpu: "100m"

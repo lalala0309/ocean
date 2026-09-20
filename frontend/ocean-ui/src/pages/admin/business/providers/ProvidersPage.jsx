@@ -1,351 +1,778 @@
-import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useState,
+} from "react";
 
-import AdminEmptyState from "../../../../components/admin/common/AdminEmptyState";
+import {
+    useNavigate,
+} from "react-router-dom";
+
+import {
+    getProviderProfile,
+    getUsers,
+} from "../../../../api/ProviderApi";
 
 import ProviderFilterBar from "../../../../components/admin/business/providers/list/ProviderFilterBar";
-import ProviderListTable from "../../../../components/admin/business/providers/list/ProviderListTable";
-import ProviderListToolbar from "../../../../components/admin/business/providers/list/ProviderListToolbar";
+import ProviderPageHeader from "../../../../components/admin/business/providers/list/ProviderPageHeader";
+import ProviderTable from "../../../../components/admin/business/providers/list/ProviderTable";
 
-export const mockProviders = [
-    {
-        providerId: 201,
-        ownerAuthId: 7,
-        providerName: "Minh Anh Home Care",
-        ownerName: "Trần Minh Anh",
-        email: "minhanh@gmail.com",
-        phone: "0912345678",
-        avatarUrl: null,
-        providerType: "INDIVIDUAL",
-        status: "ACTIVE",
-        categoryName: "Vệ sinh gia đình",
-        address: "Phường An Khánh, Cần Thơ",
-        province: "Cần Thơ",
-        ward: "An Khánh",
-        rating: 4.8,
-        reviewCount: 86,
-        bookingCount: 124,
-        completedBookingCount: 112,
-        staffCount: 0,
-        joinedAt: "04/08/2026",
-    },
-    {
-        providerId: 202,
-        ownerAuthId: 8,
-        providerName: "Ocean Service Cần Thơ",
-        ownerName: "Nguyễn Hoàng Phúc",
-        email: "phuc.company@gmail.com",
-        phone: "02923888888",
-        avatarUrl: null,
-        providerType: "ORGANIZATION",
-        status: "ACTIVE",
-        categoryName: "Sửa chữa điện lạnh",
-        address: "Phường Hưng Lợi, Cần Thơ",
-        province: "Cần Thơ",
-        ward: "Hưng Lợi",
-        rating: 4.9,
-        reviewCount: 325,
-        bookingCount: 582,
-        completedBookingCount: 547,
-        staffCount: 12,
-        joinedAt: "02/08/2026",
-    },
-    {
-        providerId: 203,
-        ownerAuthId: 13,
-        providerName: "An Phát Repair",
-        ownerName: "Nguyễn Văn Đại",
-        email: "anphat@gmail.com",
-        phone: "0908123456",
-        avatarUrl: null,
-        providerType: "ORGANIZATION",
-        status: "LOCKED",
-        categoryName: "Sửa chữa thiết bị",
-        address: "Phường Bình Thủy, Cần Thơ",
-        province: "Cần Thơ",
-        ward: "Bình Thủy",
-        rating: 3.7,
-        reviewCount: 42,
-        bookingCount: 67,
-        completedBookingCount: 51,
-        staffCount: 5,
-        joinedAt: "21/07/2026",
-    },
-    {
-        providerId: 204,
-        ownerAuthId: 18,
-        providerName: "Trang Beauty",
-        ownerName: "Lê Thị Thu Trang",
-        email: "thutrang@gmail.com",
-        phone: "0939123456",
-        avatarUrl: null,
-        providerType: "INDIVIDUAL",
-        status: "SUSPENDED",
-        categoryName: "Chăm sóc sắc đẹp",
-        address: "Phường Hưng Phú, Cần Thơ",
-        province: "Cần Thơ",
-        ward: "Hưng Phú",
-        rating: 4.5,
-        reviewCount: 94,
-        bookingCount: 138,
-        completedBookingCount: 126,
-        staffCount: 0,
-        joinedAt: "18/07/2026",
-    },
-    {
-        providerId: 205,
-        ownerAuthId: 22,
-        providerName: "Sài Gòn Home Fix",
-        ownerName: "Phạm Quốc Huy",
-        email: "saigonhomefix@gmail.com",
-        phone: "0909000111",
-        avatarUrl: null,
-        providerType: "ORGANIZATION",
-        status: "ACTIVE",
-        categoryName: "Sửa chữa gia dụng",
-        address: "Phường Bến Nghé, Hồ Chí Minh",
-        province: "Hồ Chí Minh",
-        ward: "Bến Nghé",
-        rating: 4.7,
-        reviewCount: 168,
-        bookingCount: 315,
-        completedBookingCount: 292,
-        staffCount: 9,
-        joinedAt: "12/07/2026",
-    },
-    {
-        providerId: 206,
-        ownerAuthId: 25,
-        providerName: "Hà Nội Clean",
-        ownerName: "Nguyễn Thu Hà",
-        email: "hanoiclean@gmail.com",
-        phone: "0911000222",
-        avatarUrl: null,
-        providerType: "INDIVIDUAL",
-        status: "ACTIVE",
-        categoryName: "Vệ sinh gia đình",
-        address: "Phường Giảng Võ, Hà Nội",
-        province: "Hà Nội",
-        ward: "Giảng Võ",
-        rating: 4.6,
-        reviewCount: 74,
-        bookingCount: 96,
-        completedBookingCount: 89,
-        staffCount: 0,
-        joinedAt: "09/07/2026",
-    },
-];
+const STATUS_ALL =
+    "Tất cả";
 
-const locations = [
-    {
-        province: "Cần Thơ",
-        wards: [
-            "An Khánh",
-            "Hưng Lợi",
-            "Hưng Phú",
-            "Bình Thủy",
-        ],
-    },
-    {
-        province: "Hồ Chí Minh",
-        wards: [
-            "Bến Nghé",
-            "Bến Thành",
-            "Tân Định",
-            "Đa Kao",
-        ],
-    },
-    {
-        province: "Hà Nội",
-        wards: [
-            "Ba Đình",
-            "Cửa Nam",
-            "Giảng Võ",
-            "Ngọc Hà",
-        ],
-    },
-    {
-        province: "Đà Nẵng",
-        wards: [
-            "Hải Châu",
-            "Hòa Cường",
-            "Thanh Khê",
-            "An Khê",
-        ],
-    },
-];
+const TYPE_ALL =
+    "Tất cả";
 
-export default function ProvidersPage() {
-    const navigate = useNavigate();
+/*
+ * ============================================================
+ * STATUS
+ * ============================================================
+ */
 
-    const [keyword, setKeyword] = useState("");
-    const [activeFilter, setActiveFilter] =
-        useState("ALL");
+const convertStatus = (
+    status
+) => {
+    if (
+        status === "ACTIVE"
+    ) {
+        return "Đang hoạt động";
+    }
 
-    const [selectedProvince, setSelectedProvince] =
-        useState("ALL");
+    if (
+        status === "SUSPENDED"
+    ) {
+        return "Tạm khóa";
+    }
 
-    const [selectedWard, setSelectedWard] =
-        useState("ALL");
+    if (
+        status === "BANNED"
+    ) {
+        return "Khóa vĩnh viễn";
+    }
 
-    const availableWards = useMemo(() => {
-        if (selectedProvince === "ALL") {
-            return [];
-        }
+    return "Đang hoạt động";
+};
 
-        return (
-            locations.find(
-                (item) =>
-                    item.province === selectedProvince,
-            )?.wards ?? []
-        );
-    }, [selectedProvince]);
+/*
+ * ============================================================
+ * PROVIDER TYPE
+ * ============================================================
+ */
 
-    const filteredProviders = useMemo(() => {
-        const normalizedKeyword = keyword
-            .trim()
-            .toLowerCase();
+const convertProviderType = (
+    role
+) => {
+    if (
+        role ===
+        "SERVICE_PROVIDER_ORGANIZATION"
+    ) {
+        return "Tập thể";
+    }
 
-        return mockProviders.filter((provider) => {
-            const matchesKeyword =
-                normalizedKeyword.length === 0 ||
-                provider.providerName
-                    .toLowerCase()
-                    .includes(normalizedKeyword) ||
-                provider.ownerName
-                    .toLowerCase()
-                    .includes(normalizedKeyword) ||
-                provider.email
-                    .toLowerCase()
-                    .includes(normalizedKeyword) ||
-                provider.phone.includes(
-                    normalizedKeyword,
-                ) ||
-                String(provider.providerId).includes(
-                    normalizedKeyword,
-                ) ||
-                provider.categoryName
-                    .toLowerCase()
-                    .includes(normalizedKeyword);
+    return "Cá nhân";
+};
 
-            const matchesFilter =
-                activeFilter === "ALL" ||
-                provider.providerType === activeFilter ||
-                provider.status === activeFilter;
+/*
+ * ============================================================
+ * PAGE
+ * ============================================================
+ */
 
-            const matchesProvince =
-                selectedProvince === "ALL" ||
-                provider.province === selectedProvince;
+const ProvidersPage = () => {
+    const navigate =
+        useNavigate();
 
-            const matchesWard =
-                selectedWard === "ALL" ||
-                provider.ward === selectedWard;
+    const [
+        providers,
+        setProviders,
+    ] = useState([]);
 
-            return (
-                matchesKeyword &&
-                matchesFilter &&
-                matchesProvince &&
-                matchesWard
-            );
-        });
-    }, [
+    const [
+        loading,
+        setLoading,
+    ] = useState(true);
+
+    const [
+        error,
+        setError,
+    ] = useState("");
+
+    const [
         keyword,
-        activeFilter,
-        selectedProvince,
-        selectedWard,
-    ]);
+        setKeyword,
+    ] = useState("");
 
-    const getFilterCount = (filter) => {
-        if (filter === "ALL") {
-            return mockProviders.length;
-        }
-
-        return mockProviders.filter(
-            (provider) =>
-                provider.providerType === filter ||
-                provider.status === filter,
-        ).length;
-    };
-
-    const resetFilters = () => {
-        setKeyword("");
-        setActiveFilter("ALL");
-        setSelectedProvince("ALL");
-        setSelectedWard("ALL");
-    };
-
-    const provinces = locations.map(
-        (item) => item.province,
+    const [
+        selectedStatus,
+        setSelectedStatus,
+    ] = useState(
+        STATUS_ALL
     );
 
+    const [
+        selectedType,
+        setSelectedType,
+    ] = useState(
+        TYPE_ALL
+    );
+
+    /*
+     * =====================================================
+     * LOAD PROVIDERS
+     * =====================================================
+     */
+
+    const loadProviders =
+        useCallback(async () => {
+            try {
+                setLoading(true);
+                setError("");
+
+                /*
+                 * -------------------------------------------------
+                 * 1. LOAD AUTH USERS
+                 * -------------------------------------------------
+                 */
+
+                const userData =
+                    await getUsers();
+
+                const providerUsers =
+                    Array.isArray(
+                        userData
+                    )
+                        ? userData.filter(
+                            (
+                                user
+                            ) =>
+                                user.role ===
+                                "SERVICE_PROVIDER_INDIVIDUAL" ||
+                                user.role ===
+                                "SERVICE_PROVIDER_ORGANIZATION"
+                        )
+                        : [];
+
+                console.log(
+                    "PROVIDER USERS:",
+                    providerUsers
+                );
+
+                /*
+                 * -------------------------------------------------
+                 * 2. LOAD PROVIDER PROFILE
+                 * -------------------------------------------------
+                 *
+                 * Auth Service chỉ cung cấp thông tin tài khoản.
+                 *
+                 * Tên cửa hàng + avatar Provider phải lấy từ
+                 * Provider Service thông qua getProviderProfile.
+                 */
+
+                const result =
+                    await Promise.all(
+                        providerUsers.map(
+                            async (
+                                user
+                            ) => {
+                                let profile =
+                                    null;
+
+                                try {
+                                    profile =
+                                        await getProviderProfile(
+                                            user.authId
+                                        );
+
+                                    console.log(
+                                        "PROVIDER PROFILE SUCCESS:",
+                                        user.authId,
+                                        profile
+                                    );
+
+                                    console.log(
+                                        "PROVIDER AVATAR:",
+                                        user.authId,
+                                        profile
+                                            ?.avatarUrl
+                                    );
+                                } catch (
+                                profileError
+                                ) {
+                                    console.error(
+                                        "PROVIDER PROFILE FAILED:",
+                                        user.authId,
+                                        profileError
+                                    );
+
+                                    console.error(
+                                        "PROVIDER PROFILE STATUS:",
+                                        profileError
+                                            ?.response
+                                            ?.status
+                                    );
+
+                                    console.error(
+                                        "PROVIDER PROFILE DATA:",
+                                        profileError
+                                            ?.response
+                                            ?.data
+                                    );
+                                }
+
+                                /*
+                                 * -----------------------------------------
+                                 * PROVIDER TABLE DTO
+                                 * -----------------------------------------
+                                 *
+                                 * Không lấy danh mục.
+                                 * Không lấy nhân sự.
+                                 *
+                                 * Các dữ liệu đó chỉ tải khi Admin mở
+                                 * trang chi tiết Provider.
+                                 */
+
+                                return {
+                                    authId:
+                                        user.authId,
+
+                                    profileId:
+                                        profile
+                                            ?.profileId ??
+                                        null,
+
+                                    id: `NCC${String(
+                                        user.authId
+                                    ).padStart(
+                                        2,
+                                        "0"
+                                    )}`,
+
+                                    /*
+                                     * Ưu tiên tên cửa hàng Provider.
+                                     *
+                                     * user.fullName chỉ fallback nếu API
+                                     * Provider Profile bị lỗi.
+                                     */
+                                    brandName:
+                                        profile
+                                            ?.shopName ||
+                                        user.fullName ||
+                                        "Chưa cập nhật",
+
+                                    /*
+                                     * Giữ owner để truyền sang detail,
+                                     * nhưng không render ở table.
+                                     */
+                                    ownerName:
+                                        profile
+                                            ?.ownerFullName ||
+                                        user.fullName ||
+                                        "Chưa cập nhật",
+
+                                    /*
+                                     * Email tài khoản owner.
+                                     */
+                                    email:
+                                        user.email ||
+                                        profile
+                                            ?.ownerEmail ||
+                                        "Chưa cập nhật",
+
+                                    /*
+                                     * Số điện thoại hiển thị ở table:
+                                     * ưu tiên số cửa hàng.
+                                     */
+                                    phone:
+                                        profile
+                                            ?.shopPhone ||
+                                        user.phone ||
+                                        profile
+                                            ?.ownerPhone ||
+                                        "Chưa cập nhật",
+
+                                    /*
+                                     * MÔ HÌNH KINH DOANH
+                                     */
+                                    type:
+                                        convertProviderType(
+                                            user.role
+                                        ),
+
+                                    /*
+                                     * QUAN TRỌNG:
+                                     *
+                                     * Avatar chỉ lấy từ Provider Profile.
+                                     *
+                                     * Không fallback sang avatar Auth User.
+                                     * Nếu Provider chưa có avatar thì
+                                     * ProviderAvatar sẽ hiển thị initials.
+                                     */
+                                    avatarUrl:
+                                        profile
+                                            ?.avatarUrl ||
+                                        "",
+
+                                    /*
+                                     * Cover giữ lại để khi chuyển detail
+                                     * có thể sử dụng ngay nếu cần.
+                                     */
+                                    coverUrl:
+                                        profile
+                                            ?.coverUrl ||
+                                        "",
+
+                                    /*
+                                     * Một số thông tin detail có thể dùng.
+                                     */
+                                    description:
+                                        profile
+                                            ?.description ||
+                                        "",
+
+                                    providerType:
+                                        profile
+                                            ?.providerType ||
+                                        null,
+
+                                    isOpen:
+                                        profile
+                                            ?.isOpen,
+
+                                    /*
+                                     * Ngày tham gia thuộc Auth User.
+                                     */
+                                    joinDate:
+                                        user.createdAt
+                                            ? new Date(
+                                                user.createdAt
+                                            ).toLocaleDateString(
+                                                "vi-VN"
+                                            )
+                                            : "Chưa cập nhật",
+
+                                    createdAt:
+                                        user.createdAt ||
+                                        null,
+
+                                    /*
+                                     * Trạng thái tài khoản Admin quản lý.
+                                     */
+                                    status:
+                                        convertStatus(
+                                            user.status
+                                        ),
+                                };
+                            }
+                        )
+                    );
+
+                console.log(
+                    "FINAL PROVIDERS:",
+                    result
+                );
+
+                setProviders(
+                    result
+                );
+            } catch (err) {
+                console.error(
+                    "LOAD PROVIDERS ERROR:",
+                    err
+                );
+
+                setProviders([]);
+
+                setError(
+                    err?.message ||
+                    "Không thể tải danh sách nhà cung cấp."
+                );
+            } finally {
+                setLoading(false);
+            }
+        }, []);
+
+    /*
+     * =====================================================
+     * INITIAL LOAD
+     * =====================================================
+     */
+
+    useEffect(() => {
+        loadProviders();
+    }, [loadProviders]);
+
+    /*
+     * =====================================================
+     * STATUS FILTER
+     * =====================================================
+     */
+
+    const statusOptions =
+        useMemo(() => {
+            const statuses = [
+                STATUS_ALL,
+                "Đang hoạt động",
+                "Tạm khóa",
+                "Khóa vĩnh viễn",
+            ];
+
+            return statuses.map(
+                (status) => ({
+                    value:
+                        status,
+
+                    label:
+                        status,
+
+                    count:
+                        status ===
+                            STATUS_ALL
+                            ? providers.length
+                            : providers.filter(
+                                (
+                                    provider
+                                ) =>
+                                    provider.status ===
+                                    status
+                            ).length,
+                })
+            );
+        }, [providers]);
+
+    /*
+     * =====================================================
+     * TYPE FILTER
+     * =====================================================
+     */
+
+    const typeOptions =
+        useMemo(
+            () => [
+                {
+                    value:
+                        TYPE_ALL,
+
+                    label:
+                        "Tất cả",
+
+                    count:
+                        providers.length,
+                },
+
+                {
+                    value:
+                        "Cá nhân",
+
+                    label:
+                        "Cá nhân",
+
+                    count:
+                        providers.filter(
+                            (
+                                provider
+                            ) =>
+                                provider.type ===
+                                "Cá nhân"
+                        ).length,
+                },
+
+                {
+                    value:
+                        "Tập thể",
+
+                    label:
+                        "Tập thể",
+
+                    count:
+                        providers.filter(
+                            (
+                                provider
+                            ) =>
+                                provider.type ===
+                                "Tập thể"
+                        ).length,
+                },
+            ],
+            [providers]
+        );
+
+    /*
+     * =====================================================
+     * FILTER PROVIDERS
+     * =====================================================
+     */
+
+    const filteredProviders =
+        useMemo(() => {
+            const search =
+                keyword
+                    .trim()
+                    .toLowerCase();
+
+            return providers.filter(
+                (
+                    provider
+                ) => {
+                    /*
+                     * STATUS
+                     */
+
+                    const statusMatch =
+                        selectedStatus ===
+                        STATUS_ALL ||
+                        provider.status ===
+                        selectedStatus;
+
+                    /*
+                     * BUSINESS MODEL
+                     */
+
+                    const typeMatch =
+                        selectedType ===
+                        TYPE_ALL ||
+                        provider.type ===
+                        selectedType;
+
+                    if (
+                        !statusMatch ||
+                        !typeMatch
+                    ) {
+                        return false;
+                    }
+
+                    /*
+                     * NO SEARCH KEYWORD
+                     */
+
+                    if (!search) {
+                        return true;
+                    }
+
+                    /*
+                     * SEARCH
+                     */
+
+                    const searchableText =
+                        [
+                            provider.id,
+                            provider.brandName,
+                            provider.email,
+                            provider.phone,
+                            provider.type,
+                        ]
+                            .filter(
+                                Boolean
+                            )
+                            .join(" ")
+                            .toLowerCase();
+
+                    return searchableText.includes(
+                        search
+                    );
+                }
+            );
+        }, [
+            providers,
+            keyword,
+            selectedStatus,
+            selectedType,
+        ]);
+
+    /*
+     * =====================================================
+     * SUMMARY
+     * =====================================================
+     */
+
+    const activeCount =
+        useMemo(
+            () =>
+                providers.filter(
+                    (
+                        provider
+                    ) =>
+                        provider.status ===
+                        "Đang hoạt động"
+                ).length,
+            [providers]
+        );
+
+    const individualCount =
+        useMemo(
+            () =>
+                providers.filter(
+                    (
+                        provider
+                    ) =>
+                        provider.type ===
+                        "Cá nhân"
+                ).length,
+            [providers]
+        );
+
+    const organizationCount =
+        useMemo(
+            () =>
+                providers.filter(
+                    (
+                        provider
+                    ) =>
+                        provider.type ===
+                        "Tập thể"
+                ).length,
+            [providers]
+        );
+
+    /*
+     * =====================================================
+     * RESET FILTER
+     * =====================================================
+     */
+
+    const handleReset = () => {
+        setKeyword("");
+
+        setSelectedStatus(
+            STATUS_ALL
+        );
+
+        setSelectedType(
+            TYPE_ALL
+        );
+    };
+
+    /*
+     * =====================================================
+     * VIEW PROVIDER
+     * =====================================================
+     */
+
+    const handleView = (
+        provider
+    ) => {
+        if (!provider) {
+            return;
+        }
+
+        /*
+         * Route detail hiện tại dùng Provider Profile ID.
+         *
+         * Nếu API profile lỗi mới fallback authId.
+         */
+        const providerId =
+            provider.profileId ??
+            provider.authId;
+
+        if (!providerId) {
+            return;
+        }
+
+        navigate(
+            `/admin/business/providers/${providerId}`,
+            {
+                state: {
+                    provider,
+                },
+            }
+        );
+    };
+
+    /*
+     * =====================================================
+     * RENDER
+     * =====================================================
+     */
+
     return (
-        <div className="min-h-full bg-background">
-            {/* Page heading */}
-            <div className="mb-5">
-                <div className="flex items-center justify-between gap-4">
-                    <div>
-                        <h1 className="text-2xl font-semibold tracking-tight text-text">
-                            Nhà cung cấp
-                        </h1>
+        <div className="min-h-full w-full px-3 text-slate-900 md:px-4 xl:px-5">
+            <div className="mx-auto max-w-[1600px] space-y-2">
+                {/* =========================================
+                    PAGE HEADER
+                ========================================== */}
 
-                        <p className="mt-1 text-sm text-text-secondary">
-                            Quản lý và theo dõi các nhà cung cấp
-                            đang hoạt động trên Ocean.
-                        </p>
-                    </div>
-
-                    <div className="text-sm text-text-secondary">
-                        {filteredProviders.length} kết quả
-                    </div>
-                </div>
-            </div>
-
-            {/* Main content */}
-            <div className="overflow-hidden rounded-xl border border-border bg-white">
-                <ProviderListToolbar
-                    keyword={keyword}
-                    onKeywordChange={setKeyword}
-                    selectedProvince={selectedProvince}
-                    selectedWard={selectedWard}
-                    provinces={provinces}
-                    wards={availableWards}
-                    onProvinceChange={(value) => {
-                        setSelectedProvince(value);
-                        setSelectedWard("ALL");
-                    }}
-                    onWardChange={setSelectedWard}
-                    onReset={resetFilters}
+                <ProviderPageHeader
+                    totalProviders={
+                        providers.length
+                    }
+                    activeProviders={
+                        activeCount
+                    }
+                    individualCount={
+                        individualCount
+                    }
+                    organizationCount={
+                        organizationCount
+                    }
+                    loading={
+                        loading
+                    }
+                    onRefresh={
+                        loadProviders
+                    }
                 />
+
+                {/* =========================================
+                    FILTER
+                ========================================== */}
 
                 <ProviderFilterBar
-                    activeFilter={activeFilter}
-                    onChange={setActiveFilter}
-                    getFilterCount={getFilterCount}
+                    keyword={
+                        keyword
+                    }
+                    selectedStatus={
+                        selectedStatus
+                    }
+                    selectedType={
+                        selectedType
+                    }
+                    statusOptions={
+                        statusOptions
+                    }
+                    typeOptions={
+                        typeOptions
+                    }
+                    resultCount={
+                        filteredProviders.length
+                    }
+                    onKeywordChange={
+                        setKeyword
+                    }
+                    onStatusChange={
+                        setSelectedStatus
+                    }
+                    onTypeChange={
+                        setSelectedType
+                    }
+                    onReset={
+                        handleReset
+                    }
                 />
-            </div>
 
-            {/* Result */}
-            <div className="mt-4">
-                {filteredProviders.length === 0 ? (
-                    <AdminEmptyState
-                        title="Không tìm thấy nhà cung cấp"
-                        description="Không có nhà cung cấp phù hợp với từ khóa hoặc bộ lọc hiện tại."
-                        actionLabel="Xóa bộ lọc"
-                        onPressAction={resetFilters}
-                        compact
-                    />
-                ) : (
-                    <ProviderListTable
-                        providers={filteredProviders}
-                        onProviderClick={(provider) =>
-                            navigate(
-                                `/admin/business/providers/${provider.providerId}`,
-                                { state: { provider } },
-                            )
-                        }
-                    />
-                )}
+                {/* =========================================
+                    TABLE
+                ========================================== */}
+
+                <ProviderTable
+                    providers={
+                        filteredProviders
+                    }
+                    loading={
+                        loading
+                    }
+                    error={
+                        error
+                    }
+                    onRetry={
+                        loadProviders
+                    }
+                    onView={
+                        handleView
+                    }
+                />
             </div>
         </div>
     );
-}
+};
+
+export default ProvidersPage;

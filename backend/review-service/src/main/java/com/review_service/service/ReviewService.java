@@ -12,6 +12,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -60,7 +61,8 @@ public class ReviewService {
     private final ServiceClient serviceClient;
     private final ProviderClient providerClient;
 
-    private final String uploadDir = "uploads/reviews";
+    @Value("${app.upload.review-dir:uploads/reviews}")
+    private String reviewUploadDir;
 
     @Transactional
     public ReviewResponseDTO createReview(
@@ -224,7 +226,10 @@ public class ReviewService {
         }
     }
 
-    private List<String> saveReviewImages(Review review, List<MultipartFile> images) {
+    private List<String> saveReviewImages(
+            Review review,
+            List<MultipartFile> images) {
+
         List<String> imageUrls = new ArrayList<>();
 
         if (images == null || images.isEmpty()) {
@@ -232,13 +237,15 @@ public class ReviewService {
         }
 
         try {
-            Files.createDirectories(Paths.get(uploadDir));
+            Path uploadPath = Paths.get(reviewUploadDir);
+            Files.createDirectories(uploadPath);
 
             int order = 0;
 
             for (MultipartFile file : images) {
-                if (file == null || file.isEmpty())
+                if (file == null || file.isEmpty()) {
                     continue;
+                }
 
                 String original = file.getOriginalFilename();
                 String ext = "";
@@ -248,14 +255,24 @@ public class ReviewService {
                 }
 
                 String filename = UUID.randomUUID() + ext;
-                Path path = Paths.get(uploadDir, filename);
 
-                Files.copy(file.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
-                System.out.println("REVIEW IMAGE SAVED PATH = " + path.toAbsolutePath());
-                System.out.println("REVIEW IMAGE EXISTS = " + Files.exists(path));
-                System.out.println("REVIEW IMAGE URL = " + "/uploads/reviews/" + filename);
+                Path path = uploadPath.resolve(filename);
+
+                Files.copy(
+                        file.getInputStream(),
+                        path,
+                        StandardCopyOption.REPLACE_EXISTING);
+
+                System.out.println(
+                        "REVIEW IMAGE SAVED PATH = " + path.toAbsolutePath());
+                System.out.println(
+                        "REVIEW IMAGE EXISTS = " + Files.exists(path));
 
                 String imageUrl = "/uploads/reviews/" + filename;
+
+                System.out.println(
+                        "REVIEW IMAGE URL = " + imageUrl);
+
                 imageUrls.add(imageUrl);
 
                 ReviewImage reviewImage = ReviewImage.builder()
@@ -271,7 +288,9 @@ public class ReviewService {
             return imageUrls;
 
         } catch (Exception e) {
-            throw new RuntimeException("Upload ảnh đánh giá thất bại", e);
+            throw new RuntimeException(
+                    "Upload ảnh đánh giá thất bại",
+                    e);
         }
     }
 
@@ -443,9 +462,14 @@ public class ReviewService {
     }
 
     private void deleteUploadedReviewImages(List<String> imageUrls) {
+
         if (imageUrls == null || imageUrls.isEmpty()) {
             return;
         }
+
+        Path baseDir = Paths.get(reviewUploadDir)
+                .toAbsolutePath()
+                .normalize();
 
         for (String imageUrl : imageUrls) {
             try {
@@ -453,15 +477,28 @@ public class ReviewService {
                     continue;
                 }
 
-                String relativePath = imageUrl.startsWith("/")
-                        ? imageUrl.substring(1)
-                        : imageUrl;
+                String relativePath = imageUrl;
 
-                Path path = Paths.get(relativePath);
+                String prefix = "/uploads/reviews/";
+
+                if (relativePath.startsWith(prefix)) {
+                    relativePath = relativePath.substring(prefix.length());
+                }
+
+                Path path = baseDir
+                        .resolve(relativePath)
+                        .normalize();
+
+                if (!path.startsWith(baseDir)) {
+                    throw new RuntimeException(
+                            "Đường dẫn file review không hợp lệ");
+                }
 
                 Files.deleteIfExists(path);
+
             } catch (Exception e) {
-                System.err.println("Không thể xóa ảnh review: " + imageUrl);
+                System.err.println(
+                        "Không thể xóa ảnh review: " + imageUrl);
             }
         }
     }

@@ -1,57 +1,49 @@
 package com.complaint_service.service;
 
-import com.common_security.jwt.JwtUser;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 
-import com.complaint_service.client.BookingClient;
-import com.complaint_service.client.ProviderClient;
-import com.complaint_service.client.AuthClient;
-
-import com.complaint_service.dto.BookingInfoResponse;
-import com.complaint_service.dto.ComplaintResponse;
-import com.complaint_service.dto.CreateComplaintRequest;
-import com.complaint_service.dto.ComplaintEvidenceResponse;
-import com.complaint_service.dto.ProviderProfileResponse;
-import com.complaint_service.dto.CreateComplaintResponseRequest;
-import com.complaint_service.dto.ComplaintResponseResponse;
-import com.complaint_service.dto.ComplaintReplyEvidenceResponse;
-import com.complaint_service.dto.ComplaintBookingCheckResponse;
-import com.complaint_service.dto.UserInfoResponse;
-
-import com.complaint_service.entity.Complaint;
-import com.complaint_service.entity.ComplaintStatusHistory;
-import com.complaint_service.entity.ComplaintEvidence;
-import com.complaint_service.entity.ComplaintReply;
-import com.complaint_service.entity.ComplaintReplyEvidence;
-
-
-import com.complaint_service.enums.ComplaintStatus;
-import com.complaint_service.enums.EvidenceType;
-
-import com.complaint_service.repository.ComplaintEvidenceRepository;
-import com.complaint_service.repository.ComplaintRepository;
-import com.complaint_service.repository.ComplaintStatusHistoryRepository;
-import com.complaint_service.repository.ComplaintResponseRepository;
-import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
-
-import lombok.RequiredArgsConstructor;
-
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
-import java.io.IOException;
+import com.common_security.jwt.JwtUser;
+import com.complaint_service.client.AuthClient;
+import com.complaint_service.client.BookingClient;
+import com.complaint_service.client.ProviderClient;
+import com.complaint_service.dto.BookingInfoResponse;
+import com.complaint_service.dto.ComplaintBookingCheckResponse;
+import com.complaint_service.dto.ComplaintEvidenceResponse;
+import com.complaint_service.dto.ComplaintReplyEvidenceResponse;
+import com.complaint_service.dto.ComplaintResponse;
+import com.complaint_service.dto.ComplaintResponseResponse;
+import com.complaint_service.dto.CreateComplaintRequest;
+import com.complaint_service.dto.CreateComplaintResponseRequest;
+import com.complaint_service.dto.ProviderProfileResponse;
+import com.complaint_service.dto.UserInfoResponse;
+import com.complaint_service.entity.Complaint;
+import com.complaint_service.entity.ComplaintEvidence;
+import com.complaint_service.entity.ComplaintReply;
+import com.complaint_service.entity.ComplaintReplyEvidence;
+import com.complaint_service.entity.ComplaintStatusHistory;
+import com.complaint_service.enums.ComplaintStatus;
+import com.complaint_service.enums.EvidenceType;
+import com.complaint_service.repository.ComplaintEvidenceRepository;
+import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
+import com.complaint_service.repository.ComplaintRepository;
+import com.complaint_service.repository.ComplaintResponseRepository;
+import com.complaint_service.repository.ComplaintStatusHistoryRepository;
 
-import java.time.LocalDateTime;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
-
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -67,6 +59,9 @@ public class ComplaintService {
     private final AuthClient authClient;
     private static final long COMPLAINT_LIMIT_HOURS = 48;
 
+    @Value("${app.upload.complaint-dir:uploads/complaints}")
+    private String complaintUploadDir;
+
     @Transactional
     public ComplaintResponse createComplaint(CreateComplaintRequest request) {
 
@@ -74,8 +69,7 @@ public class ComplaintService {
 
         Long customerId = jwtUser.authId();
 
-        BookingInfoResponse booking =
-                bookingClient.getBookingById(request.getBookingId());
+        BookingInfoResponse booking = bookingClient.getBookingById(request.getBookingId());
 
         validateCreateComplaint(request, booking, customerId);
 
@@ -107,7 +101,6 @@ public class ComplaintService {
         return toResponse(savedComplaint);
     }
 
-
     @Transactional
     public List<ComplaintEvidenceResponse> uploadEvidences(
             Long complaintId,
@@ -131,7 +124,9 @@ public class ComplaintService {
 
         List<ComplaintEvidenceResponse> responses = new ArrayList<>();
 
-        String uploadDirPath = "uploads/complaints/" + complaintId;
+        String uploadDirPath = Path.of(
+                complaintUploadDir,
+                String.valueOf(complaintId)).toString();
         File uploadDir = new File(uploadDirPath);
 
         if (!uploadDir.exists()) {
@@ -163,8 +158,7 @@ public class ComplaintService {
                 Files.copy(
                         file.getInputStream(),
                         destinationPath,
-                        StandardCopyOption.REPLACE_EXISTING
-                );
+                        StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
                 e.printStackTrace();
                 throw new RuntimeException("Upload file thất bại: " + originalFilename);
@@ -205,8 +199,7 @@ public class ComplaintService {
         JwtUser jwtUser = getCurrentUser();
         Long providerUserId = jwtUser.authId();
 
-        ProviderProfileResponse providerProfile =
-                providerClient.getProviderProfileByUserId(providerUserId);
+        ProviderProfileResponse providerProfile = providerClient.getProviderProfileByUserId(providerUserId);
 
         if (providerProfile == null || providerProfile.getProfileId() == null) {
             throw new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp");
@@ -217,8 +210,7 @@ public class ComplaintService {
         return complaintRepository
                 .findByProviderIdAndStatusNotOrderByCreatedAtDesc(
                         providerProfileId,
-                        ComplaintStatus.CANCELLED
-                )
+                        ComplaintStatus.CANCELLED)
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -233,8 +225,7 @@ public class ComplaintService {
         return complaintRepository
                 .findByStaffUserIdAndStatusNotOrderByCreatedAtDesc(
                         staffUserId,
-                        ComplaintStatus.CANCELLED
-                )
+                        ComplaintStatus.CANCELLED)
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -304,8 +295,7 @@ public class ComplaintService {
                         ComplaintBookingCheckResponse.builder()
                                 .hasComplaint(false)
                                 .complaintId(null)
-                                .build()
-                );
+                                .build());
     }
 
     @Transactional
@@ -335,7 +325,7 @@ public class ComplaintService {
                 .build();
 
         ComplaintReply savedResponse = complaintResponseRepository.save(response);
-        
+
         ComplaintStatus oldStatus = complaint.getStatus();
 
         complaint.setStatus(ComplaintStatus.UNDER_REVIEW);
@@ -384,7 +374,11 @@ public class ComplaintService {
 
         List<ComplaintReplyEvidenceResponse> responses = new ArrayList<>();
 
-        String uploadDirPath = "uploads/complaints/" + complaintId + "/responses/" + responseId;
+        String uploadDirPath = Path.of(
+                complaintUploadDir,
+                String.valueOf(complaintId),
+                "responses",
+                String.valueOf(responseId)).toString();
         File uploadDir = new File(uploadDirPath);
 
         if (!uploadDir.exists()) {
@@ -416,8 +410,7 @@ public class ComplaintService {
                 Files.copy(
                         file.getInputStream(),
                         destinationPath,
-                        StandardCopyOption.REPLACE_EXISTING
-                );
+                        StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException e) {
                 throw new RuntimeException("Upload file thất bại: " + originalFilename);
             }
@@ -487,9 +480,8 @@ public class ComplaintService {
             throw new RuntimeException("Bạn không phải nhân viên được giao trong booking này");
         }
 
-        ProviderProfileResponse provider =
-                providerClient.getProviderProfileById(
-                        complaint.getProviderId());
+        ProviderProfileResponse provider = providerClient.getProviderProfileById(
+                complaint.getProviderId());
 
         if (provider == null || provider.getProviderType() == null) {
             throw new RuntimeException("Không xác định được loại nhà cung cấp");
@@ -515,8 +507,7 @@ public class ComplaintService {
             Long responderId,
             String responderRole) {
 
-        ProviderProfileResponse provider =
-                providerClient.getProviderProfileByUserId(responderId);
+        ProviderProfileResponse provider = providerClient.getProviderProfileByUserId(responderId);
 
         if (provider == null || provider.getProfileId() == null) {
             throw new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp");
@@ -586,38 +577,35 @@ public class ComplaintService {
 
     private ComplaintResponse toResponse(Complaint complaint) {
 
-        List<ComplaintEvidenceResponse> evidences =
-                complaintEvidenceRepository
-                        .findByComplaintId(complaint.getComplaintId())
-                        .stream()
-                        .map(this::toEvidenceResponse)
-                        .toList();
+        List<ComplaintEvidenceResponse> evidences = complaintEvidenceRepository
+                .findByComplaintId(complaint.getComplaintId())
+                .stream()
+                .map(this::toEvidenceResponse)
+                .toList();
 
-        List<ComplaintResponseResponse> responses =
-                complaintResponseRepository
-                        .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaint.getComplaintId())
-                        .stream()
-                        .map(reply -> {
+        List<ComplaintResponseResponse> responses = complaintResponseRepository
+                .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaint.getComplaintId())
+                .stream()
+                .map(reply -> {
 
-                            List<ComplaintReplyEvidenceResponse> replyEvidences =
-                                    complaintReplyEvidenceRepository
-                                            .findByComplaintReply_ResponseIdOrderByUploadedAtAsc(
-                                                    reply.getResponseId())
-                                            .stream()
-                                            .map(this::toReplyEvidenceResponse)
-                                            .toList();
+                    List<ComplaintReplyEvidenceResponse> replyEvidences = complaintReplyEvidenceRepository
+                            .findByComplaintReply_ResponseIdOrderByUploadedAtAsc(
+                                    reply.getResponseId())
+                            .stream()
+                            .map(this::toReplyEvidenceResponse)
+                            .toList();
 
-                            return ComplaintResponseResponse.builder()
-                                    .responseId(reply.getResponseId())
-                                    .complaintId(reply.getComplaint().getComplaintId())
-                                    .responderId(reply.getResponderId())
-                                    .responderRole(reply.getResponderRole())
-                                    .message(reply.getMessage())
-                                    .createdAt(reply.getCreatedAt())
-                                    .evidences(replyEvidences)
-                                    .build();
-                        })
-                        .toList();
+                    return ComplaintResponseResponse.builder()
+                            .responseId(reply.getResponseId())
+                            .complaintId(reply.getComplaint().getComplaintId())
+                            .responderId(reply.getResponderId())
+                            .responderRole(reply.getResponderRole())
+                            .message(reply.getMessage())
+                            .createdAt(reply.getCreatedAt())
+                            .evidences(replyEvidences)
+                            .build();
+                })
+                .toList();
 
         UserInfoResponse customer = null;
 
@@ -631,33 +619,31 @@ public class ComplaintService {
         }
 
         return ComplaintResponse.builder()
-            .complaintId(complaint.getComplaintId())
-            .bookingId(complaint.getBookingId())
+                .complaintId(complaint.getComplaintId())
+                .bookingId(complaint.getBookingId())
 
-            .customerId(complaint.getCustomerId())
-            .customerName(
-                    customer != null && customer.getFullName() != null
-                            ? customer.getFullName()
-                            : "Khách hàng #" + complaint.getCustomerId())
-            .customerAvatarUrl(
-                    customer != null
-                            ? customer.getAvatarUrl()
-                            : null)
+                .customerId(complaint.getCustomerId())
+                .customerName(
+                        customer != null && customer.getFullName() != null
+                                ? customer.getFullName()
+                                : "Khách hàng #" + complaint.getCustomerId())
+                .customerAvatarUrl(
+                        customer != null
+                                ? customer.getAvatarUrl()
+                                : null)
 
-            .providerId(complaint.getProviderId())
+                .providerId(complaint.getProviderId())
 
-            .complaintType(complaint.getComplaintType())
-            .title(complaint.getTitle())
-            .description(complaint.getDescription())
-            .status(complaint.getStatus())
-            .priority(complaint.getPriority())
-            .createdAt(complaint.getCreatedAt())
-            .evidences(evidences)
-            .responses(responses)
-            .build();
+                .complaintType(complaint.getComplaintType())
+                .title(complaint.getTitle())
+                .description(complaint.getDescription())
+                .status(complaint.getStatus())
+                .priority(complaint.getPriority())
+                .createdAt(complaint.getCreatedAt())
+                .evidences(evidences)
+                .responses(responses)
+                .build();
     }
-
-    
 
     private EvidenceType detectEvidenceType(String contentType) {
         if (contentType == null) {
@@ -689,8 +675,7 @@ public class ComplaintService {
                 "image/webp",
                 "image/jpg",
                 "video/mp4",
-                "application/pdf"
-        );
+                "application/pdf");
 
         if (!allowedTypes.contains(contentType)) {
             throw new RuntimeException(

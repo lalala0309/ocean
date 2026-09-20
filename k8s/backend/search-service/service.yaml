@@ -6,8 +6,11 @@ metadata:
 spec:
   selector:
     app: search-service
+
   ports:
-    - protocol: TCP
+    - name: http
+      protocol: TCP
       port: 8084
       targetPort: 8084
+
   type: ClusterIP

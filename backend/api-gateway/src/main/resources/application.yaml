@@ -3,6 +3,9 @@ server:
   address: 0.0.0.0
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: api-gateway
 
@@ -56,23 +59,22 @@ spring:
           predicates:
             - Path=/uploads/providers/**
 
-        - id: service-service
+        - id: service-categories
           uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/api/service-categories/**,/api/admin/service-categories/**
 
-        - id: service-service
+        - id: services
           uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/api/services/**
 
-        - id: service-service
+        - id: service-package-discounts
           uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/api/service-package-discounts/**
 
-
-        - id: service-service
+        - id: service-packages
           uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/api/service-packages/**
@@ -112,7 +114,7 @@ spring:
           predicates:
             - Path=/api/payments/**,/api/payment-refunds/**
 
-        - id: booking-upload
+        - id: booking-proof-upload
           uri: lb://BOOKING-SERVICE
           predicates:
             - Path=/uploads/booking-proofs/**
@@ -189,7 +191,7 @@ eureka:
     register-with-eureka: true
     fetch-registry: true
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
   instance:
     prefer-ip-address: true

@@ -1,4 +1,4 @@
-import apiClient from "./ApiClient";
+import apiClient from "./apiClient";
 
 export const getAllProvinces = async () => {
     const response = await apiClient.get(

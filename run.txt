@@ -26,3 +26,21 @@ npm install leaflet react-leaflet
 mvn clean package -DskipTests
 java -Xms128m -Xmx384m -XX:MaxMetaspaceSize=192m -jar target/auth-service.jar
 java -Xms64m -Xmx128m -XX:MaxMetaspaceSize=192m -jar target\auth-service-0.0.1-SNAPSHOT.jar
+
+Build image
+docker build -t discovery-server:v1 .
+
+Run container
+docker run -d --name ocean-discovery-test -p 8761:8761 discovery-server:v1
+
+Dừng container
+docker stop ocean-discovery-test
+
+Xoá container
+docker rm ocean-discovery-test
+
+Gắn tên image theo Docker Hub
+docker tag discovery-server:v1 kietm16a4/discovery-server:v1
+
+Đẩy image lên Docker Hub
+docker push kietm16a4/discovery-server:v1

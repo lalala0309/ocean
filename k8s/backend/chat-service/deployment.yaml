@@ -5,6 +5,8 @@ metadata:
   namespace: ocean
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: chat-service
@@ -15,13 +17,25 @@ spec:
     spec:
       containers:
         - name: chat-service
-          image: <dockerhub-user>/chat-service:v1
+          image: kietm16a4/chat-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8090
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: chat-service-secret
+          env:
+            - name: CHAT_UPLOAD_DIR
+              value: /app/uploads/chat/images
+          volumeMounts:
+            - name: chat-uploads
+              mountPath: /app/uploads
+      volumes:
+        - name: chat-uploads
+          persistentVolumeClaim:
+            claimName: chat-uploads-pvc
           resources:
             requests:
               cpu: "100m"

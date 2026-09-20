@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: provider-uploads-pvc
+  namespace: ocean
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual
+  volumeName: provider-uploads-pv
+  resources:
+    requests:
+      storage: 2Gi

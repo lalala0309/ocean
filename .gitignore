@@ -1,0 +1,6 @@
+backend/auth-service/.env
+k8s/backend/auth-service/secret.yaml
+target/
+node_modules/
+.vscode/
+.idea/

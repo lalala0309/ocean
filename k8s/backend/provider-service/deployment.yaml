@@ -1,31 +1,53 @@
 apiVersion: apps/v1
 kind: Deployment
+
 metadata:
   name: provider-service
   namespace: ocean
+
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
+
   selector:
     matchLabels:
       app: provider-service
+
   template:
     metadata:
       labels:
         app: provider-service
+
     spec:
       containers:
         - name: provider-service
-          image: <dockerhub-user>/provider-service:v1
+
+          image: kietm16a4/provider-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8083
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: provider-service-secret
+          volumeMounts:
+            - name: provider-uploads
+              mountPath: /app/uploads
+
           resources:
             requests:
               cpu: "100m"
               memory: "256Mi"
+
             limits:
               cpu: "500m"
               memory: "768Mi"
+      volumes:
+        - name: provider-uploads
+          persistentVolumeClaim:
+            claimName: provider-uploads-pvc

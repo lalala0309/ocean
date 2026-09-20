@@ -5,23 +5,32 @@ metadata:
   namespace: ocean
 spec:
   replicas: 1
+
   selector:
     matchLabels:
       app: search-service
+
   template:
     metadata:
       labels:
         app: search-service
+
     spec:
       containers:
         - name: search-service
-          image: <dockerhub-user>/search-service:v1
+          image: kietm16a4/search-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8084
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: search-service-secret
+
           resources:
             requests:
               cpu: "100m"

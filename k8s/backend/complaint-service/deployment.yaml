@@ -3,29 +3,55 @@ kind: Deployment
 metadata:
   name: complaint-service
   namespace: ocean
+
 spec:
   replicas: 1
+
+  strategy:
+    type: Recreate
+
   selector:
     matchLabels:
       app: complaint-service
+
   template:
     metadata:
       labels:
         app: complaint-service
+
     spec:
       containers:
         - name: complaint-service
-          image: <dockerhub-user>/complaint-service:v1
+          image: kietm16a4/complaint-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8088
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: complaint-service-secret
+
+          env:
+            - name: COMPLAINT_UPLOAD_DIR
+              value: "/app/uploads/complaints"
+
           resources:
             requests:
               cpu: "100m"
               memory: "256Mi"
             limits:
               cpu: "500m"
-              memory: "768Mi"
+              memory: "512Mi"
+
+          volumeMounts:
+            - name: complaint-uploads
+              mountPath: /app/uploads/complaints
+
+      volumes:
+        - name: complaint-uploads
+          persistentVolumeClaim:
+            claimName: complaint-uploads-pvc

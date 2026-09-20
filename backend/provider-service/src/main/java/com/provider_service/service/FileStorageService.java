@@ -7,13 +7,19 @@ import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class FileStorageService {
 
-    private final Path uploadRoot = Paths.get("uploads/providers/registration");
+    private final Path uploadRoot;
+
+    public FileStorageService(
+            @Value("${app.upload.provider-registration-dir:uploads/providers/registration}") String uploadRoot) {
+        this.uploadRoot = Paths.get(uploadRoot);
+    }
 
     public String saveFile(MultipartFile file, String folderName) {
         if (file == null || file.isEmpty()) {
@@ -37,8 +43,7 @@ public class FileStorageService {
             Files.copy(
                     file.getInputStream(),
                     filePath,
-                    StandardCopyOption.REPLACE_EXISTING
-            );
+                    StandardCopyOption.REPLACE_EXISTING);
 
             return "/uploads/providers/registration/" + folderName + "/" + fileName;
 

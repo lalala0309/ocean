@@ -15,13 +15,15 @@ spec:
     spec:
       containers:
         - name: chatbot-service
-          image: <dockerhub-user>/chatbot-service:v1
+          image: kietm16a4/chatbot-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8093
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: chatbot-service-secret
           resources:
             requests:
               cpu: "100m"

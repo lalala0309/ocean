@@ -2,24 +2,23 @@ server:
   port: 8081
   address: 0.0.0.0
 
-jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000  # 24 hours
-
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: AUTH-SERVICE
 
   datasource:
-    url: jdbc:mysql://localhost:3306/auth_db
-    username: root
-    password: 123456
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   mail:
     host: smtp.gmail.com
     port: 587
-    username: ${MAIL_USERNAME:huynhhoangtram2004@gmail.com}
-    password: ${MAIL_PASSWORD:qmqloyylrjaizsci}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
 
     properties:
       mail:
@@ -39,30 +38,35 @@ spring:
       max-request-size: 2MB
 
   security:
-      oauth2:
-        client:
-          registration:
-            google:
-              client-id: ${GOOGLE_CLIENT_ID:1095615522218-naods49mrsltcd1heif7vrg3me8l7vt9.apps.googleusercontent.com}
-              client-secret: ${GOOGLE_CLIENT_SECRET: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}
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: 86400000
+
 logging:
   level:
     org.springframework.security: DEBUG
 
 app:
   upload:
-    customer-avatar-dir: uploads/customers/avatars
-    customer-cover-dir: uploads/customers/covers
-    employee-avatar-dir: uploads/employees/avatars
+    customer-avatar-dir: ${CUSTOMER_AVATAR_DIR:uploads/customers/avatars}
+    customer-cover-dir: ${CUSTOMER_COVER_DIR:uploads/customers/covers}
+    employee-avatar-dir: ${EMPLOYEE_AVATAR_DIR:uploads/employees/avatars}
+    employee-cover-dir: ${EMPLOYEE_COVER_DIR:uploads/employees/covers}
 
 eureka:
   client:
     register-with-eureka: true
     fetch-registry: true
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL}
 
   instance:
     prefer-ip-address: true
-    # ip-address: 172.20.10.7
     instance-id: ${spring.application.name}:${server.port}

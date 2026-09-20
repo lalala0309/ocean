@@ -35,8 +35,8 @@ const AdminLayout = () => {
                     }
                 />
 
-                <main className="min-w-0 flex-1 overflow-y-auto bg-beige">
-                    <div className="min-h-full p-4 md:p-5">
+                <main className="min-w-0 flex-1 overflow-y-auto bg-[#FAF8F6]">
+                    <div className="min-h-full p-1">
                         <Outlet />
                     </div>
                 </main>

@@ -8,11 +8,16 @@ import java.nio.file.StandardCopyOption;
 
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class FileUploadService {
 
-    private final String UPLOAD_DIR = "uploads/services/";
+    private final String uploadDir;
+
+    public FileUploadService(@Value("${app.upload.service-dir:uploads/services}") String uploadDir) {
+        this.uploadDir = uploadDir;
+    }
 
     /**
      * Upload ảnh bìa: authId_categoryId_serviceId.ext
@@ -44,10 +49,10 @@ public class FileUploadService {
     }
 
     private String saveToDir(MultipartFile file, String fileName) throws Exception {
-        File dir = new File(UPLOAD_DIR);
+        File dir = new File(uploadDir);
         if (!dir.exists())
             dir.mkdirs();
-        Path path = Paths.get(UPLOAD_DIR, fileName);
+        Path path = Paths.get(uploadDir, fileName);
         Files.copy(file.getInputStream(), path, StandardCopyOption.REPLACE_EXISTING);
         return "/uploads/services/" + fileName;
     }

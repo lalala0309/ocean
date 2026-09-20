@@ -3,11 +3,14 @@ kind: Service
 metadata:
   name: area-service
   namespace: ocean
+
 spec:
   selector:
     app: area-service
+
   ports:
     - protocol: TCP
       port: 8086
       targetPort: 8086
+
   type: ClusterIP

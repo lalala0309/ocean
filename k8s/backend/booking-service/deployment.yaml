@@ -3,25 +3,44 @@ kind: Deployment
 metadata:
   name: booking-service
   namespace: ocean
+
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
+
   selector:
     matchLabels:
       app: booking-service
+
   template:
     metadata:
       labels:
         app: booking-service
+
     spec:
       containers:
         - name: booking-service
-          image: <dockerhub-user>/booking-service:v1
+          image: kietm16a4/booking-service:v1
           imagePullPolicy: Always
+
           ports:
             - containerPort: 8087
+
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+
+            - secretRef:
+                name: booking-service-secret
+
+          env:
+            - name: GATEWAY_URL
+              value: "http://api-gateway:8080"
+          volumeMounts:
+            - name: booking-uploads
+              mountPath: /app/uploads
+
           resources:
             requests:
               cpu: "100m"
@@ -29,3 +48,7 @@ spec:
             limits:
               cpu: "500m"
               memory: "768Mi"
+      volumes:
+        - name: booking-uploads
+          persistentVolumeClaim:
+            claimName: booking-uploads-pvc

@@ -1,11 +1,11 @@
 server:
   port: 8087
-
-jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+  address: 0.0.0.0
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: BOOKING-SERVICE
 
@@ -21,9 +21,9 @@ spring:
         - file:./
 
   datasource:
-    url: jdbc:mysql://localhost:3306/booking_db
-    username: root
-    password: 123456
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   jpa:
     hibernate:
@@ -34,19 +34,29 @@ spring:
     restart:
       enabled: false
 
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: 86400000
+
 services:
-  gateway-url: http://localhost:8080
+  gateway-url: ${GATEWAY_URL}
 
 eureka:
   client:
-    service-url:
-      defaultZone: http://localhost:8761/eureka/
     register-with-eureka: true
     fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_URL}
 
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
 
 internal:
-  service-key: ${INTERNAL_SERVICE_KEY:ocean-booking-call-secret-2026}
+  service-key: ${INTERNAL_SERVICE_KEY}
+
+app:
+  upload:
+    completion-dir: ${BOOKING_COMPLETION_UPLOAD_DIR:uploads/bookings/completions}
+    proof-dir: ${BOOKING_PROOF_UPLOAD_DIR:uploads/booking-proofs}
+    completed-dir: ${BOOKING_COMPLETED_UPLOAD_DIR:uploads/booking-completions}

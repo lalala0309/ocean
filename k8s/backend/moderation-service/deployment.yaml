@@ -15,13 +15,15 @@ spec:
     spec:
       containers:
         - name: moderation-service
-          image: <dockerhub-user>/moderation-service:v1
+          image: kietm16a4/moderation-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8089
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: moderation-service-secret
           resources:
             requests:
               cpu: "100m"

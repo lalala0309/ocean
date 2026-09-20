@@ -19,12 +19,12 @@ import {
 } from "react-leaflet";
 
 import { getTrackingInit } from "../../api/MapTrackingApi";
-import { getRouteFromOSRM } from "../../api/OsrmApi";
 import {
     connectMapSocket,
     disconnectMapSocket,
     sendGpsLocation,
-} from "../../api/mapTrackingSocket";
+} from "../../api/MapTrackingSocket";
+import { getRouteFromOSRM } from "../../api/OsrmApi";
 
 const GPS_SEND_INTERVAL_MS = 1000;
 const MIN_DISTANCE_TO_SEND_METERS = 3;

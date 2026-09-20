@@ -15,13 +15,20 @@ spec:
     spec:
       containers:
         - name: map-service
-          image: <dockerhub-user>/map-service:v1
+          image: kietm16a4/map-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8092
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: map-service-secret
+          env:
+            - name: REDIS_HOST
+              value: redis
+            - name: REDIS_PORT
+              value: "6379"
           resources:
             requests:
               cpu: "100m"

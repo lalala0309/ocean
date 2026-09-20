@@ -15,13 +15,15 @@ spec:
     spec:
       containers:
         - name: favorite-service
-          image: <dockerhub-user>/favorite-service:v1
+          image: kietm16a4/favorite-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8085
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: favorite-service-secret
           resources:
             requests:
               cpu: "100m"

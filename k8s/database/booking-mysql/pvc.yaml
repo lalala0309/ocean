@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: booking-mysql-pvc, namespace: ocean}
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: manual
+  volumeName: booking-mysql-pv
+  resources: {requests: {storage: 1Gi}}

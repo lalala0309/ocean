@@ -1,26 +1,35 @@
 server:
   port: 8086
-
-jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000  # 24 hours
+  address: 0.0.0.0
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: AREA-SERVICE
+
   datasource:
-    url: jdbc:mysql://localhost:3306/area_db
-    username: root
-    password: 123456
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
   jpa:
     hibernate:
       ddl-auto: update
     show-sql: true
 
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: 86400000
+
 eureka:
   client:
+    register-with-eureka: true
+    fetch-registry: true
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL}
+
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}

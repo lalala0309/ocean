@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: review-mysql-pvc
+  namespace: ocean
+
+spec:
+  accessModes:
+    - ReadWriteOnce
+
+  storageClassName: manual
+
+  volumeName: review-mysql-pv
+
+  resources:
+    requests:
+      storage: 1Gi

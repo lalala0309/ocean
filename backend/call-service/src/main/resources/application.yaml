@@ -2,13 +2,16 @@ server:
   port: 8095
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: CALL-SERVICE
 
   datasource:
-    url: jdbc:mysql://localhost:3306/call_db?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Ho_Chi_Minh
-    username: root
-    password: 123456
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   jpa:
     hibernate:
@@ -25,7 +28,7 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL}
 
     register-with-eureka: true
     fetch-registry: true
@@ -39,7 +42,7 @@ jwt:
   expiration-ms: 86400000
 
 services:
-  booking-service-url: http://localhost:8080
+  booking-service-url: ${BOOKING_SERVICE_URL:http://booking-service:8087}
 
 logging:
   level:

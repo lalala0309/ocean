@@ -15,13 +15,15 @@ spec:
     spec:
       containers:
         - name: payment-service
-          image: <dockerhub-user>/payment-service:v1
+          image: kietm16a4/payment-service:v1
           imagePullPolicy: Always
           ports:
             - containerPort: 8096
           envFrom:
             - configMapRef:
                 name: ocean-common-config
+            - secretRef:
+                name: payment-service-secret
           resources:
             requests:
               cpu: "100m"

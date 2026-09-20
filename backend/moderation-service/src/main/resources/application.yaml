@@ -6,13 +6,16 @@ jwt:
   expiration-ms: 86400000
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: MODERATION-SERVICE
 
   datasource:
-    url: jdbc:mysql://localhost:3306/moderation_db
-    username: root
-    password: 123456
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   jpa:
     hibernate:
@@ -20,12 +23,12 @@ spring:
     show-sql: true
 
 ai-moderation:
-  url: http://localhost:9000
+  url: ${AI_MODERATION_URL:http://ai-moderation:9000}
 
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka
+      defaultZone: ${EUREKA_URL}
     register-with-eureka: true
     fetch-registry: true
   instance:

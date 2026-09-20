@@ -561,9 +561,9 @@ const AdminSidebar = ({
                 duration-200
                 ease-out
 
-                ${collapsed
+             ${collapsed
                     ? "w-[64px]"
-                    : "w-[285px]"
+                    : "w-[265px]"
                 }
             `}
             onMouseEnter={
@@ -599,11 +599,11 @@ const AdminSidebar = ({
                     duration-200
                     ease-out
 
-                    ${visualCollapsed
+                 ${visualCollapsed
                         ? "w-[64px] shadow-none"
                         : collapsed
-                            ? "w-[285px] shadow-[8px_0_24px_rgba(15,23,42,0.08)]"
-                            : "w-[285px] shadow-none"
+                            ? "w-[265px] shadow-[8px_0_24px_rgba(15,23,42,0.08)]"
+                            : "w-[265px] shadow-none"
                     }
                 `}
                 style={{
@@ -684,29 +684,17 @@ const AdminSidebar = ({
                         />
 
                         <AdminSidebarItem
-                            to="/admin/approvals"
-                            label="Đăng ký kinh doanh"
-                            icon={
-                                FileCheck2
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
+                            to="/admin/business/registrations"
+                            label="Hồ sơ đăng ký"
+                            icon={FileCheck2}
+                            collapsed={visualCollapsed}
                         />
 
                         <AdminSidebarItem
+                            to="/admin/providers"
                             label="Nhà cung cấp"
-                            icon={
-                                Store
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở quản lý nhà cung cấp",
-                                );
-                            }}
+                            icon={Store}
+                            collapsed={visualCollapsed}
                         />
 
                         {/* =================

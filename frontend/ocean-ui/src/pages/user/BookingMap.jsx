@@ -18,7 +18,7 @@ import {
     getMapSearchCategories,
     searchMapCategories,
     searchProvidersForMap,
-} from "../../api/searchApi";
+} from "../../api/SearchApi";
 
 // =========================================================
 // CONSTANTS
@@ -259,10 +259,9 @@ const RadiusSlider = ({
                                     rounded-full
                                     pointer-events-none
                                     transition-colors
-                                    ${
-                                        isActive
-                                            ? "bg-[#2F416D]"
-                                            : "bg-[#AEBFC8]"
+                                    ${isActive
+                                        ? "bg-[#2F416D]"
+                                        : "bg-[#AEBFC8]"
                                     }
                                 `}
                                 style={{
@@ -415,9 +414,9 @@ const getSavedUserLocation = () => {
         if (
             parsed &&
             typeof parsed.longitude ===
-                "number" &&
+            "number" &&
             typeof parsed.latitude ===
-                "number"
+            "number"
         ) {
             return [
                 parsed.longitude,
@@ -574,18 +573,18 @@ const normalizeServicePackage = (
     const imageUrl =
         buildImageUrl(
             pkg.serviceImageUrl ||
-                pkg.service?.imageUrl ||
-                pkg.imageUrl ||
-                pkg.packageImageUrl ||
-                provider.serviceImageUrl
+            pkg.service?.imageUrl ||
+            pkg.imageUrl ||
+            pkg.packageImageUrl ||
+            provider.serviceImageUrl
         ) || DEFAULT_SERVICE_IMAGE;
 
     const priceValue = Number(
         pkg.basePrice ??
-            pkg.price ??
-            pkg.minPrice ??
-            provider.minPrice ??
-            0
+        pkg.price ??
+        pkg.minPrice ??
+        provider.minPrice ??
+        0
     );
 
     const distanceKm = Number(
@@ -648,8 +647,8 @@ const normalizeServicePackage = (
 
         rating: Number(
             pkg.ratingAvg ??
-                provider.ratingAvg ??
-                0
+            provider.ratingAvg ??
+            0
         ).toFixed(1),
 
         reviewCount:
@@ -657,8 +656,8 @@ const normalizeServicePackage = (
 
         price: priceValue
             ? `${priceValue.toLocaleString(
-                  "vi-VN"
-              )}đ`
+                "vi-VN"
+            )}đ`
             : "Liên hệ",
 
         basePrice: priceValue,
@@ -695,9 +694,8 @@ const groupServicesByLowestPrice = (
 
     services.forEach((service) => {
         const key =
-            `${service.providerId}-${
-                service.serviceId ||
-                service.serviceName
+            `${service.providerId}-${service.serviceId ||
+            service.serviceName
             }`;
 
         const currentPrice = Number(
@@ -726,8 +724,8 @@ const groupServicesByLowestPrice = (
 
                 price: currentPrice
                     ? `${currentPrice.toLocaleString(
-                          "vi-VN"
-                      )}đ`
+                        "vi-VN"
+                    )}đ`
                     : "Liên hệ",
 
                 basePrice: currentPrice,
@@ -936,7 +934,7 @@ export default function ServiceBookingMap() {
                             (item) =>
                                 item &&
                                 item.parentId ==
-                                    null
+                                null
                         )
                         .map((item) => ({
                             value: String(
@@ -961,7 +959,7 @@ export default function ServiceBookingMap() {
                         if (
                             item &&
                             item.categoryId !=
-                                null
+                            null
                         ) {
                             map[
                                 item.categoryId
@@ -1243,8 +1241,8 @@ export default function ServiceBookingMap() {
                     serviceCategoryId:
                         serviceType
                             ? Number(
-                                  serviceType
-                              )
+                                serviceType
+                            )
                             : null,
 
                     // 0 -> 10 KM
@@ -1320,9 +1318,9 @@ export default function ServiceBookingMap() {
                         .filter(
                             (item) =>
                                 item.longitude !=
-                                    null &&
+                                null &&
                                 item.latitude !=
-                                    null
+                                null
                         )
                         .map((item) => {
                             const rawProviderServices =
@@ -1380,43 +1378,43 @@ export default function ServiceBookingMap() {
                                 distance:
                                     Number(
                                         item.distanceKm ??
-                                            0
+                                        0
                                     ),
 
                                 distanceKm:
                                     Number(
                                         item.distanceKm ??
-                                            0
+                                        0
                                     ),
 
                                 priceMin:
                                     Number(
                                         item.minPrice ??
-                                            0
+                                        0
                                     ),
 
                                 minPrice:
                                     Number(
                                         item.minPrice ??
-                                            0
+                                        0
                                     ),
 
                                 rating:
                                     Number(
                                         item.ratingAvg ??
-                                            0
+                                        0
                                     ),
 
                                 ratingAvg:
                                     Number(
                                         item.ratingAvg ??
-                                            0
+                                        0
                                     ),
 
                                 ratingCount:
                                     Number(
                                         item.ratingCount ??
-                                            0
+                                        0
                                     ),
 
                                 avatar:
@@ -1466,9 +1464,9 @@ export default function ServiceBookingMap() {
 
                 if (
                     providers.length ===
-                        0 &&
+                    0 &&
                     groupedServices.length ===
-                        0
+                    0
                 ) {
                     setErrorMessage(
                         "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
@@ -1518,7 +1516,7 @@ export default function ServiceBookingMap() {
 
         if (
             item.type ===
-                "provider" &&
+            "provider" &&
             mapInstanceRef.current &&
             window.ol &&
             item.lon != null &&
@@ -1789,7 +1787,7 @@ export default function ServiceBookingMap() {
                                             gợi ý...
                                         </div>
                                     ) : categorySuggestions.length >
-                                      0 ? (
+                                        0 ? (
                                         <div
                                             className="
                                                 max-h-64
@@ -2004,7 +2002,7 @@ export default function ServiceBookingMap() {
                                     size={15}
                                     className={
                                         isSearching ||
-                                        isLocating
+                                            isLocating
                                             ? "animate-spin"
                                             : ""
                                     }
@@ -2042,7 +2040,7 @@ export default function ServiceBookingMap() {
                                     size={16}
                                     className={
                                         isSearching ||
-                                        isLocating
+                                            isLocating
                                             ? "animate-spin"
                                             : ""
                                     }
@@ -2189,7 +2187,7 @@ export default function ServiceBookingMap() {
 
                 {selectedItem &&
                     selectedItem.type ===
-                        "provider" && (
+                    "provider" && (
                         <div
                             className="
                                 absolute
@@ -2291,7 +2289,7 @@ export default function ServiceBookingMap() {
                                     <b className="text-[#2F416D]">
                                         {Number(
                                             selectedItem.distance ||
-                                                0
+                                            0
                                         ).toFixed(
                                             2
                                         )}{" "}
@@ -2304,7 +2302,7 @@ export default function ServiceBookingMap() {
                                     <b className="text-[#2F416D]">
                                         {Number(
                                             selectedItem.rating ??
-                                                0
+                                            0
                                         ).toFixed(
                                             1
                                         )}
@@ -2331,26 +2329,26 @@ export default function ServiceBookingMap() {
                                 .services
                                 ?.length >
                                 0 && (
-                                <div
-                                    className="
+                                    <div
+                                        className="
                                         mb-3
                                         flex
                                         flex-wrap
                                         gap-1.5
                                     "
-                                >
-                                    {selectedItem.services
-                                        .slice(
-                                            0,
-                                            3
-                                        )
-                                        .map(
-                                            (
-                                                service
-                                            ) => (
-                                                <span
-                                                    key={`${service.providerId}-${service.serviceId}`}
-                                                    className="
+                                    >
+                                        {selectedItem.services
+                                            .slice(
+                                                0,
+                                                3
+                                            )
+                                            .map(
+                                                (
+                                                    service
+                                                ) => (
+                                                    <span
+                                                        key={`${service.providerId}-${service.serviceId}`}
+                                                        className="
                                                         px-2
                                                         py-1
                                                         rounded-full
@@ -2359,15 +2357,15 @@ export default function ServiceBookingMap() {
                                                         font-bold
                                                         text-[#2F416D]
                                                     "
-                                                >
-                                                    {
-                                                        service.title
-                                                    }
-                                                </span>
-                                            )
-                                        )}
-                                </div>
-                            )}
+                                                    >
+                                                        {
+                                                            service.title
+                                                        }
+                                                    </span>
+                                                )
+                                            )}
+                                    </div>
+                                )}
 
                             <div
                                 className="
@@ -2399,7 +2397,7 @@ export default function ServiceBookingMap() {
                                     >
                                         {Number(
                                             selectedItem.priceMin ??
-                                                0
+                                            0
                                         ).toLocaleString(
                                             "vi-VN"
                                         )}

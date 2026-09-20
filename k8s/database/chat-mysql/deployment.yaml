@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: chat-mysql, namespace: ocean}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: chat-mysql}}
+  template:
+    metadata: {labels: {app: chat-mysql}}
+    spec:
+      containers:
+        - name: mysql
+          image: mysql:8
+          ports: [{containerPort: 3306}]
+          envFrom: [{secretRef: {name: chat-mysql-secret}}]
+          volumeMounts: [{name: mysql-data, mountPath: /var/lib/mysql}]
+          startupProbe: &mysqlProbe
+            exec: {command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]}
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 18
+          readinessProbe: {exec: {command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]}, periodSeconds: 10, timeoutSeconds: 5, failureThreshold: 6}
+          livenessProbe: {exec: {command: ["sh", "-c", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$MYSQL_ROOT_PASSWORD\""]}, periodSeconds: 20, timeoutSeconds: 5, failureThreshold: 6}
+      volumes: [{name: mysql-data, persistentVolumeClaim: {claimName: chat-mysql-pvc}}]

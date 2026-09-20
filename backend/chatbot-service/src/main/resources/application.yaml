@@ -6,13 +6,16 @@ jwt:
   expiration-ms: 86400000
 
 spring:
+  config:
+    import: optional:file:.env[.properties]
+
   application:
     name: CHATBOT-SERVICE
 
   datasource:
-    url: jdbc:mysql://localhost:3306/chatbot_db
-    username: root
-    password: 123456
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
   jpa:
@@ -26,21 +29,21 @@ spring:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL}
 
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
 
 services:
-  ai-service-url: http://localhost:8000
-  auth-service-url: http://localhost:8080
-  service-service-url: http://localhost:8080
-  provider-service-url: http://localhost:8080
-  search-service-url: http://localhost:8080
-  booking-service-url: http://localhost:8080
-  favorite-service-url: http://localhost:8080
-  map-service-url: http://localhost:8080
+  ai-service-url: ${AI_SERVICE_URL:http://ai-service:8000}
+  auth-service-url: ${AUTH_SERVICE_URL:http://auth-service:8081}
+  service-service-url: ${SERVICE_SERVICE_URL:http://service-service:8082}
+  provider-service-url: ${PROVIDER_SERVICE_URL:http://provider-service:8083}
+  search-service-url: ${SEARCH_SERVICE_URL:http://search-service:8084}
+  booking-service-url: ${BOOKING_SERVICE_URL:http://booking-service:8087}
+  favorite-service-url: ${FAVORITE_SERVICE_URL:http://favorite-service:8085}
+  map-service-url: ${MAP_SERVICE_URL:http://map-service:8092}
 
 chatbot:
   session:

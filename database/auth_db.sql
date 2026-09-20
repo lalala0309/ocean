@@ -45,13 +45,26 @@ CREATE TABLE `auth_users` (
   `suspended_until` datetime(6) DEFAULT NULL,
   `booking_blocked_until` datetime(6) DEFAULT NULL,
   `reputation_score` int NOT NULL,
+  `refund_account_name` varchar(150) DEFAULT NULL,
+  `refund_account_number` varchar(50) DEFAULT NULL,
+  `refund_bank_code` varchar(50) DEFAULT NULL,
   PRIMARY KEY (`auth_id`),
   UNIQUE KEY `email` (`email`),
   UNIQUE KEY `phone` (`phone`),
   KEY `fk_user_role` (`role_id`),
   CONSTRAINT `fk_user_role` FOREIGN KEY (`role_id`) REFERENCES `roles` (`role_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=22 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `auth_users`
+--
+
+LOCK TABLES `auth_users` WRITE;
+/*!40000 ALTER TABLE `auth_users` DISABLE KEYS */;
+INSERT INTO `auth_users` VALUES (1,1,'admin@gmail.com','098737737','$2a$10$a2ZysYSAgB57MV6c4ScBAOZJWW3joe49sBhrUpGac4z/7exC/bBD.','Administrator','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 09:11:15','2026-07-24 09:12:22',_binary '\Ê\0\0\0\0\0\ŒoOZ@åtQj%@','2026-09-01 23:31:27.815064',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(2,2,'kietb2204944@student.ctu.edu.vn','0968857575','$2a$10$eT2XyiJgMP158YUDiggw8e6KuQu9mw0VGcVWZIGSJlUFmwhn/JJvK','Nguyen Tan Kiet','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 09:56:24','2026-07-24 10:10:05',_binary '\Ê\0\0\0\0\0\ 2ƒ±.>Z@Ç\‚«òª∂$@','2026-07-27 01:09:35.542469',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(3,2,'lalala030904@gmail.com','09877654446','$2a$10$80Vl43UyEeS8bxMilITH8eIrE4NILsU/h7TlmCCIbZBaiXgVtTtVW','Nguy·ªÖn VƒÉn An','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 10:44:12','2026-07-25 08:35:47',_binary '\Ê\0\0\0\0\0\ 2ƒ±.>Z@Ç\‚«òª∂$@','2026-07-29 01:31:22.816783',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(4,3,'user@gmail.com','09888484','$2a$10$91PMjzrV06FewUsC0kIUB.eUiCwD2GPhlU8JVzPi9FNcf3Zod3bgC','Nguy·ªÖn Th·ªã C·∫©m','2026-07-22','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 13:00:21','2026-07-25 08:33:57',_binary '\Ê\0\0\0\0\0¡+oOZ@2›∏@j%@','2026-09-02 00:58:33.325693',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(5,2,'ntkiet394@gmail.com','09874747747','$2a$10$navNLtb./Ro42Qc0J/KbuO3yIFh9cuSpLNi0jKFxv0a4XYGbJIKCC','Nguy·ªÖn VƒÉn B√™','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 13:00:26','2026-07-25 08:35:47',_binary '\Ê\0\0\0\0\02VõˇWOZ@d¨6ˇØj%@','2026-07-27 01:22:45.083324',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(6,5,'nguoidung@gmail.com','094988494','$2a$10$mY6eZsrTaf1ihWBnOtTrw.S9juTlAH061Vf8yZkn9/dKZI4fgcZZ2','Nguy·ªÖn Tr·∫ßn L√™ Hu·ª≥nh','2026-07-23','Nam','/uploads/customers/avatars/customer_6_avatar_1784912485366.png','ACTIVE',0,0,NULL,'2026-07-24 13:32:08','2026-07-28 19:11:21',_binary '\Ê\0\0\0\0\0\ƒ\“oOZ@Øû\‘;j%@','2026-09-02 00:54:23.584934',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(7,4,'ntnu01010@gmail.com','098477744','$2a$10$G5uVao0TfRTyoKoN1zdU7e1kurVhXPQ81a027dSPKmqg28dkoeIJO','Nguy·ªÖn Th·ªã N·ªØ ','2026-07-22','N·ªØ','/uploads/employees/avatars/employee_7_avatar_1784966342986.png','ACTIVE',0,0,NULL,'2026-07-25 07:59:03','2026-07-25 07:59:03',_binary '\Ê\0\0\0\0\0\È\'ú\›ZOZ@d¨6ˇØj%@','2026-07-29 02:17:17.366247',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(8,4,'ltngoc@gmail.com','049488484','$2a$10$Eg/lv9ZPCzXbsMjHfjfUJOxLJFviYXd5F6mtfszLhkD1O2tccmhJe','L√™ Th·ªã Ng·ªçc','2026-07-15','N·ªØ','/uploads/employees/avatars/employee_8_avatar_1784966429766.jpg','ACTIVE',0,0,NULL,'2026-07-25 08:00:30','2026-07-25 08:00:30',NULL,NULL,NULL,NULL,NULL,NULL,100,NULL,NULL,NULL);
+/*!40000 ALTER TABLE `auth_users` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `auth_violations`
@@ -82,6 +95,15 @@ CREATE TABLE `auth_violations` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Dumping data for table `auth_violations`
+--
+
+LOCK TABLES `auth_violations` WRITE;
+/*!40000 ALTER TABLE `auth_violations` DISABLE KEYS */;
+/*!40000 ALTER TABLE `auth_violations` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `password_reset_otps`
 --
 
@@ -98,8 +120,17 @@ CREATE TABLE `password_reset_otps` (
   `used` bit(1) DEFAULT NULL,
   `verified` bit(1) DEFAULT NULL,
   PRIMARY KEY (`otp_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `password_reset_otps`
+--
+
+LOCK TABLES `password_reset_otps` WRITE;
+/*!40000 ALTER TABLE `password_reset_otps` DISABLE KEYS */;
+/*!40000 ALTER TABLE `password_reset_otps` ENABLE KEYS */;
+UNLOCK TABLES;
 
 --
 -- Table structure for table `roles`
@@ -117,6 +148,16 @@ CREATE TABLE `roles` (
   UNIQUE KEY `name` (`name`)
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `roles`
+--
+
+LOCK TABLES `roles` WRITE;
+/*!40000 ALTER TABLE `roles` DISABLE KEYS */;
+INSERT INTO `roles` VALUES (1,'ADMIN','Qu·∫£n tr·ªã vi√™n','2026-05-23 12:23:49'),(2,'SERVICE_PROVIDER_INDIVIDUAL','Nh√† cung c·∫•p d·ªãch v·ª• c√° nh√¢n','2026-05-23 12:23:49'),(3,'SERVICE_PROVIDER_ORGANIZATION','Nh√† cung c·∫•p d·ªãch v·ª• t·∫≠p th·ªÉ','2026-05-23 12:23:49'),(4,'STAFF','Nh√¢n vi√™n','2026-05-23 12:23:49'),(5,'CUSTOMER','Kh√°ch h√†ng','2026-05-23 12:23:49');
+/*!40000 ALTER TABLE `roles` ENABLE KEYS */;
+UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -127,4 +168,4 @@ CREATE TABLE `roles` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-07-23  1:40:31
+-- Dump completed on 2026-09-12  0:28:33

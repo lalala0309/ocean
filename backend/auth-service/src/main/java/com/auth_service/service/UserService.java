@@ -39,6 +39,12 @@ public class UserService {
     @Value("${app.upload.customer-cover-dir}")
     private String customerCoverDir;
 
+    @Value("${app.upload.employee-cover-dir:uploads/employees/covers}")
+    private String employeeCoverDir;
+
+    @Value("${app.upload.employee-avatar-dir:uploads/employees/avatars}")
+    private String employeeAvatarDir;
+
     private final PasswordEncoder passwordEncoder;
 
     public List<UserResponseDTO> getAllUsers() {
@@ -372,7 +378,7 @@ public class UserService {
                     + System.currentTimeMillis()
                     + extension;
 
-            Path uploadPath = Paths.get("uploads/employees/covers");
+            Path uploadPath = Paths.get(employeeCoverDir);
 
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
@@ -500,22 +506,18 @@ public class UserService {
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .reputationScore(
-                    user.getReputationScore() == null
-                            ? 100
-                            : user.getReputationScore()
-                )
+                        user.getReputationScore() == null
+                                ? 100
+                                : user.getReputationScore())
                 .codAllowed(
                         user.getReputationScore() == null
-                                || user.getReputationScore() >= 70
-                )
+                                || user.getReputationScore() >= 70)
                 .bookingBlocked(
                         user.getBookingBlockedUntil() != null
                                 && user.getBookingBlockedUntil()
-                                        .isAfter(LocalDateTime.now())
-                )
+                                        .isAfter(LocalDateTime.now()))
                 .bookingBlockedUntil(
-                        user.getBookingBlockedUntil()
-                )
+                        user.getBookingBlockedUntil())
                 .build();
     }
 
@@ -548,7 +550,7 @@ public class UserService {
                     + System.currentTimeMillis()
                     + extension;
 
-            Path uploadPath = Paths.get("uploads/employees/avatars");
+            Path uploadPath = Paths.get(employeeAvatarDir);
 
             if (!Files.exists(uploadPath)) {
                 Files.createDirectories(uploadPath);
@@ -612,13 +614,12 @@ public class UserService {
                 .orElseThrow(() -> new RuntimeException(
                         "Không tìm thấy người dùng"));
 
-        boolean hasRefundAccount =
-                user.getRefundBankCode() != null
-                        && !user.getRefundBankCode().isBlank()
-                        && user.getRefundAccountNumber() != null
-                        && !user.getRefundAccountNumber().isBlank()
-                        && user.getRefundAccountName() != null
-                        && !user.getRefundAccountName().isBlank();
+        boolean hasRefundAccount = user.getRefundBankCode() != null
+                && !user.getRefundBankCode().isBlank()
+                && user.getRefundAccountNumber() != null
+                && !user.getRefundAccountNumber().isBlank()
+                && user.getRefundAccountName() != null
+                && !user.getRefundAccountName().isBlank();
 
         return RefundAccountResponse.builder()
                 .hasRefundAccount(hasRefundAccount)
