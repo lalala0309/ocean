@@ -21,6 +21,7 @@ import {
     Eye,
     Lock,
     Mail,
+    MapPinned,
     Pencil,
     Phone,
     Plus,
@@ -364,6 +365,37 @@ export default function ProviderStaffManagementScreen() {
                                 </Text>
                             </Pressable>
                         </View>
+                    </View>
+
+                    {/* THEO DÕI VỊ TRÍ NHÂN VIÊN */}
+                    <View className="flex-row justify-end px-5 pb-3">
+                        <Pressable
+                            onPress={() =>
+                                navigation.navigate(
+                                    "ProviderEmployeeTracking",
+                                )
+                            }
+                            className="
+                                h-9
+                                flex-row
+                                items-center
+                                rounded-xl
+                                border
+                                border-[#DDE5EC]
+                                bg-white
+                                px-3
+                                active:bg-slate-50
+                            "
+                        >
+                            <MapPinned
+                                size={14}
+                                color="#2F416D"
+                            />
+
+                            <Text className="ml-1.5 text-[10px] font-bold text-[#2F416D]">
+                                Theo dõi vị trí
+                            </Text>
+                        </Pressable>
                     </View>
 
                     {/* FILTER */}

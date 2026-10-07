@@ -13,6 +13,7 @@ import StaffComplaintsScreen from "../screens/staff/complaints/StaffComplaintsSc
 import StaffReviewsScreen from "../screens/staff/StaffReviewsScreen";
 import StaffMessagesScreen from "../screens/staff/chat/StaffMessagesScreen";
 import StaffChatDetailScreen from "../screens/staff/chat/StaffChatDetailScreen";
+import StaffLeaveRequestsScreen from "../screens/staff/leave/StaffLeaveRequestsScreen";
 
 import type {
     StaffStackParamList,
@@ -51,6 +52,11 @@ export default function StaffNavigator() {
             <Stack.Screen
                 name="StaffProfileForm"
                 component={StaffProfileFormScreen}
+            />
+
+            <Stack.Screen
+                name="StaffLeaveRequests"
+                component={StaffLeaveRequestsScreen}
             />
 
             <Stack.Screen

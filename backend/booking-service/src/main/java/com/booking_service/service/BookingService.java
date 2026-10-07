@@ -43,6 +43,7 @@ import com.booking_service.dto.payment.CreatePaymentRequestDTO;
 import com.booking_service.dto.payment.PaymentDetailResponseDTO;
 import com.booking_service.dto.payment.PaymentQrResponseDTO;
 import com.booking_service.dto.reputation.CustomerReputationResponseDTO;
+import com.booking_service.dto.EmployeeAssignmentStatusDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingArrival;
 import com.booking_service.entity.BookingAssignment;
@@ -388,19 +389,40 @@ public class BookingService {
      * Status: PENDING/CONFIRMED -> ON_THE_WAY
      **/
     public Booking assignStaff(
-            Long bookingId,
-            AssignStaffRequestDTO request) {
+                Long bookingId,
+                AssignStaffRequestDTO request) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.PENDING
                 && booking.getStatus() != BookingStatus.CONFIRMED) {
-            throw new RuntimeException(
-                    "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+                throw new RuntimeException(
+                        "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+        }
+
+        EmployeeAssignmentStatusDTO employeeStatus =
+                providerClient.getEmployeeAssignmentStatus(
+                        booking.getProviderId(),
+                        request.getEmployeeId());
+
+        if (!Boolean.TRUE.equals(employeeStatus.getAssignable())) {
+
+                if ("OFF".equals(employeeStatus.getWorkStatus())) {
+                throw new RuntimeException(
+                        "Nhân viên đang nghỉ, không thể phân công");
+                }
+
+                if ("LOCKED".equals(employeeStatus.getWorkStatus())) {
+                throw new RuntimeException(
+                        "Tài khoản nhân viên đang bị khóa");
+                }
+
+                throw new RuntimeException(
+                        "Nhân viên hiện không thể nhận đơn");
         }
 
         if (!getBusyEmployeeIds(List.of(request.getEmployeeId())).isEmpty()) {
-            throw new RuntimeException("Nhân viên này đang bận");
+                throw new RuntimeException("Nhân viên này đang bận");
         }
 
         BookingAssignment assignment = BookingAssignment.builder()

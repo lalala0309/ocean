@@ -1,6 +1,7 @@
 package com.provider_service.service;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,10 +14,12 @@ import com.provider_service.dto.CreateEmployeeResponseDTO;
 import com.provider_service.dto.ProviderEmployeeResponseDTO;
 import com.provider_service.dto.UpdateProviderEmployeeRequestDTO;
 import com.provider_service.dto.UpdateUserInfoRequestDTO;
+import com.provider_service.dto.EmployeeAssignmentStatusDTO;
 import com.provider_service.entity.ProviderEmployee;
 import com.provider_service.entity.ProviderProfile;
 import com.provider_service.repository.ProviderEmployeeRepository;
 import com.provider_service.repository.ProviderProfileRepository;
+import com.provider_service.repository.EmployeeLeaveRequestRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +31,7 @@ public class ProviderEmployeeService {
     private final ProviderProfileRepository providerProfileRepository;
     private final AuthClient authClient;
     private final BookingClient bookingClient;
+    private final EmployeeLeaveRequestRepository leaveRequestRepository;
 
     public List<ProviderEmployeeResponseDTO> getEmployeesByProviderUserId(Long providerUserId) {
         ProviderProfile profile = providerProfileRepository.findByUserId(providerUserId)
@@ -50,9 +54,22 @@ public class ProviderEmployeeService {
                     ? List.of()
                     : bookingClient.getBusyEmployeeIds(employeeIds);
 
+            LocalDateTime currentTime = LocalDateTime.now();
+
             employees.forEach(emp -> {
+
                 if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
+                    return;
+                }
+
+                boolean isOff =
+                        leaveRequestRepository.isEmployeeCurrentlyOff(
+                                emp.getEmployeeId(),
+                                currentTime);
+
+                if (isOff) {
+                    emp.setWorkStatus("OFF");
                 } else if (busyIds.contains(emp.getEmployeeId())) {
                     emp.setWorkStatus("BUSY");
                 } else {
@@ -60,13 +77,28 @@ public class ProviderEmployeeService {
                 }
             });
         } catch (Exception e) {
-            System.out.println("Không lấy được trạng thái bận từ booking-service: " + e.getMessage());
+            System.out.println(
+                    "Không lấy được trạng thái bận từ booking-service: "
+                            + e.getMessage());
+
+            LocalDateTime currentTime = LocalDateTime.now();
 
             employees.forEach(emp -> {
-                if (Boolean.TRUE.equals(emp.getIsActive())) {
-                    emp.setWorkStatus("AVAILABLE");
-                } else {
+
+                if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
+                    return;
+                }
+
+                boolean isOff =
+                        leaveRequestRepository.isEmployeeCurrentlyOff(
+                                emp.getEmployeeId(),
+                                currentTime);
+
+                if (isOff) {
+                    emp.setWorkStatus("OFF");
+                } else {
+                    emp.setWorkStatus("AVAILABLE");
                 }
             });
         }
@@ -95,9 +127,22 @@ public class ProviderEmployeeService {
                     ? List.of()
                     : bookingClient.getBusyEmployeeIds(employeeIds);
 
+            LocalDateTime currentTime = LocalDateTime.now();
+
             employees.forEach(emp -> {
+
                 if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
+                    return;
+                }
+
+                boolean isOff =
+                        leaveRequestRepository.isEmployeeCurrentlyOff(
+                                emp.getEmployeeId(),
+                                currentTime);
+
+                if (isOff) {
+                    emp.setWorkStatus("OFF");
                 } else if (busyIds.contains(emp.getEmployeeId())) {
                     emp.setWorkStatus("BUSY");
                 } else {
@@ -107,14 +152,27 @@ public class ProviderEmployeeService {
 
         } catch (Exception e) {
             System.out.println(
-                    "Không lấy được trạng thái bận từ booking-service: " + e.getMessage()
-            );
+                    "Không lấy được trạng thái bận từ booking-service: "
+                            + e.getMessage());
+
+            LocalDateTime currentTime = LocalDateTime.now();
 
             employees.forEach(emp -> {
-                if (Boolean.TRUE.equals(emp.getIsActive())) {
-                    emp.setWorkStatus("AVAILABLE");
-                } else {
+
+                if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
+                    return;
+                }
+
+                boolean isOff =
+                        leaveRequestRepository.isEmployeeCurrentlyOff(
+                                emp.getEmployeeId(),
+                                currentTime);
+
+                if (isOff) {
+                    emp.setWorkStatus("OFF");
+                } else {
+                    emp.setWorkStatus("AVAILABLE");
                 }
             });
         }
@@ -244,11 +302,84 @@ public class ProviderEmployeeService {
     }
 
     public ProviderEmployeeResponseDTO getMyEmployeeProfile(Long userId) {
+
         ProviderEmployee employee = providerEmployeeRepository
                 .findMyActiveEmployeeWithProvider(userId)
-                .orElseThrow(() -> new RuntimeException("Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
+                .orElseThrow(() ->
+                        new RuntimeException(
+                                "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
 
-        return toResponseDTO(employee);
+        ProviderEmployeeResponseDTO dto = toResponseDTO(employee);
+
+        boolean isOff =
+                leaveRequestRepository.isEmployeeCurrentlyOff(
+                        employee.getEmployeeId(),
+                        LocalDateTime.now());
+
+        if (isOff) {
+            dto.setWorkStatus("OFF");
+        }
+
+        return dto;
+    }
+
+    public EmployeeAssignmentStatusDTO getEmployeeAssignmentStatus(
+            Long providerId,
+            Long employeeId) {
+
+        ProviderEmployee employee = providerEmployeeRepository.findById(employeeId)
+                .orElseThrow(() ->
+                        new RuntimeException("Không tìm thấy nhân viên"));
+
+        // Kiểm tra nhân viên có thuộc đúng provider hay không
+        if (!employee.getProvider()
+                .getProfileId()
+                .equals(providerId)) {
+
+            throw new RuntimeException(
+                    "Nhân viên không thuộc nhà cung cấp này");
+        }
+
+        // Nhân viên bị khóa
+        if (!Boolean.TRUE.equals(employee.getIsActive())) {
+
+            return EmployeeAssignmentStatusDTO.builder()
+                    .employeeId(employee.getEmployeeId())
+                    .providerId(providerId)
+                    .userId(employee.getUserId())
+                    .workStatus("LOCKED")
+                    .active(false)
+                    .assignable(false)
+                    .build();
+        }
+
+        // Kiểm tra nhân viên có đang trong thời gian nghỉ không
+        boolean isOff =
+                leaveRequestRepository.isEmployeeCurrentlyOff(
+                        employee.getEmployeeId(),
+                        LocalDateTime.now());
+
+        if (isOff) {
+
+            return EmployeeAssignmentStatusDTO.builder()
+                    .employeeId(employee.getEmployeeId())
+                    .providerId(providerId)
+                    .userId(employee.getUserId())
+                    .workStatus("OFF")
+                    .active(true)
+                    .assignable(false)
+                    .build();
+        }
+
+        // Không khóa, không nghỉ -> có thể xét phân công
+        return EmployeeAssignmentStatusDTO.builder()
+                .employeeId(employee.getEmployeeId())
+                .providerId(providerId)
+                .userId(employee.getUserId())
+                .workStatus("AVAILABLE")
+                .active(true)
+                .assignable(true)
+                .build();
     }
 
     // Khóa / mở khóa tài khoản nhân viên

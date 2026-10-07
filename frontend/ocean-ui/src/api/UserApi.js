@@ -82,3 +82,8 @@ export const updateRefundAccount = async (token, payload) => {
 
   return response.data;
 };
+
+export const getUsers = async () => {
+  const response = await apiClient.get(USER_BASE);
+  return response.data;
+};

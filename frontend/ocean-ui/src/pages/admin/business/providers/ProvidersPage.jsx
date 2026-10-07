@@ -11,8 +11,11 @@ import {
 
 import {
     getProviderProfile,
-    getUsers,
 } from "../../../../api/ProviderApi";
+
+import {
+    getUsers,
+} from "../../../../api/UserApi";
 
 import ProviderFilterBar from "../../../../components/admin/business/providers/list/ProviderFilterBar";
 import ProviderPageHeader from "../../../../components/admin/business/providers/list/ProviderPageHeader";

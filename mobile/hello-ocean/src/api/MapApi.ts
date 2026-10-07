@@ -20,15 +20,27 @@ export type TrackingLocation = {
     source?: string;
 };
 
+export type ProviderEmployeeLocation = {
+    userId: number;
+    providerId?: number | null;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+    workStatus?: string | null;
+    trackingStatus?: string | null;
+    bookingId?: number | null;
+    hasLocation?: boolean;
+    latitude?: number | null;
+    longitude?: number | null;
+    updatedAt?: string | null;
+    isLive?: boolean;
+};
+
 export type TrackingInitResponse = {
     bookingId?: number;
-
     customerLatitude?: number | null;
     customerLongitude?: number | null;
-
     moverUserId?: number | null;
     moverType?: string | null;
-
     latestLocation?:
         | TrackingLocation
         | string
@@ -56,4 +68,17 @@ export async function getTrackingInit(
         );
 
     return response.data;
+}
+
+export async function getProviderEmployeeLocations():
+    Promise<ProviderEmployeeLocation[]> {
+
+    const response =
+        await apiClient.get<ProviderEmployeeLocation[]>(
+            "/api/map/provider/employees/locations",
+        );
+
+    return Array.isArray(response.data)
+        ? response.data
+        : [];
 }

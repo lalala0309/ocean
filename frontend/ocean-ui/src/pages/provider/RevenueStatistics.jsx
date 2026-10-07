@@ -1,305 +1,1361 @@
 import {
-    Wallet,
-    ClipboardCheck,
     BarChart3,
     CalendarDays,
-    Home,
-    Wrench,
-    Snowflake,
-    CreditCard,
-    Landmark,
-    Banknote,
+    ChevronDown,
+    ChevronUp,
+    ClipboardCheck,
+    Loader2,
+    PackageCheck,
     Star,
-    MessageSquareText,
+    Wallet,
 } from "lucide-react";
 
-const dailyRevenue = [
-    { day: "25/5", amount: 1.4, y: 160 },
-    { day: "26/5", amount: 2.1, y: 125 },
-    { day: "27/5", amount: 1.7, y: 145 },
-    { day: "28/5", amount: 3.0, y: 80 },
-    { day: "29/5", amount: 2.5, y: 105 },
-    { day: "30/5", amount: 3.4, y: 60 },
-    { day: "31/5", amount: 2.2, y: 120 },
-];
+import {
+    useEffect,
+    useMemo,
+    useState,
+} from "react";
 
-const topServices = [
-    { name: "Vệ sinh căn hộ cơ bản", orders: "86 đơn", revenue: "12.450.000đ", icon: Home },
-    { name: "Sửa điện nước tại nhà", orders: "48 đơn", revenue: "6.780.000đ", icon: Wrench },
-    { name: "Vệ sinh máy lạnh", orders: "31 đơn", revenue: "4.340.000đ", icon: Snowflake },
-];
+import {
+    getProviderProfile,
+} from "../../api/ProviderApi";
 
-const paymentMethods = [
-    { name: "Sepay", value: "14.200.000đ", icon: CreditCard },
-    { name: "Chuyển khoản", value: "9.850.000đ", icon: Landmark },
-    { name: "Tiền mặt", value: "4.300.000đ", icon: Banknote },
-];
+import {
+    getProviderBookings,
+} from "../../api/BookingApi";
 
-const recentReviews = [
-    {
-        customer: "Nguyễn Minh Anh",
-        service: "Vệ sinh căn hộ cơ bản",
-        rating: 5,
-        comment: "Dịch vụ nhanh, nhân viên hỗ trợ rất nhiệt tình.",
-    },
-    {
-        customer: "Trần Quốc Bảo",
-        service: "Sửa điện nước tại nhà",
-        rating: 4,
-        comment: "Hoàn thành đúng giờ, chất lượng tốt.",
-    },
-    {
-        customer: "Lê Thanh Vy",
-        service: "Vệ sinh máy lạnh",
-        rating: 5,
-        comment: "Làm sạch kỹ, tư vấn rõ ràng.",
-    },
-];
 
 export default function RevenueStatistics() {
-    const points = dailyRevenue
-        .map((item, index) => `${70 + index * 95},${item.y}`)
-        .join(" ");
 
-    return (
-        <div className="space-y-4">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                <div>
-                    <h1 className="text-[22px] font-bold text-navy">
-                        Thống kê doanh thu
-                    </h1>
-                    <p className="text-[13px] text-teal mt-1">
-                        Tổng quan doanh thu, đơn hoàn thành, đánh giá và phương thức thanh toán.
-                    </p>
+    const providerUserId =
+        Number(
+            localStorage.getItem("authId")
+        );
+
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    const [
+        providerProfile,
+        setProviderProfile,
+    ] = useState(null);
+
+    const [
+        bookings,
+        setBookings,
+    ] = useState([]);
+
+    const [
+        showRecentCompleted,
+        setShowRecentCompleted,
+    ] = useState(false);
+
+    const [
+        loading,
+        setLoading,
+    ] = useState(true);
+
+
+    // =====================================================
+    // LOAD DATA
+    // =====================================================
+
+    useEffect(() => {
+
+        if (!providerUserId) {
+            setLoading(false);
+            return;
+        }
+
+        const loadData = async () => {
+
+            try {
+
+                setLoading(true);
+
+                const profile =
+                    await getProviderProfile(
+                        providerUserId
+                    );
+
+                setProviderProfile(
+                    profile
+                );
+
+
+                if (!profile?.profileId) {
+                    setBookings([]);
+                    return;
+                }
+
+
+                const bookingResponse =
+                    await getProviderBookings(
+                        profile.profileId
+                    );
+
+
+                const bookingList =
+                    Array.isArray(
+                        bookingResponse
+                    )
+                        ? bookingResponse
+                        : bookingResponse?.content ??
+                          bookingResponse?.data ??
+                          [];
+
+
+                setBookings(
+                    bookingList
+                );
+
+            } catch (error) {
+
+                console.error(
+                    "LOAD REVENUE STATISTICS ERROR:",
+                    error
+                );
+
+                setBookings([]);
+
+            } finally {
+
+                setLoading(false);
+
+            }
+
+        };
+
+
+        loadData();
+
+    }, [providerUserId]);
+
+
+    // =====================================================
+    // COMPLETED BOOKINGS
+    // =====================================================
+
+    const completedBookings =
+        useMemo(
+            () =>
+                bookings.filter(
+                    (booking) =>
+                        booking.status ===
+                        "COMPLETED"
+                ),
+            [bookings]
+        );
+
+
+    // =====================================================
+    // SUMMARY
+    // =====================================================
+
+    const completedCount =
+        completedBookings.length;
+
+
+    const averageRating =
+        Number(
+            providerProfile?.ratingAvg ??
+            0
+        );
+
+
+    const ratingCount =
+        Number(
+            providerProfile?.ratingCount ??
+            0
+        );
+
+
+    // =====================================================
+    // LAST 7 DAYS
+    // =====================================================
+
+    const lastSevenDays =
+        useMemo(() => {
+
+            const result = [];
+
+            for (
+                let index = 6;
+                index >= 0;
+                index -= 1
+            ) {
+
+                const date =
+                    new Date();
+
+                date.setHours(
+                    0,
+                    0,
+                    0,
+                    0
+                );
+
+                date.setDate(
+                    date.getDate() -
+                    index
+                );
+
+
+                const count =
+                    completedBookings.filter(
+                        (booking) => {
+
+                            if (
+                                !booking.scheduledTime
+                            ) {
+                                return false;
+                            }
+
+                            const bookingDate =
+                                new Date(
+                                    booking.scheduledTime
+                                );
+
+                            return (
+                                bookingDate.getFullYear() ===
+                                    date.getFullYear() &&
+                                bookingDate.getMonth() ===
+                                    date.getMonth() &&
+                                bookingDate.getDate() ===
+                                    date.getDate()
+                            );
+
+                        }
+                    ).length;
+
+
+                result.push({
+                    label:
+                        `${String(
+                            date.getDate()
+                        ).padStart(
+                            2,
+                            "0"
+                        )}/${String(
+                            date.getMonth() + 1
+                        ).padStart(
+                            2,
+                            "0"
+                        )}`,
+                    count,
+                });
+
+            }
+
+            return result;
+
+        }, [completedBookings]);
+
+
+    const maxDailyCount =
+        Math.max(
+            ...lastSevenDays.map(
+                (item) =>
+                    item.count
+            ),
+            1
+        );
+
+
+    // =====================================================
+    // TOP SERVICES
+    // =====================================================
+
+    const topServices =
+        useMemo(() => {
+
+            const serviceMap =
+                new Map();
+
+
+            completedBookings.forEach(
+                (booking) => {
+
+                    const name =
+                        booking.serviceName ||
+                        booking.packageName ||
+                        "Dịch vụ chưa xác định";
+
+
+                    if (
+                        !serviceMap.has(
+                            name
+                        )
+                    ) {
+
+                        serviceMap.set(
+                            name,
+                            {
+                                name,
+                                count: 0,
+                            }
+                        );
+
+                    }
+
+
+                    serviceMap.get(
+                        name
+                    ).count += 1;
+
+                }
+            );
+
+
+            return Array.from(
+                serviceMap.values()
+            )
+                .sort(
+                    (a, b) =>
+                        b.count -
+                        a.count
+                )
+                .slice(
+                    0,
+                    5
+                );
+
+        }, [completedBookings]);
+
+
+    // =====================================================
+    // RECENT COMPLETED BOOKINGS
+    // =====================================================
+
+    const recentCompletedBookings =
+        useMemo(() => {
+
+            return [
+                ...completedBookings,
+            ]
+                .sort(
+                    (a, b) =>
+                        new Date(
+                            b.scheduledTime ??
+                            0
+                        ) -
+                        new Date(
+                            a.scheduledTime ??
+                            0
+                        )
+                )
+                .slice(
+                    0,
+                    5
+                );
+
+        }, [completedBookings]);
+
+
+    // =====================================================
+    // LOADING
+    // =====================================================
+
+    if (loading) {
+
+        return (
+
+            <div
+                className="
+                    flex
+                    min-h-[420px]
+                    items-center
+                    justify-center
+                "
+            >
+
+                <div
+                    className="
+                        flex
+                        items-center
+                        gap-2
+                        text-[11px]
+                        text-[#587C8D]
+                    "
+                >
+
+                    <Loader2
+                        size={15}
+                        className="animate-spin"
+                    />
+
+                    Đang tải dữ liệu thống kê...
+
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    <button className="h-9 px-3 rounded-lg bg-white border border-sky/70 text-navy text-xs font-bold">
-                        Hôm nay
-                    </button>
-
-                    <button className="h-9 px-3 rounded-lg bg-navy text-white text-xs font-bold shadow-sm">
-                        Tuần này
-                    </button>
-
-                    <button className="h-9 px-3 rounded-lg bg-white border border-sky/70 text-navy text-xs font-bold flex items-center gap-2">
-                        <CalendarDays size={14} />
-                        20/05 - 26/05
-                    </button>
-                </div>
             </div>
 
-            <section className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <SummaryCard icon={Wallet} label="Tổng doanh thu" value="16.300.000đ" note="+18.6% so với tuần trước" />
-                <SummaryCard icon={ClipboardCheck} label="Đơn hoàn thành" value="42 đơn" note="+12.4% so với tuần trước" />
-                <SummaryCard icon={BarChart3} label="Trung bình / đơn" value="388.000đ" note="+8.7% so với tuần trước" />
-                <SummaryCard icon={Star} label="Đánh giá TB" value="4.8/5" note="+0.3 so với tuần trước" />
-            </section>
+        );
 
-            <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                <div className="xl:col-span-8 bg-white border border-sky/70 rounded-2xl p-5 shadow-sm">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h2 className="text-[16px] font-bold text-navy">
-                                Doanh thu tuần này
-                            </h2>
-                            <p className="text-[12px] text-teal mt-1">
-                                Biểu đồ đường thể hiện doanh thu theo từng ngày.
-                            </p>
-                        </div>
+    }
 
-                        <span className="px-3 py-1 rounded-full bg-[#EEF5FB] text-[11px] font-bold text-teal">
-                            Đơn vị: triệu đồng
-                        </span>
+
+    return (
+
+        <div
+            className="
+                mx-auto
+                w-full
+                max-w-[1440px]
+                px-4
+                pb-5
+                pt-3
+                xl:px-5
+            "
+        >
+
+            <div className="space-y-3.5">
+
+                {/* =====================================================
+                    HEADER
+                ===================================================== */}
+
+                <div
+                    className="
+                        flex
+                        flex-col
+                        gap-2
+
+                        sm:flex-row
+                        sm:items-end
+                        sm:justify-between
+                    "
+                >
+
+                    <div>
+
+                        <h1
+                            className="
+                                text-[18px]
+                                font-bold
+                                text-[#2F416D]
+                            "
+                        >
+                            Thống kê doanh thu
+                        </h1>
+
+
+                        <p
+                            className="
+                                mt-0.5
+                                text-[10px]
+                                text-[#6A8492]
+                            "
+                        >
+                            Theo dõi kết quả hoạt động và hiệu quả dịch vụ của nhà cung cấp.
+                        </p>
+
                     </div>
 
-                    <div className="mt-5 rounded-[24px] bg-[#EEF6FA] border border-sky/40 p-4 overflow-x-auto">
-                        <svg viewBox="0 0 720 260" className="w-full min-w-[620px] h-[260px]">
-                            <line x1="50" y1="40" x2="690" y2="40" stroke="#D7EAF4" strokeDasharray="5 5" />
-                            <line x1="50" y1="90" x2="690" y2="90" stroke="#D7EAF4" strokeDasharray="5 5" />
-                            <line x1="50" y1="140" x2="690" y2="140" stroke="#D7EAF4" strokeDasharray="5 5" />
-                            <line x1="50" y1="190" x2="690" y2="190" stroke="#D7EAF4" />
 
-                            <text x="18" y="44" className="fill-teal text-[11px] font-bold">4tr</text>
-                            <text x="18" y="94" className="fill-teal text-[11px] font-bold">3tr</text>
-                            <text x="18" y="144" className="fill-teal text-[11px] font-bold">2tr</text>
-                            <text x="18" y="194" className="fill-teal text-[11px] font-bold">1tr</text>
+                    <div
+                        className="
+                            inline-flex
+                            w-fit
+                            items-center
+                            gap-1.5
+                            rounded-lg
+                            border
+                            border-[#D9E6F2]
+                            bg-white
+                            px-2.5
+                            py-1.5
+                            text-[9.5px]
+                            font-medium
+                            text-[#587C8D]
+                        "
+                    >
 
-                            <polyline
-                                points={points}
-                                fill="none"
-                                stroke="#1C4E80"
-                                strokeWidth="4"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                            />
+                        <CalendarDays
+                            size={12}
+                        />
 
-                            {dailyRevenue.map((item, index) => {
-                                const x = 70 + index * 95;
+                        Dữ liệu cập nhật hiện tại
 
-                                return (
-                                    <g key={item.day}>
-                                        <circle cx={x} cy={item.y} r="11" fill="#1C4E80" opacity="0.13" />
-                                        <circle cx={x} cy={item.y} r="6" fill="#1C4E80" />
-
-                                        <text x={x} y={item.y - 16} textAnchor="middle" className="fill-navy text-[12px] font-bold">
-                                            {item.amount}tr
-                                        </text>
-
-                                        <text x={x} y="230" textAnchor="middle" className="fill-teal text-[12px] font-bold">
-                                            {item.day}
-                                        </text>
-                                    </g>
-                                );
-                            })}
-                        </svg>
                     </div>
+
                 </div>
 
-                <div className="xl:col-span-4 bg-white border border-sky/70 rounded-2xl p-4 shadow-sm">
-                    <h2 className="text-[16px] font-bold text-navy">
-                        Gói doanh thu cao
-                    </h2>
 
-                    <div className="mt-4 space-y-3">
-                        {topServices.map((service, index) => {
-                            const Icon = service.icon;
+                {/* =====================================================
+                    SUMMARY
+                ===================================================== */}
 
-                            return (
-                                <div key={service.name} className="flex items-center gap-3 rounded-xl hover:bg-[#F6FAFD] p-2 transition">
-                                    <div className="w-7 h-7 rounded-lg bg-beige flex items-center justify-center text-[11px] font-bold text-navy">
-                                        {index + 1}
-                                    </div>
+                <section
+                    className="
+                        grid
+                        grid-cols-1
+                        gap-3
 
-                                    <div className="w-9 h-9 rounded-xl bg-sky/35 flex items-center justify-center text-navy shrink-0">
-                                        <Icon size={16} />
-                                    </div>
+                        sm:grid-cols-2
 
-                                    <div className="flex-1 min-w-0">
-                                        <h3 className="text-[13px] font-bold text-navy truncate">
-                                            {service.name}
-                                        </h3>
-                                        <p className="text-[11px] text-teal">
-                                            {service.orders}
-                                        </p>
-                                    </div>
+                        xl:grid-cols-4
+                    "
+                >
 
-                                    <p className="text-[12px] font-bold text-navy whitespace-nowrap">
-                                        {service.revenue}
-                                    </p>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            </section>
+                    <SummaryCard
+                        icon={Wallet}
+                        label="Tổng doanh thu"
+                        value="—"
+                        description="Chưa kết nối dữ liệu thanh toán"
+                        tone="blue"
+                    />
 
-            <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-                <div className="xl:col-span-8 bg-white border border-sky/70 rounded-2xl p-4 shadow-sm">
-                    <div className="flex items-center justify-between">
-                        <div>
-                            <h2 className="text-[16px] font-bold text-navy">
-                                Đánh giá gần đây
-                            </h2>
-                            <p className="text-xs text-teal mt-1">
-                                Nhận xét mới nhất từ khách hàng sau khi hoàn thành dịch vụ.
-                            </p>
-                        </div>
 
-                        <span className="px-3 py-1 rounded-full bg-[#EEF5FB] text-[11px] font-bold text-teal">
-                            128 đánh giá
-                        </span>
-                    </div>
+                    <SummaryCard
+                        icon={ClipboardCheck}
+                        label="Đơn hoàn thành"
+                        value={`${completedCount}`}
+                        description="Tổng số đơn đã hoàn tất"
+                        tone="teal"
+                    />
 
-                    <div className="mt-4 space-y-3">
-                        {recentReviews.map((review) => (
-                            <div key={review.customer} className="rounded-xl bg-[#F6FAFD] border border-sky/50 p-3 flex gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-white shadow-sm flex items-center justify-center text-navy shrink-0">
-                                    <MessageSquareText size={18} />
-                                </div>
 
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex items-center justify-between gap-3">
-                                        <div>
-                                            <h3 className="text-[13px] font-bold text-navy">
-                                                {review.customer}
-                                            </h3>
-                                            <p className="text-[11px] text-teal mt-0.5">
-                                                {review.service}
-                                            </p>
-                                        </div>
+                    <SummaryCard
+                        icon={BarChart3}
+                        label="Trung bình / đơn"
+                        value="—"
+                        description="Chưa kết nối dữ liệu thanh toán"
+                        tone="amber"
+                    />
 
-                                        <div className="flex items-center gap-1 text-yellow-500 shrink-0">
-                                            {Array.from({ length: review.rating }).map((_, index) => (
-                                                <Star key={index} size={13} fill="currentColor" />
-                                            ))}
-                                        </div>
-                                    </div>
 
-                                    <p className="text-[12px] text-navy/80 mt-2 leading-relaxed">
-                                        “{review.comment}”
-                                    </p>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                </div>
+                    <SummaryCard
+                        icon={Star}
+                        label="Đánh giá trung bình"
+                        value={
+                            averageRating > 0
+                                ? `${averageRating.toFixed(
+                                    1
+                                )} / 5`
+                                : "0.0 / 5"
+                        }
+                        description={
+                            ratingCount > 0
+                                ? `${ratingCount} lượt đánh giá`
+                                : "Chưa có đánh giá"
+                        }
+                        tone="yellow"
+                    />
 
-                <section className="xl:col-span-4 bg-white border border-sky/70 rounded-2xl p-4 shadow-sm">
-                    <h2 className="text-[16px] font-bold text-navy">
-                        Phương thức thanh toán
-                    </h2>
-
-                    <div className="mt-4 space-y-3">
-                        {paymentMethods.map((item) => {
-                            const Icon = item.icon;
-
-                            return (
-                                <div key={item.name} className="rounded-xl bg-[#F6FAFD] border border-sky/50 p-3 flex items-center gap-3">
-                                    <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-navy shadow-sm">
-                                        <Icon size={18} />
-                                    </div>
-
-                                    <div>
-                                        <p className="text-[13px] font-bold text-navy">
-                                            {item.name}
-                                        </p>
-                                        <p className="text-[12px] text-teal mt-0.5">
-                                            {item.value}
-                                        </p>
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
                 </section>
-            </section>
+
+
+                {/* =====================================================
+                    CHART + TOP SERVICE
+                ===================================================== */}
+
+                <section
+                    className="
+                        grid
+                        grid-cols-1
+                        gap-3.5
+
+                        xl:grid-cols-12
+                    "
+                >
+
+                    {/* =============================================
+                        7 DAY CHART
+                    ============================================= */}
+
+                    <div
+                        className="
+                            overflow-hidden
+                            rounded-[14px]
+                            border
+                            border-[#D9E6F2]
+                            bg-white
+                            shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+
+                            xl:col-span-8
+                        "
+                    >
+
+                        <div
+                            className="
+                                flex
+                                items-center
+                                justify-between
+                                gap-3
+                                border-b
+                                border-[#E7EEF3]
+                                bg-[#FAFCFD]
+                                px-4
+                                py-3
+                            "
+                        >
+
+                            <div>
+
+                                <h2
+                                    className="
+                                        text-[13px]
+                                        font-bold
+                                        text-[#2F416D]
+                                    "
+                                >
+                                    Đơn hoàn thành 7 ngày gần đây
+                                </h2>
+
+                                <p
+                                    className="
+                                        mt-0.5
+                                        text-[9.5px]
+                                        text-[#6A8492]
+                                    "
+                                >
+                                    Thống kê từ các đơn có trạng thái hoàn thành.
+                                </p>
+
+                            </div>
+
+
+                            <span
+                                className="
+                                    rounded-md
+                                    bg-blue-50
+                                    px-2
+                                    py-1
+                                    text-[9px]
+                                    font-medium
+                                    text-blue-600
+                                "
+                            >
+                                7 ngày
+                            </span>
+
+                        </div>
+
+
+                        <div
+                            className="
+                                px-4
+                                pb-4
+                                pt-5
+                            "
+                        >
+
+                            <div
+                                className="
+                                    flex
+                                    h-[220px]
+                                    items-end
+                                    gap-3
+                                "
+                            >
+
+                                {lastSevenDays.map(
+                                    (item) => {
+
+                                        const height =
+                                            item.count > 0
+                                                ? Math.max(
+                                                    (
+                                                        item.count /
+                                                        maxDailyCount
+                                                    ) *
+                                                        100,
+                                                    12
+                                                )
+                                                : 4;
+
+
+                                        return (
+
+                                            <div
+                                                key={
+                                                    item.label
+                                                }
+                                                className="
+                                                    flex
+                                                    h-full
+                                                    flex-1
+                                                    flex-col
+                                                    items-center
+                                                    justify-end
+                                                    gap-2
+                                                "
+                                            >
+
+                                                <span
+                                                    className="
+                                                        text-[9px]
+                                                        font-semibold
+                                                        text-[#587C8D]
+                                                    "
+                                                >
+                                                    {item.count}
+                                                </span>
+
+
+                                                <div
+                                                    className="
+                                                        flex
+                                                        h-[165px]
+                                                        w-full
+                                                        items-end
+                                                        justify-center
+                                                        rounded-[8px]
+                                                        bg-[#F2F6F8]
+                                                        px-2
+                                                    "
+                                                >
+
+                                                    <div
+                                                        style={{
+                                                            height:
+                                                                `${height}%`,
+                                                        }}
+                                                        className="
+                                                            w-full
+                                                            max-w-[34px]
+                                                            rounded-t-[7px]
+                                                            bg-[#5F84A2]
+                                                            transition-all
+                                                        "
+                                                    />
+
+                                                </div>
+
+
+                                                <span
+                                                    className="
+                                                        text-[9px]
+                                                        text-[#7A919C]
+                                                    "
+                                                >
+                                                    {item.label}
+                                                </span>
+
+                                            </div>
+
+                                        );
+
+                                    }
+                                )}
+
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    {/* =============================================
+                        TOP SERVICES
+                    ============================================= */}
+
+                    <div
+                        className="
+                            rounded-[14px]
+                            border
+                            border-[#D9E6F2]
+                            bg-white
+                            p-4
+                            shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+
+                            xl:col-span-4
+                        "
+                    >
+
+                        <div
+                            className="
+                                flex
+                                items-center
+                                gap-2.5
+                            "
+                        >
+
+                            <div
+                                className="
+                                    flex
+                                    h-8
+                                    w-8
+                                    items-center
+                                    justify-center
+                                    rounded-lg
+                                    bg-violet-50
+                                    text-violet-600
+                                "
+                            >
+
+                                <PackageCheck
+                                    size={14}
+                                />
+
+                            </div>
+
+
+                            <div>
+
+                                <h2
+                                    className="
+                                        text-[13px]
+                                        font-bold
+                                        text-[#2F416D]
+                                    "
+                                >
+                                    Dịch vụ nổi bật
+                                </h2>
+
+                                <p
+                                    className="
+                                        mt-0.5
+                                        text-[9.5px]
+                                        text-[#6A8492]
+                                    "
+                                >
+                                    Dựa trên số đơn đã hoàn thành.
+                                </p>
+
+                            </div>
+
+                        </div>
+
+
+                        <div
+                            className="
+                                mt-3
+                                overflow-hidden
+                                rounded-xl
+                                border
+                                border-[#E5EDF2]
+                            "
+                        >
+
+                            {topServices.length === 0 ? (
+
+                                <div
+                                    className="
+                                        px-4
+                                        py-8
+                                        text-center
+                                        text-[10px]
+                                        text-[#8196A0]
+                                    "
+                                >
+                                    Chưa có đơn hoàn thành.
+                                </div>
+
+                            ) : (
+
+                                topServices.map(
+                                    (
+                                        service,
+                                        index
+                                    ) => (
+
+                                        <div
+                                            key={
+                                                service.name
+                                            }
+                                            className={`
+                                                flex
+                                                items-center
+                                                gap-2.5
+                                                px-3
+                                                py-2.5
+
+                                                ${
+                                                    index !==
+                                                    topServices.length -
+                                                        1
+                                                        ? "border-b border-[#EDF2F5]"
+                                                        : ""
+                                                }
+                                            `}
+                                        >
+
+                                            <div
+                                                className="
+                                                    flex
+                                                    h-7
+                                                    w-7
+                                                    shrink-0
+                                                    items-center
+                                                    justify-center
+                                                    rounded-lg
+                                                    bg-[#F1F5F7]
+                                                    text-[10px]
+                                                    font-bold
+                                                    text-[#2F416D]
+                                                "
+                                            >
+                                                {index + 1}
+                                            </div>
+
+
+                                            <div
+                                                className="
+                                                    min-w-0
+                                                    flex-1
+                                                "
+                                            >
+
+                                                <p
+                                                    className="
+                                                        truncate
+                                                        text-[10.5px]
+                                                        font-semibold
+                                                        text-[#2F416D]
+                                                    "
+                                                >
+                                                    {service.name}
+                                                </p>
+
+                                                <p
+                                                    className="
+                                                        mt-0.5
+                                                        text-[9px]
+                                                        text-[#7A919C]
+                                                    "
+                                                >
+                                                    {
+                                                        service.count
+                                                    }{" "}
+                                                    đơn hoàn thành
+                                                </p>
+
+                                            </div>
+
+                                        </div>
+
+                                    )
+                                )
+
+                            )}
+
+                        </div>
+
+                    </div>
+
+                </section>
+
+
+                {/* =====================================================
+                    RECENT COMPLETED BOOKINGS
+                ===================================================== */}
+
+                <section
+                    className="
+                        overflow-hidden
+                        rounded-[14px]
+                        border
+                        border-[#D9E6F2]
+                        bg-white
+                        shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+                    "
+                >
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setShowRecentCompleted(
+                                (prev) => !prev
+                            )
+                        }
+                        className="
+                            flex
+                            w-full
+                            items-center
+                            justify-between
+                            gap-3
+                            bg-[#FAFCFD]
+                            px-4
+                            py-3
+                            text-left
+                            transition
+
+                            hover:bg-[#F7FAFC]
+                        "
+                    >
+                        <div className="min-w-0">
+                            <h2
+                                className="
+                                    text-[13px]
+                                    font-bold
+                                    text-[#2F416D]
+                                "
+                            >
+                                Đơn hoàn thành gần đây
+                            </h2>
+
+                            <p
+                                className="
+                                    mt-0.5
+                                    text-[9.5px]
+                                    text-[#6A8492]
+                                "
+                            >
+                                Các đơn dịch vụ hoàn thành mới nhất.
+                            </p>
+
+                        </div>
+
+                        <div
+                            className="
+                                flex
+                                shrink-0
+                                items-center
+                                gap-2
+                            "
+                        >
+                            <span
+                                className="
+                                    rounded-md
+                                    bg-emerald-50
+                                    px-2
+                                    py-1
+                                    text-[9px]
+                                    font-medium
+                                    text-emerald-600
+                                "
+                            >
+                                {completedCount} đơn
+                            </span>
+
+                            <div
+                                className="
+                                    flex
+                                    h-7
+                                    w-7
+                                    items-center
+                                    justify-center
+                                    rounded-lg
+                                    border
+                                    border-[#DCE6EC]
+                                    bg-white
+                                    text-[#587C8D]
+                                "
+                            >
+                                {showRecentCompleted ? (
+                                    <ChevronUp
+                                        size={13}
+                                    />
+                                ) : (
+                                    <ChevronDown
+                                        size={13}
+                                    />
+                                )}
+                            </div>
+                        </div>
+                    </button>
+
+                    {showRecentCompleted && (
+                        <div
+                            className="
+                                border-t
+                                border-[#E7EEF3]
+                            "
+                        >
+                            {recentCompletedBookings.length === 0 ? (
+
+                                <div
+                                    className="
+                                        px-4
+                                        py-8
+                                        text-center
+                                        text-[10px]
+                                        text-[#8196A0]
+                                    "
+                                >
+                                    Chưa có đơn hoàn thành.
+                                </div>
+                            ) : (
+                                <div
+                                    className="
+                                        divide-y
+                                        divide-[#EDF2F5]
+                                    "
+                                >
+                                    {recentCompletedBookings.map(
+                                        (
+                                            booking,
+                                            index
+                                        ) => (
+
+                                            <div
+                                                key={
+                                                    booking.bookingId ??
+                                                    `${booking.serviceName}-${index}`
+                                                }
+                                                className="
+                                                    flex
+                                                    items-center
+                                                    justify-between
+                                                    gap-4
+                                                    px-4
+                                                    py-3
+                                                "
+                                            >
+                                                <div
+                                                    className="
+                                                        flex
+                                                        min-w-0
+                                                        items-center
+                                                        gap-3
+                                                    "
+                                                >
+                                                    <div
+                                                        className="
+                                                            flex
+                                                            h-8
+                                                            w-8
+                                                            shrink-0
+                                                            items-center
+                                                            justify-center
+                                                            rounded-lg
+                                                            bg-teal-50
+                                                            text-teal-600
+                                                        "
+                                                    >
+                                                        <ClipboardCheck
+                                                            size={14}
+                                                        />
+                                                    </div>
+
+                                                    <div className="min-w-0">
+                                                        <p
+                                                            className="
+                                                                truncate
+                                                                text-[10.5px]
+                                                                font-semibold
+                                                                text-[#2F416D]
+                                                            "
+                                                        >
+                                                            {
+                                                                booking.serviceName ||
+                                                                booking.packageName ||
+                                                                "Dịch vụ"
+                                                            }
+                                                        </p>
+
+                                                        {booking.packageName && (
+                                                            <p
+                                                                className="
+                                                                    mt-0.5
+                                                                    truncate
+                                                                    text-[9px]
+                                                                    text-[#7A919C]
+                                                                "
+                                                            >
+                                                                {
+                                                                    booking.packageName
+                                                                }
+                                                            </p>
+                                                        )}
+                                                    </div>
+                                                </div>
+
+                                                <div
+                                                    className="
+                                                        shrink-0
+                                                        text-right
+                                                    "
+                                                >
+                                                    <span
+                                                        className="
+                                                            inline-flex
+                                                            rounded-md
+                                                            bg-emerald-50
+                                                            px-2
+                                                            py-1
+                                                            text-[8.5px]
+                                                            font-semibold
+                                                            text-emerald-600
+                                                        "
+                                                    >
+                                                        Hoàn thành
+                                                    </span>
+
+                                                    <p
+                                                        className="
+                                                            mt-1
+                                                            text-[8.5px]
+                                                            text-[#8196A0]
+                                                        "
+                                                    >
+                                                        {
+                                                            formatDateTime(
+                                                                booking.scheduledTime
+                                                            )
+                                                        }
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </section>
+            </div>
         </div>
     );
 }
 
-function SummaryCard({ icon: Icon, label, value, note }) {
+// =====================================================
+// SUMMARY CARD
+// =====================================================
+
+function SummaryCard({
+    icon: Icon,
+    label,
+    value,
+    description,
+    tone = "blue",
+}) {
+
+    const toneStyles = {
+
+        blue:
+            "bg-blue-50 text-blue-600",
+
+        teal:
+            "bg-teal-50 text-teal-600",
+
+        amber:
+            "bg-amber-50 text-amber-600",
+
+        yellow:
+            "bg-yellow-50 text-yellow-600",
+
+    };
+
+
     return (
-        <div className="bg-white border border-sky/70 rounded-2xl p-4 shadow-sm hover:shadow-md transition">
-            <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky/35 flex items-center justify-center shrink-0">
-                    <Icon size={19} className="text-navy" />
+
+        <div
+            className="
+                rounded-[14px]
+                border
+                border-[#D9E6F2]
+                bg-white
+                p-3.5
+                shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+            "
+        >
+
+            <div
+                className="
+                    flex
+                    items-center
+                    gap-3
+                "
+            >
+
+                <div
+                    className={`
+                        flex
+                        h-9
+                        w-9
+                        shrink-0
+                        items-center
+                        justify-center
+                        rounded-[10px]
+
+                        ${
+                            toneStyles[tone] ??
+                            toneStyles.blue
+                        }
+                    `}
+                >
+
+                    <Icon
+                        size={15}
+                        strokeWidth={1.8}
+                    />
+
                 </div>
 
+
                 <div className="min-w-0">
-                    <p className="text-[12px] font-bold text-teal">
+
+                    <p
+                        className="
+                            text-[9.5px]
+                            font-semibold
+                            text-[#6A8492]
+                        "
+                    >
                         {label}
                     </p>
 
-                    <h2 className="text-[20px] font-bold text-navy mt-0.5">
-                        {value}
-                    </h2>
 
-                    <p className="text-[11px] text-green-600 mt-0.5">
-                        ↑ {note}
+                    <p
+                        className="
+                            mt-0.5
+                            text-[18px]
+                            font-bold
+                            leading-tight
+                            text-[#2F416D]
+                        "
+                    >
+                        {value}
                     </p>
+
+
+                    <p
+                        className="
+                            mt-0.5
+                            truncate
+                            text-[8.5px]
+                            text-[#8A9DA7]
+                        "
+                    >
+                        {description}
+                    </p>
+
                 </div>
+
             </div>
+
         </div>
+
     );
+
+}
+
+
+// =====================================================
+// FORMAT DATE TIME
+// =====================================================
+
+function formatDateTime(value) {
+
+    if (!value) {
+        return "—";
+    }
+
+    const date =
+        new Date(value);
+
+    if (
+        Number.isNaN(
+            date.getTime()
+        )
+    ) {
+        return "—";
+    }
+
+
+    return date.toLocaleString(
+        "vi-VN",
+        {
+            day: "2-digit",
+            month: "2-digit",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+        }
+    );
+
 }

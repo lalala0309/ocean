@@ -341,6 +341,11 @@ public class SearchService {
                         provider != null
                                 ? provider.getAccountStatus()
                                 : null)
+                
+                .currentOpen(
+                        providerSearch != null
+                                ? providerSearch.getCurrentOpen()
+                                : null)
 
                 /*
                  * Danh mục.

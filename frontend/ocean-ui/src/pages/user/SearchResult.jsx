@@ -307,7 +307,8 @@ export default function SearchResult() {
         },
 
         providerAccountStatus: service.providerAccountStatus,
-
+        currentOpen: service.currentOpen,
+        
     });
     const handleClearSearch = () => {
         setSortBy("popular");

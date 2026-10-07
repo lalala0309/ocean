@@ -349,6 +349,38 @@ export default function StaffHomeScreen({
                             />
                         </Pressable>
 
+                        {/* LEAVE REQUESTS */}
+                        <Pressable
+                            onPress={() =>
+                                navigation.navigate("StaffLeaveRequests")
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel="Nghỉ phép"
+                            className="flex-row items-center border-b border-[#EDF1F4] px-4 py-4 active:bg-slate-50"
+                        >
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#F1EDFA]">
+                                <CalendarDays
+                                    size={18}
+                                    color="#7C62A8"
+                                />
+                            </View>
+
+                            <View className="ml-3 flex-1">
+                                <Text className="text-[12px] font-semibold text-[#2F416D]">
+                                    Nghỉ phép
+                                </Text>
+
+                                <Text className="mt-1 text-[9px] text-[#587C8D]">
+                                    Gửi đơn và theo dõi trạng thái xét duyệt
+                                </Text>
+                            </View>
+
+                            <ChevronRight
+                                size={17}
+                                color="#94A3B8"
+                            />
+                        </Pressable>
+
                         {/* COMPLAINTS */}
                         <Pressable
                             onPress={() =>
