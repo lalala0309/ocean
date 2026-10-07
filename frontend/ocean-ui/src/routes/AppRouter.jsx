@@ -10,6 +10,11 @@ import PublicLayout from "../layouts/PublicLayout";
 import StaffLayout from "../layouts/StaffLayout";
 import UserLayout from "../layouts/UserLayout";
 
+import ChatReportDetailPage from "../pages/admin/support/chat/ChatReportDetailPage";
+import ChatReportsPage from "../pages/admin/support/chat/ChatReportsPage";
+import ChatResolutionHistoryPage from "../pages/admin/support/chat/ChatResolutionHistoryPage";
+import ChatRoomDetailPage from "../pages/admin/support/chat/ChatRoomDetailPage";
+import ChatRoomsPage from "../pages/admin/support/chat/ChatRoomsPage";
 // =========================
 // USER
 // =========================
@@ -31,22 +36,19 @@ import UserProfile from "../pages/user/UserProfile";
 // =========================
 
 import UsersPage from "../pages/admin/business/users/UsersPage";
-
 // =========================
 // ADMIN - PROVIDERS
 // =========================
-
 import ProviderCategoryServicesPage from "../pages/admin/business/providers/ProviderCategoryServicesPage";
 import ProviderDetailPage from "../pages/admin/business/providers/ProviderDetailPage";
-import ProviderServiceDetailPage from "../pages/admin/business/providers/ProviderServiceDetailPage";
 import ProvidersPage from "../pages/admin/business/providers/ProvidersPage";
-
-
 import ProviderApproval from "../pages/admin/business/registrations/ProviderApproval";
+import ServiceCategoryManagement from "../pages/admin/business/service-categories/ServiceCategoryManagement";
+import ServiceDetailPage from "../pages/admin/business/services/ServiceDetailPage";
+import ServiceManagement from "../pages/admin/business/services/ServiceManagement";
 import DashboardManagement from "../pages/admin/dashboard/DashboardManagement";
 import ModerationTest from "../pages/admin/ModerationTest";
 import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
-import ServiceCategoryManagement from "../pages/admin/ServiceCategoryManagement";
 import ComplaintManagement from "../pages/admin/support/complaints/ComplaintManagement";
 
 // =========================
@@ -90,7 +92,6 @@ import StaffReviews from "../pages/staff/StaffReviews";
 // =========================
 // TEST
 // =========================
-import RouteTestPage from "../pages/RouteTestPage";
 
 const AppRouter = () => {
     return (
@@ -115,10 +116,6 @@ const AppRouter = () => {
                     element={<ForgotPassword />}
                 />
 
-                <Route
-                    path="/route-test"
-                    element={<RouteTestPage />}
-                />
 
                 {/* =========================
                     PUBLIC
@@ -265,7 +262,7 @@ const AppRouter = () => {
 
                     <Route
                         path="business/providers/:providerId/services/:serviceId"
-                        element={<ProviderServiceDetailPage />}
+                        element={<ServiceDetailPage />}
                     />
 
                     {/* =========================
@@ -273,10 +270,15 @@ const AppRouter = () => {
                     ========================= */}
 
                     <Route
-                        path="services"
+                        path="business/service-categories"
                         element={<ServiceCategoryManagement />}
                     />
 
+
+                    <Route
+                        path="business/services"
+                        element={<ServiceManagement />}
+                    />
                     {/* =========================
                         ĐĂNG KÝ KINH DOANH
                     ========================= */}
@@ -311,6 +313,15 @@ const AppRouter = () => {
                         path="refunds"
                         element={<PaymentRefundManagement />}
                     />
+
+                    {/* =========================
+                        CHAT
+                    ========================= */}
+                    <Route path="support/chat/rooms" element={<ChatRoomsPage />} />
+                    <Route path="support/chat/rooms/:roomId" element={<ChatRoomDetailPage />} />
+                    <Route path="support/chat/reports" element={<ChatReportsPage />} />
+                    <Route path="support/chat/reports/:reportId" element={<ChatReportDetailPage />} />
+                    <Route path="support/chat/history" element={<ChatResolutionHistoryPage />} />
                 </Route>
 
                 {/* =========================

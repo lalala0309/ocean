@@ -1,0 +1,13 @@
+Trong group "Dịch vụ", giữ item Loại hình kinh doanh và thêm item Danh sách dịch vụ:
+
+<AdminSidebarItem
+    to="/admin/business/service-categories"
+    label="Loại hình kinh doanh"
+    isSubItem
+/>
+
+<AdminSidebarItem
+    to="/admin/business/services"
+    label="Danh sách dịch vụ"
+    isSubItem
+/>

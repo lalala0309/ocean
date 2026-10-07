@@ -85,4 +85,33 @@ public interface ProviderAddressRepository
 
     List<ProviderAddress> findByProvider_ProfileIdInAndIsPrimaryTrue(
             Collection<Long> profileIds);
+
+    /*
+     * Lọc Provider theo khu vực kinh doanh.
+     *
+     * provinceCode = null
+     * -> bỏ qua điều kiện tỉnh/thành.
+     *
+     * communeCode = null
+     * -> bỏ qua điều kiện xã/phường.
+     *
+     * DISTINCT vì một Provider có thể có nhiều ProviderAddress.
+     */
+    @Query("""
+            SELECT DISTINCT a.provider.profileId
+            FROM ProviderAddress a
+            WHERE
+                (
+                    :provinceCode IS NULL
+                    OR a.provinceCode = :provinceCode
+                )
+                AND
+                (
+                    :communeCode IS NULL
+                    OR a.communeCode = :communeCode
+                )
+            """)
+    List<Long> findProviderIdsByLocation(
+            @Param("provinceCode") String provinceCode,
+            @Param("communeCode") String communeCode);
 }

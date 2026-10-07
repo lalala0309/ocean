@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="425" viewBox="0 0 800 425">
+  <rect width="800" height="425" fill="#EEF3F7"/>
+  <circle cx="655" cy="90" r="120" fill="#2F416D" opacity="0.08"/>
+  <circle cx="705" cy="330" r="165" fill="#2F416D" opacity="0.06"/>
+  <rect x="68" y="80" width="82" height="82" rx="22" fill="#2F416D" opacity="0.14"/>
+  <path d="M93 121h32M109 105v32" stroke="#2F416D" stroke-width="8" stroke-linecap="round"/>
+  <text x="68" y="215" font-family="Arial, Helvetica, sans-serif" font-size="34" font-weight="700" fill="#2F416D">Grooming thú cưng</text>
+  <text x="68" y="257" font-family="Arial, Helvetica, sans-serif" font-size="18" fill="#64748B">Ocean service preview</text>
+</svg>

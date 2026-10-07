@@ -724,19 +724,15 @@ const AdminSidebar = ({
                             openGroups.services ? (
                             <SubMenuContainer>
                                 <AdminSidebarItem
-                                    to="/admin/services"
-                                    label="Danh mục dịch vụ"
+                                    to="/admin/business/service-categories" I
+                                    label="Loại hình kinh doanh"
                                     isSubItem
                                 />
 
                                 <AdminSidebarItem
-                                    label="Dịch vụ"
+                                    to="/admin/business/services"
+                                    label="Danh sách dịch vụ"
                                     isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở danh sách dịch vụ",
-                                        );
-                                    }}
                                 />
 
                                 <AdminSidebarItem
@@ -830,18 +826,10 @@ const AdminSidebar = ({
                         }
                     >
                         <AdminSidebarItem
+                            to="/admin/support/chat/rooms"
                             label="Chat"
-                            icon={
-                                MessageCircleMore
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở quản lý Chat",
-                                );
-                            }}
+                            icon={MessageCircleMore}
+                            collapsed={visualCollapsed}
                         />
 
                         <AdminSidebarItem

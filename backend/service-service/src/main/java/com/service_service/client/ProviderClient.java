@@ -1,29 +1,49 @@
 package com.service_service.client;
 
+import java.util.List;
+
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import com.service_service.dto.ProviderInfoDTO;
+import com.service_service.dto.admin.service.AdminServiceDetailResponseDTO.ProviderInfo;
 
 @FeignClient(name = "PROVIDER-SERVICE")
 public interface ProviderClient {
 
+    /*
+     * Đếm số Provider theo loại hình dịch vụ.
+     */
     @GetMapping("/api/providers/profile/count-by-service-category/{categoryId}")
     Long countProvidersByServiceCategory(
-            @PathVariable("categoryId") Long categoryId
-    );
+            @PathVariable("categoryId") Long categoryId);
 
-    @GetMapping("/api/providers/profile/internal/by-profile-id")
-    ProviderInfoDTO getProviderByProfileId(
-            @RequestParam("profileId") Long profileId
-    );
-
-    // ===== FAVORITE =====
-
+    /*
+     * Lấy thông tin Provider theo profileId.
+     *
+     * Dùng để hiển thị tên cửa hàng và avatar
+     * trong danh sách dịch vụ Admin.
+     */
     @GetMapping("/api/providers/profile/public/{profileId}")
     ProviderInfoDTO getProviderProfile(
-            @PathVariable("profileId") Long profileId
-    );
+            @PathVariable("profileId") Long profileId);
+
+    /*
+     * Lấy danh sách providerId theo khu vực.
+     *
+     * Nếu provinceCode hoặc communeCode không có giá trị
+     * thì Provider Service sẽ bỏ qua điều kiện tương ứng.
+     */
+    @GetMapping("/api/providers/internal/areas/provider-ids")
+    List<Long> getProviderIdsByLocation(
+            @RequestParam(value = "provinceCode", required = false) String provinceCode,
+
+            @RequestParam(value = "communeCode", required = false) String communeCode);
+
+    @GetMapping("/api/providers/internal/admin/{profileId}")
+    ProviderInfo getAdminProviderDetail(
+            @PathVariable("profileId") Long profileId);
+
 }

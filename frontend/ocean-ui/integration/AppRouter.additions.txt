@@ -1,0 +1,19 @@
+1) Thêm import:
+
+import ServiceManagement from "../pages/admin/business/services/ServiceManagement";
+
+2) Bên trong <Route path="/admin" element={<AdminLayout />}> thêm:
+
+<Route
+    path="business/services"
+    element={<ServiceManagement />}
+/>
+
+Giữ route chi tiết service theo provider hiện có:
+
+<Route
+    path="business/providers/:providerId/services/:serviceId"
+    element={<ProviderServiceDetailPage />}
+/>
+
+ServiceManagement đang điều hướng tới route chi tiết hiện có này khi bấm card dịch vụ.

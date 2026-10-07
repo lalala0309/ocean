@@ -16,6 +16,54 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
+-- Table structure for table `booking_arrivals`
+--
+
+DROP TABLE IF EXISTS `booking_arrivals`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `booking_arrivals` (
+  `arrival_id` bigint NOT NULL AUTO_INCREMENT,
+  `created_at` datetime(6) DEFAULT NULL,
+  `customer_cancel_confirmed` bit(1) NOT NULL,
+  `customer_cancel_confirmed_at` datetime(6) DEFAULT NULL,
+  `customer_cancel_reported` bit(1) NOT NULL,
+  `customer_cancel_reported_at` datetime(6) DEFAULT NULL,
+  `customer_cancel_reported_by` bigint DEFAULT NULL,
+  `customer_met_confirmed` bit(1) NOT NULL,
+  `customer_met_confirmed_at` datetime(6) DEFAULT NULL,
+  `distance_meters` decimal(10,2) NOT NULL,
+  `gps_accuracy_meters` decimal(10,2) DEFAULT NULL,
+  `gps_updated_at` datetime(6) NOT NULL,
+  `no_show_processed_at` datetime(6) DEFAULT NULL,
+  `no_show_result` enum('CUSTOMER_CONTACTED_BUT_NOT_PRESENT','CUSTOMER_UNREACHABLE') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `reported_at` datetime(6) NOT NULL,
+  `reported_by_user_id` bigint NOT NULL,
+  `reported_latitude` decimal(10,7) NOT NULL,
+  `reported_longitude` decimal(10,7) NOT NULL,
+  `service_started_at` datetime(6) DEFAULT NULL,
+  `staff_reported_not_met` bit(1) NOT NULL,
+  `staff_reported_not_met_at` datetime(6) DEFAULT NULL,
+  `updated_at` datetime(6) DEFAULT NULL,
+  `waiting_deadline` datetime(6) NOT NULL,
+  `booking_id` bigint NOT NULL,
+  PRIMARY KEY (`arrival_id`),
+  UNIQUE KEY `UKtmiivik4g393b7d4okrgtdjyx` (`booking_id`),
+  CONSTRAINT `FK902749149pn8jxjuo1unk1gsy` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`)
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `booking_arrivals`
+--
+
+LOCK TABLES `booking_arrivals` WRITE;
+/*!40000 ALTER TABLE `booking_arrivals` DISABLE KEYS */;
+INSERT INTO `booking_arrivals` VALUES (1,NULL,_binary '\0',NULL,_binary '\0',NULL,NULL,_binary '','2026-07-24 23:34:43.561454',1.90,85.00,'2026-07-24 23:34:13.285435',NULL,NULL,'2026-07-24 23:34:15.084606',5,10.0342044,105.7727393,'2026-07-24 23:34:53.173382',_binary '\0',NULL,NULL,'2026-07-24 23:39:15.084606',1),(2,NULL,_binary '\0',NULL,_binary '\0',NULL,NULL,_binary '','2026-07-25 15:51:39.458613',2.26,99.00,'2026-07-25 15:48:13.314146',NULL,NULL,'2026-07-25 15:48:17.709737',7,10.0365282,105.7772076,'2026-07-25 15:51:45.542570',_binary '\0',NULL,NULL,'2026-07-25 15:53:17.709737',2);
+/*!40000 ALTER TABLE `booking_arrivals` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `booking_assignments`
 --
 
@@ -34,7 +82,7 @@ CREATE TABLE `booking_assignments` (
   PRIMARY KEY (`assignment_id`),
   KEY `fk_assignment_booking` (`booking_id`),
   CONSTRAINT `fk_assignment_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -43,7 +91,7 @@ CREATE TABLE `booking_assignments` (
 
 LOCK TABLES `booking_assignments` WRITE;
 /*!40000 ALTER TABLE `booking_assignments` DISABLE KEYS */;
-INSERT INTO `booking_assignments` VALUES (1,6,1,'2026-06-23 10:18:19','ASSIGNED','hihi','09876543211',16),(2,3,1,'2026-06-24 18:43:17','ASSIGNED','hihi','09876543211',16),(3,8,1,'2026-06-29 20:16:38','ASSIGNED','hihi','09876543211',16),(4,9,1,'2026-07-06 22:44:43','ASSIGNED','hihi','09876543211',16),(5,13,1,'2026-07-07 18:55:02','ASSIGNED','hihi','09876543211',16),(6,14,1,'2026-07-07 20:45:19','ASSIGNED','hihi','09876543211',16),(7,15,1,'2026-07-11 21:08:36','ASSIGNED','hihi','09876543211',16),(8,16,1,'2026-07-11 22:00:37','ASSIGNED','hihi','09876543211',16),(9,17,1,'2026-07-12 13:48:31','ASSIGNED','hihi','09876543211',16);
+INSERT INTO `booking_assignments` VALUES (1,2,1,'2026-07-25 08:40:06','ASSIGNED','Nguyễn Thị Nữ ','098477744',7),(2,7,1,'2026-07-28 18:36:06','ASSIGNED','Nguyễn Thị Nữ ','098477744',7);
 /*!40000 ALTER TABLE `booking_assignments` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -90,7 +138,7 @@ CREATE TABLE `booking_proof_images` (
   PRIMARY KEY (`proof_id`),
   KEY `fk_proof_booking` (`booking_id`),
   CONSTRAINT `fk_proof_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -99,7 +147,7 @@ CREATE TABLE `booking_proof_images` (
 
 LOCK TABLES `booking_proof_images` WRITE;
 /*!40000 ALTER TABLE `booking_proof_images` DISABLE KEYS */;
-INSERT INTO `booking_proof_images` VALUES (1,6,'/uploads/booking-proofs/ea71bea7-2591-4da4-a65e-aa9915d1d9da.jpg','2026-06-24 11:21:27'),(2,4,'/uploads/booking-proofs/4_null_1_0dd1a213-f2ac-4681-8fe6-300f75f93d77.jpg','2026-06-24 19:03:41'),(3,3,'/uploads/booking-proofs/3_16_1_317d43b0-ce81-4145-9dae-11776c63d9be.png','2026-06-24 19:03:47'),(4,3,'/uploads/booking-proofs/3_16_2_7ca95ff8-ca0e-4ed2-b294-aaaed5b1666a.jpg','2026-06-24 19:03:47'),(5,3,'/uploads/booking-proofs/3_16_3_5906306a-3e55-42dc-8a51-11efbe2b34aa.jpg','2026-06-24 19:03:47'),(6,8,'/uploads/booking-proofs/8_16_1_16549b75-aae5-4d83-9b03-7c866ef902ea.png','2026-06-29 20:17:46'),(7,9,'/uploads/booking-proofs/9_16_1_9c349b14-43b4-41e4-8972-bf7704d07765.jpg','2026-07-06 22:46:24'),(8,9,'/uploads/booking-proofs/9_16_2_bf82165d-1569-4a09-b5dd-1048c9321d2c.jpg','2026-07-06 22:46:24'),(9,10,'/uploads/booking-proofs/10_null_1_d6a639fa-c69a-44d9-979f-a9964341d61d.png','2026-07-07 01:16:00'),(10,13,'/uploads/booking-proofs/13_16_1_77573c20-f6e7-44a9-85ef-25f3f4ac574a.png','2026-07-07 19:22:54'),(11,14,'/uploads/booking-proofs/14_16_1_a3e7a31a-58d9-4388-a410-09dae4d91f60.png','2026-07-07 20:47:02'),(12,15,'/uploads/booking-proofs/15_16_1_4b612d9d-749e-4bbc-9c4f-5665bd545d6a.jpg','2026-07-11 21:11:00'),(13,16,'/uploads/booking-proofs/16_16_1_31293806-e015-48a0-8325-255a4d76718d.jpg','2026-07-11 22:01:09'),(14,11,'/uploads/booking-proofs/11_null_1_7f224621-43f0-472b-8040-2125ac105509.webp','2026-07-12 22:39:03');
+INSERT INTO `booking_proof_images` VALUES (1,1,'/uploads/booking-proofs/1_null_1_eee43118-d297-46ad-81f1-21a7d65137ee.jpg','2026-07-24 16:35:05'),(2,2,'/uploads/booking-proofs/2_7_1_7b58682f-9f8f-4022-9d43-2c46cb884e72.jpg','2026-07-25 08:52:13');
 /*!40000 ALTER TABLE `booking_proof_images` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -121,7 +169,7 @@ CREATE TABLE `booking_status_logs` (
   PRIMARY KEY (`log_id`),
   KEY `fk_status_log_booking` (`booking_id`),
   CONSTRAINT `fk_status_log_booking` FOREIGN KEY (`booking_id`) REFERENCES `bookings` (`booking_id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -130,6 +178,7 @@ CREATE TABLE `booking_status_logs` (
 
 LOCK TABLES `booking_status_logs` WRITE;
 /*!40000 ALTER TABLE `booking_status_logs` DISABLE KEYS */;
+INSERT INTO `booking_status_logs` VALUES (1,1,'ON_THE_WAY','ARRIVAL_CONFIRMING','USER:5','Báo đã đến hợp lệ. Khoảng cách: 1.904080359036392 m, độ chính xác GPS: 85.0 m','2026-07-24 16:34:15'),(2,1,'ARRIVAL_CONFIRMING','ARRIVAL_CONFIRMING','CUSTOMER:6','Khách hàng xác nhận đã gặp người thực hiện','2026-07-24 16:34:43'),(3,1,'ARRIVAL_CONFIRMING','ARRIVED','USER:5','Khách đã xác nhận gặp, người thực hiện xác nhận bắt đầu dịch vụ','2026-07-24 16:34:53'),(4,1,'ARRIVED','IN_PROGRESS','USER:5','Bắt đầu thực hiện dịch vụ','2026-07-24 16:34:53'),(5,2,'ON_THE_WAY','ARRIVAL_CONFIRMING','USER:7','Báo đã đến hợp lệ. Khoảng cách: 2.2616814432258074 m, độ chính xác GPS: 99.0 m','2026-07-25 08:48:17'),(6,2,'ARRIVAL_CONFIRMING','ARRIVAL_CONFIRMING','CUSTOMER:6','Khách hàng xác nhận đã gặp người thực hiện','2026-07-25 08:51:39'),(7,2,'ARRIVAL_CONFIRMING','ARRIVED','USER:7','Khách đã xác nhận gặp, người thực hiện xác nhận bắt đầu dịch vụ','2026-07-25 08:51:45'),(8,2,'ARRIVED','IN_PROGRESS','USER:7','Bắt đầu thực hiện dịch vụ','2026-07-25 08:51:45');
 /*!40000 ALTER TABLE `booking_status_logs` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -165,13 +214,21 @@ CREATE TABLE `bookings` (
   `customer_phone` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `completion_image_url` text COLLATE utf8mb4_unicode_ci,
   `completed_at` datetime(6) DEFAULT NULL,
+  `reputation_action` enum('ARRIVAL_CANCEL_PENALTY','BOOM_PENALTY','COMPLETED_REWARD') COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `reputation_processed_at` datetime(6) DEFAULT NULL,
+  `discount_amount` decimal(15,2) DEFAULT NULL,
+  `discount_scope` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `discount_type` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `discount_value` decimal(15,2) DEFAULT NULL,
+  `final_price` decimal(15,2) NOT NULL,
+  `has_discount` bit(1) NOT NULL,
   PRIMARY KEY (`booking_id`),
   KEY `idx_customer` (`customer_id`),
   KEY `idx_provider` (`provider_id`),
   KEY `idx_service` (`service_id`),
   KEY `idx_status` (`status`),
   KEY `idx_schedule` (`scheduled_time`)
-) ENGINE=InnoDB AUTO_INCREMENT=19 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -180,7 +237,7 @@ CREATE TABLE `bookings` (
 
 LOCK TABLES `bookings` WRITE;
 /*!40000 ALTER TABLE `bookings` DISABLE KEYS */;
-INSERT INTO `bookings` VALUES (3,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-06-22 17:10:57','',40000.00,0.00,40000.00,'COMPLETED','2026-06-23 00:10:58.949500','2026-06-25 02:04:26.336707','UNPAID',_binary '\�\0\0\0\0\0,\�2uqZ@\�\�:��$@',NULL,NULL,NULL,NULL,NULL,'/uploads/booking-proofs/3_16_1_317d43b0-ce81-4145-9dae-11776c63d9be.png',NULL),(4,5,5,15,6,'Nail mắt mèo đỏ rực rỡ','Cơ bản','2026-06-22 17:50:14','',150000.00,0.00,150000.00,'COMPLETED','2026-06-23 00:50:15.785030','2026-06-25 02:04:13.165238','UNPAID',_binary '\�\0\0\0\0\0\�Wt/uqZ@g:1·$@','cod','Nail mắt mèo đỏ rực rỡ',60,'hihi','035299993','/uploads/booking-proofs/4_null_1_0dd1a213-f2ac-4681-8fe6-300f75f93d77.jpg',NULL),(5,5,4,12,1,'Nhuộm lông gấu trúc ','vip','2026-06-22 18:01:03','',1000000.00,0.00,1000000.00,'REJECTED','2026-06-23 01:01:02.734688','2026-06-23 15:09:40.481739','UNPAID',_binary '\�\0\0\0\0\0\�3�=uqZ@�\�>��$@','cod','Nhuộm lông gấu trúc ',80,'hihi','035299993',NULL,NULL),(6,5,4,12,1,'Nhuộm lông gấu trúc ','vip','2026-06-22 18:07:32','',1000000.00,0.00,1000000.00,'COMPLETED','2026-06-23 01:07:32.283961','2026-06-24 19:25:03.405897','UNPAID',_binary '\�\0\0\0\0\0\�3�=uqZ@�\�>��$@','cod','Nhuộm lông gấu trúc ',80,'hihi','035299993',NULL,NULL),(7,5,4,1,5,'Tắm thú cưng cơ bản','Cao cấp','2026-06-24 19:31:37','',50000.00,0.00,50000.00,'CANCELLED','2026-06-25 02:31:37.164087','2026-06-25 02:31:46.871048','UNPAID',_binary '\�\0\0\0\0\0��,2uqZ@Q)�҄$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993',NULL,NULL),(8,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-06-29 20:16:11','Bé mèo hơi nhát người',40000.00,0.00,40000.00,'COMPLETED','2026-06-30 03:16:11.262157','2026-06-30 03:18:11.172120','UNPAID',_binary '\�\0\0\0\0\0\�H\�\�tqZ@|c\�m�$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993','/uploads/booking-proofs/8_16_1_16549b75-aae5-4d83-9b03-7c866ef902ea.png',NULL),(9,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-07-06 22:43:01','chải ông kỹ giúp mình',40000.00,0.00,40000.00,'COMPLETED','2026-07-07 05:43:00.773783','2026-07-07 05:46:57.889654','UNPAID',_binary '\�\0\0\0\0\0\���tqZ@ǀK؃$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993','/uploads/booking-proofs/9_16_1_9c349b14-43b4-41e4-8972-bf7704d07765.jpg','2026-07-07 05:46:57.885954'),(10,5,5,15,6,'Nail mắt mèo đỏ rực rỡ','Cơ bản','2026-07-07 01:12:16','',150000.00,0.00,150000.00,'COMPLETED','2026-07-07 08:12:16.124839','2026-07-07 08:16:46.564395','UNPAID',_binary '\�\0\0\0\0\0\�\"� uqZ@ݫ�g�$@','cod','Nail mắt mèo đỏ rực rỡ',60,'hihi','035299993','/uploads/booking-proofs/10_null_1_d6a639fa-c69a-44d9-979f-a9964341d61d.png','2026-07-07 08:16:46.560208'),(11,5,5,15,6,'Nail mắt mèo đỏ rực rỡ','Cơ bản','2026-07-07 01:16:25','',150000.00,0.00,150000.00,'COMPLETED','2026-07-07 08:16:25.363367','2026-07-13 05:39:20.201918','UNPAID',_binary '\�\0\0\0\0\0\�\"� uqZ@ݫ�g�$@','cod','Nail mắt mèo đỏ rực rỡ',60,'hihi','035299993','/uploads/booking-proofs/11_null_1_7f224621-43f0-472b-8040-2125ac105509.webp','2026-07-13 05:39:20.198318'),(12,5,5,15,6,'Nail mắt mèo đỏ rực rỡ','Cơ bản','2026-07-07 18:49:46','',150000.00,0.00,150000.00,'CONFIRMED','2026-07-08 01:49:46.051263','2026-07-13 05:39:38.346575','UNPAID',_binary '\�\0\0\0\0\0ð\�\�tqZ@9_G�$@','cod','Nail mắt mèo đỏ rực rỡ',60,'hihi','035299993',NULL,NULL),(13,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-07-07 18:54:44','',40000.00,0.00,40000.00,'COMPLETED','2026-07-08 01:54:44.303606','2026-07-08 02:23:06.430488','UNPAID',_binary '\�\0\0\0\0\0ð\�\�tqZ@9_G�$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993','/uploads/booking-proofs/13_16_1_77573c20-f6e7-44a9-85ef-25f3f4ac574a.png','2026-07-08 02:23:06.426908'),(14,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-07-07 20:44:57','',40000.00,0.00,40000.00,'COMPLETED','2026-07-08 03:44:57.236753','2026-07-08 03:47:12.958953','UNPAID',_binary '\�\0\0\0\0\0ð\�\�tqZ@9_G�$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993','/uploads/booking-proofs/14_16_1_a3e7a31a-58d9-4388-a410-09dae4d91f60.png','2026-07-08 03:47:12.955693'),(15,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-07-11 21:07:59','',40000.00,0.00,40000.00,'COMPLETED','2026-07-12 04:07:59.528027','2026-07-12 04:11:13.847682','UNPAID',_binary '\�\0\0\0\0\0!O%ttqZ@�\����$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993','/uploads/booking-proofs/15_16_1_4b612d9d-749e-4bbc-9c4f-5665bd545d6a.jpg','2026-07-12 04:11:13.842599'),(16,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-07-11 21:08:51','',40000.00,0.00,40000.00,'COMPLETED','2026-07-12 04:08:51.121434','2026-07-12 05:01:25.661316','UNPAID',_binary '\�\0\0\0\0\0!O%ttqZ@�\����$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993','/uploads/booking-proofs/16_16_1_31293806-e015-48a0-8325-255a4d76718d.jpg','2026-07-12 05:01:25.659373'),(17,5,4,1,4,'Tắm thú cưng cơ bản','Phổ thông ','2026-07-12 13:46:13','',40000.00,0.00,40000.00,'ON_THE_WAY','2026-07-12 20:46:13.510592','2026-07-12 20:48:31.451076','UNPAID',_binary '\�\0\0\0\0\0�͓stqZ@A\�Ň$@','cod','Tắm thú cưng cơ bản',90,'hihi','035299993',NULL,NULL),(18,5,5,15,6,'Nail mắt mèo đỏ rực rỡ','Cơ bản','2026-07-13 06:01:57','',150000.00,0.00,150000.00,'PENDING','2026-07-13 13:01:56.851182','2026-07-13 13:01:56.851182','UNPAID',_binary '\�\0\0\0\0\0_~<YtqZ@\�\�\�\��$@','cod','Nail mắt mèo đỏ rực rỡ',60,'hihi','035299993',NULL,NULL);
+INSERT INTO `bookings` VALUES (1,6,4,8,10,'Dọn dẹp nhà cửa trọn gói','Cơ bản ','2026-07-24 16:28:56','',400000.00,0.00,400000.00,'COMPLETED','2026-07-24 23:28:56.999451','2026-07-24 23:35:39.500562','UNPAID',_binary '\�\0\0\0\0\0�EehtqZ@z��X�$@','CASH','Dọn dẹp nhà cửa',240,'Nguyễn Trần Lê A ','094988494','/uploads/booking-proofs/1_null_1_eee43118-d297-46ad-81f1-21a7d65137ee.jpg','2026-07-24 23:35:39.429587','COMPLETED_REWARD','2026-07-24 23:35:39.497992',0.00,NULL,NULL,0.00,400000.00,_binary '\0'),(2,6,3,5,3,'Hỗ trợ vệ sinh cá nhân','Hỗ trợ vệ sinh cá nhân cơ bản','2026-07-25 08:39:16','',50000.00,0.00,50000.00,'COMPLETED','2026-07-25 15:39:16.121141','2026-07-25 16:12:50.819678','UNPAID',_binary '\�\0\0\0\0\0,�뇽qZ@��\�$@','CASH','Hỗ trợ vệ sinh cá nhân',60,'Nguyễn Trần Lê A ','094988494','/uploads/booking-proofs/2_7_1_7b58682f-9f8f-4022-9d43-2c46cb884e72.jpg','2026-07-25 16:12:50.691782','COMPLETED_REWARD','2026-07-25 16:12:50.801631',0.00,NULL,NULL,0.00,50000.00,_binary '\0'),(3,6,2,3,1,'Make up phong cách châu âu tại nhà','Gói cơ bản ','2026-07-25 10:24:18','',100000.00,0.00,90000.00,'REJECTED','2026-07-25 17:24:18.170710','2026-07-29 01:32:05.699532','UNPAID',_binary '\�\0\0\0\0\0,�뇽qZ@��\�$@','CASH','Makeup ',60,'Nguyễn Trần Lê A ','094988494',NULL,NULL,NULL,NULL,10000.00,'SERVICE','FIXED',10000.00,90000.00,_binary ''),(4,6,4,7,9,'Dọn dẹp căn hộ theo giờ','Cơ bản','2026-07-26 18:14:00','',2000.00,0.00,1700.00,'PENDING','2026-07-27 01:14:01.456824','2026-07-27 01:29:09.607244','EXPIRED',_binary '\�\0\0\0\0\0\�2ı.>Z@�\�ǘ��$@','SEPAY','Dọn dẹp nhà cửa',120,'Nguyễn Trần Lê Huỳnh','094988494',NULL,NULL,NULL,NULL,300.00,'SERVICE','PERCENT',15.00,1700.00,_binary ''),(5,6,4,7,9,'Dọn dẹp căn hộ theo giờ','Cơ bản','2026-07-26 18:19:49','',2000.00,0.00,2000.00,'PENDING','2026-07-27 01:19:49.425518','2026-07-27 01:19:49.425518','UNPAID',_binary '\�\0\0\0\0\02V��WOZ@d�6��j%@','CASH','Dọn dẹp nhà cửa',120,'Nguyễn Trần Lê Huỳnh','094988494',NULL,NULL,NULL,NULL,0.00,NULL,NULL,0.00,2000.00,_binary '\0'),(6,6,4,7,9,'Dọn dẹp căn hộ theo giờ','Cơ bản','2026-07-26 18:20:07','',2000.00,0.00,2000.00,'PENDING','2026-07-27 01:20:07.284175','2026-07-27 01:35:09.815324','EXPIRED',_binary '\�\0\0\0\0\02V��WOZ@d�6��j%@','SEPAY','Dọn dẹp nhà cửa',120,'Nguyễn Trần Lê Huỳnh','094988494',NULL,NULL,NULL,NULL,0.00,NULL,NULL,0.00,2000.00,_binary '\0'),(7,6,3,4,5,'Phục hồi chức năng sau phẫu thuật','Phục hồi chức năng cơ bản','2026-07-28 18:35:50','',100000.00,0.00,100000.00,'ON_THE_WAY','2026-07-29 01:35:49.974720','2026-07-29 01:36:06.411582','UNPAID',_binary '\�\0\0\0\0\0\�\'�\�ZOZ@d�6��j%@','CASH','Phục hồi chức năng ',60,'Nguyễn Trần Lê Huỳnh','094988494',NULL,NULL,NULL,NULL,0.00,NULL,NULL,0.00,100000.00,_binary '\0');
 /*!40000 ALTER TABLE `bookings` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -193,4 +250,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-07-16 20:24:12
+-- Dump completed on 2026-09-23 20:44:45
