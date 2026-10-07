@@ -29,6 +29,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
 
         String authHeader = request.getHeader("Authorization");
+
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             filterChain.doFilter(request, response);
             return;
@@ -44,24 +45,45 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             // Only set authentication if not already set
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
-                // Create principal from JWT claims
-                JwtUser principal = new JwtUser(authId, email, role);
 
-                // Create authorities from role (Spring expects "ROLE_" prefix)
+                // Create principal from JWT claims
+                JwtUser principal = new JwtUser(
+                        authId,
+                        email,
+                        role
+                );
+
+                // Create authorities from role
+                // Spring expects "ROLE_" prefix
                 var authorities = List.of(
-                        new SimpleGrantedAuthority("ROLE_" + role));
+                        new SimpleGrantedAuthority(
+                                "ROLE_" + role
+                        )
+                );
 
                 // Create authentication token
-                var authentication = new UsernamePasswordAuthenticationToken(
-                        principal, null, authorities);
+                var authentication =
+                        new UsernamePasswordAuthenticationToken(
+                                principal,
+                                null,
+                                authorities
+                        );
 
                 // Store in security context
-                SecurityContextHolder.getContext().setAuthentication(authentication);
+                SecurityContextHolder
+                        .getContext()
+                        .setAuthentication(
+                                authentication
+                        );
             }
+
         } catch (Exception ex) {
         }
 
         // Continue filter chain
-        filterChain.doFilter(request, response);
+        filterChain.doFilter(
+                request,
+                response
+        );
     }
 }

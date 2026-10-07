@@ -40,3 +40,24 @@ payment:
     code: VietinBank
     account-number: 102876141603
     account-name: HUYNH HOANG TRAM
+
+  oceanpay-topup:
+    receiver-bank-code: ${OCEANPAY_TOPUP_RECEIVER_BANK_CODE:MBBank}
+    receiver-bank-name: ${OCEANPAY_TOPUP_RECEIVER_BANK_NAME:MBBank}
+    receiver-account-number: ${OCEANPAY_TOPUP_RECEIVER_ACCOUNT_NUMBER:0000000001}
+    receiver-account-name: ${OCEANPAY_TOPUP_RECEIVER_ACCOUNT_NAME:OCEANPAY}
+
+    pending-expire-minutes: ${OCEANPAY_TOPUP_PENDING_EXPIRE_MINUTES:15}
+    expire-check-ms: ${OCEANPAY_TOPUP_EXPIRE_CHECK_MS:60000}
+
+sepay:
+  bankhub:
+    base-url: ${SEPAY_BANKHUB_BASE_URL:https://bankhub-api-sandbox.sepay.vn}
+    client-id: ${SEPAY_BANKHUB_CLIENT_ID:}
+    client-secret: ${SEPAY_BANKHUB_CLIENT_SECRET:}
+    company-xid: ${SEPAY_BANKHUB_COMPANY_XID:}
+    redirect-url: ${SEPAY_BANKHUB_REDIRECT_URL:http://localhost:5173/oceanpay/bank-link-result}
+    webhook-secret: ${SEPAY_BANKHUB_WEBHOOK_SECRET:}
+
+  transaction-webhook:
+    api-key: ${SEPAY_TRANSACTION_WEBHOOK_API_KEY:}
