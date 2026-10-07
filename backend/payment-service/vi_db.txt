@@ -1,0 +1,105 @@
+USE payment_db;
+
+CREATE TABLE IF NOT EXISTS ocean_wallet (
+    wallet_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    auth_id BIGINT NOT NULL,
+    balance DECIMAL(19,2) NOT NULL DEFAULT 0.00,
+    status VARCHAR(30) NOT NULL DEFAULT 'PENDING_ACTIVATION',
+    full_name VARCHAR(150) NULL,
+    identification_number VARCHAR(20) NULL,
+    date_of_birth DATE NULL,
+    cccd_front_image VARCHAR(500) NULL,
+    cccd_back_image VARCHAR(500) NULL,
+    pin_hash VARCHAR(255) NULL,
+    activated_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    CONSTRAINT uk_ocean_wallet_auth_id UNIQUE (auth_id),
+    CONSTRAINT uk_ocean_wallet_identification_number UNIQUE (identification_number)
+);
+
+CREATE TABLE IF NOT EXISTS ocean_wallet_otp (
+    otp_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    auth_id BIGINT NOT NULL,
+    email VARCHAR(255) NOT NULL,
+    otp_code VARCHAR(10) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    verified BIT NOT NULL DEFAULT 0,
+    attempt_count INT NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    INDEX idx_ocean_wallet_otp_auth_id (auth_id)
+);
+
+CREATE TABLE IF NOT EXISTS ocean_wallet_bank_account (
+    bank_account_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    wallet_id BIGINT NOT NULL,
+    bank_account_xid VARCHAR(100) NOT NULL,
+    bank_code VARCHAR(50) NULL,
+    bank_name VARCHAR(150) NULL,
+    account_number VARCHAR(50) NULL,
+    account_holder_name VARCHAR(150) NULL,
+    active BIT NOT NULL DEFAULT 1,
+    linked_at DATETIME NULL,
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    CONSTRAINT uk_ocean_wallet_bank_account_xid UNIQUE (bank_account_xid),
+    INDEX idx_ocean_wallet_bank_wallet_id (wallet_id)
+);
+
+CREATE TABLE IF NOT EXISTS ocean_wallet_transaction (
+    transaction_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    wallet_id BIGINT NOT NULL,
+    transaction_type VARCHAR(30) NOT NULL,
+    source VARCHAR(30) NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    amount DECIMAL(19,2) NOT NULL,
+    balance_before DECIMAL(19,2) NULL,
+    balance_after DECIMAL(19,2) NULL,
+    reference_code VARCHAR(150) NULL,
+    external_transaction_id VARCHAR(150) NULL,
+    description VARCHAR(500) NULL,
+    created_at DATETIME NOT NULL,
+    completed_at DATETIME NULL,
+    CONSTRAINT uk_ocean_wallet_external_transaction UNIQUE (external_transaction_id),
+    INDEX idx_ocean_wallet_transaction_wallet (wallet_id),
+    INDEX idx_ocean_wallet_transaction_reference (reference_code)
+);
+
+USE payment_db;
+
+ALTER TABLE ocean_wallet_otp
+ADD COLUMN verified_at DATETIME NULL
+AFTER verified;
+
+USE payment_db;
+
+CREATE TABLE IF NOT EXISTS ocean_wallet_bank_link_session (
+    link_session_id BIGINT AUTO_INCREMENT PRIMARY KEY,
+
+    wallet_id BIGINT NOT NULL,
+
+    link_token_xid VARCHAR(100) NOT NULL,
+
+    link_session_xid VARCHAR(100) NULL,
+
+    bank_account_xid VARCHAR(100) NULL,
+
+    status VARCHAR(30) NOT NULL,
+
+    sepay_expires_at VARCHAR(100) NULL,
+
+    created_at DATETIME NOT NULL,
+
+    updated_at DATETIME NOT NULL,
+
+    completed_at DATETIME NULL,
+
+    CONSTRAINT uk_wallet_bank_link_token_xid
+        UNIQUE (link_token_xid),
+
+    INDEX idx_wallet_bank_link_wallet_id (wallet_id),
+
+    INDEX idx_wallet_bank_link_session_xid (
+        link_session_xid
+    )
+);

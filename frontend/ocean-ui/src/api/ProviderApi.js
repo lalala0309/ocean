@@ -352,3 +352,19 @@ export const updateProviderAvailability = async (
 
     return response.data;
 };
+
+export const resolveApiAssetUrl = resolveProviderFileUrl;
+
+
+export const getUsers = async () => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        "/api/users",
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};

@@ -112,7 +112,7 @@ spring:
         - id: payment-service
           uri: lb://PAYMENT-SERVICE
           predicates:
-            - Path=/api/payments/**,/api/payment-refunds/**
+            - Path=/api/payments/**,/api/payment-refunds/**,/api/wallet/**
 
         - id: booking-proof-upload
           uri: lb://BOOKING-SERVICE
