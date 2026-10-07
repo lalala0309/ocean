@@ -1,26 +1,27 @@
 import {
-    Plus,
-    Package,
-    ClipboardCheck,
-    Star,
-    Layers,
-    Clock,
-    MapPin,
+    CalendarCheck,
+    CalendarClock,
     ChevronRight,
-    Home,
-    Wrench,
-    Lightbulb,
-    Power,
-    Store,
+    Clock3,
+    Layers3,
     Loader2,
-    CircleCheck,
-    CircleX,
+    MapPinned,
+    Package,
+    Power,
+    Star,
+    Store,
+    UserRound,
+    UsersRound,
 } from "lucide-react";
 
 import {
     useEffect,
     useState,
 } from "react";
+
+import {
+    Link,
+} from "react-router-dom";
 
 import ProviderLocationCard from "../../components/provider/ProviderLocationCard";
 
@@ -29,105 +30,16 @@ import {
     updateProviderAvailability,
 } from "../../api/ProviderApi";
 
-const providerServices = [
-    {
-        serviceName: "Chăm sóc nhà cửa",
-        description: "Dọn dẹp, vệ sinh và chăm sóc không gian sống.",
-        icon: Home,
-        packages: [
-            {
-                name: "Vệ sinh căn hộ cơ bản",
-                price: "350.000đ",
-                rating: "4.9",
-                orders: "248",
-                status: "Đang hoạt động",
-                location: "Cần Thơ",
-                image: "/service/dondep.jpg",
-            },
-            {
-                name: "Tổng vệ sinh sau xây dựng",
-                price: "850.000đ",
-                rating: "4.8",
-                orders: "96",
-                status: "Đang hoạt động",
-                location: "Cần Thơ",
-                image: "/avata-provider/dondep.png",
-            },
-            {
-                name: "Vệ sinh máy lạnh",
-                price: "180.000đ",
-                rating: "4.7",
-                orders: "120",
-                status: "Tạm dừng",
-                location: "Cần Thơ",
-                image: "/avata-provider/maylanh.jpg",
-            },
-        ],
-    },
-    {
-        serviceName: "Sửa chữa gia đình",
-        description: "Sửa điện nước và hỗ trợ kỹ thuật tại nhà.",
-        icon: Wrench,
-        packages: [
-            {
-                name: "Sửa điện nước tại nhà",
-                price: "250.000đ",
-                rating: "4.7",
-                orders: "183",
-                status: "Đang hoạt động",
-                location: "Cần Thơ",
-                image:
-                    "https://images.unsplash.com/photo-1607472586893-edb57bdc0e39?auto=format&fit=crop&w=800&q=80",
-            },
-            {
-                name: "Lắp đặt thiết bị gia đình",
-                price: "300.000đ",
-                rating: "4.8",
-                orders: "75",
-                status: "Đang hoạt động",
-                location: "Cần Thơ",
-                image:
-                    "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=800&q=80",
-            },
-        ],
-    },
-];
+import {
+    getProviderBookings,
+} from "../../api/BookingApi";
 
-const pendingOrders = [
-    {
-        customer: "Nguyễn Văn A",
-        service: "Vệ sinh căn hộ",
-        time: "14:00 hôm nay",
-    },
-    {
-        customer: "Trần Minh Khang",
-        service: "Sửa điện nước",
-        time: "16:30 hôm nay",
-    },
-];
+import {
+    getCategoriesByProvider,
+    getPackagesByService,
+    getServicesByCategoryIds,
+} from "../../api/ServiceApi";
 
-const summary = [
-    {
-        label: "Gói dịch vụ",
-        value: "05",
-        icon: Package,
-    },
-    {
-        label: "Loại dịch vụ",
-        value: "02",
-        icon: Layers,
-    },
-    {
-        label: "Đơn chờ",
-        value: "02",
-        icon: ClipboardCheck,
-    },
-    {
-        label: "Đánh giá",
-        value: "4.9",
-        icon: Star,
-    },
-];
 
 export default function ProviderDashboard() {
 
@@ -135,8 +47,9 @@ export default function ProviderDashboard() {
         localStorage.getItem("authId")
     );
 
+
     // =====================================================
-    // PROVIDER AVAILABILITY
+    // STATE
     // =====================================================
 
     const [
@@ -145,14 +58,32 @@ export default function ProviderDashboard() {
     ] = useState(null);
 
     const [
-        availabilityLoading,
-        setAvailabilityLoading,
+        loading,
+        setLoading,
     ] = useState(true);
 
     const [
         availabilityUpdating,
         setAvailabilityUpdating,
     ] = useState(false);
+
+    const [
+        summaryLoading,
+        setSummaryLoading,
+    ] = useState(true);
+
+    const [
+        dashboardSummary,
+        setDashboardSummary,
+    ] = useState({
+        pendingOrders: 0,
+        todayOrders: 0,
+        averageRating: 0,
+        ratingCount: 0,
+        serviceCount: 0,
+        packageCount: 0,
+    });
+
 
     // =====================================================
     // LOAD PROVIDER PROFILE
@@ -161,7 +92,7 @@ export default function ProviderDashboard() {
     useEffect(() => {
 
         if (!providerUserId) {
-            setAvailabilityLoading(false);
+            setLoading(false);
             return;
         }
 
@@ -169,7 +100,7 @@ export default function ProviderDashboard() {
 
             try {
 
-                setAvailabilityLoading(true);
+                setLoading(true);
 
                 const data =
                     await getProviderProfile(
@@ -187,16 +118,277 @@ export default function ProviderDashboard() {
 
             } finally {
 
-                setAvailabilityLoading(false);
+                setLoading(false);
+
             }
+
         };
 
         loadProviderProfile();
 
     }, [providerUserId]);
 
+
     // =====================================================
-    // CHANGE AVAILABILITY
+    // LOAD DASHBOARD SUMMARY
+    // =====================================================
+
+    useEffect(() => {
+
+        if (!providerProfile?.profileId) {
+            return;
+        }
+
+        const loadDashboardSummary = async () => {
+
+            try {
+
+                setSummaryLoading(true);
+
+                const providerId =
+                    providerProfile.profileId;
+
+
+                // =================================================
+                // BOOKINGS
+                // =================================================
+
+                const bookingsResponse =
+                    await getProviderBookings(
+                        providerId
+                    );
+
+                const bookings =
+                    Array.isArray(
+                        bookingsResponse
+                    )
+                        ? bookingsResponse
+                        : bookingsResponse?.content ??
+                          bookingsResponse?.data ??
+                          [];
+
+
+                const pendingOrders =
+                    bookings.filter(
+                        (booking) =>
+                            booking.status ===
+                            "PENDING"
+                    ).length;
+
+
+                const now =
+                    new Date();
+
+
+                const todayOrders =
+                    bookings.filter(
+                        (booking) => {
+
+                            if (
+                                !booking.scheduledTime
+                            ) {
+                                return false;
+                            }
+
+                            const scheduledDate =
+                                new Date(
+                                    booking.scheduledTime
+                                );
+
+                            if (
+                                Number.isNaN(
+                                    scheduledDate.getTime()
+                                )
+                            ) {
+                                return false;
+                            }
+
+                            return (
+                                scheduledDate.getFullYear() ===
+                                    now.getFullYear() &&
+                                scheduledDate.getMonth() ===
+                                    now.getMonth() &&
+                                scheduledDate.getDate() ===
+                                    now.getDate()
+                            );
+
+                        }
+                    ).length;
+
+
+                // =================================================
+                // PROVIDER CATEGORIES
+                // =================================================
+
+                const categoriesResponse =
+                    await getCategoriesByProvider(
+                        providerId
+                    );
+
+                const categories =
+                    Array.isArray(
+                        categoriesResponse
+                    )
+                        ? categoriesResponse
+                        : categoriesResponse?.content ??
+                          categoriesResponse?.data ??
+                          [];
+
+
+                const categoryIds =
+                    categories
+                        .map(
+                            (category) =>
+                                category.id ??
+                                category.categoryId ??
+                                category.serviceCategoryId
+                        )
+                        .filter(
+                            (id) =>
+                                id !== undefined &&
+                                id !== null
+                        );
+
+
+                // =================================================
+                // SERVICES
+                // =================================================
+
+                const servicesResponse =
+                    categoryIds.length > 0
+                        ? await getServicesByCategoryIds(
+                            categoryIds
+                        )
+                        : [];
+
+
+                const services =
+                    Array.isArray(
+                        servicesResponse
+                    )
+                        ? servicesResponse
+                        : servicesResponse?.content ??
+                          servicesResponse?.data ??
+                          [];
+
+
+                const serviceCount =
+                    services.length;
+
+
+                // =================================================
+                // SERVICE PACKAGES
+                // =================================================
+
+                const packageResults =
+                    await Promise.allSettled(
+                        services.map(
+                            (service) => {
+
+                                const serviceId =
+                                    service.id ??
+                                    service.serviceId;
+
+                                if (!serviceId) {
+                                    return Promise.resolve(
+                                        []
+                                    );
+                                }
+
+                                return getPackagesByService(
+                                    serviceId
+                                );
+
+                            }
+                        )
+                    );
+
+
+                const packageCount =
+                    packageResults.reduce(
+                        (
+                            total,
+                            result
+                        ) => {
+
+                            if (
+                                result.status !==
+                                "fulfilled"
+                            ) {
+                                return total;
+                            }
+
+                            const value =
+                                result.value;
+
+                            const packages =
+                                Array.isArray(
+                                    value
+                                )
+                                    ? value
+                                    : value?.content ??
+                                      value?.data ??
+                                      [];
+
+                            return (
+                                total +
+                                packages.length
+                            );
+
+                        },
+                        0
+                    );
+
+
+                // =================================================
+                // RATING
+                // =================================================
+
+                const averageRating =
+                    Number(
+                        providerProfile.ratingAvg ??
+                        0
+                    );
+
+                const ratingCount =
+                    Number(
+                        providerProfile.ratingCount ??
+                        0
+                    );
+
+
+                setDashboardSummary({
+                    pendingOrders,
+                    todayOrders,
+                    averageRating,
+                    ratingCount,
+                    serviceCount,
+                    packageCount,
+                });
+
+            } catch (error) {
+
+                console.error(
+                    "LOAD DASHBOARD SUMMARY ERROR:",
+                    error
+                );
+
+            } finally {
+
+                setSummaryLoading(false);
+
+            }
+
+        };
+
+
+        loadDashboardSummary();
+
+    }, [providerProfile]);
+
+
+    // =====================================================
+    // UPDATE PROVIDER AVAILABILITY
     // =====================================================
 
     const handleToggleAvailability = async () => {
@@ -243,373 +435,91 @@ export default function ProviderDashboard() {
         } finally {
 
             setAvailabilityUpdating(false);
+
         }
+
     };
 
+
+    const isIndividual =
+        providerProfile?.providerType ===
+        "INDIVIDUAL";
+
+    const isOrganization =
+        providerProfile?.providerType ===
+        "ORGANIZATION";
+
+
     return (
-        <div className="space-y-5">
 
-            {/* =====================================================
-                HEADER
-            ===================================================== */}
+        <div
+            className="
+                mx-auto
+                w-full
+                max-w-[1440px]
+                px-4
+                pb-5
+                pt-3
+                xl:px-5
+            "
+        >
 
-            <div className="flex items-center justify-between">
+            <div className="space-y-3.5">
 
-                <div>
-                    <h1 className="text-[26px] font-bold text-navy">
-                        Trang tổng quan
-                    </h1>
+                {/* =====================================================
+                    OVERVIEW
+                ===================================================== */}
 
-                    <p className="text-sm text-teal mt-1">
-                        Theo dõi nhanh dịch vụ, gói dịch vụ và đơn đặt mới.
-                    </p>
-                </div>
+                <ProviderOverviewCard
+                    profile={
+                        providerProfile
+                    }
+                    loading={
+                        loading
+                    }
+                    summaryLoading={
+                        summaryLoading
+                    }
+                    summary={
+                        dashboardSummary
+                    }
+                    isIndividual={
+                        isIndividual
+                    }
+                    isOrganization={
+                        isOrganization
+                    }
+                />
 
-                <button
+
+                {/* =====================================================
+                    MAIN CONTENT
+                ===================================================== */}
+
+                <div
                     className="
-                        flex
-                        items-center
-                        gap-2
-                        px-5
-                        py-3
-                        rounded-xl
-                        bg-navy
-                        text-white
-                        text-sm
-                        font-bold
-                        hover:bg-teal
-                        transition
-                        shadow-sm
-                    "
-                >
-                    <Plus size={16} />
-
-                    Thêm gói dịch vụ
-                </button>
-            </div>
-
-            {/* =====================================================
-                SUMMARY
-            ===================================================== */}
-
-            <section
-                className="
-                    grid
-                    grid-cols-1
-                    gap-4
-                    sm:grid-cols-2
-                    xl:grid-cols-4
-                "
-            >
-                {summary.map((item) => {
-
-                    const Icon =
-                        item.icon;
-
-                    return (
-                        <div
-                            key={item.label}
-                            className="
-                                bg-white
-                                border
-                                border-[#C8D9E6]/70
-                                rounded-2xl
-                                px-4
-                                py-3
-                                shadow-sm
-                                flex
-                                items-center
-                                gap-3
-                            "
-                        >
-                            <div
-                                className="
-                                    w-10
-                                    h-10
-                                    rounded-xl
-                                    bg-[#C8D9E6]/35
-                                    flex
-                                    items-center
-                                    justify-center
-                                    shrink-0
-                                "
-                            >
-                                <Icon
-                                    size={18}
-                                    className="text-navy"
-                                />
-                            </div>
-
-                            <div>
-                                <h3
-                                    className="
-                                        text-[20px]
-                                        font-bold
-                                        text-navy
-                                        leading-none
-                                    "
-                                >
-                                    {item.value}
-                                </h3>
-
-                                <p
-                                    className="
-                                        text-xs
-                                        text-teal
-                                        mt-1
-                                    "
-                                >
-                                    {item.label}
-                                </p>
-                            </div>
-                        </div>
-                    );
-                })}
-            </section>
-
-            {/* =====================================================
-                MAIN
-            ===================================================== */}
-
-            <div
-                className="
-                    grid
-                    grid-cols-1
-                    gap-5
-                    xl:grid-cols-12
-                "
-            >
-
-                {/* =================================================
-                    SERVICE LIST
-                ================================================= */}
-
-                <main
-                    className="
-                        space-y-4
-                        xl:col-span-8
+                        grid
+                        grid-cols-1
+                        gap-3.5
+                        xl:grid-cols-12
                     "
                 >
 
-                    {providerServices.map(
-                        (service) => {
-
-                            const ServiceIcon =
-                                service.icon;
-
-                            return (
-                                <section
-                                    key={
-                                        service.serviceName
-                                    }
-                                    className="
-                                        bg-white
-                                        border
-                                        border-[#C8D9E6]/70
-                                        rounded-2xl
-                                        p-5
-                                        shadow-sm
-                                    "
-                                >
-
-                                    <div
-                                        className="
-                                            flex
-                                            items-center
-                                            justify-between
-                                            mb-4
-                                        "
-                                    >
-
-                                        <div
-                                            className="
-                                                flex
-                                                items-center
-                                                gap-3
-                                            "
-                                        >
-
-                                            <div
-                                                className="
-                                                    w-10
-                                                    h-10
-                                                    rounded-xl
-                                                    bg-[#C8D9E6]/35
-                                                    flex
-                                                    items-center
-                                                    justify-center
-                                                "
-                                            >
-                                                <ServiceIcon
-                                                    size={19}
-                                                    className="text-navy"
-                                                />
-                                            </div>
-
-                                            <div>
-
-                                                <h2
-                                                    className="
-                                                        text-[18px]
-                                                        font-bold
-                                                        text-navy
-                                                    "
-                                                >
-                                                    {
-                                                        service.serviceName
-                                                    }
-                                                </h2>
-
-                                                <p
-                                                    className="
-                                                        text-sm
-                                                        text-teal
-                                                        mt-0.5
-                                                    "
-                                                >
-                                                    {
-                                                        service.description
-                                                    }
-                                                </p>
-
-                                            </div>
-                                        </div>
-
-                                        <div
-                                            className="
-                                                flex
-                                                items-center
-                                                gap-4
-                                            "
-                                        >
-
-                                            <span
-                                                className="
-                                                    text-xs
-                                                    font-bold
-                                                    text-navy
-                                                    bg-white
-                                                    border
-                                                    border-[#C8D9E6]/80
-                                                    rounded-full
-                                                    px-3
-                                                    py-1
-                                                "
-                                            >
-                                                {
-                                                    service
-                                                        .packages
-                                                        .length
-                                                }{" "}
-                                                gói
-                                            </span>
-
-                                            <button
-                                                className="
-                                                    flex
-                                                    items-center
-                                                    gap-1
-                                                    text-sm
-                                                    font-bold
-                                                    text-teal
-                                                    hover:text-navy
-                                                "
-                                            >
-                                                Quản lý
-
-                                                <ChevronRight
-                                                    size={15}
-                                                />
-                                            </button>
-
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className={`grid gap-3 ${
-                                            service
-                                                .packages
-                                                .length >=
-                                            3
-                                                ? "grid-cols-3"
-                                                : "grid-cols-2"
-                                        }`}
-                                    >
-
-                                        {service.packages.map(
-                                            (pkg) => (
-                                                <PackageCard
-                                                    key={
-                                                        pkg.name
-                                                    }
-                                                    pkg={
-                                                        pkg
-                                                    }
-                                                />
-                                            )
-                                        )}
-
-                                    </div>
-
-                                </section>
-                            );
-                        }
-                    )}
-
-                </main>
-
-                {/* =================================================
-                    RIGHT SIDE
-                ================================================= */}
-
-                <aside
-                    className="
-                        space-y-4
-                        xl:col-span-4
-                    "
-                >
-
-                    {/* =============================================
-                        PROVIDER AVAILABILITY CARD
-                    ============================================= */}
-
-                    <ProviderAvailabilityCard
-                        profile={
-                            providerProfile
-                        }
-                        loading={
-                            availabilityLoading
-                        }
-                        updating={
-                            availabilityUpdating
-                        }
-                        onToggle={
-                            handleToggleAvailability
-                        }
-                    />
-
-                    {/* =============================================
-                        PROVIDER LOCATION
-                    ============================================= */}
-
-                    <ProviderLocationCard
-                        userId={
-                            providerUserId
-                        }
-                    />
-
-                    {/* =============================================
-                        PENDING ORDERS
-                    ============================================= */}
+                    {/* =================================================
+                        LOCATION
+                    ================================================= */}
 
                     <section
                         className="
-                            bg-white
+                            min-w-0
+                            overflow-hidden
+                            rounded-[14px]
                             border
-                            border-[#C8D9E6]/70
-                            rounded-2xl
-                            p-5
-                            shadow-sm
+                            border-[#D9E6F2]
+                            bg-white
+                            shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+
+                            xl:col-span-8
                         "
                     >
 
@@ -617,211 +527,804 @@ export default function ProviderDashboard() {
                             className="
                                 flex
                                 items-center
-                                justify-between
-                                mb-4
+                                gap-2.5
+                                border-b
+                                border-[#E5EDF3]
+                                bg-[#FAFCFD]
+                                px-4
+                                py-3
                             "
                         >
 
-                            <div>
+                            <div
+                                className="
+                                    flex
+                                    h-8
+                                    w-8
+                                    shrink-0
+                                    items-center
+                                    justify-center
+                                    rounded-lg
+                                    bg-blue-50
+                                    text-blue-600
+                                "
+                            >
+
+                                <MapPinned
+                                    size={15}
+                                />
+
+                            </div>
+
+
+                            <div className="min-w-0">
 
                                 <h2
                                     className="
-                                        text-[18px]
+                                        text-[13px]
                                         font-bold
-                                        text-navy
+                                        text-[#2F416D]
                                     "
                                 >
-                                    Đơn cần xử lý
+                                    Vị trí nhà cung cấp
                                 </h2>
 
                                 <p
                                     className="
-                                        text-sm
-                                        text-teal
+                                        mt-0.5
+                                        truncate
+                                        text-[10px]
+                                        text-[#6A8492]
                                     "
                                 >
-                                    Đơn mới gần nhất.
+                                    Vị trí được sử dụng để hỗ trợ khách hàng tìm kiếm dịch vụ gần nhất.
                                 </p>
 
                             </div>
 
-                            <button
-                                className="
-                                    text-sm
-                                    font-bold
-                                    text-teal
-                                    hover:text-navy
-                                "
-                            >
-                                Xem tất cả
-                            </button>
-
                         </div>
 
-                        <div className="space-y-3">
-
-                            {pendingOrders.map(
-                                (order) => (
-                                    <div
-                                        key={
-                                            order.customer
-                                        }
-                                        className="
-                                            rounded-xl
-                                            border
-                                            border-[#C8D9E6]/70
-                                            bg-slate-50/50
-                                            p-4
-                                        "
-                                    >
-
-                                        <div
-                                            className="
-                                                flex
-                                                items-center
-                                                gap-1.5
-                                                text-xs
-                                                text-teal
-                                            "
-                                        >
-                                            <Clock
-                                                size={13}
-                                            />
-
-                                            {
-                                                order.time
-                                            }
-                                        </div>
-
-                                        <h3
-                                            className="
-                                                font-bold
-                                                text-navy
-                                                text-sm
-                                                mt-2
-                                            "
-                                        >
-                                            {
-                                                order.service
-                                            }
-                                        </h3>
-
-                                        <p
-                                            className="
-                                                text-xs
-                                                text-teal
-                                                mt-0.5
-                                            "
-                                        >
-                                            {
-                                                order.customer
-                                            }
-                                        </p>
-
-                                        <button
-                                            className="
-                                                w-full
-                                                mt-3
-                                                py-2
-                                                rounded-lg
-                                                bg-navy
-                                                text-white
-                                                text-xs
-                                                font-bold
-                                                hover:bg-teal
-                                                transition
-                                            "
-                                        >
-                                            Xem đơn
-                                        </button>
-
-                                    </div>
-                                )
-                            )}
-
-                        </div>
-
-                    </section>
-
-                    {/* =============================================
-                        TIP
-                    ============================================= */}
-
-                    <section
-                        className="
-                            bg-white
-                            border
-                            border-[#C8D9E6]/70
-                            rounded-2xl
-                            p-5
-                            shadow-sm
-                            flex
-                            items-start
-                            gap-4
-                        "
-                    >
 
                         <div
                             className="
-                                w-11
-                                h-11
-                                rounded-xl
-                                bg-yellow-50
-                                flex
-                                items-center
-                                justify-center
-                                shrink-0
+                                bg-[#F7F9FA]
+                                p-2.5
                             "
                         >
 
-                            <Lightbulb
-                                size={20}
-                                className="text-yellow-500"
+                            <ProviderLocationCard
+                                userId={
+                                    providerUserId
+                                }
                             />
 
                         </div>
 
-                        <div>
-
-                            <h2
-                                className="
-                                    text-[17px]
-                                    font-bold
-                                    text-navy
-                                "
-                            >
-                                Gợi ý hôm nay
-                            </h2>
-
-                            <p
-                                className="
-                                    text-sm
-                                    text-teal
-                                    mt-2
-                                    leading-relaxed
-                                "
-                            >
-                                Bạn có 2 đơn mới cần xác nhận.
-                                Nên xử lý sớm để tăng độ uy tín
-                                của nhà cung cấp.
-                            </p>
-
-                        </div>
-
                     </section>
 
-                </aside>
+
+                    {/* =================================================
+                        RIGHT COLUMN
+                    ================================================= */}
+
+                    <aside
+                        className="
+                            space-y-3.5
+                            xl:col-span-4
+                        "
+                    >
+
+                        {/* =============================================
+                            QUICK ACCESS
+                        ============================================= */}
+
+                        <section
+                            className="
+                                rounded-[14px]
+                                border
+                                border-[#D9E6F2]
+                                bg-white
+                                p-4
+                                shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+                            "
+                        >
+
+                            <div
+                                className="
+                                    mb-3
+                                    flex
+                                    items-center
+                                    gap-2.5
+                                "
+                            >
+
+                                <div
+                                    className="
+                                        flex
+                                        h-8
+                                        w-8
+                                        shrink-0
+                                        items-center
+                                        justify-center
+                                        rounded-lg
+                                        bg-[#EEF2F8]
+                                        text-[#2F416D]
+                                    "
+                                >
+
+                                    <Power
+                                        size={14}
+                                    />
+
+                                </div>
+
+
+                                <div>
+
+                                    <h2
+                                        className="
+                                            text-[13px]
+                                            font-bold
+                                            text-[#2F416D]
+                                        "
+                                    >
+                                        Truy cập nhanh
+                                    </h2>
+
+                                    <p
+                                        className="
+                                            mt-0.5
+                                            text-[10px]
+                                            text-[#6A8492]
+                                        "
+                                    >
+                                        Đi nhanh đến các chức năng thường sử dụng.
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+
+                            <div
+                                className="
+                                    overflow-hidden
+                                    rounded-xl
+                                    border
+                                    border-[#E3EBF1]
+                                "
+                            >
+
+                                <QuickAction
+                                    icon={Package}
+                                    title="Quản lý dịch vụ"
+                                    description="Quản lý dịch vụ và các gói dịch vụ."
+                                    to="/provider/service-packages"
+                                    tone="blue"
+                                />
+
+
+                                <QuickAction
+                                    icon={CalendarClock}
+                                    title="Quản lý đơn hàng"
+                                    description="Theo dõi và xử lý các đơn dịch vụ."
+                                    to={
+                                        isOrganization
+                                            ? "/provider/order-organization"
+                                            : "/provider/order-individual"
+                                    }
+                                    tone="amber"
+                                />
+
+
+                                {isOrganization && (
+
+                                    <QuickAction
+                                        icon={UsersRound}
+                                        title="Danh sách nhân viên"
+                                        description="Xem và quản lý đội ngũ nhân viên."
+                                        to="/provider/staffs"
+                                        tone="teal"
+                                    />
+
+                                )}
+
+
+                                {isOrganization && (
+
+                                    <QuickAction
+                                        icon={Clock3}
+                                        title="Yêu cầu nghỉ"
+                                        description="Xem và xử lý đơn nghỉ của nhân viên."
+                                        to="/provider/leave-requests"
+                                        tone="violet"
+                                        last
+                                    />
+
+                                )}
+
+
+                                {isIndividual && (
+
+                                    <QuickAction
+                                        icon={UserRound}
+                                        title="Hồ sơ nhà cung cấp"
+                                        description="Xem thông tin hồ sơ nhà cung cấp."
+                                        to="/provider/profile"
+                                        tone="violet"
+                                        last
+                                    />
+
+                                )}
+
+                            </div>
+
+                        </section>
+
+
+                        {/* =============================================
+                            STORE STATUS
+                        ============================================= */}
+
+                        <ProviderStatusCard
+                            profile={
+                                providerProfile
+                            }
+                            loading={
+                                loading
+                            }
+                            updating={
+                                availabilityUpdating
+                            }
+                            onToggle={
+                                handleToggleAvailability
+                            }
+                        />
+
+                    </aside>
+
+                </div>
 
             </div>
+
         </div>
+
     );
+
 }
 
+
 // =====================================================
-// PROVIDER AVAILABILITY CARD
+// PROVIDER OVERVIEW CARD
 // =====================================================
 
-function ProviderAvailabilityCard({
+function ProviderOverviewCard({
+    profile,
+    loading,
+    summaryLoading,
+    summary,
+    isIndividual,
+    isOrganization,
+}) {
+
+    if (loading) {
+
+        return (
+
+            <section
+                className="
+                    flex
+                    min-h-[150px]
+                    items-center
+                    justify-center
+                    rounded-[14px]
+                    border
+                    border-[#D9E6F2]
+                    bg-white
+                    text-[11px]
+                    text-[#587C8D]
+                "
+            >
+
+                <div
+                    className="
+                        flex
+                        items-center
+                        gap-2
+                    "
+                >
+
+                    <Loader2
+                        size={14}
+                        className="animate-spin"
+                    />
+
+                    Đang tải tổng quan hoạt động...
+
+                </div>
+
+            </section>
+
+        );
+
+    }
+
+
+    if (!profile) {
+
+        return (
+
+            <section
+                className="
+                    flex
+                    min-h-[140px]
+                    items-center
+                    justify-center
+                    rounded-[14px]
+                    border
+                    border-[#D9E6F2]
+                    bg-white
+                    text-[11px]
+                    text-slate-500
+                "
+            >
+                Không thể tải thông tin nhà cung cấp.
+            </section>
+
+        );
+
+    }
+
+
+    const providerName =
+        profile.shopName ||
+        "Nhà cung cấp";
+
+
+    const statistics = [
+        {
+            label: "Đơn chờ xử lý",
+            value:
+                summary.pendingOrders,
+            description:
+                "Cần xác nhận",
+            icon:
+                Clock3,
+            tone:
+                "amber",
+        },
+        {
+            label: "Đơn hôm nay",
+            value:
+                summary.todayOrders,
+            description:
+                "Theo lịch hôm nay",
+            icon:
+                CalendarCheck,
+            tone:
+                "blue",
+        },
+        {
+            label: "Đánh giá",
+            value:
+                Number(
+                    summary.averageRating
+                ) > 0
+                    ? Number(
+                        summary.averageRating
+                    ).toFixed(1)
+                    : "0.0",
+            description:
+                summary.ratingCount > 0
+                    ? `${summary.ratingCount} lượt đánh giá`
+                    : "Chưa có đánh giá",
+            icon:
+                Star,
+            tone:
+                "yellow",
+        },
+        {
+            label: "Dịch vụ",
+            value:
+                summary.serviceCount,
+            description:
+                "Đang cung cấp",
+            icon:
+                Layers3,
+            tone:
+                "teal",
+        },
+        {
+            label: "Gói dịch vụ",
+            value:
+                summary.packageCount,
+            description:
+                "Tổng số gói",
+            icon:
+                Package,
+            tone:
+                "violet",
+        },
+    ];
+
+
+    return (
+
+        <section
+            className="
+                overflow-hidden
+                rounded-[14px]
+                border
+                border-[#D9E6F2]
+                bg-white
+                shadow-[0_1px_3px_rgba(47,65,109,0.04)]
+            "
+        >
+
+            {/* =================================================
+                HEADER
+            ================================================= */}
+
+            <div
+                className="
+                    flex
+                    items-center
+                    justify-between
+                    gap-4
+                    px-5
+                    pb-3
+                    pt-4
+                "
+            >
+
+                <div className="min-w-0">
+
+                    <div
+                        className="
+                            flex
+                            flex-wrap
+                            items-center
+                            gap-2
+                        "
+                    >
+
+                        <h1
+                            className="
+                                truncate
+                                text-[18px]
+                                font-bold
+                                leading-tight
+                                text-[#2F416D]
+                            "
+                        >
+                            {providerName}
+                        </h1>
+
+
+                        <span
+                            className="
+                                inline-flex
+                                shrink-0
+                                rounded-md
+                                border
+                                border-[#DFE8EE]
+                                bg-[#F4F7F9]
+                                px-2
+                                py-1
+                                text-[9px]
+                                font-medium
+                                text-[#587C8D]
+                            "
+                        >
+                            {isOrganization
+                                ? "Nhà cung cấp tập thể"
+                                : isIndividual
+                                    ? "Nhà cung cấp cá nhân"
+                                    : "Nhà cung cấp"}
+                        </span>
+
+                    </div>
+
+
+                    <p
+                        className="
+                            mt-1
+                            text-[10px]
+                            text-[#708995]
+                        "
+                    >
+                        Tổng quan hoạt động của nhà cung cấp
+                    </p>
+
+                </div>
+
+
+                <div
+                    className="
+                        hidden
+                        items-center
+                        gap-1.5
+                        rounded-lg
+                        border
+                        border-[#E4EBEF]
+                        bg-[#F7F9FA]
+                        px-2.5
+                        py-1.5
+                        text-[9.5px]
+                        text-[#6A8492]
+
+                        sm:flex
+                    "
+                >
+
+                    <span
+                        className={`
+                            h-1.5
+                            w-1.5
+                            rounded-full
+
+                            ${
+                                profile.status ===
+                                "ACTIVE"
+                                    ? "bg-emerald-500"
+                                    : "bg-slate-400"
+                            }
+                        `}
+                    />
+
+
+                    {profile.status ===
+                    "ACTIVE"
+                        ? "Hồ sơ đang hoạt động"
+                        : "Hồ sơ chưa hoạt động"}
+
+                </div>
+
+            </div>
+
+
+            {/* =================================================
+                STATISTICS
+            ================================================= */}
+
+            <div
+                className="
+                    border-t
+                    border-[#E7EEF3]
+                    bg-[#F7FAFC]
+                    px-3
+                    py-2.5
+
+                    sm:px-4
+                "
+            >
+
+                <div
+                    className="
+                        grid
+                        grid-cols-2
+
+                        sm:grid-cols-3
+
+                        lg:grid-cols-5
+                    "
+                >
+
+                    {statistics.map(
+                        (
+                            item,
+                            index
+                        ) => (
+
+                            <DashboardStat
+                                key={
+                                    item.label
+                                }
+                                {...item}
+                                loading={
+                                    summaryLoading
+                                }
+                                divider={
+                                    index !==
+                                    statistics.length -
+                                        1
+                                }
+                            />
+
+                        )
+                    )}
+
+                </div>
+
+            </div>
+
+        </section>
+
+    );
+
+}
+
+
+// =====================================================
+// DASHBOARD STAT
+// =====================================================
+
+function DashboardStat({
+    icon: Icon,
+    label,
+    value,
+    description,
+    loading,
+    divider,
+    tone = "blue",
+}) {
+
+    const toneStyles = {
+
+        amber: {
+            icon:
+                "bg-amber-50 text-amber-600",
+            value:
+                "text-amber-700",
+        },
+
+        blue: {
+            icon:
+                "bg-blue-50 text-blue-600",
+            value:
+                "text-[#2F416D]",
+        },
+
+        yellow: {
+            icon:
+                "bg-yellow-50 text-yellow-600",
+            value:
+                "text-[#2F416D]",
+        },
+
+        teal: {
+            icon:
+                "bg-teal-50 text-teal-600",
+            value:
+                "text-[#2F416D]",
+        },
+
+        violet: {
+            icon:
+                "bg-violet-50 text-violet-600",
+            value:
+                "text-[#2F416D]",
+        },
+
+    };
+
+
+    const currentTone =
+        toneStyles[tone] ||
+        toneStyles.blue;
+
+
+    return (
+
+        <div
+            className={`
+                relative
+                flex
+                min-w-0
+                items-center
+                gap-2.5
+                px-3
+                py-2.5
+
+                lg:px-4
+
+                ${
+                    divider
+                        ? "lg:border-r lg:border-[#E1E9EE]"
+                        : ""
+                }
+            `}
+        >
+
+            <div
+                className={`
+                    flex
+                    h-9
+                    w-9
+                    shrink-0
+                    items-center
+                    justify-center
+                    rounded-[10px]
+
+                    ${currentTone.icon}
+                `}
+            >
+
+                <Icon
+                    size={15}
+                    strokeWidth={1.8}
+                />
+
+            </div>
+
+
+            <div className="min-w-0">
+
+                {loading ? (
+
+                    <div
+                        className="
+                            flex
+                            h-[22px]
+                            items-center
+                        "
+                    >
+
+                        <Loader2
+                            size={13}
+                            className="
+                                animate-spin
+                                text-[#587C8D]
+                            "
+                        />
+
+                    </div>
+
+                ) : (
+
+                    <p
+                        className={`
+                            text-[19px]
+                            font-bold
+                            leading-none
+
+                            ${currentTone.value}
+                        `}
+                    >
+                        {value}
+                    </p>
+
+                )}
+
+
+                <p
+                    className="
+                        mt-1
+                        truncate
+                        text-[9.5px]
+                        font-semibold
+                        text-[#526F7F]
+                    "
+                >
+                    {label}
+                </p>
+
+
+                <p
+                    className="
+                        mt-0.5
+                        truncate
+                        text-[8.5px]
+                        text-[#8A9DA7]
+                    "
+                >
+                    {description}
+                </p>
+
+            </div>
+
+        </div>
+
+    );
+
+}
+
+
+// =====================================================
+// PROVIDER STATUS CARD
+// =====================================================
+
+function ProviderStatusCard({
     profile,
     loading,
     updating,
@@ -829,48 +1332,54 @@ function ProviderAvailabilityCard({
 }) {
 
     if (loading) {
+
         return (
+
             <section
                 className="
-                    bg-white
+                    rounded-[14px]
                     border
-                    border-[#C8D9E6]/70
-                    rounded-2xl
-                    p-5
-                    shadow-sm
+                    border-[#D9E6F2]
+                    bg-white
+                    p-4
                 "
             >
+
                 <div
                     className="
                         flex
                         items-center
                         gap-2
-                        text-sm
-                        text-teal
+                        py-3
+                        text-[10.5px]
+                        text-[#587C8D]
                     "
                 >
+
                     <Loader2
-                        size={17}
+                        size={13}
                         className="animate-spin"
                     />
 
                     Đang tải trạng thái...
+
                 </div>
+
             </section>
+
         );
+
     }
+
 
     if (!profile) {
         return null;
     }
 
+
     const isIndividual =
         profile.providerType ===
         "INDIVIDUAL";
-
-    const isOrganization =
-        profile.providerType ===
-        "ORGANIZATION";
 
     const isOpen =
         Boolean(
@@ -881,452 +1390,391 @@ function ProviderAvailabilityCard({
         profile.status ===
         "ACTIVE";
 
-    // =================================================
-    // LABEL
-    // =================================================
 
-    let title = "";
-    let statusLabel = "";
-    let description = "";
-    let buttonLabel = "";
+    const title =
+        isIndividual
+            ? "Trạng thái nhận khách"
+            : "Trạng thái cửa hàng";
 
-    if (isIndividual) {
 
-        title =
-            "Trạng thái nhận khách";
+    const statusLabel =
+        isIndividual
+            ? (
+                isOpen
+                    ? "Đang nhận khách"
+                    : "Chưa nhận khách"
+            )
+            : (
+                isOpen
+                    ? "Đang mở cửa"
+                    : "Tạm đóng cửa"
+            );
 
-        if (isOpen) {
 
-            statusLabel =
-                "Đang nhận khách";
+    const description =
+        isIndividual
+            ? (
+                isOpen
+                    ? "Bạn đang tiếp nhận yêu cầu dịch vụ mới."
+                    : "Bạn hiện chưa tiếp nhận yêu cầu dịch vụ."
+            )
+            : (
+                isOpen
+                    ? "Cửa hàng đang tiếp nhận đơn dịch vụ mới."
+                    : "Cửa hàng hiện không tiếp nhận đơn dịch vụ."
+            );
 
-            description =
-                "Bạn đang sẵn sàng tiếp nhận yêu cầu dịch vụ từ khách hàng.";
 
-            buttonLabel =
-                "Ngừng nhận khách";
+    const buttonLabel =
+        isIndividual
+            ? (
+                isOpen
+                    ? "Ngừng nhận"
+                    : "Bắt đầu nhận"
+            )
+            : (
+                isOpen
+                    ? "Tạm đóng cửa"
+                    : "Mở cửa trở lại"
+            );
 
-        } else {
-
-            statusLabel =
-                "Chưa nhận khách";
-
-            description =
-                "Bật nhận khách khi bạn sẵn sàng cung cấp dịch vụ.";
-
-            buttonLabel =
-                "Bắt đầu nhận khách";
-        }
-
-    } else if (isOrganization) {
-
-        title =
-            "Trạng thái cửa hàng";
-
-        if (isOpen) {
-
-            statusLabel =
-                "Đang mở cửa";
-
-            description =
-                "Cửa hàng đang hoạt động và có thể tiếp nhận booking mới.";
-
-            buttonLabel =
-                "Tạm đóng cửa";
-
-        } else {
-
-            statusLabel =
-                "Tạm đóng cửa";
-
-            description =
-                "Cửa hàng hiện đang tạm ngừng tiếp nhận booking mới.";
-
-            buttonLabel =
-                "Mở cửa trở lại";
-        }
-
-    } else {
-
-        title =
-            "Trạng thái hoạt động";
-
-        statusLabel =
-            isOpen
-                ? "Đang hoạt động"
-                : "Tạm ngừng";
-
-        buttonLabel =
-            isOpen
-                ? "Tạm ngừng"
-                : "Hoạt động trở lại";
-
-        description =
-            "Trạng thái hoạt động của nhà cung cấp.";
-    }
 
     return (
+
         <section
             className="
-                bg-white
+                rounded-[14px]
                 border
-                border-[#C8D9E6]/70
-                rounded-2xl
-                p-5
-                shadow-sm
+                border-[#D9E6F2]
+                bg-white
+                p-4
+                shadow-[0_1px_3px_rgba(47,65,109,0.04)]
             "
         >
 
-            {/* HEADER */}
-
             <div
                 className="
+                    mb-3
                     flex
-                    items-start
-                    gap-3
+                    items-center
+                    gap-2.5
                 "
             >
 
                 <div
-                    className={`
-                        w-11
-                        h-11
-                        rounded-xl
+                    className="
                         flex
+                        h-8
+                        w-8
+                        shrink-0
                         items-center
                         justify-center
-                        shrink-0
-
-                        ${
-                            isOpen
-                                ? "bg-emerald-50 text-emerald-600"
-                                : "bg-slate-100 text-slate-500"
-                        }
-                    `}
+                        rounded-lg
+                        bg-emerald-50
+                        text-emerald-600
+                    "
                 >
 
-                    {isIndividual ? (
-                        <Power size={20} />
-                    ) : (
-                        <Store size={20} />
-                    )}
+                    <Store
+                        size={14}
+                    />
 
                 </div>
 
-                <div>
 
-                    <h2
-                        className="
-                            text-[17px]
-                            font-bold
-                            text-navy
-                        "
-                    >
-                        {title}
-                    </h2>
-
-                    <div
-                        className="
-                            flex
-                            items-center
-                            gap-1.5
-                            mt-1.5
-                        "
-                    >
-
-                        {isOpen ? (
-                            <CircleCheck
-                                size={15}
-                                className="text-emerald-600"
-                            />
-                        ) : (
-                            <CircleX
-                                size={15}
-                                className="text-slate-500"
-                            />
-                        )}
-
-                        <span
-                            className={`
-                                text-sm
-                                font-bold
-
-                                ${
-                                    isOpen
-                                        ? "text-emerald-600"
-                                        : "text-slate-500"
-                                }
-                            `}
-                        >
-                            {statusLabel}
-                        </span>
-
-                    </div>
-
-                </div>
+                <h2
+                    className="
+                        text-[12.5px]
+                        font-bold
+                        text-[#2F416D]
+                    "
+                >
+                    {title}
+                </h2>
 
             </div>
 
-            {/* DESCRIPTION */}
 
-            <p
-                className="
-                    text-sm
-                    text-teal
-                    leading-6
-                    mt-3
-                "
-            >
-                {description}
-            </p>
-
-            {/* ACCOUNT NOT ACTIVE */}
-
-            {!canChange && (
-                <div
-                    className="
-                        mt-3
-                        px-3
-                        py-2.5
-                        rounded-xl
-                        bg-orange-50
-                        border
-                        border-orange-100
-                        text-xs
-                        text-orange-600
-                    "
-                >
-                    Hồ sơ nhà cung cấp hiện không hoạt động.
-                    Bạn không thể thay đổi trạng thái.
-                </div>
-            )}
-
-            {/* BUTTON */}
-
-            <button
-                type="button"
-                onClick={onToggle}
-                disabled={
-                    updating ||
-                    !canChange
-                }
+            <div
                 className={`
-                    w-full
-                    mt-4
-                    py-2.5
-                    px-4
                     rounded-xl
-                    text-sm
-                    font-bold
-                    flex
-                    items-center
-                    justify-center
-                    gap-2
-                    transition
-                    disabled:opacity-50
-                    disabled:cursor-not-allowed
+                    border
+                    px-3.5
+                    py-3
 
                     ${
                         isOpen
-                            ? `
-                                bg-white
-                                border
-                                border-[#C8D9E6]
-                                text-navy
-                                hover:bg-slate-50
-                              `
-                            : `
-                                bg-navy
-                                text-white
-                                hover:bg-teal
-                              `
+                            ? "border-emerald-100 bg-emerald-50/60"
+                            : "border-slate-200 bg-slate-50"
                     }
                 `}
             >
 
-                {updating ? (
-                    <>
-                        <Loader2
-                            size={16}
-                            className="animate-spin"
-                        />
-
-                        Đang cập nhật...
-                    </>
-                ) : (
-                    <>
-                        <Power size={16} />
-
-                        {buttonLabel}
-                    </>
-                )}
-
-            </button>
-
-        </section>
-    );
-}
-
-// =====================================================
-// PACKAGE CARD
-// =====================================================
-
-function PackageCard({
-    pkg,
-}) {
-
-    return (
-        <div
-            className="
-                bg-white
-                border
-                border-[#C8D9E6]/70
-                rounded-xl
-                overflow-hidden
-                hover:shadow-md
-                transition
-            "
-        >
-
-            <div
-                className="
-                    h-[105px]
-                    bg-slate-100
-                    overflow-hidden
-                "
-            >
-
-                <img
-                    src={pkg.image}
-                    alt={pkg.name}
-                    className="
-                        w-full
-                        h-full
-                        object-cover
-                    "
-                />
-
-            </div>
-
-            <div className="p-3">
-
-                <div
-                    className="
-                        flex
-                        items-start
-                        justify-between
-                        gap-2
-                    "
-                >
-
-                    <h4
-                        className="
-                            font-bold
-                            text-navy
-                            text-sm
-                            leading-snug
-                            line-clamp-2
-                        "
-                    >
-                        {pkg.name}
-                    </h4>
-
-                    <span
-                        className={`
-                            text-[10px]
-                            font-bold
-                            px-2
-                            py-1
-                            rounded-full
-                            whitespace-nowrap
-
-                            ${
-                                pkg.status ===
-                                "Đang hoạt động"
-                                    ? "bg-emerald-50 text-emerald-600"
-                                    : "bg-orange-50 text-orange-500"
-                            }
-                        `}
-                    >
-                        {pkg.status}
-                    </span>
-
-                </div>
-
                 <div
                     className="
                         flex
                         items-center
-                        gap-1
-                        text-xs
-                        text-teal
-                        mt-2
-                    "
-                >
-                    <MapPin size={12} />
-
-                    {pkg.location}
-                </div>
-
-                <div
-                    className="
-                        flex
-                        items-end
                         justify-between
-                        mt-4
+                        gap-3
                     "
                 >
 
-                    <div>
+                    <div className="min-w-0">
+
+                        <div
+                            className="
+                                flex
+                                items-center
+                                gap-2
+                            "
+                        >
+
+                            <span
+                                className={`
+                                    h-2
+                                    w-2
+                                    shrink-0
+                                    rounded-full
+
+                                    ${
+                                        isOpen
+                                            ? "bg-emerald-500"
+                                            : "bg-slate-400"
+                                    }
+                                `}
+                            />
+
+
+                            <p
+                                className={`
+                                    text-[14px]
+                                    font-bold
+
+                                    ${
+                                        isOpen
+                                            ? "text-emerald-600"
+                                            : "text-slate-600"
+                                    }
+                                `}
+                            >
+                                {statusLabel}
+                            </p>
+
+                        </div>
+
 
                         <p
                             className="
-                                text-[11px]
-                                text-teal
+                                mt-1
+                                max-w-[220px]
+                                text-[9.5px]
+                                leading-4
+                                text-[#6A8492]
                             "
                         >
-                            Giá từ
-                        </p>
-
-                        <p
-                            className="
-                                text-[15px]
-                                font-bold
-                                text-navy
-                            "
-                        >
-                            {pkg.price}
+                            {description}
                         </p>
 
                     </div>
 
-                    <div
+
+                    <button
+                        type="button"
+                        onClick={
+                            onToggle
+                        }
+                        disabled={
+                            updating ||
+                            !canChange
+                        }
                         className="
-                            text-right
-                            text-xs
-                            text-teal
+                            inline-flex
+                            h-8
+                            shrink-0
+                            items-center
+                            justify-center
+                            gap-1.5
+                            rounded-lg
+                            border
+                            border-[#CDDCE6]
+                            bg-white
+                            px-3
+                            text-[10px]
+                            font-semibold
+                            text-[#2F416D]
+                            shadow-sm
+                            transition
+
+                            hover:bg-[#F8FAFB]
+
+                            disabled:cursor-not-allowed
+                            disabled:opacity-50
                         "
                     >
 
-                        <p
-                            className="
-                                font-bold
-                                text-navy
-                            "
-                        >
-                            ★ {pkg.rating}
-                        </p>
+                        {updating ? (
 
-                        <p>
-                            {pkg.orders} lượt đặt
-                        </p>
+                            <>
+                                <Loader2
+                                    size={11}
+                                    className="animate-spin"
+                                />
 
-                    </div>
+                                Đang cập nhật
+                            </>
+
+                        ) : (
+
+                            <>
+                                <Power
+                                    size={11}
+                                />
+
+                                {buttonLabel}
+                            </>
+
+                        )}
+
+                    </button>
 
                 </div>
 
             </div>
 
-        </div>
+        </section>
+
     );
+
+}
+
+
+// =====================================================
+// QUICK ACTION
+// =====================================================
+
+function QuickAction({
+    icon: Icon,
+    title,
+    description,
+    to,
+    last = false,
+    tone = "blue",
+}) {
+
+    const tones = {
+
+        blue:
+            "bg-blue-50 text-blue-600 group-hover:bg-blue-100",
+
+        amber:
+            "bg-amber-50 text-amber-600 group-hover:bg-amber-100",
+
+        teal:
+            "bg-teal-50 text-teal-600 group-hover:bg-teal-100",
+
+        violet:
+            "bg-violet-50 text-violet-600 group-hover:bg-violet-100",
+
+    };
+
+
+    const currentTone =
+        tones[tone] ||
+        tones.blue;
+
+
+    return (
+
+        <Link
+            to={to}
+            className={`
+                group
+                flex
+                items-center
+                gap-3
+                bg-white
+                px-3
+                py-2.5
+                transition
+
+                hover:bg-[#F8FAFB]
+
+                ${
+                    !last
+                        ? "border-b border-[#E8EEF2]"
+                        : ""
+                }
+            `}
+        >
+
+            <div
+                className={`
+                    flex
+                    h-8
+                    w-8
+                    shrink-0
+                    items-center
+                    justify-center
+                    rounded-lg
+                    transition
+
+                    ${currentTone}
+                `}
+            >
+
+                <Icon
+                    size={14}
+                />
+
+            </div>
+
+
+            <div
+                className="
+                    min-w-0
+                    flex-1
+                "
+            >
+
+                <p
+                    className="
+                        text-[11px]
+                        font-semibold
+                        text-[#2F416D]
+                    "
+                >
+                    {title}
+                </p>
+
+
+                <p
+                    className="
+                        mt-0.5
+                        truncate
+                        text-[9.5px]
+                        text-[#6A8492]
+                    "
+                >
+                    {description}
+                </p>
+
+            </div>
+
+
+            <ChevronRight
+                size={14}
+                className="
+                    shrink-0
+                    text-[#A8BAC5]
+                    transition
+
+                    group-hover:translate-x-0.5
+                    group-hover:text-[#2F416D]
+                "
+            />
+
+        </Link>
+
+    );
+
 }

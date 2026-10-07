@@ -13,6 +13,7 @@ import com.provider_service.dto.ProviderSearchItemDTO;
 import com.provider_service.entity.ProviderProfile;
 import com.provider_service.repository.ProviderAddressRepository;
 import com.provider_service.repository.ProviderProfileRepository;
+import com.provider_service.service.ProviderWorkingHourService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -22,74 +23,200 @@ public class ProviderSearchInternalController {
 
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderAddressRepository providerAddressRepository;
+    private final ProviderWorkingHourService providerWorkingHourService;
+
+    // =========================================================
+    // SEARCH PROVIDER THEO KEYWORD
+    // =========================================================
 
     @GetMapping("/api/providers/internal/search")
     public List<ProviderSearchItemDTO> searchProviders(
             @RequestParam(required = false) String keyword) {
-        String searchKeyword = keyword == null ? "" : keyword.trim();
+
+        String searchKeyword =
+                keyword == null ? "" : keyword.trim();
 
         if (searchKeyword.isBlank()) {
             return List.of();
         }
 
         return providerProfileRepository
-                .searchActiveProvidersByKeyword(searchKeyword, PageRequest.of(0, 12))
+                .searchActiveProvidersByKeyword(
+                        searchKeyword,
+                        PageRequest.of(0, 12))
                 .stream()
                 .map(this::toDTO)
                 .toList();
     }
 
+    // =========================================================
+    // LẤY PROVIDER THEO DANH SÁCH PROFILE ID
+    // =========================================================
+
     @GetMapping("/api/providers/internal/by-ids")
     public List<ProviderSearchItemDTO> getProvidersByIds(
             @RequestParam List<Long> ids) {
+
         if (ids == null || ids.isEmpty()) {
             return List.of();
         }
 
-        return providerAddressRepository.findProviderSearchItemsByIds(ids);
+        return providerAddressRepository
+                .findProviderSearchItemsByIds(ids)
+                .stream()
+                .map(this::applyCurrentOpen)
+                .toList();
     }
 
-    private ProviderSearchItemDTO toDTO(ProviderProfile profile) {
+    // =========================================================
+    // SEARCH PROVIDER THEO KHU VỰC
+    // =========================================================
+
+    @GetMapping("/api/providers/internal/search/by-location")
+    public List<ProviderSearchItemDTO> searchProvidersByLocation(
+            @RequestParam(
+                    value = "provinceCode",
+                    required = false)
+            String provinceCode,
+
+            @RequestParam(
+                    value = "communeCode",
+                    required = false)
+            String communeCode) {
+
+        String province =
+                provinceCode == null
+                        ? ""
+                        : provinceCode.trim();
+
+        String commune =
+                communeCode == null
+                        ? ""
+                        : communeCode.trim();
+
+        if (province.isBlank()
+                && commune.isBlank()) {
+            return List.of();
+        }
+
+        return providerAddressRepository
+                .searchProvidersByLocation(
+                        province,
+                        commune)
+                .stream()
+                .map(this::applyCurrentOpen)
+                .toList();
+    }
+
+    // =========================================================
+    // ENTITY -> SEARCH DTO
+    // =========================================================
+
+    private ProviderSearchItemDTO toDTO(
+            ProviderProfile profile) {
+
+        Boolean currentOpen = null;
+
+        /*
+         * Lịch hoạt động chỉ áp dụng cho
+         * nhà cung cấp dịch vụ tập thể.
+         */
+        if ("ORGANIZATION".equalsIgnoreCase(
+                profile.getProviderType())) {
+
+            currentOpen =
+                    providerWorkingHourService
+                            .isCurrentlyOpen(
+                                    profile.getUserId());
+        }
+
         return ProviderSearchItemDTO.builder()
                 .profileId(profile.getProfileId())
                 .userId(profile.getUserId())
-                .serviceCategoryId(profile.getServiceCategoryId())
+                .serviceCategoryId(
+                        profile.getServiceCategoryId())
                 .shopName(profile.getShopName())
                 .description(profile.getDescription())
                 .avatarUrl(profile.getAvatarUrl())
                 .coverUrl(profile.getCoverUrl())
                 .phone(profile.getPhone())
+
+                // Trạng thái tài khoản provider
+                .status(profile.getStatus())
+
+                // Trạng thái tạm đóng / mở thủ công
                 .isOpen(profile.getIsOpen())
+
+                // Trạng thái mở cửa thực tế theo lịch
+                .currentOpen(currentOpen)
+
                 .ratingAvg(profile.getRatingAvg())
                 .ratingCount(profile.getRatingCount())
                 .build();
     }
 
-    @GetMapping("/api/providers/internal/search/by-location")
-    public List<ProviderSearchItemDTO> searchProvidersByLocation(
-            @RequestParam(value = "provinceCode", required = false) String provinceCode,
-            @RequestParam(value = "communeCode", required = false) String communeCode) {
-        String province = provinceCode == null ? "" : provinceCode.trim();
-        String commune = communeCode == null ? "" : communeCode.trim();
+    // =========================================================
+    // BỔ SUNG currentOpen CHO DTO TỪ REPOSITORY
+    // =========================================================
 
-        if (province.isBlank() && commune.isBlank()) {
-            return List.of();
+    private ProviderSearchItemDTO applyCurrentOpen(
+            ProviderSearchItemDTO dto) {
+
+        if (dto == null
+                || dto.getProfileId() == null) {
+            return dto;
         }
 
-        return providerAddressRepository.searchProvidersByLocation(
-                province,
-                commune);
+        ProviderProfile profile =
+                providerProfileRepository
+                        .findById(dto.getProfileId())
+                        .orElse(null);
+
+        if (profile == null) {
+            return dto;
+        }
+
+        /*
+         * Chỉ ORGANIZATION mới dùng lịch hoạt động.
+         */
+        if ("ORGANIZATION".equalsIgnoreCase(
+                profile.getProviderType())) {
+
+            dto.setCurrentOpen(
+                    providerWorkingHourService
+                            .isCurrentlyOpen(
+                                    profile.getUserId())
+            );
+
+        } else {
+
+            /*
+             * Provider cá nhân không sử dụng
+             * lịch hoạt động theo tuần.
+             *
+             * ServiceCard sẽ tiếp tục dùng isOpen.
+             */
+            dto.setCurrentOpen(null);
+        }
+
+        return dto;
     }
+
+    // =========================================================
+    // MAP INFO 
+    // =========================================================
 
     @GetMapping("/api/providers/internal/map-info")
     public ResponseEntity<List<ProviderMapInfoDTO>> getProviderMapInfo(
             @RequestParam List<Long> profileIds) {
-        if (profileIds == null || profileIds.isEmpty()) {
+
+        if (profileIds == null
+                || profileIds.isEmpty()) {
             return ResponseEntity.ok(List.of());
         }
 
         return ResponseEntity.ok(
-                providerProfileRepository.findMapInfoByProfileIds(profileIds));
+                providerProfileRepository
+                        .findMapInfoByProfileIds(profileIds));
     }
-
 }

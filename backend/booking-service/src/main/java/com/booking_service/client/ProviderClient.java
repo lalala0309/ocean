@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
+import com.booking_service.dto.EmployeeAssignmentStatusDTO;
 import com.booking_service.dto.ProviderCallIdentityResponseDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
 import com.booking_service.dto.client.ProviderBookingCompletedRequest;
@@ -16,6 +17,11 @@ public interface ProviderClient {
     @GetMapping("/api/providers/profile/public/{profileId}")
     ProviderProfileResponseDTO getProvider(
             @PathVariable Long profileId);
+
+    @GetMapping("/api/providers/internal/{providerId}/employees/{employeeId}/assignment-status")
+    EmployeeAssignmentStatusDTO getEmployeeAssignmentStatus(
+            @PathVariable("providerId") Long providerId,
+            @PathVariable("employeeId") Long employeeId);
 
     @PostMapping("/api/providers/internal/statistics/booking-completed")
     void recordBookingCompleted(

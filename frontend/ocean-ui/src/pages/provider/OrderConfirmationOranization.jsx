@@ -1252,10 +1252,29 @@ function AssignStaffModal({
             name.toLowerCase().includes(searchTerm.toLowerCase()) ||
             phone.includes(searchTerm);
 
-        const isAvailable = staff.isActive !== false && staff.workStatus === "AVAILABLE";
+        const isAvailable =
+            staff.isActive !== false &&
+            staff.workStatus === "AVAILABLE";
 
-        if (staffFilter === "AVAILABLE") return matchSearch && isAvailable;
-        if (staffFilter === "BUSY") return matchSearch && !isAvailable;
+        const isBusy =
+            staff.isActive !== false &&
+            staff.workStatus === "BUSY";
+
+        const isOff =
+            staff.isActive !== false &&
+            staff.workStatus === "OFF";
+
+        if (staffFilter === "AVAILABLE") {
+            return matchSearch && isAvailable;
+        }
+
+        if (staffFilter === "BUSY") {
+            return matchSearch && isBusy;
+        }
+
+        if (staffFilter === "OFF") {
+            return matchSearch && isOff;
+        }
 
         return matchSearch;
     });
@@ -1295,6 +1314,7 @@ function AssignStaffModal({
                             { key: "ALL", label: "Tất cả" },
                             { key: "AVAILABLE", label: "Sẵn sàng" },
                             { key: "BUSY", label: "Đang bận" },
+                            { key: "OFF", label: "Đang nghỉ" },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
@@ -1325,11 +1345,23 @@ function AssignStaffModal({
                             const staffPhone = staff.phone || "Chưa có SĐT";
                             const avatarUrl = resolveImageUrl(staff.avatarUrl);
                             const isAvailable = staff.isActive !== false && staff.workStatus === "AVAILABLE";
+                            const isOff = staff.isActive !== false && staff.workStatus === "OFF";
+                            const isLocked = staff.isActive === false || staff.workStatus === "LOCKED";
 
                             return (
                                 <div
                                     key={staff.employeeId}
                                     onClick={() => {
+                                        if (isOff) {
+                                            alert("Nhân viên này đang nghỉ");
+                                            return;
+                                        }
+
+                                        if (isLocked) {
+                                            alert("Tài khoản nhân viên đang bị khóa");
+                                            return;
+                                        }
+
                                         if (!isAvailable) {
                                             alert("Nhân viên này đang bận");
                                             return;
@@ -1368,12 +1400,23 @@ function AssignStaffModal({
                                     </div>
 
                                     <span
-                                        className={`text-[9px] px-1.5 py-0.5 border font-bold rounded-sm shrink-0 ${isAvailable
-                                            ? "bg-green-50 text-green-600 border-green-200"
-                                            : "bg-red-50 text-red-500 border-red-100"
-                                            }`}
+                                        className={`text-[9px] px-1.5 py-0.5 border font-bold rounded-sm shrink-0 ${
+                                            isAvailable
+                                                ? "bg-green-50 text-green-600 border-green-200"
+                                                : isOff
+                                                    ? "bg-red-50 text-red-500 border-red-200"
+                                                    : isLocked
+                                                        ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                        : "bg-amber-50 text-amber-600 border-amber-200"
+                                        }`}
                                     >
-                                        {isAvailable ? "Sẵn sàng" : "Đang bận"}
+                                        {isAvailable
+                                            ? "Sẵn sàng"
+                                            : isOff
+                                                ? "Đang nghỉ"
+                                                : isLocked
+                                                    ? "Đã khóa"
+                                                    : "Đang bận"}
                                     </span>
                                 </div>
                             );
@@ -1383,7 +1426,7 @@ function AssignStaffModal({
 
                 <div className="px-3 py-2 bg-slate-50 border-t border-slate-100 flex justify-between items-center shrink-0">
                     <p className="text-[9px] text-teal/70 italic">
-                        * Nhân viên bận sẽ không được phân công.
+                        * Chỉ nhân viên đang sẵn sàng mới có thể được phân công.
                     </p>
 
                     <button

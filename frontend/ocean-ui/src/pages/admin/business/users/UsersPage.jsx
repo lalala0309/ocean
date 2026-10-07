@@ -7,7 +7,7 @@ import {
 
 import {
     getUsers,
-} from "../../../../api/ProviderApi";
+} from "../../../../api/UserApi";
 
 import CustomerDetail from "../../../../components/admin/business/users/CustomerDetail";
 import UserFilterBar from "../../../../components/admin/business/users/UserFilterBar";

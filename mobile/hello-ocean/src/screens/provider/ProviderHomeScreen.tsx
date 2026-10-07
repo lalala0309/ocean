@@ -1,5 +1,6 @@
 import {
     AlertTriangle,
+    CalendarClock,
     ChartColumn,
     ChevronRight,
     ClipboardCheck,
@@ -279,6 +280,24 @@ export default function ProviderHomeScreen() {
                                     onPress={() =>
                                         navigation.navigate(
                                             "ProviderStaffManagement",
+                                        )
+                                    }
+                                />
+
+                                <Divider />
+
+                                <MenuItem
+                                    icon={
+                                        <CalendarClock
+                                            size={20}
+                                            color="#7C62A8"
+                                        />
+                                    }
+                                    title="Yêu cầu nghỉ nhân viên"
+                                    description="Xem và xử lý đơn xin nghỉ"
+                                    onPress={() =>
+                                        navigation.navigate(
+                                            "ProviderLeaveRequests",
                                         )
                                     }
                                 />

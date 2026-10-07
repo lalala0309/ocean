@@ -3,6 +3,7 @@ import {
 } from "@react-navigation/native-stack";
 
 import ProviderProfileFormScreen from "../screens/provider/ProviderProfileFormScreen";
+import ProviderWorkingHoursScreen from "../screens/provider/ProviderWorkingHoursScreen";
 import ProviderChatDetailScreen from "../screens/provider/chat/ProviderChatDetailScreen";
 import ProviderComplaintDetailScreen from "../screens/provider/complaints/ProviderComplaintDetailScreen";
 import ProviderComplaintsScreen from "../screens/provider/complaints/ProviderComplaintsScreen";
@@ -15,6 +16,8 @@ import ProviderServiceFormScreen from "../screens/provider/services/ProviderServ
 import ProviderServicePackageFormScreen from "../screens/provider/services/ProviderServicePackageFormScreen";
 import ProviderServicesScreen from "../screens/provider/services/ProviderServicesScreen";
 import ProviderStaffManagementScreen from "../screens/provider/staff/ProviderStaffManagementScreen";
+import ProviderEmployeeTrackingScreen from "../screens/provider/staff/ProviderEmployeeTrackingScreen";
+import ProviderLeaveRequestsScreen from "../screens/provider/staff/ProviderLeaveRequestsScreen";
 import ProviderBottomTabs from "./ProviderBottomTabs";
 
 import ProviderStaffDetailScreen from "../screens/provider/staff/ProviderStaffDetailScreen";
@@ -52,6 +55,12 @@ export default function ProviderNavigator() {
                 component={ProviderProfileFormScreen}
             />
 
+            {/* LỊCH HOẠT ĐỘNG */}
+            <Stack.Screen
+                name="ProviderWorkingHours"
+                component={ProviderWorkingHoursScreen}
+            />
+
             {/* DANH SÁCH DỊCH VỤ */}
             <Stack.Screen
                 name="ProviderServices"
@@ -84,6 +93,12 @@ export default function ProviderNavigator() {
             <Stack.Screen
                 name="ProviderTrackStaffMap"
                 component={ProviderTrackStaffMapScreen}
+            />
+
+            {/* THEO DÕI TẤT CẢ NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderEmployeeTracking"
+                component={ProviderEmployeeTrackingScreen}
             />
 
             {/* CHI TIẾT DỊCH VỤ */}
@@ -120,6 +135,12 @@ export default function ProviderNavigator() {
             <Stack.Screen
                 name="ProviderStaffManagement"
                 component={ProviderStaffManagementScreen}
+            />
+
+            {/* YÊU CẦU NGHỈ NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderLeaveRequests"
+                component={ProviderLeaveRequestsScreen}
             />
 
             {/* THÊM NHÂN VIÊN */}

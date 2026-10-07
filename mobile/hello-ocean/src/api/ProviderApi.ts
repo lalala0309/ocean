@@ -101,6 +101,43 @@ export type EmployeeImageFile = {
     type?: string;
 };
 
+export type ProviderEmployeeLeaveRequest = {
+    leaveRequestId: number;
+
+    employeeId?: number;
+    employeeUserId?: number;
+
+    employeeName?: string | null;
+    employeeAvatarUrl?: string | null;
+    avatarUrl?: string | null;
+
+    providerId?: number;
+
+    leaveType: "FULL_DAY" | "HOURLY" | string;
+
+    startDateTime: string;
+    endDateTime: string;
+
+    reason: string;
+
+    status:
+        | "PENDING"
+        | "APPROVED"
+        | "REJECTED"
+        | string;
+
+    reviewNote?: string | null;
+    reviewedAt?: string | null;
+
+    createdAt?: string | null;
+    updatedAt?: string | null;
+};
+
+export type ReviewEmployeeLeaveRequestPayload = {
+    status: "APPROVED" | "REJECTED";
+    reviewNote?: string | null;
+};
+
 // =====================================================
 // PROVIDER REGISTRATION
 // =====================================================
@@ -398,6 +435,41 @@ export const deleteProviderEmployee =
         return response.data;
     };
 
+// =====================================================
+// PROVIDER EMPLOYEE LEAVE REQUESTS
+// =====================================================
+
+export const getProviderEmployeeLeaveRequests =
+    async (
+        providerUserId: number,
+    ): Promise<ProviderEmployeeLeaveRequest[]> => {
+        const response =
+            await apiClient.get<
+                ProviderEmployeeLeaveRequest[]
+            >(
+                `${PROVIDER_BASE}/${providerUserId}/employee-leave-requests`,
+            );
+
+        return response.data;
+    };
+
+export const reviewEmployeeLeaveRequest =
+    async (
+        providerUserId: number,
+        leaveRequestId: number,
+        payload: ReviewEmployeeLeaveRequestPayload,
+    ): Promise<ProviderEmployeeLeaveRequest> => {
+        const response =
+            await apiClient.put<
+                ProviderEmployeeLeaveRequest
+            >(
+                `${PROVIDER_BASE}/${providerUserId}/employee-leave-requests/${leaveRequestId}/review`,
+                payload,
+            );
+
+        return response.data;
+    };
+
 export const uploadEmployeeAvatar =
     async (
         authId: number,
@@ -603,6 +675,95 @@ export const getProviderDashboardLocation =
         const response =
             await apiClient.get(
                 `${PROVIDER_BASE}/profile/${userId}/dashboard-location`,
+            );
+
+        return response.data;
+    };
+
+    // =====================================================
+// PROVIDER WORKING HOURS
+// =====================================================
+
+export type ProviderWorkingHour = {
+    workingHourId?: number | null;
+    dayOfWeek: number;
+    openTime?: string | null;
+    closeTime?: string | null;
+    isClosed: boolean;
+};
+
+export type UpdateProviderWorkingHourPayload = {
+    dayOfWeek: number;
+    openTime: string | null;
+    closeTime: string | null;
+    isClosed: boolean;
+};
+
+/**
+ * Lấy lịch hoạt động hằng tuần của provider tập thể.
+ */
+export const getProviderWorkingHours =
+    async (
+        userId: number,
+    ): Promise<ProviderWorkingHour[]> => {
+        const response =
+            await apiClient.get<
+                ProviderWorkingHour[]
+            >(
+                `${PROVIDER_BASE}/working-hours/${userId}`,
+            );
+
+        return response.data;
+    };
+
+/**
+ * Cập nhật toàn bộ lịch hoạt động hằng tuần.
+ */
+export const updateProviderWorkingHours =
+    async (
+        userId: number,
+        workingHours: UpdateProviderWorkingHourPayload[],
+    ): Promise<ProviderWorkingHour[]> => {
+        const response =
+            await apiClient.put<
+                ProviderWorkingHour[]
+            >(
+                `${PROVIDER_BASE}/working-hours/${userId}`,
+                {
+                    workingHours,
+                },
+            );
+
+        return response.data;
+    };
+
+/**
+ * Kiểm tra trạng thái mở cửa thực tế của provider
+ * dựa trên lịch hoạt động hiện tại.
+ */
+export const getProviderCurrentOpenStatus =
+    async (
+        userId: number,
+    ) => {
+        const response =
+            await apiClient.get(
+                `${PROVIDER_BASE}/working-hours/${userId}/currently-open`,
+            );
+
+        return response.data;
+    };
+
+export const updateProviderAvailability =
+    async (
+        userId: number,
+        isOpen: boolean,
+    ) => {
+        const response =
+            await apiClient.put(
+                `${PROVIDER_BASE}/profile/${userId}/availability`,
+                {
+                    isOpen,
+                },
             );
 
         return response.data;

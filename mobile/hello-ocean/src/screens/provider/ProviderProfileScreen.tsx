@@ -1,5 +1,6 @@
 import {
     ActivityIndicator,
+    Alert,
     Image,
     Pressable,
     ScrollView,
@@ -22,6 +23,7 @@ import {
 
 import {
     useCallback,
+    useEffect,
     useState,
 } from "react";
 
@@ -38,7 +40,9 @@ import {
 } from "../../hooks/useAuth";
 
 import {
+    getProviderCurrentOpenStatus,
     getProviderProfile,
+    updateProviderAvailability,
     type ProviderProfile,
 } from "../../api/ProviderApi";
 
@@ -114,6 +118,16 @@ export default function ProviderProfileScreen() {
         );
 
     const [
+        currentOpen,
+        setCurrentOpen,
+    ] = useState(false);
+
+    const [
+        updatingAvailability,
+        setUpdatingAvailability,
+    ] = useState(false);
+
+    const [
         loading,
         setLoading,
     ] = useState(true);
@@ -140,6 +154,7 @@ export default function ProviderProfileScreen() {
                     return;
                 }
 
+                // Luôn lấy profile trước
                 const data =
                     await getProviderProfile(
                         user.authId,
@@ -151,6 +166,41 @@ export default function ProviderProfileScreen() {
                 );
 
                 setProfile(data);
+
+                // Chỉ Provider tập thể mới có lịch hoạt động
+                if (
+                    data.providerType ===
+                    "ORGANIZATION"
+                ) {
+                    try {
+                        const currentOpenData =
+                            await getProviderCurrentOpenStatus(
+                                user.authId,
+                            );
+
+                        console.log(
+                            "PROVIDER CURRENT OPEN STATUS:",
+                            currentOpenData,
+                        );
+
+                        setCurrentOpen(
+                            currentOpenData === true,
+                        );
+                    } catch (
+                        currentOpenError
+                    ) {
+                        console.error(
+                            "LOAD CURRENT OPEN ERROR:",
+                            currentOpenError,
+                        );
+
+                        // Không làm hỏng toàn bộ Profile
+                        setCurrentOpen(false);
+                    }
+                } else {
+                    // Provider cá nhân không dùng lịch hoạt động
+                    setCurrentOpen(false);
+                }
             } catch (loadError: any) {
                 console.error(
                     "LOAD PROVIDER PROFILE ERROR:",
@@ -175,6 +225,166 @@ export default function ProviderProfileScreen() {
             void loadProfile();
         }, [loadProfile]),
     );
+
+    useEffect(() => {
+        const authId =
+            user?.authId;
+
+        if (!authId) {
+            return;
+        }
+
+        const refreshCurrentOpen =
+            async () => {
+                try {
+                    const result =
+                        await getProviderCurrentOpenStatus(
+                            authId,
+                        );
+
+                    setCurrentOpen(
+                        result === true,
+                    );
+                } catch (error) {
+                    console.error(
+                        "REFRESH CURRENT OPEN ERROR:",
+                        error,
+                    );
+                }
+            };
+
+        const interval =
+            setInterval(() => {
+                void refreshCurrentOpen();
+            }, 30000);
+
+        return () => {
+            clearInterval(interval);
+        };
+    }, [user?.authId]);
+
+    const applyAvailability =
+        async (
+            nextIsOpen: boolean,
+        ) => {
+            const authId =
+                user?.authId;
+
+            if (!authId) {
+                return;
+            }
+
+            try {
+                setUpdatingAvailability(
+                    true,
+                );
+
+                await updateProviderAvailability(
+                    authId,
+                    nextIsOpen,
+                );
+
+                // Cập nhật trạng thái đóng/mở thủ công
+                setProfile(
+                    (current) =>
+                        current
+                            ? {
+                                ...current,
+                                isOpen:
+                                    nextIsOpen,
+                            }
+                            : current,
+                );
+
+                // Lấy lại trạng thái thực tế theo lịch
+                try {
+                    const result =
+                        await getProviderCurrentOpenStatus(
+                            authId,
+                        );
+
+                    setCurrentOpen(
+                        result === true,
+                    );
+                } catch (
+                    refreshError
+                ) {
+                    console.error(
+                        "REFRESH CURRENT OPEN AFTER AVAILABILITY ERROR:",
+                        refreshError,
+                    );
+                }
+
+                Alert.alert(
+                    "Thành công",
+                    nextIsOpen
+                        ? "Đã mở lại cửa hàng. Trạng thái thực tế sẽ tiếp tục tuân theo lịch hoạt động."
+                        : "Cửa hàng đã được tạm đóng.",
+                );
+            } catch (
+                updateError: any
+            ) {
+                console.error(
+                    "UPDATE PROVIDER AVAILABILITY ERROR:",
+                    updateError,
+                );
+
+                Alert.alert(
+                    "Không thể cập nhật",
+                    updateError?.response
+                        ?.data?.message ??
+                        updateError?.message ??
+                        "Không thể thay đổi trạng thái cửa hàng.",
+                );
+            } finally {
+                setUpdatingAvailability(
+                    false,
+                );
+            }
+        };
+
+    const handleToggleAvailability =
+        () => {
+            if (!profile) {
+                return;
+            }
+
+            const isTemporarilyClosed =
+                profile.isOpen === false;
+
+            const nextIsOpen =
+                isTemporarilyClosed;
+
+            Alert.alert(
+                isTemporarilyClosed
+                    ? "Mở lại cửa hàng?"
+                    : "Tạm đóng cửa?",
+                isTemporarilyClosed
+                    ? "Cửa hàng sẽ hoạt động trở lại theo lịch đã thiết lập. Nếu hiện đang ngoài giờ, cửa hàng vẫn hiển thị Đã đóng cửa."
+                    : "Cửa hàng sẽ chuyển sang Tạm đóng cửa ngay cả khi hiện đang trong giờ hoạt động.",
+                [
+                    {
+                        text: "Hủy",
+                        style: "cancel",
+                    },
+                    {
+                        text:
+                            isTemporarilyClosed
+                                ? "Mở lại"
+                                : "Tạm đóng",
+                        style:
+                            isTemporarilyClosed
+                                ? "default"
+                                : "destructive",
+                        onPress: () => {
+                            void applyAvailability(
+                                nextIsOpen,
+                            );
+                        },
+                    },
+                ],
+            );
+        };
 
     if (loading) {
         return (
@@ -233,6 +443,22 @@ export default function ProviderProfileScreen() {
             DEFAULT_COVER,
         );
 
+    const storeStatus =
+        profile.isOpen === false
+            ? {
+                text: "Tạm đóng cửa",
+                open: false,
+            }
+            : currentOpen
+            ? {
+                    text: "Đang mở",
+                    open: true,
+                }
+            : {
+                    text: "Đã đóng cửa",
+                    open: false,
+                };
+
     return (
         <ProviderLayout>
             <ProviderHeader/>
@@ -288,23 +514,20 @@ export default function ProviderProfileScreen() {
                             <View className="mt-4 flex-row flex-wrap gap-2">
                                 <StatusBadge
                                     active={
-                                        profile.isOpen ===
-                                        true
+                                        storeStatus.open
                                     }
                                     icon={
                                         <Store
                                             size={12}
                                             color={
-                                                profile.isOpen
+                                                storeStatus.open
                                                     ? "#059669"
                                                     : "#64748B"
                                             }
                                         />
                                     }
                                     text={
-                                        profile.isOpen
-                                            ? "Đang hoạt động"
-                                            : "Tạm đóng"
+                                        storeStatus.text
                                     }
                                 />
 
@@ -330,23 +553,160 @@ export default function ProviderProfileScreen() {
                                 />
                             </View>
 
-                            <Pressable
-                                onPress={() =>
-                                    navigation.navigate(
-                                        "ProviderProfileForm",
-                                    )
-                                }
-                                className="mt-4 flex-row items-center justify-center rounded-xl bg-primary py-3 active:opacity-85"
-                            >
-                                <Edit3
-                                    size={15}
-                                    color="#FFFFFF"
-                                />
+                            {/* ĐIỀU KHIỂN TRẠNG THÁI - CHỈ PROVIDER TỔ CHỨC */}
+                            {profile.providerType ===
+                                "ORGANIZATION" && (
+                                <View className="mt-3 rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] px-3.5 py-3">
+                                    <View className="flex-row items-center">
+                                        <View
+                                            className={`h-9 w-9 items-center justify-center rounded-xl ${
+                                                storeStatus.open
+                                                    ? "bg-emerald-50"
+                                                    : "bg-[#EEF2F7]"
+                                            }`}
+                                        >
+                                            <Store
+                                                size={17}
+                                                color={
+                                                    storeStatus.open
+                                                        ? "#059669"
+                                                        : "#64748B"
+                                                }
+                                            />
+                                        </View>
 
-                                <Text className="ml-2 text-[11px] font-bold text-white">
-                                    Chỉnh sửa hồ sơ
+                                        <View className="ml-3 flex-1">
+                                            <Text className="text-[9px] font-semibold text-text-secondary">
+                                                Trạng thái cửa hàng
+                                            </Text>
+
+                                            <Text
+                                                className={`mt-0.5 text-[11px] font-bold ${
+                                                    storeStatus.open
+                                                        ? "text-emerald-600"
+                                                        : "text-primary"
+                                                }`}
+                                            >
+                                                {storeStatus.text}
+                                            </Text>
+                                        </View>
+
+                                        <Pressable
+                                            disabled={
+                                                updatingAvailability
+                                            }
+                                            onPress={
+                                                handleToggleAvailability
+                                            }
+                                            className={`min-w-[76px] items-center rounded-lg border px-3 py-2 ${
+                                                profile.isOpen === false
+                                                    ? "border-emerald-200 bg-emerald-50"
+                                                    : "border-[#E7CDB3] bg-[#FFF8F1]"
+                                            } ${
+                                                updatingAvailability
+                                                    ? "opacity-60"
+                                                    : "active:opacity-75"
+                                            }`}
+                                        >
+                                            {updatingAvailability ? (
+                                                <ActivityIndicator
+                                                    size="small"
+                                                    color="#587C8D"
+                                                />
+                                            ) : (
+                                                <Text
+                                                    className={`text-[9px] font-bold ${
+                                                        profile.isOpen ===
+                                                        false
+                                                            ? "text-emerald-600"
+                                                            : "text-[#B86D20]"
+                                                    }`}
+                                                >
+                                                    {profile.isOpen ===
+                                                    false
+                                                        ? "Mở lại"
+                                                        : "Tạm đóng"}
+                                                </Text>
+                                            )}
+                                        </Pressable>
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* NHÓM QUẢN LÝ */}
+                            <View className="mt-3">
+                                <Text className="mb-2 text-[9px] font-bold uppercase text-text-secondary">
+                                    {profile.providerType ===
+                                    "ORGANIZATION"
+                                        ? "Quản lý cửa hàng"
+                                        : "Quản lý hồ sơ"}
                                 </Text>
-                            </Pressable>
+
+                                <View className="flex-row">
+                                    {/* CẢ CÁ NHÂN VÀ TỔ CHỨC ĐỀU CÓ */}
+                                    <Pressable
+                                        onPress={() =>
+                                            navigation.navigate(
+                                                "ProviderProfileForm",
+                                            )
+                                        }
+                                        className={`flex-1 flex-row items-center rounded-xl border border-[#DCE5EC] bg-white px-3 py-3 active:bg-[#F8FAFC] ${
+                                            profile.providerType ===
+                                            "ORGANIZATION"
+                                                ? "mr-2"
+                                                : ""
+                                        }`}
+                                    >
+                                        <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF5FF]">
+                                            <Edit3
+                                                size={16}
+                                                color="#2F416D"
+                                            />
+                                        </View>
+
+                                        <View className="ml-2.5 flex-1">
+                                            <Text className="text-[10px] font-bold text-primary">
+                                                Chỉnh sửa
+                                            </Text>
+
+                                            <Text className="mt-0.5 text-[8px] text-text-secondary">
+                                                Hồ sơ nhà cung cấp
+                                            </Text>
+                                        </View>
+                                    </Pressable>
+
+                                    {/* CHỈ PROVIDER TỔ CHỨC MỚI CÓ LỊCH HOẠT ĐỘNG */}
+                                    {profile.providerType ===
+                                        "ORGANIZATION" && (
+                                        <Pressable
+                                            onPress={() =>
+                                                navigation.navigate(
+                                                    "ProviderWorkingHours",
+                                                )
+                                            }
+                                            className="flex-1 flex-row items-center rounded-xl border border-[#DCE5EC] bg-white px-3 py-3 active:bg-[#F8FAFC]"
+                                        >
+                                            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF5FF]">
+                                                <CalendarDays
+                                                    size={16}
+                                                    color="#2F416D"
+                                                />
+                                            </View>
+
+                                            <View className="ml-2.5 flex-1">
+                                                <Text className="text-[10px] font-bold text-primary">
+                                                    Lịch hoạt động
+                                                </Text>
+
+                                                <Text className="mt-0.5 text-[8px] text-text-secondary">
+                                                    Giờ mở cửa
+                                                </Text>
+                                            </View>
+                                        </Pressable>
+                                    )}
+                                </View>
+                            </View>
+
                         </View>
                     </View>
                 </View>

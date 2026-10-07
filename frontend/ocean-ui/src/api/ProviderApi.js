@@ -334,6 +334,8 @@ export const resolveProviderFileUrl = (value) => {
     }
 };
 
+export const resolveApiAssetUrl = resolveProviderFileUrl;
+
 export const updateProviderAvailability = async (
     userId,
     isOpen
@@ -345,6 +347,168 @@ export const updateProviderAvailability = async (
         {
             isOpen,
         },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+/* =========================
+   PROVIDER WORKING HOURS
+========================= */
+
+/**
+ * Lấy lịch hoạt động hằng tuần của provider tập thể.
+ */
+export const getProviderWorkingHours = async (userId) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/working-hours/${userId}`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+/**
+ * Cập nhật toàn bộ lịch hoạt động hằng tuần.
+ */
+export const updateProviderWorkingHours = async (
+    userId,
+    workingHours
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/working-hours/${userId}`,
+        {
+            workingHours,
+        },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+/* =========================
+   PROVIDER CURRENT OPEN STATUS
+========================= */
+
+export const getProviderCurrentOpenStatus = async (userId) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/working-hours/${userId}/currently-open`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+/* =========================
+   EMPLOYEE LEAVE REQUESTS
+========================= */
+
+/**
+ * Nhân viên tạo yêu cầu nghỉ.
+ */
+export const createEmployeeLeaveRequest = async (
+    userId,
+    payload
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.post(
+        `${PROVIDER_BASE}/employees/me/${userId}/leave-requests`,
+        payload,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+
+/**
+ * Nhân viên xem danh sách yêu cầu nghỉ của mình.
+ */
+export const getMyEmployeeLeaveRequests = async (
+    userId
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/employees/me/${userId}/leave-requests`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+/**
+ * Nhân viên hủy yêu cầu nghỉ đang chờ duyệt.
+ */
+export const cancelEmployeeLeaveRequest = async (
+    userId,
+    leaveRequestId
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/employees/me/${userId}/leave-requests/${leaveRequestId}/cancel`,
+        {},
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+/**
+ * Provider xem danh sách yêu cầu nghỉ của nhân viên.
+ */
+export const getProviderEmployeeLeaveRequests = async (
+    providerUserId
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/${providerUserId}/employee-leave-requests`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+
+/**
+ * Provider duyệt hoặc từ chối yêu cầu nghỉ.
+ */
+export const reviewEmployeeLeaveRequest = async (
+    providerUserId,
+    leaveRequestId,
+    payload
+) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/${providerUserId}/employee-leave-requests/${leaveRequestId}/review`,
+        payload,
         {
             headers: authHeaders(token),
         }

@@ -39,9 +39,25 @@ export default function ServiceCard({
     const isSuspended =
         item?.providerAccountStatus === "SUSPENDED" ||
         item?.providerStatus === "SUSPENDED" ||
-        provider?.status === "SUSPENDED" ||
-        item?.isOpen === false ||
-        provider?.isOpen === false;
+        provider?.status === "SUSPENDED";
+
+    const currentOpen =
+        item?.currentOpen ??
+        item?.providerCurrentOpen ??
+        provider?.currentOpen;
+
+    const isClosed =
+        currentOpen === false ||
+        (
+            currentOpen == null &&
+            (
+                item?.isOpen === false ||
+                provider?.isOpen === false
+            )
+        );
+
+    const isUnavailable =
+        isSuspended || isClosed;
 
     const [
         liked,
@@ -242,7 +258,7 @@ export default function ServiceCard({
         event.stopPropagation();
 
         if (
-            isSuspended ||
+            isUnavailable ||
             !serviceId
         ) {
             return;
@@ -381,7 +397,7 @@ export default function ServiceCard({
                     </span>
                 )}
 
-                {isSuspended && (
+                {isUnavailable && (
                     <div
                         className="
                             absolute
@@ -404,7 +420,9 @@ export default function ServiceCard({
                                 rounded-md
                             "
                         >
-                            Tạm ngừng hoạt động
+                            {isSuspended
+                                ? "Tạm ngừng hoạt động"
+                                : "Đã đóng cửa"}
                         </span>
                     </div>
                 )}
@@ -600,7 +618,7 @@ export default function ServiceCard({
                     <button
                         type="button"
                         onClick={handleBookNow}
-                        disabled={isSuspended}
+                        disabled={isUnavailable}
                         className={`
                             flex-1
                             text-white
@@ -617,9 +635,10 @@ export default function ServiceCard({
                             shadow-sm
                             transition-all
                             duration-200
-                            ${isSuspended
-                                ? "bg-gray-400 cursor-not-allowed opacity-70"
-                                : "bg-teal hover:bg-teal-hover hover:shadow"
+                            ${
+                                isUnavailable
+                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed opacity-80 shadow-none"
+                                    : "bg-teal text-white hover:bg-teal-hover hover:shadow"
                             }
                         `}
                     >
@@ -630,7 +649,9 @@ export default function ServiceCard({
                         <span>
                             {isSuspended
                                 ? "Tạm ngừng"
-                                : "Đặt ngay"}
+                                : isClosed
+                                    ? "Đóng cửa"
+                                    : "Đặt ngay"}
                         </span>
                     </button>
                 </div>

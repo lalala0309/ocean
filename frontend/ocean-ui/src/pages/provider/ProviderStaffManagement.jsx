@@ -1,5 +1,4 @@
 import {
-    ArrowLeft,
     Eye,
     Lock,
     Mail,
@@ -8,6 +7,7 @@ import {
     Plus,
     Search,
     Unlock,
+    Users,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -275,31 +275,6 @@ export default function ProviderStaffManagement() {
         }
     };
 
-    if (selectedStaff) {
-        return (
-            <>
-                <StaffDetail
-                    staff={selectedStaff}
-                    onBack={() => setSelectedStaff(null)}
-                    onEdit={() => handleOpenEdit(selectedStaff)}
-                    onDelete={() => handleDelete(selectedStaff.id)}
-                    onToggleLock={() => handleToggleLock(selectedStaff)}
-                />
-
-                {showForm && (
-                    <StaffFormModal
-                        initialData={editingStaff}
-                        onClose={() => {
-                            setShowForm(false);
-                            setEditingStaff(null);
-                        }}
-                        onSave={handleSave}
-                    />
-                )}
-            </>
-        );
-    }
-
     return (
         <div className="space-y-2 max-w-7xl mx-auto pt-0 px-2 pb-2 bg-[#F5EFEB] rounded-xl min-h-screen text-navy">
             <div className="space-y-3">
@@ -323,129 +298,99 @@ export default function ProviderStaffManagement() {
                     </button>
                 </div>
 
-                <section className="flex items-center gap-2 flex-wrap">
-                    {["Tất cả", "Đang hoạt động", "Tạm khóa"].map((item) => (
-                        <button
-                            key={item}
-                            onClick={() => setStatusFilter(item)}
-                            className={`px-2.5 h-8 rounded-lg border text-[11px] font-bold transition ${
-                                statusFilter === item
-                                    ? "bg-navy border-navy text-white"
-                                    : "bg-white border-sky text-navy hover:bg-beige"
-                            }`}
-                        >
-                            {item}
-                            <span className="ml-1">
-                                (
-                                {item === "Tất cả"
-                                    ? staffs.length
-                                    : staffs.filter(
-                                          (staff) => staff.status === item
-                                      ).length}
-                                )
-                            </span>
-                        </button>
-                    ))}
-                </section>
+                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
 
-                <section className="bg-white border border-sky rounded-xl shadow-xs overflow-hidden">
-                    <div className="p-3 border-b border-sky grid grid-cols-12 gap-3">
-                        <div className="col-span-12 md:col-span-7 h-9 rounded-lg border border-sky px-3 flex items-center gap-2">
-                            <Search size={14} className="text-teal" />
-                            <input
-                                value={search}
-                                onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Tìm kiếm tên nhân viên, số điện thoại, email..."
-                                className="flex-1 outline-none text-xs text-navy"
-                            />
-                        </div>
-                    </div>
-
-                    <div className="grid grid-cols-12 gap-4 px-4 py-3 bg-[#EEF5FB] text-[11px] font-bold text-navy">
-                        <div className="col-span-4">Nhân viên</div>
-                        <div className="col-span-3">Thông tin liên hệ</div>
-                        <div className="col-span-2 text-center">Trạng thái</div>
-                        <div className="col-span-1 text-center">Đơn</div>
-                        <div className="col-span-2 text-center">Thao tác</div>
-                    </div>
-
-                    {filteredStaffs.length === 0 ? (
-                        <div className="px-4 py-8 text-center text-[11px] text-teal">
-                            Không có nhân viên nào phù hợp.
-                        </div>
-                    ) : (
-                        filteredStaffs.map((staff) => (
-                            <div
-                                key={staff.id}
-                                className="grid grid-cols-12 gap-4 items-center px-4 py-3 border-b border-sky/70 hover:bg-[#F8FBFD] transition"
+                    {/* BỘ LỌC */}
+                    <section className="flex items-center gap-2 flex-wrap">
+                        {["Tất cả", "Đang hoạt động", "Tạm khóa"].map((item) => (
+                            <button
+                                key={item}
+                                onClick={() => setStatusFilter(item)}
+                                className={`px-2.5 h-8 rounded-lg border text-[11px] font-bold transition ${
+                                    statusFilter === item
+                                        ? "bg-navy border-navy text-white"
+                                        : "bg-white border-sky text-navy hover:bg-beige"
+                                }`}
                             >
-                                <div className="col-span-4 flex items-center gap-2">
-                                    <Avatar staff={staff} size="small" />
+                                {item}
+                                <span className="ml-1">
+                                    (
+                                    {item === "Tất cả"
+                                        ? staffs.length
+                                        : staffs.filter(
+                                            (staff) => staff.status === item
+                                        ).length}
+                                    )
+                                </span>
+                            </button>
+                        ))}
+                    </section>
 
-                                    <div>
-                                        <h3 className="text-xs font-extrabold text-navy">
-                                            {staff.name}
-                                        </h3>
-                                        <p className="text-[10px] text-teal mt-0.5">
-                                            {staff.id} • Vào làm{" "}
-                                            {staff.joinDate}
-                                        </p>
-                                    </div>
+                    {/* TÌM KIẾM */}
+                    <div className="flex h-8 w-full md:w-[330px] items-center gap-2 rounded-lg border border-[#D9E6F2] bg-white px-3">
+                        <Search
+                            size={14}
+                            className="shrink-0 text-[#7895A5]"
+                        />
+
+                        <input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Tìm nhân viên..."
+                            className="h-full flex-1 bg-transparent text-[11px] text-[#2F416D] outline-none placeholder:text-[#9AAEB8]"
+                        />
+                    </div>
+                </div>
+
+                <div className="mt-4 flex items-start gap-4">
+
+                    {/* DANH SÁCH NHÂN VIÊN */}
+                    <div className="min-w-0 flex-1">
+                        {filteredStaffs.length === 0 ? (
+                            <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#C9D9E5] bg-white/70 px-5 text-center">
+                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EEF5FB] text-[#587C8D]">
+                                    <Users size={21} />
                                 </div>
 
-                                <div className="col-span-3">
-                                    <p className="text-xs text-navy flex items-center gap-1">
-                                        <Phone size={12} className="text-teal" />
-                                        {staff.phone}
-                                    </p>
+                                <h3 className="mt-3 text-[13px] font-bold text-[#2F416D]">
+                                    Không tìm thấy nhân viên
+                                </h3>
 
-                                    <p className="text-[10px] text-teal mt-1 flex items-center gap-1">
-                                        <Mail size={11} />
-                                        {staff.email}
-                                    </p>
-                                </div>
-
-                                <div className="col-span-2 text-center">
-                                    <StatusBadge status={staff.status} />
-                                </div>
-
-                                <div className="col-span-1 text-center text-xs font-bold text-navy">
-                                    {staff.completedOrders}
-                                </div>
-
-                                <div className="col-span-2 flex justify-center gap-1">
-                                    <button
-                                        onClick={() => setSelectedStaff(staff)}
-                                        className="w-8 h-8 rounded-lg border border-sky text-navy flex items-center justify-center hover:bg-beige transition"
-                                        title="Xem"
-                                    >
-                                        <Eye size={13} />
-                                    </button>
-
-                                    <button
-                                        onClick={() => handleOpenEdit(staff)}
-                                        className="w-8 h-8 rounded-lg border border-sky text-navy flex items-center justify-center hover:bg-beige transition"
-                                        title="Sửa"
-                                    >
-                                        <Pencil size={13} />
-                                    </button>
-
-                                    <button
-                                        onClick={() => handleToggleLock(staff)}
-                                        className="w-8 h-8 rounded-lg border border-sky text-navy flex items-center justify-center hover:bg-beige transition"
-                                        title="Tạm khóa / mở khóa"
-                                    >
-                                        {staff.status === "Đang hoạt động" ? (
-                                            <Lock size={13} />
-                                        ) : (
-                                            <Unlock size={13} />
-                                        )}
-                                    </button>
-                                </div>
+                                <p className="mt-1 text-[11px] text-[#7895A5]">
+                                    Thử thay đổi từ khóa tìm kiếm hoặc trạng thái lọc.
+                                </p>
                             </div>
-                        ))
-                    )}
-                </section>
+                        ) : (
+                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                {filteredStaffs.map((staff) => (
+                                    <EmployeeCard
+                                        key={staff.id}
+                                        staff={staff}
+                                        selected={selectedStaff?.employeeId === staff.employeeId}
+                                        onView={() => setSelectedStaff(staff)}
+                                        onEdit={() => handleOpenEdit(staff)}
+                                        onToggleLock={() => handleToggleLock(staff)}
+                                    />
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* PANEL CHI TIẾT */}
+                    <div className="w-[390px] shrink-0">
+                        {selectedStaff ? (
+                            <StaffDetailPanel
+                                staff={selectedStaff}
+                                onClose={() => setSelectedStaff(null)}
+                                onEdit={() => handleOpenEdit(selectedStaff)}
+                                onDelete={() => handleDelete(selectedStaff.id)}
+                                onToggleLock={() => handleToggleLock(selectedStaff)}
+                            />
+                        ) : (
+                            <StaffDetailEmpty />
+                        )}
+                    </div>
+                </div>
             </div>
 
             {showForm && (
@@ -462,111 +407,300 @@ export default function ProviderStaffManagement() {
     );
 }
 
-function StaffDetail({ staff, onBack, onEdit, onDelete, onToggleLock }) {
+function EmployeeCard({
+    staff,
+    selected,
+    onView,
+    onEdit,
+    onToggleLock,
+}) {
+    const [showMenu, setShowMenu] = useState(false);
+
     return (
-        <div className="space-y-2 max-w-7xl mx-auto pt-0 px-2 pb-2 bg-[#F5EFEB] rounded-xl min-h-screen text-navy">
-            <div className="flex items-center gap-2 border-b border-sky pb-2.5">
-                <button
-                    onClick={onBack}
-                    className="w-8 h-8 rounded-lg border border-sky text-navy flex items-center justify-center hover:bg-beige transition bg-white"
-                >
-                    <ArrowLeft size={14} />
-                </button>
+        <div
+            onClick={onView}
+            className={`group relative cursor-pointer rounded-2xl border bg-white p-3 transition duration-200 hover:-translate-y-[1px] hover:shadow-[0_7px_20px_rgba(47,65,109,0.08)] ${
+                selected
+                    ? "border-[#7FA6C4] ring-2 ring-[#DCEAF4]"
+                    : "border-[#D9E6F2] hover:border-[#BCD0E0]"
+            }`}
+        >
+            <div className="flex items-center gap-3">
+                <Avatar
+                    staff={staff}
+                    size="card"
+                />
 
-                <div>
-                    <h1 className="text-base font-extrabold text-navy tracking-tight uppercase">
-                        Chi tiết nhân viên
-                    </h1>
+                <div className="min-w-0 flex-1">
+                    <h3 className="truncate text-[13px] font-extrabold text-[#2F416D]">
+                        {staff.name}
+                    </h3>
 
-                    <p className="text-[11px] text-teal mt-0.5">
-                        Thông tin nhân viên và trạng thái làm việc.
+                    <p className="mt-0.5 text-[10px] font-semibold text-[#8AA0AC]">
+                        {staff.id}
                     </p>
-                </div>
-            </div>
 
-            <section className="bg-white border border-sky rounded-xl shadow-xs overflow-hidden">
-                <div className="p-6 flex items-start gap-8">
-                    <div className="shrink-0">
-                        <Avatar staff={staff} size="large" />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-3 border-b border-sky pb-3 mb-4">
-                            <div>
-                                <h2 className="text-base font-extrabold text-navy">
-                                    {staff.name}
-                                </h2>
-                            </div>
-
-                            <StatusBadge status={staff.status} />
-                        </div>
-
-                        <div className="bg-[#F8FBFD] rounded-xl border border-sky/50 px-4 py-2">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8">
-                                <DetailRow label="Mã nhân viên" value={staff.id} />
-                                <DetailRow label="Họ và tên" value={staff.name} />
-                                <DetailRow label="Email" value={staff.email} />
-                                <DetailRow label="Số điện thoại" value={staff.phone} />
-                                <DetailRow label="Giới tính" value={staff.gender} />
-                                <DetailRow
-                                    label="Ngày sinh"
-                                    value={formatDate(staff.dateOfBirth)}
-                                />
-                                <DetailRow
-                                    label="Trạng thái tài khoản"
-                                    value={staff.status}
-                                />
-                                <DetailRow
-                                    label="Ngày vào làm"
-                                    value={staff.joinDate}
-                                />
-                                <DetailRow
-                                    label="Đăng nhập gần nhất"
-                                    value={staff.lastLoginAt}
-                                />
-                                <DetailRow
-                                    label="Cập nhật lần cuối"
-                                    value={staff.updatedAt}
-                                />
-                            </div>
-                        </div>
+                    <div className="mt-1.5">
+                        <StatusBadge status={staff.status} />
                     </div>
                 </div>
 
-                <div className="p-4 border-t border-sky flex items-center justify-between">
+                <div className="relative shrink-0">
                     <button
-                        onClick={onBack}
-                        className="h-8 px-3 rounded-lg border border-sky text-navy text-xs font-bold hover:bg-beige transition bg-white"
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setShowMenu((prev) => !prev);
+                        }}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#7895A5] transition hover:bg-[#EEF4F8] hover:text-[#2F416D]"
                     >
-                        Quay lại danh sách
+                        <span className="text-[18px] leading-none">
+                            ⋯
+                        </span>
                     </button>
 
-                    <div className="flex items-center gap-1.5">
+                    {showMenu && (
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute right-0 top-9 z-30 w-[150px] rounded-xl border border-[#D9E6F2] bg-white p-1.5 shadow-xl"
+                        >
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowMenu(false);
+                                    onEdit();
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#2F416D] transition hover:bg-[#F5F8FB]"
+                            >
+                                <Pencil size={13} />
+                                Sửa thông tin
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    setShowMenu(false);
+                                    onToggleLock();
+                                }}
+                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#2F416D] transition hover:bg-[#F5F8FB]"
+                            >
+                                {staff.status === "Đang hoạt động" ? (
+                                    <Lock size={13} />
+                                ) : (
+                                    <Unlock size={13} />
+                                )}
+
+                                {staff.status === "Đang hoạt động"
+                                    ? "Tạm khóa"
+                                    : "Mở khóa"}
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function StaffDetailEmpty() {
+    return (
+        <div className="flex min-h-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#C9D9E5] bg-white/70 px-6 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#EEF5FB] text-[#587C8D]">
+                <Users size={22} />
+            </div>
+
+            <h3 className="mt-4 text-[13px] font-extrabold text-[#2F416D]">
+                Chọn một nhân viên
+            </h3>
+
+            <p className="mt-1.5 max-w-[220px] text-[11px] leading-5 text-[#7895A5]">
+                Chọn một nhân viên trong danh sách để xem thông tin chi tiết.
+            </p>
+        </div>
+    );
+}
+
+function StaffDetailPanel({
+    staff,
+    onClose,
+    onEdit,
+    onDelete,
+    onToggleLock,
+}) {
+    return (
+        <div className="sticky top-4 overflow-hidden rounded-2xl border border-[#D9E6F2] bg-[#FAFCFE] shadow-[0_8px_24px_rgba(47,65,109,0.06)]">
+            <div className="flex max-h-[calc(100vh-120px)] flex-col">
+
+                {/* HEADER */}
+                <div className="flex h-[64px] shrink-0 items-center justify-between border-b border-[#D9E6F2] bg-white px-5">
+                    <div>
+                        <h2 className="text-[14px] font-extrabold text-[#2F416D]">
+                            Hồ sơ nhân viên
+                        </h2>
+
+                        <p className="mt-0.5 text-[10px] text-[#7895A5]">
+                            Thông tin và trạng thái làm việc
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#587C8D] transition hover:bg-[#EEF4F8]"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                {/* CONTENT */}
+                <div className="flex-1 overflow-y-auto px-4 py-4">
+
+                    <div className="flex flex-col items-center text-center">
+                        <Avatar
+                            staff={staff}
+                            size="xlarge"
+                        />
+
+                        <h3 className="mt-3 text-[16px] font-extrabold text-[#2F416D]">
+                            {staff.name}
+                        </h3>
+
+                        <p className="mt-0.5 text-[10px] font-semibold text-[#8AA0AC]">
+                            {staff.id}
+                        </p>
+
+                        <div className="mt-2">
+                            <StatusBadge status={staff.status} />
+                        </div>
+                    </div>
+
+                    {/* THÔNG TIN CÁ NHÂN */}
+                    <DrawerSection title="Thông tin cá nhân">
+                        <DrawerRow
+                            label="Họ và tên"
+                            value={staff.name}
+                        />
+
+                        <DrawerRow
+                            label="Số điện thoại"
+                            value={staff.phone}
+                        />
+
+                        <DrawerRow
+                            label="Email"
+                            value={staff.email}
+                        />
+
+                        <DrawerRow
+                            label="Giới tính"
+                            value={staff.gender}
+                        />
+
+                        <DrawerRow
+                            label="Ngày sinh"
+                            value={formatDate(staff.dateOfBirth)}
+                        />
+                    </DrawerSection>
+
+                    {/* THÔNG TIN LÀM VIỆC */}
+                    <DrawerSection title="Thông tin làm việc">
+                        <DrawerRow
+                            label="Mã nhân viên"
+                            value={staff.id}
+                        />
+
+                        <DrawerRow
+                            label="Ngày vào làm"
+                            value={staff.joinDate}
+                        />
+
+                        <DrawerRow
+                            label="Trạng thái"
+                            value={staff.status}
+                        />
+
+                        <DrawerRow
+                            label="Đăng nhập gần nhất"
+                            value={staff.lastLoginAt}
+                        />
+
+                        <DrawerRow
+                            label="Cập nhật gần nhất"
+                            value={staff.updatedAt}
+                        />
+                    </DrawerSection>
+                </div>
+
+                {/* FOOTER */}
+                <div className="shrink-0 border-t border-[#D9E6F2] bg-white p-4">
+
+                    <div className="grid grid-cols-2 gap-2">
                         <button
+                            type="button"
                             onClick={onEdit}
-                            className="h-8 px-3 rounded-lg border border-sky text-navy text-xs font-bold hover:bg-beige transition"
+                            className="h-9 rounded-xl border border-[#C9D9E5] bg-white text-[11px] font-bold text-[#2F416D] transition hover:bg-[#F5F8FB]"
                         >
                             Sửa thông tin
                         </button>
 
                         <button
+                            type="button"
                             onClick={onToggleLock}
-                            className="h-8 px-3 rounded-lg border border-sky text-navy text-xs font-bold hover:bg-beige transition"
+                            className="h-9 rounded-xl border border-[#C9D9E5] bg-white text-[11px] font-bold text-[#2F416D] transition hover:bg-[#F5F8FB]"
                         >
                             {staff.status === "Đang hoạt động"
                                 ? "Tạm khóa"
                                 : "Mở khóa"}
                         </button>
-
-                        <button
-                            onClick={onDelete}
-                            className="h-8 px-3 rounded-lg bg-red-50 text-red-500 text-xs font-bold hover:bg-red-100 transition"
-                        >
-                            Xóa nhân viên
-                        </button>
                     </div>
+
+                    <button
+                        type="button"
+                        onClick={onDelete}
+                        className="mt-2 h-9 w-full rounded-xl bg-red-50 text-[11px] font-bold text-red-500 transition hover:bg-red-100"
+                    >
+                        Xóa nhân viên
+                    </button>
                 </div>
-            </section>
+            </div>
+        </div>
+    );
+}
+
+function DrawerSection({
+    title,
+    children,
+}) {
+    return (
+        <div className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
+            <div className="border-b border-[#E6EEF4] px-4 py-3">
+                <h4 className="text-[12px] font-extrabold text-[#2F416D]">
+                    {title}
+                </h4>
+            </div>
+
+            <div className="px-4 py-1">
+                {children}
+            </div>
+        </div>
+    );
+}
+
+function DrawerRow({
+    label,
+    value,
+}) {
+    return (
+        <div className="grid grid-cols-[125px_1fr] gap-3 border-b border-[#EDF2F6] py-2.5 last:border-b-0">
+            <span className="text-[10.5px] font-semibold text-[#7895A5]">
+                {label}
+            </span>
+
+            <span className="break-words text-[11px] font-bold text-[#344B63]">
+                {value || "Chưa cập nhật"}
+            </span>
         </div>
     );
 }
@@ -600,6 +734,7 @@ function Avatar({ staff, size = "small" }) {
 
     const sizeClass = {
         small: "w-10 h-10 text-xs",
+        card: "w-12 h-12 text-xs",
         large: "w-40 h-40 text-5xl",
         xlarge: "w-24 h-24 text-2xl",
     };
@@ -610,9 +745,9 @@ function Avatar({ staff, size = "small" }) {
                 ${sizeClass[size] || sizeClass.small}
                 rounded-full
                 bg-[#EEF5FB]
-                border-[6px]
+                border-[3px]
                 border-white
-                shadow-lg
+                shadow-sm
                 text-navy
                 font-extrabold
                 flex

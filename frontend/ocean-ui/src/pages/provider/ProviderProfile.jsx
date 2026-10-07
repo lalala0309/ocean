@@ -4,6 +4,7 @@ import {
     BadgeCheck,
     ChevronDown,
     CircleCheck,
+    Clock3,
     FileText,
     Image,
     Info,
@@ -24,6 +25,7 @@ import {
 
 import {
     getProviderProfile,
+    getProviderCurrentOpenStatus,
     updateOwnerInfo,
     updateProviderAddressLocation,
     updateProviderProfile,
@@ -47,6 +49,7 @@ export default function ProviderProfile() {
     const [editing, setEditing] = useState(false);
     const [avatarFile, setAvatarFile] = useState(null);
     const [coverFile, setCoverFile] = useState(null);
+    const [currentOpen, setCurrentOpen] = useState(null);
 
     // ── Address state ──────────────────────────────────────────────
     const [activeDropdown, setActiveDropdown] = useState("");
@@ -152,6 +155,57 @@ export default function ProviderProfile() {
 
         fetchProfile();
     }, [user]);
+
+    useEffect(() => {
+        if (!user?.authId || !profile) return;
+
+        if (profile.providerType !== "ORGANIZATION") {
+            setCurrentOpen(null);
+            return;
+        }
+
+        let cancelled = false;
+
+        const fetchCurrentOpenStatus = async () => {
+            try {
+                const data = await getProviderCurrentOpenStatus(
+                    user.authId
+                );
+
+                if (!cancelled) {
+                    setCurrentOpen(
+                        data === true || data === "true"
+                    );
+                }
+            } catch (error) {
+                console.error(
+                    "Không thể kiểm tra trạng thái mở cửa thực tế:",
+                    error
+                );
+
+                if (!cancelled) {
+                    setCurrentOpen(null);
+                }
+            }
+        };
+
+        fetchCurrentOpenStatus();
+
+        const intervalId = window.setInterval(
+            fetchCurrentOpenStatus,
+            60000
+        );
+
+        return () => {
+            cancelled = true;
+            window.clearInterval(intervalId);
+        };
+    }, [
+        user?.authId,
+        profile?.providerType,
+        profile?.isOpen,
+        profile?.status,
+    ]);
 
     const handleAvatarPreview = (e) => {
         const file = e.target.files?.[0];
@@ -298,6 +352,60 @@ export default function ProviderProfile() {
     const description = profile.description || "Chưa có mô tả cửa hàng.";
     const serviceCategory = profile.serviceCategoryName || "Chưa cập nhật";
 
+    const activityStatus = (() => {
+        if (profile.providerType !== "ORGANIZATION") {
+            return profile.isOpen
+                ? {
+                      label: "Đang hoạt động",
+                      color: "green",
+                      icon: <CircleCheck size={13} />,
+                  }
+                : {
+                      label: "Tạm đóng",
+                      color: "amber",
+                      icon: <Clock3 size={13} />,
+                  };
+        }
+
+        if (profile.status !== "ACTIVE") {
+            return {
+                label: "Không hoạt động",
+                color: "gray",
+                icon: <Clock3 size={13} />,
+            };
+        }
+
+        if (!profile.isOpen) {
+            return {
+                label: "Tạm đóng cửa",
+                color: "amber",
+                icon: <Clock3 size={13} />,
+            };
+        }
+
+        if (currentOpen === true) {
+            return {
+                label: "Đang mở",
+                color: "green",
+                icon: <CircleCheck size={13} />,
+            };
+        }
+
+        if (currentOpen === false) {
+            return {
+                label: "Đã đóng cửa",
+                color: "amber",
+                icon: <Clock3 size={13} />,
+            };
+        }
+
+        return {
+            label: "Đang kiểm tra trạng thái",
+            color: "gray",
+            icon: <Clock3 size={13} />,
+        };
+    })();
+
     return (
         <div className="min-h-screen bg-[#F6F8FB] px-5 py-5">
             <div className="max-w-7xl mx-auto space-y-2">
@@ -356,8 +464,11 @@ export default function ProviderProfile() {
                                     </span>
                                 </div>
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                                    <StatusBadge color="green" icon={<CircleCheck size={13} />}>
-                                        {profile.isOpen ? "Đang hoạt động" : "Tạm đóng"}
+                                    <StatusBadge
+                                        color={activityStatus.color}
+                                        icon={activityStatus.icon}
+                                    >
+                                        {activityStatus.label}
                                     </StatusBadge>
                                     <StatusBadge color="blue" icon={<ShieldCheck size={13} />}>
                                         {profile.status === "ACTIVE" ? "Đã xác thực" : profile.status}
@@ -855,6 +966,8 @@ function StatusBadge({ children, icon, color = "green" }) {
     const style = {
         green: "bg-green-100 text-green-700",
         blue: "bg-[#EEF3FF] text-[#2F416D]",
+        amber: "bg-[#FFF4E8] text-[#C97A2B]",
+        gray: "bg-[#F1F3F5] text-[#66747D]",
     };
     return (
         <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${style[color]}`}>

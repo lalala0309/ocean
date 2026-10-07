@@ -478,6 +478,8 @@ export type ProviderStackParamList = {
         staffName?: string;
     };
 
+    ProviderEmployeeTracking: undefined;
+
     ProviderServiceDetail: {
         serviceId: number;
     };
@@ -494,6 +496,8 @@ export type ProviderStackParamList = {
     ProviderServiceCategories: undefined;
 
     ProviderProfileForm: undefined;
+
+    ProviderWorkingHours: undefined;
 
     ProviderStaffManagement: undefined;
 
@@ -512,6 +516,8 @@ export type ProviderStackParamList = {
         roomType: string;
         avatarUrl?: string | null;
     };
+
+    ProviderLeaveRequests: undefined;
 };
 
 // =====================================================
@@ -565,6 +571,8 @@ export type StaffStackParamList = {
     StaffPackages: undefined;
 
     StaffProfile: undefined;
+
+    StaffLeaveRequests: undefined;
 };
 
 // =====================================================

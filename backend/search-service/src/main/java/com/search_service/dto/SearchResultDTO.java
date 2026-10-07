@@ -22,6 +22,8 @@ public class SearchResultDTO {
     private String providerName;
     private String providerAvatar;
     private String providerAccountStatus;
+   
+    private Boolean currentOpen;
 
     private Long adminCategoryId;
     private String adminCategoryName;

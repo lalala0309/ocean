@@ -22,8 +22,11 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import apiClient from "../../api/apiClient";
 import { createStoreCustomerRoom } from "../../api/ChatApi";
-import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/FavoriteApi";
-import { getPublicProviderProfile } from "../../api/ProviderApi";
+import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/favoriteApi";
+import {
+    getProviderCurrentOpenStatus,
+    getPublicProviderProfile
+} from "../../api/ProviderApi";
 import { recordServiceView } from "../../api/RecommendationApi";
 import {
     getReviewsByServiceId, markReviewHelpful,
@@ -240,6 +243,7 @@ export default function ServiceDetail() {
     const [packages, setPackages] = useState([]);
     const [selectedOpt, setSelectedOpt] = useState(null);
     const [provider, setProvider] = useState(null);
+    const [providerCurrentOpen, setProviderCurrentOpen] = useState(null);
     const [
         providerAreaLocation,
         setProviderAreaLocation
@@ -390,6 +394,57 @@ export default function ServiceDetail() {
             fetchService();
         }
     }, [id, user?.authId]);
+
+    useEffect(() => {
+        if (
+            provider?.providerType !== "ORGANIZATION" ||
+            !provider?.userId
+        ) {
+            setProviderCurrentOpen(null);
+            return;
+        }
+
+        let cancelled = false;
+
+        const loadCurrentOpen = async () => {
+            try {
+                const data =
+                    await getProviderCurrentOpenStatus(
+                        provider.userId
+                    );
+
+                if (!cancelled) {
+                    setProviderCurrentOpen(
+                        data === true || data === "true"
+                    );
+                }
+            } catch (error) {
+                console.error(
+                    "Load provider current open failed:",
+                    error
+                );
+
+                if (!cancelled) {
+                    setProviderCurrentOpen(null);
+                }
+            }
+        };
+
+        loadCurrentOpen();
+
+        const intervalId = window.setInterval(
+            loadCurrentOpen,
+            30000
+        );
+
+        return () => {
+            cancelled = true;
+            window.clearInterval(intervalId);
+        };
+    }, [
+        provider?.providerType,
+        provider?.userId,
+    ]);
 
     useEffect(() => {
         const loadFavoriteStatus = async () => {
@@ -618,8 +673,21 @@ export default function ServiceDetail() {
     console.log("SELECTED PACKAGE", selectedPackage);
 
     const isProviderSuspended =
-        provider?.status === "SUSPENDED" ||
-        provider?.isOpen === false;
+        provider?.status === "SUSPENDED";
+
+    const isCheckingProviderAvailability =
+        provider?.providerType === "ORGANIZATION" &&
+        providerCurrentOpen === null;
+
+    const isProviderClosed =
+        provider?.providerType === "ORGANIZATION"
+            ? providerCurrentOpen === false
+            : provider?.isOpen === false;
+
+    const isProviderUnavailable =
+        isProviderSuspended ||
+        isProviderClosed ||
+        isCheckingProviderAvailability;
 
     const handleToggleFavorite = async () => {
         try {
@@ -955,26 +1023,42 @@ export default function ServiceDetail() {
                                         {isLiked ? "Đã yêu thích" : "Thêm yêu thích"}
                                     </button>
                                     <button
-                                        disabled={isProviderSuspended}
+                                        disabled={isProviderUnavailable}
                                         onClick={() => {
-                                            if (isProviderSuspended) return;
+                                            if (isProviderUnavailable) return;
 
                                             if (!serviceDetail?.serviceId) {
                                                 alert("Không tìm thấy thông tin dịch vụ.");
                                                 return;
                                             }
 
-                                            navigate(`/user/booking/${serviceDetail.serviceId}`, {
-                                                state: bookingData,
-                                            });
+                                            navigate(
+                                                `/user/booking/${serviceDetail.serviceId}`,
+                                                {
+                                                    state: bookingData,
+                                                }
+                                            );
                                         }}
-                                        className={`flex-1 sm:flex-none px-8 py-3 font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all shadow-xs active:scale-98 ${isProviderSuspended
-                                            ? "bg-gray-300 text-gray-500 cursor-not-allowed"
-                                            : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white"
-                                            }`}
+                                        className={`
+                                            flex-1 sm:flex-none
+                                            px-8 py-3
+                                            font-bold text-xs
+                                            rounded-md
+                                            flex items-center justify-center gap-2
+                                            transition-all shadow-xs
+                                            active:scale-98
+                                            ${
+                                                isProviderUnavailable
+                                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
+                                                    : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white"
+                                            }
+                                        `}
                                     >
                                         <CreditCard size={15} />
-                                        {isProviderSuspended ? "Tạm ngừng hoạt động" : "Đặt Lịch Ngay"}
+
+                                        {isProviderSuspended
+                                            ? "Tạm ngừng hoạt động"
+                                            : "Đặt Lịch Ngay"}
                                     </button>
                                 </div>
                             </div>

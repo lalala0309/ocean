@@ -72,7 +72,9 @@ import ProviderDashboard from "../pages/provider/ProviderDashboard";
 import ProviderEmployeeTracking from "../pages/provider/ProviderEmployeeTracking";
 import ProviderLiveMapPage from "../pages/provider/ProviderLiveMapPage";
 import ProviderProfile from "../pages/provider/ProviderProfile";
+import ProviderWorkingHours from "../pages/provider/ProviderWorkingHours";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
+import ProviderLeaveRequests from "../pages/provider/ProviderLeaveRequests";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
 
@@ -81,6 +83,7 @@ import ServicePackages from "../pages/provider/ServicePackages";
 // =========================
 import StaffComplaints from "../pages/staff/StaffComplaints";
 import StaffDashboard from "../pages/staff/StaffDashboard";
+import StaffLeaveRequests from "../pages/staff/StaffLeaveRequests";
 import StaffMessages from "../pages/staff/StaffMessages";
 import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
@@ -372,6 +375,11 @@ const AppRouter = () => {
                     />
 
                     <Route
+                        path="leave-requests"
+                        element={<ProviderLeaveRequests />}
+                    />
+
+                    <Route
                         path="employee-tracking"
                         element={<ProviderEmployeeTracking />}
                     />
@@ -379,6 +387,11 @@ const AppRouter = () => {
                     <Route
                         path="profile"
                         element={<ProviderProfile />}
+                    />
+
+                    <Route
+                        path="working-hours"
+                        element={<ProviderWorkingHours />}
                     />
                 </Route>
 
@@ -398,6 +411,11 @@ const AppRouter = () => {
                     <Route
                         path="orders"
                         element={<StaffOrders />}
+                    />
+
+                    <Route
+                        path="leave-requests"
+                        element={<StaffLeaveRequests />}
                     />
 
                     <Route

@@ -89,4 +89,23 @@ public class ProviderEmployeeController {
         return ResponseEntity.ok(
                 providerEmployeeService.getMyEmployeeProfile(userId));
     }
+
+    @GetMapping("/internal/{providerId}/employees/{employeeId}/assignment-status")
+    public ResponseEntity<?> getEmployeeAssignmentStatus(
+            @PathVariable Long providerId,
+            @PathVariable Long employeeId) {
+
+        try {
+            return ResponseEntity.ok(
+                    providerEmployeeService.getEmployeeAssignmentStatus(
+                            providerId,
+                            employeeId));
+        } catch (RuntimeException e) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(Map.of(
+                            "message",
+                            e.getMessage()));
+        }
+    }
 }
