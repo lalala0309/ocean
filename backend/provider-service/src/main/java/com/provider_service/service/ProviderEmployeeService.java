@@ -382,6 +382,65 @@ public class ProviderEmployeeService {
                 .build();
     }
 
+    public EmployeeAssignmentStatusDTO getEmployeeScheduledAvailability(
+            Long providerId,
+            Long employeeId,
+            LocalDateTime scheduledTime,
+            Integer durationMinutes
+    ) {
+
+        if (scheduledTime == null
+                || durationMinutes == null
+                || durationMinutes <= 0) {
+            throw new IllegalArgumentException(
+                    "Thời gian đặt lịch không hợp lệ");
+        }
+
+        ProviderEmployee employee = providerEmployeeRepository
+                .findById(employeeId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Không tìm thấy nhân viên"));
+
+        if (!employee.getProvider().getProfileId().equals(providerId)) {
+            throw new IllegalArgumentException(
+                    "Nhân viên không thuộc nhà cung cấp này");
+        }
+
+        boolean active = Boolean.TRUE.equals(employee.getIsActive())
+                && !"DELETED".equalsIgnoreCase(employee.getWorkStatus())
+                && !"LOCKED".equalsIgnoreCase(employee.getWorkStatus());
+
+        if (!active) {
+            return EmployeeAssignmentStatusDTO.builder()
+                    .employeeId(employee.getEmployeeId())
+                    .providerId(providerId)
+                    .userId(employee.getUserId())
+                    .workStatus("LOCKED")
+                    .active(false)
+                    .assignable(false)
+                    .build();
+        }
+
+        LocalDateTime endTime = scheduledTime.plusMinutes(durationMinutes);
+
+        boolean hasApprovedLeave =
+                leaveRequestRepository.existsApprovedLeaveOverlap(
+                        employeeId,
+                        scheduledTime,
+                        endTime
+                );
+
+        return EmployeeAssignmentStatusDTO.builder()
+                .employeeId(employee.getEmployeeId())
+                .providerId(providerId)
+                .userId(employee.getUserId())
+                .workStatus(hasApprovedLeave ? "OFF" : "AVAILABLE")
+                .active(true)
+                .assignable(!hasApprovedLeave)
+                .build();
+    }
+
     // Khóa / mở khóa tài khoản nhân viên
     @Transactional
     public ProviderEmployeeResponseDTO toggleEmployeeStatus(Long employeeId) {

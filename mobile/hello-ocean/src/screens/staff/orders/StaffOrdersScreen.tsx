@@ -89,7 +89,7 @@ export default function StaffOrdersScreen() {
         activeTab,
         setActiveTab,
     ] = useState<
-        "ACTIVE" | "HISTORY"
+        "UPCOMING" | "ACTIVE" | "HISTORY"
     >("ACTIVE");
 
     const loadOrders =
@@ -127,35 +127,38 @@ export default function StaffOrdersScreen() {
         void loadOrders();
     }, [loadOrders]);
 
+    const upcomingOrders = orders
+        .filter(
+            (order) =>
+                order.bookingType === "SCHEDULED" &&
+                order.status === "CONFIRMED"
+        )
+        .sort(
+            (a, b) =>
+                new Date(a.scheduledTime ?? 0).getTime() -
+                new Date(b.scheduledTime ?? 0).getTime()
+        );
+
+    const activeOrders = orders.filter(
+        (order) =>
+            ACTIVE_STATUSES.includes(order.status)
+    );
+
+    const historyOrders = orders.filter(
+        (order) =>
+            HISTORY_STATUSES.includes(order.status)
+    );
+
     const filteredOrders =
-        orders.filter((order) => {
-            if (
-                activeTab ===
-                "ACTIVE"
-            ) {
-                return ACTIVE_STATUSES.includes(
-                    order.status,
-                );
-            }
+        activeTab === "UPCOMING"
+            ? upcomingOrders
+            : activeTab === "ACTIVE"
+                ? activeOrders
+                : historyOrders;
 
-            return HISTORY_STATUSES.includes(
-                order.status,
-            );
-        });
-
-    const activeCount =
-        orders.filter((order) =>
-            ACTIVE_STATUSES.includes(
-                order.status,
-            ),
-        ).length;
-
-    const historyCount =
-        orders.filter((order) =>
-            HISTORY_STATUSES.includes(
-                order.status,
-            ),
-        ).length;
+    const upcomingCount = upcomingOrders.length;
+    const activeCount = activeOrders.length;
+    const historyCount = historyOrders.length;
 
     if (loading) {
         return (
@@ -210,6 +213,26 @@ export default function StaffOrdersScreen() {
 
             {/* TABS */}
             <View className="mx-5 mb-3 flex-row rounded-xl border border-[#DDE5EC] bg-white p-1">
+                {/* LỊCH SẮP TỚI */}
+                <Pressable
+                    onPress={() => setActiveTab("UPCOMING")}
+                    className={`flex-1 rounded-lg py-2 ${
+                        activeTab === "UPCOMING"
+                            ? "bg-[#2F416D]"
+                            : ""
+                    }`}
+                >
+                    <Text
+                        className={`text-center text-[11px] font-semibold ${
+                            activeTab === "UPCOMING"
+                                ? "text-white"
+                                : "text-[#587C8D]"
+                        }`}
+                    >
+                        Lịch sắp tới ({upcomingCount})
+                    </Text>
+                </Pressable>
+                
                 <Pressable
                     onPress={() =>
                         setActiveTab(
@@ -334,6 +357,12 @@ function StaffOrderCard({
             NativeStackNavigationProp<StaffStackParamList>
         >();
 
+    const isScheduledUpcoming =
+        order.bookingType === "SCHEDULED" &&
+        order.status === "CONFIRMED";
+
+    const dateBadge = getDateBadgeParts(order.scheduledTime);
+
     return (
         <Pressable
             onPress={() =>
@@ -361,82 +390,136 @@ function StaffOrderCard({
                     #SO{order.bookingId}
                 </Text>
 
-                <StatusBadge
-                    status={
-                        order.status
-                    }
-                />
+                {isScheduledUpcoming ? (
+                    <View className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1">
+                        <Text className="text-[9px] font-semibold text-violet-600">
+                            Đặt lịch trước
+                        </Text>
+                    </View>
+                ) : (
+                    <StatusBadge status={order.status} />
+                )}
             </View>
 
             {/* BODY */}
             <View className="p-4">
-                <View className="flex-row items-start">
-                    <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#EEF2F7]">
-                        <Package
-                            size={21}
-                            color="#2F416D"
-                        />
+                {isScheduledUpcoming && (
+                    <View className="mb-3 flex-row items-center rounded-xl bg-[#F7F4F1] p-2.5">
+                        <View className="w-[76px] items-center justify-center rounded-xl bg-[#F5EFEB] px-1 py-2">
+                            <Text className="text-[9px] font-bold text-[#587C8D]">
+                                {dateBadge.weekday}
+                            </Text>
+
+                            <Text className="text-[27px] font-extrabold text-[#2F416D]">
+                                {dateBadge.day}
+                            </Text>
+
+                            <Text className="text-[10px] text-[#587C8D]">
+                                {dateBadge.monthYear}
+                            </Text>
+                        </View>
+
+                        <View className="ml-3 flex-1 gap-1">
+                            <Text
+                                numberOfLines={1}
+                                className="text-[13px] font-bold text-[#2F416D]"
+                            >
+                                {order.serviceName || "Dịch vụ"}
+                            </Text>
+
+                            <Text
+                                numberOfLines={1}
+                                className="text-[10px] text-[#587C8D]"
+                            >
+                                Giờ hẹn: {formatDateTime(order.scheduledTime)}
+                            </Text>
+
+                            <Text
+                                numberOfLines={1}
+                                className="text-[10px] text-[#587C8D]"
+                            >
+                                Khách hàng: {order.customerName || "Chưa có tên khách"}
+                            </Text>
+
+                            <Text className="text-[10px] text-[#587C8D]">
+                                Thời lượng: {order.durationMinutes ?? "--"} phút
+                            </Text>
+                        </View>
                     </View>
+                )}
 
-                    <View className="ml-3 flex-1">
-                        <Text
-                            numberOfLines={1}
-                            className="text-[14px] font-semibold text-[#1E293B]"
-                        >
-                            {order.serviceName ??
-                                "Dịch vụ"}
-                        </Text>
+                {!isScheduledUpcoming && (
+                    <>
+                        <View className="flex-row items-start">
+                            <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                                <Package
+                                    size={21}
+                                    color="#2F416D"
+                                />
+                            </View>
 
-                        <Text
-                            numberOfLines={1}
-                            className="mt-1 text-[11px] text-[#587C8D]"
-                        >
-                            {order.packageName ??
-                                "Gói dịch vụ"}
-                        </Text>
+                            <View className="ml-3 flex-1">
+                                <Text
+                                    numberOfLines={1}
+                                    className="text-[14px] font-semibold text-[#1E293B]"
+                                >
+                                    {order.serviceName ??
+                                        "Dịch vụ"}
+                                </Text>
 
-                        <Text
-                            numberOfLines={1}
-                            className="mt-1 text-[9px] text-slate-400"
-                        >
-                            {order.providerName ??
-                                "Nhà cung cấp"}
-                        </Text>
-                    </View>
+                                <Text
+                                    numberOfLines={1}
+                                    className="mt-1 text-[11px] text-[#587C8D]"
+                                >
+                                    {order.packageName ??
+                                        "Gói dịch vụ"}
+                                </Text>
 
-                    <ChevronRight
-                        size={18}
-                        color="#94A3B8"
-                    />
-                </View>
+                                <Text
+                                    numberOfLines={1}
+                                    className="mt-1 text-[9px] text-slate-400"
+                                >
+                                    {order.providerName ??
+                                        "Nhà cung cấp"}
+                                </Text>
+                            </View>
 
-                <View className="mt-4 gap-2">
-                    <View className="flex-row items-center">
-                        <UserRound
-                            size={14}
-                            color="#587C8D"
-                        />
+                            <ChevronRight
+                                size={18}
+                                color="#94A3B8"
+                            />
+                        </View>
 
-                        <Text className="ml-2 text-[11px] text-[#587C8D]">
-                            {order.customerName ??
-                                "Chưa có tên khách"}
-                        </Text>
-                    </View>
+                        <View className="mt-4 gap-2">
+                            <View className="flex-row items-center">
+                                <UserRound
+                                    size={14}
+                                    color="#587C8D"
+                                />
 
-                    <View className="flex-row items-center">
-                        <CalendarDays
-                            size={14}
-                            color="#587C8D"
-                        />
+                                <Text className="ml-2 text-[11px] text-[#587C8D]">
+                                    {order.customerName ??
+                                        "Chưa có tên khách"}
+                                </Text>
+                            </View>
 
-                        <Text className="ml-2 text-[11px] text-[#587C8D]">
-                            {formatDateTime(
-                                order.scheduledTime,
-                            )}
-                        </Text>
-                    </View>
-                </View>
+                            <View className="flex-row items-center">
+                                <CalendarDays
+                                    size={14}
+                                    color="#587C8D"
+                                />
+
+                                <Text className="ml-2 text-[11px] text-[#587C8D]">
+                                    {formatDateTime(
+                                        order.scheduledTime,
+                                    )}
+                                </Text>
+                            </View>
+                        </View>
+                    </>
+                )}
             </View>
+            
 
             {/* FOOTER */}
             <View className="flex-row items-center justify-between border-t border-[#EDF1F4] bg-[#FAFAFA] px-4 py-3">
@@ -593,6 +676,42 @@ function StatusBadge({
             </Text>
         </View>
     );
+}
+
+function getDateBadgeParts(value?: string) {
+    if (!value) {
+        return {
+            weekday: "---",
+            day: "--",
+            monthYear: "--/----",
+        };
+    }
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return {
+            weekday: "---",
+            day: "--",
+            monthYear: "--/----",
+        };
+    }
+
+    const weekdays = [
+        "CHỦ NHẬT",
+        "THỨ HAI",
+        "THỨ BA",
+        "THỨ TƯ",
+        "THỨ NĂM",
+        "THỨ SÁU",
+        "THỨ BẢY",
+    ];
+
+    return {
+        weekday: weekdays[date.getDay()],
+        day: String(date.getDate()).padStart(2, "0"),
+        monthYear: `${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`,
+    };
 }
 
 function formatDateTime(

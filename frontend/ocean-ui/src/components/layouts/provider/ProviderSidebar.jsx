@@ -1,12 +1,17 @@
+
 import { useState } from "react";
+
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+
 import logo from "../../../assets/images/logo.png";
 import { useAuth } from "../../../context/AuthContext";
 import { logout } from "../../Logout";
 
 import {
     AlertTriangle,
+    BriefcaseBusiness,
     CalendarCheck,
+    CalendarClock,
     ChartColumn,
     ChevronDown,
     ClipboardCheck,
@@ -14,11 +19,10 @@ import {
     LogOut,
     MapPinned,
     MessageCircle,
+    MessagesSquare,
     Package,
     Users,
     WalletCards,
-    BriefcaseBusiness,
-    MessagesSquare,
 } from "lucide-react";
 
 export default function ProviderSidebar() {
@@ -49,10 +53,13 @@ export default function ProviderSidebar() {
     const isPathActive = (paths) =>
         paths.some((path) => location.pathname.startsWith(path));
 
+    const isOrganization =
+        user?.role === "SERVICE_PROVIDER_ORGANIZATION";
+
     const orderPath =
         user?.role === "SERVICE_PROVIDER_INDIVIDUAL"
             ? "/provider/order-individual"
-            : user?.role === "SERVICE_PROVIDER_ORGANIZATION"
+            : isOrganization
                 ? "/provider/order-organization"
                 : null;
 
@@ -128,6 +135,9 @@ export default function ProviderSidebar() {
                     open={openGroups.services}
                     active={isPathActive([
                         "/provider/service-packages",
+                        ...(isOrganization
+                            ? ["/provider/working-hours"]
+                            : []),
                     ])}
                     onToggle={() => toggleGroup("services")}
                 >
@@ -136,10 +146,19 @@ export default function ProviderSidebar() {
                         icon={Package}
                         title="Quản lý gói"
                     />
+
+                    {/* CHỈ PROVIDER TẬP THỂ */}
+                    {isOrganization && (
+                        <SidebarItem
+                            to="/provider/working-hours"
+                            icon={CalendarClock}
+                            title="Lịch hoạt động"
+                        />
+                    )}
                 </SidebarGroup>
 
-                {/* NHÂN VIÊN */}
-                {user?.role === "SERVICE_PROVIDER_ORGANIZATION" && (
+                {/* NHÂN VIÊN - CHỈ PROVIDER TẬP THỂ */}
+                {isOrganization && (
                     <SidebarGroup
                         title="Nhân viên"
                         icon={Users}
@@ -213,7 +232,7 @@ export default function ProviderSidebar() {
                 </SidebarGroup>
             </nav>
 
-            {/* LOGOUT */}
+            {/* ĐĂNG XUẤT */}
             <div className="px-4 pb-4">
                 <button
                     onClick={handleLogout}
@@ -305,7 +324,6 @@ function SidebarItem({
             }
         >
             <Icon size={15} />
-
             <span>{title}</span>
         </NavLink>
     );

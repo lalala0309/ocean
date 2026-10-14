@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
@@ -207,19 +209,54 @@ public class BookingController {
                 employeeIds);
     }
 
+    
     /**
-     * Provider cá nhân bắt đầu di chuyển.
+    * Kiểm tra nhân viên có Booking trùng giờ hẹn.
+    * Chỉ đọc dữ liệu, không thay đổi Booking.
+    */
+    @GetMapping("/employees/{employeeId}/schedule-conflict")
+    public boolean hasEmployeeScheduleConflict(
+            @PathVariable Long employeeId,
+            @RequestParam String scheduledTime,
+            @RequestParam Integer durationMinutes) {
+
+        return bookingService.hasEmployeeScheduleConflict(
+                employeeId,
+                scheduledTime,
+                durationMinutes
+        );
+    }
+    
+    /**
+     * Người thực hiện bắt đầu di chuyển.
+     * Hỗ trợ Provider cá nhân và nhân viên Provider tập thể.
+     *
      * CONFIRMED -> ON_THE_WAY
      */
     @PutMapping("/{bookingId}/arriving")
     public BookingResponseDTO markArriving(
-            @PathVariable Long bookingId) {
-        Booking booking = bookingService.markArriving(
-                bookingId);
+            @PathVariable Long bookingId,
+            @RequestHeader(
+                    value = HttpHeaders.AUTHORIZATION,
+                    required = false
+            ) String authorization) {
+
+        if (authorization == null
+            || !authorization.startsWith("Bearer ")) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Thiếu Authorization Bearer token");
+        }
+
+        Long currentUserId = currentUserService.getCurrentUserId();
+        Booking booking = bookingArrivalService.markArriving(
+            bookingId,
+            currentUserId
+        );
 
         return toResponse(
-                booking,
-                "Đã chuyển sang trạng thái đang đến");
+            booking,
+            "Đã bắt đầu di chuyển");
     }
 
     /**

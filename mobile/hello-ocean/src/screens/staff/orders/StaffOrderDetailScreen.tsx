@@ -57,6 +57,7 @@ import {
 import {
     confirmArrival,
     getBookingDetail,
+    markArriving,
     requestCompleteBooking,
     startBooking,
     type ProviderBooking,
@@ -206,6 +207,62 @@ export default function StaffOrderDetailScreen({
             order?.status,
         ]),
     );
+
+    const handleStartMoving = () => {
+        if (!order || processing) {
+            return;
+        }
+
+        if (
+            order.bookingType !== "SCHEDULED" ||
+            order.status !== "CONFIRMED"
+        ) {
+            Alert.alert(
+                "Không thể bắt đầu di chuyển",
+                "Đơn hàng không còn ở trạng thái chờ xuất phát.",
+            );
+            return;
+        }
+
+        Alert.alert(
+            "Bắt đầu di chuyển",
+            "Bạn xác nhận bắt đầu di chuyển đến khách hàng?",
+            [
+                {
+                    text: "Hủy",
+                    style: "cancel",
+                },
+                {
+                    text: "Xác nhận",
+                    onPress: async () => {
+                        try {
+                            setProcessing(true);
+
+                            await markArriving(order.bookingId);
+
+                            await loadBookingDetail();
+
+                            navigation.navigate("StaffRouteMap", {
+                                bookingId: order.bookingId,
+                            });
+                        } catch (err: any) {
+                            console.error(
+                                "STAFF START MOVING ERROR:",
+                                err,
+                            );
+
+                            Alert.alert(
+                                "Không thể bắt đầu di chuyển",
+                                getErrorMessage(err),
+                            );
+                        } finally {
+                            setProcessing(false);
+                        }
+                    },
+                },
+            ],
+        );
+    };
     
     const handleConfirmArrival =
         async () => {
@@ -595,12 +652,17 @@ export default function StaffOrderDetailScreen({
             order.discountAmount ?? 0,
         ) > 0;
 
-    const showBottomActions = [
-        "ON_THE_WAY",
-        "ARRIVAL_CONFIRMING",
-        "IN_PROGRESS",
-        "COMPLETION_CONFIRMING",
-    ].includes(order.status);
+    const showBottomActions =
+        (
+            order.bookingType === "SCHEDULED" &&
+            order.status === "CONFIRMED"
+        ) ||
+        [
+            "ON_THE_WAY",
+            "ARRIVAL_CONFIRMING",
+            "IN_PROGRESS",
+            "COMPLETION_CONFIRMING",
+        ].includes(order.status);
 
     return (
         <SafeAreaView
@@ -634,11 +696,16 @@ export default function StaffOrderDetailScreen({
                     </Text>
                 </View>
 
-                <StatusBadge
-                    status={
-                        order.status
-                    }
-                />
+                {order.bookingType === "SCHEDULED" &&
+                order.status === "CONFIRMED" ? (
+                    <View className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-1">
+                        <Text className="text-[10px] font-bold text-violet-600">
+                            Đặt lịch trước
+                        </Text>
+                    </View>
+                ) : (
+                    <StatusBadge status={order.status} />
+                )}
             </View>
 
             <ScrollView
@@ -1027,6 +1094,33 @@ export default function StaffOrderDetailScreen({
             
             {showBottomActions && (
                 <View className="absolute bottom-0 left-0 right-0 border-t border-[#DDE5EC] bg-white px-5 pb-4 pt-3">
+                    {order.bookingType === "SCHEDULED" &&
+                        order.status === "CONFIRMED" && (
+                            <Pressable
+                                disabled={processing}
+                                onPress={handleStartMoving}
+                                className="flex-row items-center justify-center rounded-xl bg-[#2F416D] py-3 active:opacity-80 disabled:opacity-50"
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <>
+                                        <Navigation
+                                            size={16}
+                                            color="#FFFFFF"
+                                        />
+
+                                        <Text className="ml-2 text-[12px] font-bold text-white">
+                                            Bắt đầu di chuyển
+                                        </Text>
+                                    </>
+                                )}
+                            </Pressable>
+                        )}
+                    
                     {order.status === "ON_THE_WAY" && (
                         <Pressable
                             onPress={() =>

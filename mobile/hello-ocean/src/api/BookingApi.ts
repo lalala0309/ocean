@@ -14,6 +14,7 @@ export type MobileFile = {
 
 export type ProviderBooking = {
     bookingId: number;
+    bookingType?: "INSTANT" | "SCHEDULED";
 
     customerId?: number;
     customerName?: string;
@@ -247,17 +248,25 @@ export const assignStaffToBooking =
         return response.data;
     };
 
-export const markArriving =
-    async (
-        bookingId: number,
-    ): Promise<ProviderBooking> => {
-        const response =
-            await apiClient.put<ProviderBooking>(
-                `/api/bookings/${bookingId}/arriving`,
-            );
+export const markArriving = async (
+    bookingId: number,
+): Promise<ProviderBooking> => {
+    if (!bookingId) {
+        throw new Error("bookingId không hợp lệ");
+    }
 
-        return response.data;
-    };
+    const token = await requireToken();
+
+    const response = await apiClient.put<ProviderBooking>(
+        `/api/bookings/${bookingId}/arriving`,
+        null,
+        {
+            headers: authHeaders(token),
+        },
+    );
+
+    return response.data;
+};
 
 /**
  * Người thực hiện báo đã đến nơi.

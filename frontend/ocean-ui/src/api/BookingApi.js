@@ -110,10 +110,23 @@ export const assignStaffToBooking = async (bookingId, payload) => {
  * Provider/Nhân viên báo đang đến địa điểm
  **/
 export const markArriving = async (bookingId) => {
-    const response = await apiClient.put(
-        `/api/bookings/${bookingId}/arriving`
-    );
+    if (bookingId === undefined || bookingId === null || bookingId === "") {
+        throw new Error("bookingId không hợp lệ");
+    }
 
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error("Người dùng chưa đăng nhập");
+    }
+
+    const response = await apiClient.put(
+        `/api/bookings/${Number(bookingId)}/arriving`,
+        null,
+        {
+            headers: authHeaders(token),
+        }
+    );
     return response.data;
 };
 
@@ -510,3 +523,23 @@ export const getPaymentQrByBookingId = async (
 
     return response.data;
 };
+
+
+export const checkEmployeeScheduleConflict = async (
+    employeeId,
+    scheduledTime,
+    durationMinutes
+) => {
+    const response = await apiClient.get(
+        `/api/bookings/employees/${employeeId}/schedule-conflict`,
+        {
+            params: {
+                scheduledTime,
+                durationMinutes,
+            },
+        }
+    );
+
+    return response.data;
+};
+
