@@ -10,7 +10,6 @@ import {
     Plus,
     QrCode,
     RefreshCcw,
-    ShieldCheck,
     WalletCards,
 } from "lucide-react";
 
@@ -32,6 +31,7 @@ import {
     normalizeOceanPayBankAccounts,
 } from "../../../api/OceanPayApi";
 
+
 /*
  * =========================================================
  * CONFIG
@@ -47,6 +47,7 @@ const QUICK_AMOUNTS = [
 
 const POLL_INTERVAL_MS =
     3000;
+
 
 /*
  * =========================================================
@@ -70,6 +71,7 @@ const formatCurrency = (
         )
     );
 };
+
 
 /*
  * =========================================================
@@ -108,6 +110,7 @@ const formatCountdown = (
         "0"
     )}`;
 };
+
 
 /*
  * =========================================================
@@ -149,6 +152,7 @@ const calculateRemainingSeconds = (
     );
 };
 
+
 /*
  * =========================================================
  * BANK HELPERS
@@ -166,6 +170,7 @@ const getBankAccountId = (
     );
 };
 
+
 const getBankName = (
     account
 ) => {
@@ -178,6 +183,7 @@ const getBankName = (
     );
 };
 
+
 const getBankCode = (
     account
 ) => {
@@ -187,6 +193,7 @@ const getBankCode = (
         ""
     );
 };
+
 
 const getAccountNumber = (
     account
@@ -198,6 +205,7 @@ const getAccountNumber = (
     );
 };
 
+
 const getAccountHolderName = (
     account
 ) => {
@@ -207,6 +215,7 @@ const getAccountHolderName = (
         ""
     );
 };
+
 
 const maskAccountNumber = (
     value
@@ -234,6 +243,7 @@ const maskAccountNumber = (
     )}`;
 };
 
+
 /*
  * =========================================================
  * STATUS
@@ -249,6 +259,7 @@ const normalizeStatus = (
         .trim()
         .toUpperCase();
 };
+
 
 /*
  * =========================================================
@@ -268,6 +279,7 @@ const resolveMethodFromSource = (
 
     return "QR";
 };
+
 
 /*
  * =========================================================
@@ -296,6 +308,7 @@ export default function OceanPayTopupModal({
         "SELECT_METHOD"
     );
 
+
     /*
      * =====================================================
      * AMOUNT
@@ -307,6 +320,7 @@ export default function OceanPayTopupModal({
         setAmount,
     ] = useState("");
 
+
     /*
      * =====================================================
      * METHOD
@@ -317,6 +331,7 @@ export default function OceanPayTopupModal({
         selectedMethod,
         setSelectedMethod,
     ] = useState("");
+
 
     /*
      * =====================================================
@@ -334,6 +349,7 @@ export default function OceanPayTopupModal({
         setSelectedBankId,
     ] = useState(null);
 
+
     /*
      * =====================================================
      * TRANSACTION
@@ -345,6 +361,7 @@ export default function OceanPayTopupModal({
         setTransaction,
     ] = useState(null);
 
+
     /*
      * =====================================================
      * COUNTDOWN
@@ -355,6 +372,7 @@ export default function OceanPayTopupModal({
         remainingSeconds,
         setRemainingSeconds,
     ] = useState(0);
+
 
     /*
      * =====================================================
@@ -382,6 +400,7 @@ export default function OceanPayTopupModal({
         setCopiedField,
     ] = useState("");
 
+
     /*
      * =====================================================
      * REFS
@@ -396,6 +415,7 @@ export default function OceanPayTopupModal({
 
     const successHandledRef =
         useRef(false);
+
 
     /*
      * =====================================================
@@ -416,6 +436,7 @@ export default function OceanPayTopupModal({
             10000 &&
         numericAmount <=
             50000000;
+
 
     /*
      * =====================================================
@@ -442,6 +463,7 @@ export default function OceanPayTopupModal({
                 bankAccounts,
             ]
         );
+
 
     /*
      * =====================================================
@@ -475,6 +497,7 @@ export default function OceanPayTopupModal({
             ]
         );
 
+
     /*
      * =====================================================
      * STOP POLLING
@@ -500,6 +523,7 @@ export default function OceanPayTopupModal({
             },
             []
         );
+
 
     /*
      * =====================================================
@@ -602,6 +626,7 @@ export default function OceanPayTopupModal({
             ]
         );
 
+
     /*
      * =====================================================
      * OPEN
@@ -629,11 +654,6 @@ export default function OceanPayTopupModal({
 
         loadBankAccounts();
 
-        /*
-         * =================================================
-         * RESUME PENDING
-         * =================================================
-         */
 
         if (
             resumeTransaction
@@ -703,6 +723,7 @@ export default function OceanPayTopupModal({
             );
         }
 
+
         return () => {
             stopPolling();
         };
@@ -712,6 +733,7 @@ export default function OceanPayTopupModal({
         loadBankAccounts,
         stopPolling,
     ]);
+
 
     /*
      * =====================================================
@@ -729,6 +751,7 @@ export default function OceanPayTopupModal({
 
             onClose?.();
         };
+
 
     /*
      * =====================================================
@@ -780,6 +803,7 @@ export default function OceanPayTopupModal({
             ]
         );
 
+
     /*
      * =====================================================
      * EXPIRED
@@ -818,6 +842,7 @@ export default function OceanPayTopupModal({
                 stopPolling,
             ]
         );
+
 
     /*
      * =====================================================
@@ -953,6 +978,7 @@ export default function OceanPayTopupModal({
             ]
         );
 
+
     /*
      * =====================================================
      * POLLING
@@ -1000,6 +1026,7 @@ export default function OceanPayTopupModal({
         checkStatus,
         stopPolling,
     ]);
+
 
     /*
      * =====================================================
@@ -1075,6 +1102,7 @@ export default function OceanPayTopupModal({
         checkStatus,
     ]);
 
+
     /*
      * =====================================================
      * MANAGE BANK
@@ -1087,6 +1115,7 @@ export default function OceanPayTopupModal({
 
             onManageBank?.();
         };
+
 
     /*
      * =====================================================
@@ -1113,9 +1142,10 @@ export default function OceanPayTopupModal({
             );
         };
 
+
     /*
      * =====================================================
-     * STK
+     * LINKED BANK
      * =====================================================
      */
 
@@ -1147,6 +1177,7 @@ export default function OceanPayTopupModal({
                 "AMOUNT"
             );
         };
+
 
     /*
      * =====================================================
@@ -1228,6 +1259,19 @@ export default function OceanPayTopupModal({
                     );
                 }
 
+
+                if (
+                    selectedMethod ===
+                        "QR" &&
+                    !result
+                        ?.qrCodeUrl
+                ) {
+                    throw new Error(
+                        "Backend không trả về mã QR thanh toán."
+                    );
+                }
+
+
                 setTransaction(
                     result
                 );
@@ -1238,6 +1282,21 @@ export default function OceanPayTopupModal({
                             ?.expiresAt
                     )
                 );
+
+
+                if (
+                    normalizeStatus(
+                        result?.status
+                    ) ===
+                    "SUCCESS"
+                ) {
+                    await handleSuccess(
+                        result
+                    );
+
+                    return;
+                }
+
 
                 setScreen(
                     "PAYMENT"
@@ -1257,6 +1316,7 @@ export default function OceanPayTopupModal({
                 );
             }
         };
+
 
     /*
      * =====================================================
@@ -1303,6 +1363,7 @@ export default function OceanPayTopupModal({
             }
         };
 
+
     /*
      * =====================================================
      * SUCCESS
@@ -1321,45 +1382,75 @@ export default function OceanPayTopupModal({
                 onClose={
                     handleClose
                 }
+                closeOnBackdrop={
+                    false
+                }
+                closeOnEscape={
+                    false
+                }
+                showCloseButton={
+                    true
+                }
                 maxWidth="max-w-lg"
                 title="Nạp tiền OceanPay"
             >
                 <div className="p-5 sm:p-6">
+
                     <div className="text-center">
+
+                        {/* =========================================
+                            SUCCESS ICON
+                        ========================================== */}
+
                         <div
                             className="
                                 mx-auto
                                 flex
-                                h-14
-                                w-14
+                                h-20
+                                w-20
                                 items-center
                                 justify-center
                                 rounded-full
-                                bg-[#587C8D]/10
-                                text-[#587C8D]
+                                bg-emerald-50
+                                text-emerald-500
+                                ring-8
+                                ring-emerald-50/50
+                                shadow-[0_10px_30px_rgba(16,185,129,0.16)]
                             "
                         >
-                            <BadgeCheck
-                                size={27}
+                            <Check
+                                size={42}
+                                strokeWidth={3}
                             />
                         </div>
 
+
+                        {/* =========================================
+                            SUCCESS TITLE
+                        ========================================== */}
+
                         <h3
                             className="
-                                mt-3
-                                text-[12px]
+                                mt-5
+                                text-[15px]
                                 font-extrabold
-                                text-[#2F416D]
+                                text-emerald-600
                             "
                         >
                             Nạp tiền thành công
                         </h3>
 
+
+                        {/* =========================================
+                            AMOUNT
+                        ========================================== */}
+
                         <p
                             className="
-                                mt-1
-                                text-[23px]
+                                mt-1.5
+                                text-[25px]
                                 font-black
+                                tracking-tight
                                 text-[#2F416D]
                             "
                         >
@@ -1368,6 +1459,7 @@ export default function OceanPayTopupModal({
                                     ?.amount
                             )}
                         </p>
+
 
                         <p
                             className="
@@ -1378,15 +1470,22 @@ export default function OceanPayTopupModal({
                         >
                             Số dư OceanPay đã được cập nhật.
                         </p>
+
                     </div>
+
+
+                    {/* =============================================
+                        TRANSACTION INFO
+                    ============================================== */}
 
                     <div
                         className="
-                            mt-5
+                            mt-6
                             overflow-hidden
                             rounded-2xl
                             border
                             border-[#CBD9E6]/55
+                            bg-white
                         "
                     >
                         <InfoRow
@@ -1412,21 +1511,11 @@ export default function OceanPayTopupModal({
                         />
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={
-                            handleClose
-                        }
-                        className={
-                            primaryButtonClass
-                        }
-                    >
-                        Hoàn tất
-                    </button>
                 </div>
             </OceanPayModal>
         );
     }
+
 
     /*
      * =====================================================
@@ -1448,9 +1537,12 @@ export default function OceanPayTopupModal({
                 }
                 maxWidth="max-w-lg"
                 title="Phiên nạp tiền đã hết hạn"
+                subtitle="Giao dịch này không còn hiệu lực."
             >
                 <div className="p-5 sm:p-6">
+
                     <div className="text-center">
+
                         <div
                             className="
                                 mx-auto
@@ -1461,11 +1553,11 @@ export default function OceanPayTopupModal({
                                 justify-center
                                 rounded-full
                                 bg-amber-50
-                                text-amber-600
+                                text-amber-500
                             "
                         >
                             <Clock3
-                                size={25}
+                                size={26}
                             />
                         </div>
 
@@ -1477,49 +1569,21 @@ export default function OceanPayTopupModal({
                                 text-[#2F416D]
                             "
                         >
-                            Phiên nạp tiền đã hết hạn
+                            Giao dịch đã hết hạn
                         </h3>
 
                         <p
                             className="
-                                mx-auto
                                 mt-1
-                                max-w-sm
-                                text-[8.5px]
-                                leading-5
+                                text-[9px]
                                 text-[#587C8D]/60
                             "
                         >
-                            Phiên giao dịch này không còn ở trạng thái chờ.
+                            Vui lòng tạo giao dịch nạp tiền mới.
                         </p>
+
                     </div>
 
-                    <div
-                        className="
-                            mt-5
-                            overflow-hidden
-                            rounded-2xl
-                            border
-                            border-[#CBD9E6]/55
-                        "
-                    >
-                        <InfoRow
-                            label="Số tiền"
-                            value={formatCurrency(
-                                transaction
-                                    ?.amount
-                            )}
-                        />
-
-                        <InfoRow
-                            label="Mã giao dịch"
-                            value={
-                                transaction
-                                    ?.referenceCode ||
-                                "--"
-                            }
-                        />
-                    </div>
 
                     <button
                         type="button"
@@ -1532,11 +1596,19 @@ export default function OceanPayTopupModal({
 
                             setSelectedMethod("");
 
-                            setError("");
+                            setSelectedBankId(
+                                mainBankAccount
+                                    ? getBankAccountId(
+                                          mainBankAccount
+                                      )
+                                    : null
+                            );
 
                             setRemainingSeconds(
                                 0
                             );
+
+                            setError("");
 
                             setScreen(
                                 "SELECT_METHOD"
@@ -1548,10 +1620,12 @@ export default function OceanPayTopupModal({
                     >
                         Tạo giao dịch mới
                     </button>
+
                 </div>
             </OceanPayModal>
         );
     }
+
 
     /*
      * =====================================================
@@ -1563,14 +1637,6 @@ export default function OceanPayTopupModal({
         screen ===
         "PAYMENT"
     ) {
-        const qrMethod =
-            transaction
-                ?.method ===
-                "QR" ||
-            transaction
-                ?.source ===
-                "QR_TRANSFER";
-
         return (
             <OceanPayModal
                 open={
@@ -1579,33 +1645,24 @@ export default function OceanPayTopupModal({
                 onClose={
                     handleClose
                 }
-                maxWidth="max-w-lg"
-                title="Nạp tiền OceanPay"
+                maxWidth="max-w-xl"
+                title={
+                    selectedMethod ===
+                    "QR"
+                        ? "Quét mã QR"
+                        : "Chờ thanh toán"
+                }
+                subtitle={
+                    selectedMethod ===
+                    "QR"
+                        ? "Quét mã bằng ứng dụng ngân hàng để nạp tiền vào OceanPay."
+                        : "OceanPay đang chờ xác nhận giao dịch từ tài khoản ngân hàng."
+                }
             >
                 <div className="p-5 sm:p-6">
-                    <BackButton
-                        onClick={() => {
-                            stopPolling();
-
-                            setTransaction(
-                                null
-                            );
-
-                            setRemainingSeconds(
-                                0
-                            );
-
-                            setError("");
-
-                            setScreen(
-                                "SELECT_METHOD"
-                            );
-                        }}
-                    />
 
                     <div
                         className="
-                            mt-4
                             rounded-2xl
                             bg-[#F6F9FC]
                             px-5
@@ -1613,91 +1670,67 @@ export default function OceanPayTopupModal({
                             text-center
                         "
                     >
-                        <p
-                            className="
-                                text-[8.5px]
-                                font-semibold
-                                text-[#587C8D]/55
-                            "
-                        >
+                        <p className="text-[8.5px] font-semibold text-[#587C8D]/55">
                             Số tiền cần nạp
                         </p>
 
-                        <p
-                            className="
-                                mt-1
-                                text-[23px]
-                                font-black
-                                text-[#2F416D]
-                            "
-                        >
+                        <p className="mt-1 text-[24px] font-black tracking-tight text-[#2F416D]">
                             {formatCurrency(
                                 transaction
                                     ?.amount
                             )}
                         </p>
 
+
                         <div
                             className="
                                 mt-2
-                                flex
-                                flex-wrap
+                                inline-flex
                                 items-center
-                                justify-center
-                                gap-2
+                                gap-1.5
+                                rounded-full
+                                bg-amber-50
+                                px-3
+                                py-1
+                                text-[8px]
+                                font-bold
+                                text-amber-600
                             "
                         >
-                            <span
-                                className="
-                                    inline-flex
-                                    items-center
-                                    gap-1.5
-                                    rounded-full
-                                    bg-amber-50
-                                    px-2.5
-                                    py-1
-                                    text-[7.5px]
-                                    font-bold
-                                    text-amber-600
-                                "
-                            >
-                                <Loader2
-                                    size={10}
-                                    className="animate-spin"
+                            <Loader2
+                                size={10}
+                                className="animate-spin"
+                            />
+
+                            Đang chờ xác nhận
+                        </div>
+
+
+                        {transaction
+                            ?.expiresAt && (
+                            <div className="mt-2 flex items-center justify-center gap-1.5 text-[8px] text-[#587C8D]/55">
+
+                                <Clock3
+                                    size={11}
                                 />
 
-                                Đang chờ thanh toán
-                            </span>
+                                <span>
+                                    Còn lại
+                                </span>
 
-                            {transaction
-                                ?.expiresAt && (
-                                <span
-                                    className="
-                                        inline-flex
-                                        items-center
-                                        gap-1
-                                        rounded-full
-                                        bg-[#2F416D]/5
-                                        px-2.5
-                                        py-1
-                                        text-[7.5px]
-                                        font-extrabold
-                                        text-[#2F416D]
-                                    "
-                                >
-                                    <Clock3
-                                        size={10}
-                                    />
-
+                                <strong className="font-mono text-[#2F416D]">
                                     {formatCountdown(
                                         remainingSeconds
                                     )}
-                                </span>
-                            )}
-                        </div>
+                                </strong>
+
+                            </div>
+                        )}
                     </div>
 
-                    {qrMethod &&
+
+                    {selectedMethod ===
+                        "QR" &&
                         transaction
                             ?.qrCodeUrl && (
                             <>
@@ -1720,114 +1753,119 @@ export default function OceanPayTopupModal({
                                             transaction
                                                 .qrCodeUrl
                                         }
-                                        alt="QR nạp tiền OceanPay"
+                                        alt="Mã QR nạp tiền OceanPay"
                                         className="
                                             block
                                             h-auto
-                                            w-[245px]
+                                            w-[250px]
                                             max-w-full
-                                            rounded-[14px]
+                                            rounded-[15px]
                                         "
                                     />
                                 </div>
 
-                                <p
-                                    className="
-                                        mt-3
-                                        text-center
-                                        text-[8px]
-                                        leading-4
-                                        text-[#587C8D]/55
-                                    "
-                                >
-                                    Quét bằng ứng dụng ngân hàng. Số tiền và nội dung chuyển khoản đã được điền sẵn.
+                                <p className="mt-3 text-center text-[8px] leading-4 text-[#587C8D]/55">
+                                    Quét mã QR bằng ứng dụng ngân hàng.
+                                    Số tiền và nội dung chuyển khoản đã được điền sẵn.
                                 </p>
                             </>
                         )}
 
-                    <div
-                        className="
-                            mt-5
-                            overflow-hidden
-                            rounded-2xl
-                            border
-                            border-[#CBD9E6]/55
-                        "
-                    >
-                        {qrMethod ? (
-                            <>
-                                <InfoRow
-                                    label="Ngân hàng nhận"
-                                    value={
-                                        transaction
-                                            ?.receiverBankName ||
-                                        transaction
-                                            ?.receiverBankCode ||
-                                        "--"
-                                    }
-                                />
 
-                                <InfoRow
-                                    label="Số tài khoản"
-                                    value={
-                                        transaction
-                                            ?.receiverAccountNumber ||
-                                        "--"
-                                    }
-                                    copy
-                                    copied={
-                                        copiedField ===
-                                        "ACCOUNT"
-                                    }
-                                    onCopy={() =>
-                                        handleCopy(
-                                            transaction
-                                                ?.receiverAccountNumber,
-                                            "ACCOUNT"
-                                        )
-                                    }
-                                />
+                    {selectedMethod ===
+                        "LINKED_BANK" &&
+                        selectedBank && (
+                            <div className="mt-4 rounded-2xl border border-[#CBD9E6]/55 bg-white p-4">
 
-                                <InfoRow
-                                    label="Tên tài khoản"
-                                    value={
-                                        transaction
-                                            ?.receiverAccountName ||
-                                        "--"
-                                    }
-                                />
-                            </>
-                        ) : (
-                            <>
-                                <InfoRow
-                                    label="Ngân hàng"
-                                    value={
-                                        transaction
-                                            ?.bankName ||
-                                        transaction
-                                            ?.bankCode ||
-                                        "--"
-                                    }
-                                />
+                                <p className="text-[8px] font-bold uppercase tracking-wide text-[#587C8D]/50">
+                                    Tài khoản nguồn đã chọn
+                                </p>
 
-                                <InfoRow
-                                    label="Số tài khoản"
-                                    value={maskAccountNumber(
-                                        transaction
-                                            ?.accountNumber
-                                    )}
-                                />
 
-                                <InfoRow
-                                    label="Chủ tài khoản"
-                                    value={
-                                        transaction
-                                            ?.accountHolderName ||
-                                        "--"
-                                    }
-                                />
-                            </>
+                                <div className="mt-3 flex items-center gap-3">
+
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5EFEB] text-[#2F416D]">
+                                        <Landmark
+                                            size={16}
+                                        />
+                                    </div>
+
+
+                                    <div className="min-w-0">
+
+                                        <p className="truncate text-[10px] font-extrabold text-[#2F416D]">
+                                            {getBankName(
+                                                selectedBank
+                                            )}
+                                        </p>
+
+                                        <p className="mt-0.5 text-[8.5px] font-semibold text-[#587C8D]">
+                                            {maskAccountNumber(
+                                                getAccountNumber(
+                                                    selectedBank
+                                                )
+                                            )}
+                                        </p>
+
+                                        {getAccountHolderName(
+                                            selectedBank
+                                        ) && (
+                                            <p className="mt-0.5 truncate text-[7.5px] uppercase text-[#587C8D]/50">
+                                                {getAccountHolderName(
+                                                    selectedBank
+                                                )}
+                                            </p>
+                                        )}
+
+                                    </div>
+
+                                </div>
+                            </div>
                         )}
+
+
+                    <div className="mt-4 overflow-hidden rounded-2xl border border-[#CBD9E6]/55">
+
+                        <InfoRow
+                            label="Ngân hàng nhận"
+                            value={
+                                transaction
+                                    ?.receiverBankName ||
+                                transaction
+                                    ?.receiverBankCode ||
+                                "--"
+                            }
+                        />
+
+                        <InfoRow
+                            label="Số tài khoản nhận"
+                            value={
+                                transaction
+                                    ?.receiverAccountNumber ||
+                                "--"
+                            }
+                            copy
+                            copied={
+                                copiedField ===
+                                "ACCOUNT"
+                            }
+                            onCopy={() =>
+                                handleCopy(
+                                    transaction
+                                        ?.receiverAccountNumber,
+                                    "ACCOUNT"
+                                )
+                            }
+                        />
+
+                        <InfoRow
+                            label="Tên tài khoản"
+                            value={
+                                transaction
+                                    ?.receiverAccountName ||
+                                "--"
+                            }
+                        />
 
                         <InfoRow
                             label="Số tiền"
@@ -1838,10 +1876,12 @@ export default function OceanPayTopupModal({
                         />
 
                         <InfoRow
-                            label="Nội dung"
+                            label="Nội dung chuyển khoản"
                             value={
                                 transaction
                                     ?.transferContent ||
+                                transaction
+                                    ?.referenceCode ||
                                 "--"
                             }
                             copy
@@ -1852,50 +1892,23 @@ export default function OceanPayTopupModal({
                             onCopy={() =>
                                 handleCopy(
                                     transaction
-                                        ?.transferContent,
+                                        ?.transferContent ||
+                                    transaction
+                                        ?.referenceCode,
                                     "CONTENT"
                                 )
                             }
                         />
+
                     </div>
 
-                    <div
-                        className="
-                            mt-4
-                            flex
-                            gap-2.5
-                            rounded-xl
-                            border
-                            border-[#CBD9E6]/45
-                            bg-[#F5EFEB]/35
-                            p-3.5
-                        "
-                    >
-                        <ShieldCheck
-                            size={14}
-                            className="
-                                mt-0.5
-                                shrink-0
-                                text-[#587C8D]
-                            "
-                        />
-
-                        <p
-                            className="
-                                text-[8.5px]
-                                leading-5
-                                text-[#587C8D]/75
-                            "
-                        >
-                            Đóng cửa sổ này không hủy giao dịch. Nếu giao dịch vẫn còn thời hạn, bạn có thể mở lại sau.
-                        </p>
-                    </div>
 
                     {error && (
                         <ErrorBox>
                             {error}
                         </ErrorBox>
                     )}
+
 
                     <button
                         type="button"
@@ -1942,10 +1955,12 @@ export default function OceanPayTopupModal({
 
                         Kiểm tra trạng thái
                     </button>
+
                 </div>
             </OceanPayModal>
         );
     }
+
 
     /*
      * =====================================================
@@ -1957,10 +1972,6 @@ export default function OceanPayTopupModal({
         screen ===
         "AMOUNT"
     ) {
-        const bankMethod =
-            selectedMethod ===
-            "LINKED_BANK";
-
         return (
             <OceanPayModal
                 open={
@@ -1970,14 +1981,26 @@ export default function OceanPayTopupModal({
                     handleClose
                 }
                 maxWidth="max-w-lg"
-                title="Nạp tiền OceanPay"
+                title={
+                    selectedMethod ===
+                    "QR"
+                        ? "Nạp tiền bằng QR"
+                        : "Nạp tiền bằng tài khoản"
+                }
+                subtitle={
+                    selectedMethod ===
+                    "QR"
+                        ? "Nhập số tiền để tạo mã QR thanh toán."
+                        : "Nhập số tiền muốn nạp từ tài khoản ngân hàng đã liên kết."
+                }
             >
                 <div className="p-5 sm:p-6">
+
                     <BackButton
                         onClick={() => {
-                            setAmount("");
-
                             setError("");
+
+                            setAmount("");
 
                             setScreen(
                                 "SELECT_METHOD"
@@ -1985,229 +2008,92 @@ export default function OceanPayTopupModal({
                         }}
                     />
 
-                    <div
-                        className="
-                            mt-4
-                            flex
-                            items-center
-                            gap-3
-                            rounded-xl
-                            border
-                            border-[#CBD9E6]/45
-                            bg-[#F8FAFC]
-                            px-3.5
-                            py-3
-                        "
-                    >
-                        <div
-                            className="
-                                flex
-                                h-9
-                                w-9
-                                shrink-0
-                                items-center
-                                justify-center
-                                rounded-xl
-                                bg-[#F5EFEB]
-                                text-[#2F416D]
-                            "
-                        >
-                            {bankMethod ? (
-                                <Landmark
-                                    size={15}
-                                />
-                            ) : (
-                                <QrCode
-                                    size={15}
-                                />
-                            )}
-                        </div>
 
-                        <div className="min-w-0">
-                            <p
-                                className="
-                                    text-[7.5px]
-                                    font-semibold
-                                    text-[#587C8D]/50
-                                "
-                            >
-                                Phương thức
-                            </p>
+                    {selectedMethod ===
+                        "LINKED_BANK" &&
+                        selectedBank && (
+                            <div className="mt-4 rounded-2xl border border-[#CBD9E6]/55 bg-[#F8FAFC] p-4">
 
-                            <p
-                                className="
-                                    mt-0.5
-                                    truncate
-                                    text-[9px]
-                                    font-extrabold
-                                    text-[#2F416D]
-                                "
-                            >
-                                {bankMethod
-                                    ? "Nạp tiền bằng STK"
-                                    : "Nạp tiền bằng QR"}
-                            </p>
+                                <div className="flex items-center gap-3">
 
-                            {bankMethod &&
-                                selectedBank && (
-                                    <p
-                                        className="
-                                            mt-0.5
-                                            text-[7.5px]
-                                            text-[#587C8D]/50
-                                        "
-                                    >
-                                        {getBankName(
-                                            selectedBank
-                                        )}{" "}
-                                        {maskAccountNumber(
-                                            getAccountNumber(
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#2F416D] shadow-sm">
+
+                                        <Landmark
+                                            size={16}
+                                        />
+
+                                    </div>
+
+
+                                    <div className="min-w-0 flex-1">
+
+                                        <p className="truncate text-[10px] font-extrabold text-[#2F416D]">
+                                            {getBankName(
                                                 selectedBank
-                                            )
-                                        )}
-                                    </p>
-                                )}
-                        </div>
-                    </div>
+                                            )}
+                                        </p>
+
+                                        <p className="mt-0.5 text-[8.5px] font-semibold text-[#587C8D]">
+                                            {maskAccountNumber(
+                                                getAccountNumber(
+                                                    selectedBank
+                                                )
+                                            )}
+                                        </p>
+
+                                    </div>
+
+                                </div>
+                            </div>
+                        )}
+
 
                     <div className="mt-5">
-                        <label
-                            className="
-                                text-[8.5px]
-                                font-bold
-                                text-[#2F416D]
-                            "
-                        >
+
+                        <p className="text-[8.5px] font-bold text-[#2F416D]">
                             Số tiền muốn nạp
-                        </label>
-
-                        <div className="relative mt-2">
-                            <input
-                                value={
-                                    amount
-                                }
-                                inputMode="numeric"
-                                onChange={(
-                                    event
-                                ) =>
-                                    setAmount(
-                                        event
-                                            .target
-                                            .value
-                                            .replace(
-                                                /\D/g,
-                                                ""
-                                            )
-                                            .replace(
-                                                /^0+/,
-                                                ""
-                                            )
-                                    )
-                                }
-                                placeholder="0"
-                                className="
-                                    h-14
-                                    w-full
-                                    rounded-2xl
-                                    border
-                                    border-[#CBD9E6]/70
-                                    bg-[#F8FAFC]
-                                    px-4
-                                    pr-12
-                                    text-right
-                                    text-[20px]
-                                    font-extrabold
-                                    text-[#2F416D]
-                                    outline-none
-                                    transition
-                                    placeholder:text-[#CBD9E6]
-                                    focus:border-[#587C8D]/60
-                                    focus:bg-white
-                                "
-                            />
-
-                            <span
-                                className="
-                                    absolute
-                                    right-4
-                                    top-1/2
-                                    -translate-y-1/2
-                                    text-[10px]
-                                    font-bold
-                                    text-[#587C8D]
-                                "
-                            >
-                                ₫
-                            </span>
-                        </div>
-
-                        <div
-                            className="
-                                mt-3
-                                grid
-                                grid-cols-2
-                                gap-2
-                                sm:grid-cols-4
-                            "
-                        >
-                            {QUICK_AMOUNTS.map(
-                                (
-                                    value
-                                ) => (
-                                    <button
-                                        key={
-                                            value
-                                        }
-                                        type="button"
-                                        onClick={() =>
-                                            setAmount(
-                                                String(
-                                                    value
-                                                )
-                                            )
-                                        }
-                                        className={`
-                                            rounded-xl
-                                            border
-                                            py-2.5
-                                            text-[8.5px]
-                                            font-bold
-                                            transition
-
-                                            ${
-                                                numericAmount ===
-                                                value
-                                                    ? "border-[#587C8D] bg-[#587C8D] text-white"
-                                                    : "border-[#CBD9E6]/65 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/40"
-                                            }
-                                        `}
-                                    >
-                                        {new Intl.NumberFormat(
-                                            "vi-VN"
-                                        ).format(
-                                            value
-                                        )}
-                                    </button>
-                                )
-                            )}
-                        </div>
-
-                        <p
-                            className="
-                                mt-3
-                                text-[8px]
-                                text-[#587C8D]/50
-                            "
-                        >
-                            Tối thiểu 10.000đ • Tối đa 50.000.000đ
                         </p>
+
+
+                        <AmountInput
+                            amount={
+                                amount
+                            }
+                            setAmount={
+                                setAmount
+                            }
+                        />
+
+
+                        <QuickAmounts
+                            amount={
+                                numericAmount
+                            }
+                            onSelect={(
+                                value
+                            ) =>
+                                setAmount(
+                                    String(
+                                        value
+                                    )
+                                )
+                            }
+                        />
+
                     </div>
+
+
+                    <p className="mt-3 text-[8px] text-[#587C8D]/55">
+                        Số tiền nạp từ 10.000đ đến 50.000.000đ.
+                    </p>
+
 
                     {error && (
                         <ErrorBox>
                             {error}
                         </ErrorBox>
                     )}
+
 
                     <button
                         type="button"
@@ -2229,28 +2115,34 @@ export default function OceanPayTopupModal({
                                     className="animate-spin"
                                 />
 
-                                Đang tạo giao dịch...
+                                Đang xử lý...
                             </>
                         ) : (
                             <>
-                                {bankMethod ? (
-                                    <Landmark
+                                {selectedMethod ===
+                                "QR" ? (
+                                    <QrCode
                                         size={13}
                                     />
                                 ) : (
-                                    <QrCode
+                                    <Landmark
                                         size={13}
                                     />
                                 )}
 
-                                Tiếp tục
+                                {selectedMethod ===
+                                "QR"
+                                    ? "Tạo mã QR"
+                                    : "Tiếp tục nạp tiền"}
                             </>
                         )}
                     </button>
+
                 </div>
             </OceanPayModal>
         );
     }
+
 
     /*
      * =====================================================
@@ -2266,83 +2158,96 @@ export default function OceanPayTopupModal({
             onClose={
                 handleClose
             }
-            maxWidth="max-w-lg"
+            maxWidth="max-w-xl"
             title="Nạp tiền OceanPay"
+            subtitle="Chọn phương thức nạp tiền phù hợp với bạn."
         >
             <div className="p-5 sm:p-6">
 
-                {/* =================================================
-                    LINKED BANK
-                ================================================== */}
-
                 <div
                     className="
+                        relative
                         overflow-hidden
-                        rounded-[18px]
-                        border
-                        border-[#BFCFDB]/70
-                        bg-gradient-to-br
-                        from-[#EFF4F7]
-                        via-[#F7FAFC]
-                        to-white
-                        shadow-[0_5px_18px_rgba(47,65,109,0.055)]
+                        rounded-[20px]
+                        bg-[#2F416D]
+                        px-4
+                        py-4
+                        text-white
+                        shadow-[0_8px_24px_rgba(47,65,109,0.14)]
                     "
                 >
                     <div
                         className="
-                            flex
-                            items-center
-                            justify-between
-                            gap-3
-                            border-b
-                            border-[#CBD9E6]/45
-                            px-4
-                            py-2.5
+                            pointer-events-none
+                            absolute
+                            -right-8
+                            -top-10
+                            h-24
+                            w-24
+                            rounded-full
+                            bg-white/10
                         "
-                    >
+                    />
+
+                    <div className="relative flex items-center gap-3">
+
                         <div
                             className="
                                 flex
+                                h-11
+                                w-11
+                                shrink-0
                                 items-center
-                                gap-2
+                                justify-center
+                                rounded-2xl
+                                bg-white/10
                             "
                         >
                             <WalletCards
-                                size={12}
-                                className="text-[#587C8D]"
+                                size={18}
                             />
-
-                            <span
-                                className="
-                                    text-[7.5px]
-                                    font-extrabold
-                                    uppercase
-                                    tracking-[0.08em]
-                                    text-[#587C8D]/65
-                                "
-                            >
-                                Tài khoản liên kết
-                            </span>
                         </div>
 
+
+                        <div>
+                            <p className="text-[10px] font-extrabold">
+                                Nạp tiền vào OceanPay
+                            </p>
+
+                            <p className="mt-1 text-[8px] leading-4 text-[#CBD9E6]">
+                                Tiền chỉ được cộng vào ví sau khi giao dịch được xác nhận thành công.
+                            </p>
+                        </div>
+
+                    </div>
+                </div>
+
+
+                <div
+                    className="
+                        mt-4
+                        overflow-hidden
+                        rounded-[18px]
+                        border
+                        border-[#CBD9E6]/60
+                        bg-[#F8FAFC]
+                    "
+                >
+                    <div className="flex items-center justify-between gap-3 border-b border-[#CBD9E6]/40 px-4 py-2.5">
+
+                        <p className="text-[8px] font-extrabold text-[#2F416D]">
+                            Tài khoản ngân hàng
+                        </p>
+
+
                         {mainBankAccount && (
-                            <span
-                                className="
-                                    rounded-full
-                                    border
-                                    border-[#587C8D]/15
-                                    bg-white/75
-                                    px-2
-                                    py-0.5
-                                    text-[6.5px]
-                                    font-extrabold
-                                    text-[#587C8D]
-                                "
-                            >
+                            <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[6.5px] font-bold text-emerald-600">
                                 Đã liên kết
                             </span>
                         )}
+
                     </div>
+
 
                     <button
                         type="button"
@@ -2362,80 +2267,42 @@ export default function OceanPayTopupModal({
                             hover:bg-white/55
                         "
                     >
-                        <div
-                            className="
-                                flex
-                                h-12
-                                w-12
-                                shrink-0
-                                items-center
-                                justify-center
-                                rounded-[15px]
-                                bg-[#2F416D]
-                                text-white
-                                shadow-[0_5px_12px_rgba(47,65,109,0.16)]
-                            "
-                        >
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[15px] bg-[#2F416D] text-white shadow-[0_5px_12px_rgba(47,65,109,0.16)]">
+
                             <Landmark
                                 size={19}
                             />
+
                         </div>
 
-                        <div
-                            className="
-                                min-w-0
-                                flex-1
-                            "
-                        >
+
+                        <div className="min-w-0 flex-1">
+
                             {mainBankAccount ? (
                                 <>
-                                    <div
-                                        className="
-                                            flex
-                                            flex-wrap
-                                            items-center
-                                            gap-2
-                                        "
-                                    >
-                                        <p
-                                            className="
-                                                truncate
-                                                text-[10.5px]
-                                                font-extrabold
-                                                text-[#2F416D]
-                                            "
-                                        >
+                                    <div className="flex flex-wrap items-center gap-2">
+
+                                        <p className="truncate text-[10.5px] font-extrabold text-[#2F416D]">
                                             {getBankName(
                                                 mainBankAccount
                                             )}
                                         </p>
 
+
                                         {getBankCode(
                                             mainBankAccount
                                         ) && (
-                                            <span
-                                                className="
-                                                    text-[7px]
-                                                    font-semibold
-                                                    text-[#587C8D]/45
-                                                "
-                                            >
+                                            <span className="text-[7px] font-semibold text-[#587C8D]/45">
                                                 {getBankCode(
                                                     mainBankAccount
                                                 )}
                                             </span>
                                         )}
+
                                     </div>
 
-                                    <p
-                                        className="
-                                            mt-1
-                                            text-[9px]
-                                            font-bold
-                                            tracking-[0.02em]
-                                            text-[#587C8D]
-                                        "
-                                    >
+
+                                    <p className="mt-1 text-[9px] font-bold tracking-[0.02em] text-[#587C8D]">
                                         {maskAccountNumber(
                                             getAccountNumber(
                                                 mainBankAccount
@@ -2443,20 +2310,11 @@ export default function OceanPayTopupModal({
                                         )}
                                     </p>
 
+
                                     {getAccountHolderName(
                                         mainBankAccount
                                     ) && (
-                                        <p
-                                            className="
-                                                mt-0.5
-                                                truncate
-                                                text-[7.5px]
-                                                font-medium
-                                                uppercase
-                                                tracking-[0.04em]
-                                                text-[#587C8D]/45
-                                            "
-                                        >
+                                        <p className="mt-0.5 truncate text-[7.5px] font-medium uppercase tracking-[0.04em] text-[#587C8D]/45">
                                             {getAccountHolderName(
                                                 mainBankAccount
                                             )}
@@ -2465,50 +2323,21 @@ export default function OceanPayTopupModal({
                                 </>
                             ) : (
                                 <>
-                                    <p
-                                        className="
-                                            text-[10px]
-                                            font-extrabold
-                                            text-[#2F416D]
-                                        "
-                                    >
+                                    <p className="text-[10px] font-extrabold text-[#2F416D]">
                                         Chưa liên kết ngân hàng
                                     </p>
 
-                                    <p
-                                        className="
-                                            mt-1
-                                            text-[8px]
-                                            text-[#587C8D]/55
-                                        "
-                                    >
+                                    <p className="mt-1 text-[8px] text-[#587C8D]/55">
                                         Liên kết tài khoản để sử dụng OceanPay thuận tiện hơn.
                                     </p>
                                 </>
                             )}
+
                         </div>
 
-                        <div
-                            className="
-                                flex
-                                shrink-0
-                                items-center
-                                gap-1
-                                rounded-xl
-                                border
-                                border-[#CBD9E6]/65
-                                bg-white
-                                px-2.5
-                                py-2
-                                text-[7.5px]
-                                font-bold
-                                text-[#587C8D]
-                                shadow-sm
-                                transition
-                                group-hover:border-[#587C8D]/35
-                                group-hover:text-[#2F416D]
-                            "
-                        >
+
+                        <div className="flex shrink-0 items-center gap-1 rounded-xl border border-[#CBD9E6]/65 bg-white px-2.5 py-2 text-[7.5px] font-bold text-[#587C8D] shadow-sm transition group-hover:border-[#587C8D]/35 group-hover:text-[#2F416D]">
+
                             {mainBankAccount
                                 ? "Quản lý"
                                 : "Liên kết"}
@@ -2522,51 +2351,28 @@ export default function OceanPayTopupModal({
                                     size={12}
                                 />
                             )}
+
                         </div>
+
                     </button>
                 </div>
 
-                {/* =================================================
-                    TOP UP METHODS
-                ================================================== */}
 
                 <div className="mt-5">
-                    <div
-                        className="
-                            mb-2.5
-                            flex
-                            items-center
-                            gap-2
-                        "
-                    >
-                        <div
-                            className="
-                                h-4
-                                w-1
-                                rounded-full
-                                bg-[#587C8D]
-                            "
-                        />
 
-                        <p
-                            className="
-                                text-[9px]
-                                font-extrabold
-                                text-[#2F416D]
-                            "
-                        >
+                    <div className="mb-2.5 flex items-center gap-2">
+
+                        <div className="h-4 w-1 rounded-full bg-[#587C8D]" />
+
+                        <p className="text-[9px] font-extrabold text-[#2F416D]">
                             Nạp tiền
                         </p>
+
                     </div>
 
-                    <div
-                        className="
-                            grid
-                            grid-cols-1
-                            gap-3
-                            sm:grid-cols-2
-                        "
-                    >
+
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+
                         <TopUpMethodCard
                             icon={
                                 QrCode
@@ -2577,6 +2383,7 @@ export default function OceanPayTopupModal({
                                 handleSelectQr
                             }
                         />
+
 
                         <TopUpMethodCard
                             icon={
@@ -2603,12 +2410,15 @@ export default function OceanPayTopupModal({
                                 handleSelectBankAccountTopUp
                             }
                         />
+
                     </div>
                 </div>
+
             </div>
         </OceanPayModal>
     );
 }
+
 
 /*
  * =========================================================
@@ -2652,112 +2462,57 @@ function TopUpMethodCard({
                 hover:shadow-[0_8px_22px_rgba(47,65,109,0.07)]
             "
         >
-            <div
-                className="
-                    pointer-events-none
-                    absolute
-                    -right-6
-                    -top-7
-                    h-20
-                    w-20
-                    rounded-full
-                    bg-[#F5EFEB]/65
-                "
-            />
+            <div className="pointer-events-none absolute -right-6 -top-7 h-20 w-20 rounded-full bg-[#F5EFEB]/65" />
 
-            <div
-                className="
-                    relative
-                    flex
-                    w-full
-                    items-start
-                    justify-between
-                    gap-3
-                "
-            >
-                <div
-                    className="
-                        flex
-                        h-10
-                        w-10
-                        items-center
-                        justify-center
-                        rounded-xl
-                        bg-[#F5EFEB]
-                        text-[#2F416D]
-                        transition
-                        group-hover:bg-[#2F416D]
-                        group-hover:text-white
-                    "
-                >
+
+            <div className="relative flex w-full items-start justify-between gap-3">
+
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F5EFEB] text-[#2F416D] transition group-hover:bg-[#2F416D] group-hover:text-white">
+
                     <Icon
                         size={17}
                     />
+
                 </div>
 
-                <div
-                    className="
-                        flex
-                        items-center
-                        gap-1
-                    "
-                >
+
+                <div className="flex items-center gap-1">
+
                     {badge && (
-                        <span
-                            className="
-                                rounded-full
-                                bg-amber-50
-                                px-2
-                                py-0.5
-                                text-[6px]
-                                font-bold
-                                text-amber-600
-                            "
-                        >
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[6px] font-bold text-amber-600">
                             {badge}
                         </span>
                     )}
 
                     <ChevronRight
                         size={14}
-                        className="
-                            text-[#587C8D]/60
-                            transition-transform
-                            group-hover:translate-x-0.5
-                        "
+                        className="text-[#587C8D]/60 transition-transform group-hover:translate-x-0.5"
                     />
+
                 </div>
+
             </div>
 
+
             <div className="relative mt-3">
-                <p
-                    className="
-                        text-[10px]
-                        font-extrabold
-                        text-[#2F416D]
-                    "
-                >
+
+                <p className="text-[10px] font-extrabold text-[#2F416D]">
                     {title}
                 </p>
 
-                <p
-                    className="
-                        mt-1
-                        text-[7.5px]
-                        leading-4
-                        text-[#587C8D]/55
-                    "
-                >
+                <p className="mt-1 text-[7.5px] leading-4 text-[#587C8D]/55">
                     {description}
                 </p>
+
             </div>
         </button>
     );
 }
 
+
 /*
  * =========================================================
- * BACK
+ * BACK BUTTON
  * =========================================================
  */
 
@@ -2790,6 +2545,132 @@ function BackButton({
     );
 }
 
+
+/*
+ * =========================================================
+ * AMOUNT INPUT
+ * =========================================================
+ */
+
+function AmountInput({
+    amount,
+    setAmount,
+}) {
+    return (
+        <div className="relative mt-2">
+
+            <input
+                value={
+                    amount
+                }
+                inputMode="numeric"
+                onChange={(
+                    event
+                ) => {
+                    setAmount(
+                        event
+                            .target
+                            .value
+                            .replace(
+                                /\D/g,
+                                ""
+                            )
+                            .replace(
+                                /^0+/,
+                                ""
+                            )
+                    );
+                }}
+                placeholder="0"
+                className="
+                    h-14
+                    w-full
+                    rounded-2xl
+                    border
+                    border-[#CBD9E6]/70
+                    bg-[#F8FAFC]
+                    px-4
+                    pr-12
+                    text-right
+                    text-[20px]
+                    font-extrabold
+                    tracking-tight
+                    text-[#2F416D]
+                    outline-none
+                    transition
+                    placeholder:text-[#CBD9E6]
+                    focus:border-[#587C8D]/60
+                    focus:bg-white
+                "
+            />
+
+            <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-bold text-[#587C8D]">
+                ₫
+            </span>
+
+        </div>
+    );
+}
+
+
+/*
+ * =========================================================
+ * QUICK AMOUNTS
+ * =========================================================
+ */
+
+function QuickAmounts({
+    amount,
+    onSelect,
+}) {
+    return (
+        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+
+            {QUICK_AMOUNTS.map(
+                (
+                    value
+                ) => (
+                    <button
+                        key={
+                            value
+                        }
+                        type="button"
+                        onClick={() =>
+                            onSelect(
+                                value
+                            )
+                        }
+                        className={`
+                            rounded-xl
+                            border
+                            px-2
+                            py-2.5
+                            text-[8.5px]
+                            font-bold
+                            transition
+
+                            ${
+                                amount ===
+                                value
+                                    ? "border-[#587C8D] bg-[#587C8D] text-white"
+                                    : "border-[#CBD9E6]/65 bg-white text-[#587C8D] hover:bg-[#F5EFEB]/40"
+                            }
+                        `}
+                    >
+                        {new Intl.NumberFormat(
+                            "vi-VN"
+                        ).format(
+                            value
+                        )}
+                    </button>
+                )
+            )}
+
+        </div>
+    );
+}
+
+
 /*
  * =========================================================
  * INFO ROW
@@ -2817,36 +2698,17 @@ function InfoRow({
                 last:border-b-0
             "
         >
-            <span
-                className="
-                    shrink-0
-                    text-[8.5px]
-                    text-[#587C8D]/60
-                "
-            >
+            <span className="shrink-0 text-[8.5px] text-[#587C8D]/60">
                 {label}
             </span>
 
-            <div
-                className="
-                    flex
-                    min-w-0
-                    items-center
-                    justify-end
-                    gap-2
-                "
-            >
-                <span
-                    className="
-                        break-all
-                        text-right
-                        text-[9px]
-                        font-bold
-                        text-[#2F416D]
-                    "
-                >
+
+            <div className="flex min-w-0 items-center justify-end gap-2">
+
+                <span className="break-all text-right text-[9px] font-bold text-[#2F416D]">
                     {value}
                 </span>
+
 
                 {copy && (
                     <button
@@ -2868,6 +2730,7 @@ function InfoRow({
                             hover:bg-[#CBD9E6]/30
                             hover:text-[#2F416D]
                         "
+                        title="Sao chép"
                     >
                         {copied ? (
                             <Check
@@ -2880,10 +2743,12 @@ function InfoRow({
                         )}
                     </button>
                 )}
+
             </div>
         </div>
     );
 }
+
 
 /*
  * =========================================================
@@ -2895,25 +2760,12 @@ function ErrorBox({
     children,
 }) {
     return (
-        <div
-            className="
-                mt-4
-                rounded-xl
-                border
-                border-red-100
-                bg-red-50
-                px-3.5
-                py-3
-                text-[8.5px]
-                font-semibold
-                leading-5
-                text-red-500
-            "
-        >
+        <div className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3.5 py-3 text-[8.5px] font-semibold leading-5 text-red-500">
             {children}
         </div>
     );
 }
+
 
 /*
  * =========================================================

@@ -1,0 +1,574 @@
+# NOTIFICATION SERVICE – DỊCH VỤ THÔNG BÁO THỜI GIAN THỰC CHO CUSTOMER
+
+## 1. Tổng quan
+
+Notification Service là một microservice độc lập trong hệ thống Ocean, chịu trách nhiệm tiếp nhận các sự kiện từ các service nghiệp vụ, tạo và lưu trữ thông báo, đồng thời gửi thông báo theo thời gian thực đến Customer.
+
+Trong giai đoạn hiện tại, Notification Service tập trung vào các nghiệp vụ phía Customer gồm:
+
+- Đặt và sử dụng dịch vụ.
+- Đơn đặt lịch.
+- Theo dõi nhân viên thực hiện dịch vụ.
+- Giao dịch OceanPay.
+- Khiếu nại.
+- Một số thông báo hệ thống cần thiết.
+
+Notification Service chỉ chịu trách nhiệm quản lý thông báo. Các trạng thái nghiệp vụ như trạng thái Booking, giao dịch thanh toán hoặc khiếu nại vẫn do service tương ứng quản lý.
+
+---
+
+## 2. Kiến trúc tổng thể
+
+Notification Service sử dụng các công nghệ chính:
+
+- Spring Boot.
+- Spring Cloud Eureka.
+- Spring Cloud Gateway.
+- REST API để các microservice gửi sự kiện thông báo.
+- WebSocket + STOMP để gửi thông báo realtime đến Customer.
+- Spring Simple Broker để phân phối WebSocket.
+- MySQL riêng cho Notification Service.
+- JWT để xác thực Customer.
+- Transactional Outbox + Retry để hạn chế bỏ lỡ thông báo.
+- Event ID để chống tạo thông báo trùng.
+
+Luồng tổng quát:
+
+Service nghiệp vụ  
+→ lưu nghiệp vụ + Outbox  
+→ gửi REST đến Notification Service  
+→ Notification Service lưu thông báo  
+→ WebSocket gửi realtime đến Customer.
+
+Nếu Customer không online, thông báo vẫn được lưu trong database và được lấy lại thông qua REST khi Customer truy cập hệ thống.
+
+---
+
+# 3. Danh sách thông báo dành cho Customer
+
+## 3.1. Thông báo Booking
+
+Thông báo Booking giúp Customer theo dõi toàn bộ quá trình thực hiện dịch vụ.
+
+| Sự kiện | Nội dung |
+|---|---|
+| `BOOKING_CONFIRMED` | Đơn hàng đã được nhà cung cấp xác nhận. |
+| `BOOKING_REJECTED` | Đơn hàng đã bị nhà cung cấp từ chối. |
+| `BOOKING_ON_THE_WAY` | Nhân viên đã bắt đầu di chuyển đến địa điểm của bạn. |
+| `BOOKING_STAFF_NEARBY` | Nhân viên sắp đến địa điểm thực hiện dịch vụ. |
+| `BOOKING_ARRIVAL_CONFIRMING` | Nhân viên đã báo đến nơi, vui lòng xác nhận. |
+| `BOOKING_ARRIVED` | Nhân viên đã đến nơi và được xác nhận. |
+| `BOOKING_COMPLETION_CONFIRMING` | Nhân viên đã báo hoàn thành dịch vụ, vui lòng xác nhận. |
+| `BOOKING_COMPLETED` | Đơn hàng đã hoàn thành. |
+| `BOOKING_CANCELLED` | Đơn hàng đã bị hủy. |
+
+Không bắt buộc gửi thông báo cho mọi trạng thái Booking. Các trạng thái ít quan trọng như `PENDING` hoặc `IN_PROGRESS` có thể chỉ được cập nhật trong trang chi tiết đơn hàng.
+
+Riêng các trạng thái yêu cầu Customer thao tác như `ARRIVAL_CONFIRMING` và `COMPLETION_CONFIRMING` được đánh dấu là **Cần xác nhận**.
+
+---
+
+## 3.2. Thông báo nhắc lịch cho đơn SCHEDULED
+
+Đối với đơn đặt lịch, hệ thống chủ động nhắc Customer trước thời gian thực hiện dịch vụ.
+
+### `BOOKING_REMINDER_TOMORROW`
+
+Gửi trước khoảng một ngày.
+
+Ví dụ:
+
+**Nhắc lịch dịch vụ**
+
+Ngày mai lúc 09:00 bạn có lịch sử dụng dịch vụ Vệ sinh máy lạnh.
+
+Thông báo này giúp Customer nhớ lịch và chuẩn bị trước.
+
+Nếu đơn được tạo khi thời gian thực hiện còn dưới 24 giờ thì có thể bỏ qua thông báo này.
+
+### `BOOKING_REMINDER_SOON`
+
+Gửi trước khoảng một giờ.
+
+Ví dụ:
+
+**Dịch vụ sắp bắt đầu**
+
+Còn khoảng 1 giờ nữa đến thời gian thực hiện dịch vụ của bạn.
+
+Thông báo này nên được gửi cho các đơn vẫn còn hiệu lực, chưa bị hủy hoặc từ chối.
+
+Không nên gửi quá nhiều mốc như 30 phút, 15 phút và 5 phút để tránh làm phiền Customer.
+
+---
+
+## 3.3. Thông báo nhân viên sắp đến
+
+`BOOKING_STAFF_NEARBY` chỉ được tạo khi Map Service có dữ liệu đủ tin cậy.
+
+Có thể sử dụng điều kiện như:
+
+- ETA còn khoảng 5–10 phút.
+- Hoặc khoảng cách giữa nhân viên và Customer nhỏ hơn một ngưỡng xác định.
+
+Ví dụ:
+
+**Nhân viên sắp đến**
+
+Nhân viên dự kiến sẽ đến địa điểm của bạn trong khoảng 8 phút nữa.
+
+Mỗi đơn chỉ gửi thông báo này một lần.
+
+Nếu Map Service chưa tính ETA hoặc khoảng cách đủ ổn định thì chức năng này có thể để ở giai đoạn sau.
+
+---
+
+# 4. Thông báo OceanPay
+
+Notification Service thông báo các hoạt động tài chính quan trọng của Customer.
+
+| Sự kiện | Nội dung |
+|---|---|
+| `WALLET_ACTIVATED` | Ví OceanPay đã được kích hoạt. |
+| `WALLET_TOPUP_SUCCESS` | Tiền đã được cộng vào ví OceanPay. |
+| `WALLET_WITHDRAW_SUCCESS` | Giao dịch rút tiền đã hoàn tất. |
+| `WALLET_WITHDRAW_FAILED` | Giao dịch rút tiền không thành công. |
+| `WALLET_REFUND_SUCCESS` | Khoản tiền hoàn đã được cộng vào ví. |
+| `WALLET_LOCKED` | Ví OceanPay đã bị khóa. |
+| `WALLET_UNLOCKED` | Ví OceanPay đã được mở khóa. |
+
+Thông báo giao dịch chỉ được tạo khi Payment Service đã xác định kết quả cuối cùng.
+
+Không tạo thông báo thành công ngay khi Customer vừa tạo yêu cầu nạp hoặc rút tiền.
+
+Thông báo tài chính không được chứa thông tin nhạy cảm như mã PIN, CCCD hoặc thông tin tài khoản ngân hàng đầy đủ.
+
+---
+
+# 5. Thông báo khiếu nại
+
+| Sự kiện | Nội dung |
+|---|---|
+| `COMPLAINT_RESPONDED` | Khiếu nại có phản hồi mới. |
+| `COMPLAINT_RESOLVED` | Khiếu nại đã có kết quả xử lý. |
+| `COMPLAINT_CLOSED` | Khiếu nại đã được đóng. |
+
+Khi Customer nhấn vào thông báo, hệ thống mở đúng chi tiết khiếu nại.
+
+Nếu việc giải quyết và đóng khiếu nại xảy ra cùng một lúc thì nên tránh gửi hai thông báo có nội dung gần giống nhau.
+
+---
+
+# 6. Thông báo Chat
+
+Chat Service hiện sử dụng WebSocket riêng.
+
+Notification Service có thể bổ sung sự kiện:
+
+`CHAT_MESSAGE_RECEIVED`
+
+để hiển thị tin nhắn mới trên chuông thông báo.
+
+Tuy nhiên chức năng này nên triển khai sau vì cần tránh tình trạng Customer đang mở cuộc trò chuyện nhưng vẫn liên tục nhận thêm thông báo hệ thống.
+
+---
+
+# 7. Nguyên tắc tạo thông báo
+
+Notification Service áp dụng các nguyên tắc:
+
+- Một sự kiện quan trọng tạo một thông báo riêng.
+- Không ghi đè thông báo cũ bằng trạng thái mới.
+- Thông báo mới nhất được hiển thị đầu tiên.
+- Mỗi thông báo có icon, tiêu đề, nội dung và thời gian.
+- Có trạng thái đã đọc/chưa đọc.
+- Một số thông báo có trạng thái cần hành động.
+- Customer offline vẫn được lưu thông báo.
+- Web và Mobile sử dụng chung lịch sử thông báo.
+- Không gửi thông báo liên tục cho các sự kiện quá nhỏ.
+
+Ví dụ vị trí GPS của Staff có thể cập nhật mỗi vài giây nhưng không tạo thông báo mỗi lần cập nhật.
+
+---
+
+# 8. Đảm bảo không bỏ lỡ thông báo
+
+Do Ocean sử dụng REST giữa các microservice, hệ thống sử dụng Transactional Outbox kết hợp Retry.
+
+Ví dụ Booking chuyển sang `ON_THE_WAY`.
+
+### Bước 1
+
+Booking Service cập nhật trạng thái đơn và tạo sự kiện trong bảng Outbox trong cùng một transaction.
+
+### Bước 2
+
+Một background worker lấy các sự kiện chưa gửi và gọi REST đến Notification Service.
+
+### Bước 3
+
+Notification Service kiểm tra `eventId`.
+
+Nếu chưa xử lý, hệ thống tạo thông báo và lưu vào MySQL.
+
+Nếu đã xử lý trước đó thì không tạo thêm thông báo.
+
+### Bước 4
+
+Notification Service phát thông báo qua WebSocket.
+
+### Bước 5
+
+Booking Service đánh dấu Outbox là đã gửi.
+
+Nếu request thất bại thì giữ nguyên sự kiện và thử gửi lại.
+
+Nhờ đó, nếu Notification Service tạm thời bị lỗi thì sự kiện không bị mất.
+
+---
+
+# 9. Chống tạo thông báo trùng
+
+Mỗi sự kiện có `eventId` duy nhất.
+
+Notification Service sử dụng unique constraint theo:
+
+`event_id + recipient_user_id`
+
+Nếu service nguồn gửi lại cùng sự kiện do timeout hoặc retry thì Notification Service không tạo thêm bản ghi.
+
+Thiết kế này cho phép hệ thống sử dụng mô hình:
+
+**At-least-once delivery + Idempotent processing.**
+
+---
+
+# 10. Customer offline hoặc mất mạng
+
+WebSocket chỉ được sử dụng để gửi realtime.
+
+Database mới là nơi lưu thông báo chính.
+
+Nếu Customer offline:
+
+1. Notification Service vẫn lưu thông báo.
+2. Không có WebSocket client để nhận realtime.
+3. Khi Customer đăng nhập lại, frontend gọi REST API.
+4. Danh sách thông báo và số chưa đọc được đồng bộ lại.
+
+Nếu WebSocket bị mất kết nối, frontend thực hiện reconnect và sau đó gọi REST để kiểm tra các thông báo bị bỏ lỡ trong khoảng thời gian mất kết nối.
+
+---
+
+# 11. Database Notification Service
+
+Notification Service sử dụng database riêng, ví dụ:
+
+`notification_db`
+
+Bảng `notifications` gồm các trường chính:
+
+- `notification_id`
+- `event_id`
+- `recipient_user_id`
+- `type`
+- `category`
+- `title`
+- `content`
+- `reference_type`
+- `reference_id`
+- `priority`
+- `action_type`
+- `metadata`
+- `is_read`
+- `read_at`
+- `created_at`
+
+Các category chính:
+
+- `BOOKING`
+- `WALLET`
+- `COMPLAINT`
+- `CHAT`
+- `SYSTEM`
+
+Database cần index theo người nhận, thời gian tạo và trạng thái đã đọc.
+
+---
+
+# 12. REST API
+
+## API dành cho Customer
+
+| Method | Endpoint | Chức năng |
+|---|---|---|
+| GET | `/api/notifications` | Lấy danh sách thông báo |
+| GET | `/api/notifications/unread-count` | Lấy số thông báo chưa đọc |
+| GET | `/api/notifications/{id}` | Xem chi tiết |
+| PATCH | `/api/notifications/{id}/read` | Đánh dấu đã đọc |
+| PATCH | `/api/notifications/read-all` | Đánh dấu tất cả đã đọc |
+
+Customer chỉ được xem và cập nhật thông báo thuộc tài khoản của mình.
+
+`userId` phải được lấy từ JWT, không tin tưởng ID gửi trực tiếp từ frontend.
+
+## API nội bộ
+
+Các service gửi sự kiện qua:
+
+`POST /internal/notifications/events`
+
+API này không cho frontend gọi trực tiếp và cần có xác thực giữa các service.
+
+---
+
+# 13. WebSocket
+
+Notification Service sử dụng WebSocket STOMP tương tự cách Chat Service đang sử dụng.
+
+Endpoint đề xuất:
+
+- Web: `/ws-notifications`
+- Mobile: `/ws-notifications-native`
+
+Customer subscribe:
+
+`/user/queue/notifications`
+
+JWT được kiểm tra khi Customer kết nối WebSocket.
+
+Backend tự xác định Customer từ token thay vì để frontend tự truyền `userId` làm danh tính.
+
+---
+
+# 14. Giao diện chuông thông báo
+
+Trên Header của Customer có biểu tượng chuông.
+
+Chuông hiển thị:
+
+- Badge số thông báo chưa đọc.
+- Nếu lớn hơn 99 hiển thị `99+`.
+- Danh sách thông báo mới nhất.
+- Thông báo chưa đọc có nền nổi bật.
+- Chấm trạng thái chưa đọc.
+- Icon riêng cho từng loại thông báo.
+- Thời gian tạo.
+- Bộ lọc Tất cả và Chưa đọc.
+- Nút Đánh dấu tất cả đã đọc.
+- Nút Xem tất cả thông báo.
+
+Khi có thông báo mới:
+
+- Badge tăng ngay.
+- Danh sách được cập nhật realtime.
+- Có thể xuất hiện toast nhỏ trên giao diện.
+
+Không tự đánh dấu tất cả thông báo là đã đọc chỉ vì Customer mở chuông.
+
+---
+
+# 15. Điều hướng khi nhấn thông báo
+
+Mỗi thông báo chứa thông tin tham chiếu đến nghiệp vụ tương ứng.
+
+Ví dụ:
+
+Booking:
+
+`referenceType = BOOKING`
+
+`referenceId = 123`
+
+Nhấn vào sẽ mở chi tiết đơn `#123`.
+
+OceanPay sẽ mở chi tiết hoặc lịch sử giao dịch.
+
+Complaint sẽ mở chi tiết khiếu nại.
+
+Chat sẽ mở đúng phòng trò chuyện.
+
+Việc điều hướng do frontend xử lý dựa trên loại thông báo và metadata do backend cung cấp.
+
+---
+
+# 16. Timeline tiến trình Booking
+
+Trang chi tiết Booking của Customer có thêm phần lịch sử trạng thái.
+
+Ví dụ:
+
+- 13:00 – Đặt dịch vụ thành công.
+- 13:15 – Nhà cung cấp xác nhận.
+- 14:00 – Nhân viên bắt đầu di chuyển.
+- 14:20 – Nhân viên sắp đến.
+- 14:30 – Nhân viên đã đến nơi.
+- 14:35 – Bắt đầu thực hiện dịch vụ.
+- 15:30 – Nhân viên yêu cầu xác nhận hoàn thành.
+- 15:35 – Đơn hàng hoàn tất.
+
+Mỗi mốc gồm:
+
+- Icon.
+- Tên trạng thái.
+- Mô tả.
+- Thời gian.
+
+Booking Service chịu trách nhiệm lưu lịch sử trạng thái này.
+
+Notification Service chỉ quản lý lịch sử những thông báo đã gửi.
+
+Do đó, Customer có thể nhấn một thông báo cũ nhưng vẫn xem được trạng thái mới nhất của đơn hàng.
+
+---
+
+# 17. Phân biệt Notification và Timeline
+
+Hai chức năng này không giống nhau.
+
+**Notification**
+
+Cho Customer biết một sự kiện quan trọng vừa xảy ra hoặc sắp xảy ra.
+
+Ví dụ:
+
+“Nhân viên đang di chuyển đến bạn.”
+
+**Timeline**
+
+Lưu toàn bộ tiến trình của đơn hàng.
+
+Ví dụ:
+
+Đặt dịch vụ → xác nhận → di chuyển → đến nơi → thực hiện → hoàn thành.
+
+Không phải mọi timeline event đều cần tạo Notification.
+
+---
+
+# 18. Thông báo theo thời gian
+
+Notification Service không chỉ nhận thông báo khi trạng thái thay đổi mà còn hỗ trợ thông báo dựa trên thời gian.
+
+Ví dụ với đơn:
+
+`scheduledTime = 20/10/2026 09:00`
+
+Hệ thống có thể phát:
+
+- 19/10: `BOOKING_REMINDER_TOMORROW`
+- 20/10 08:00: `BOOKING_REMINDER_SOON`
+- 20/10 08:30: `BOOKING_ON_THE_WAY`
+- 20/10 08:50: `BOOKING_STAFF_NEARBY`
+- 20/10 09:00: `BOOKING_ARRIVAL_CONFIRMING`
+
+Thông báo reminder chỉ được gửi nếu đơn vẫn còn hợp lệ.
+
+Nếu đơn đã `CANCELLED`, `REJECTED` hoặc `COMPLETED` thì reminder phải được bỏ qua.
+
+---
+
+# 19. Đồng bộ Web và Mobile
+
+Web và Mobile dùng chung:
+
+- Notification Service.
+- Database.
+- REST API.
+- Định dạng WebSocket event.
+- Trạng thái đã đọc.
+
+Web sử dụng SockJS/STOMP.
+
+Mobile sử dụng Native WebSocket/STOMP.
+
+Nếu Customer đọc thông báo trên Web thì Mobile cũng phải đồng bộ lại trạng thái.
+
+Thông báo khi ứng dụng Mobile đã đóng hoàn toàn không thể chỉ sử dụng WebSocket. Chức năng đó sẽ được phát triển sau bằng Push Notification như Expo Push Notification hoặc FCM/APNs.
+
+---
+
+# 20. Danh sách sự kiện chốt
+
+## Booking
+
+- `BOOKING_CONFIRMED`
+- `BOOKING_REJECTED`
+- `BOOKING_REMINDER_TOMORROW`
+- `BOOKING_REMINDER_SOON`
+- `BOOKING_ON_THE_WAY`
+- `BOOKING_STAFF_NEARBY`
+- `BOOKING_ARRIVAL_CONFIRMING`
+- `BOOKING_ARRIVED`
+- `BOOKING_COMPLETION_CONFIRMING`
+- `BOOKING_COMPLETED`
+- `BOOKING_CANCELLED`
+
+## OceanPay
+
+- `WALLET_ACTIVATED`
+- `WALLET_TOPUP_SUCCESS`
+- `WALLET_WITHDRAW_SUCCESS`
+- `WALLET_WITHDRAW_FAILED`
+- `WALLET_REFUND_SUCCESS`
+- `WALLET_LOCKED`
+- `WALLET_UNLOCKED`
+
+## Complaint
+
+- `COMPLAINT_RESPONDED`
+- `COMPLAINT_RESOLVED`
+- `COMPLAINT_CLOSED`
+
+## Mở rộng
+
+- `CHAT_MESSAGE_RECEIVED`
+- Các sự kiện `SYSTEM` khi cần.
+
+---
+
+# 21. Thứ tự triển khai
+
+### Giai đoạn 1 – Notification Service cơ bản
+
+Xây dựng Spring Boot service, database, Eureka, Gateway, JWT, REST API, WebSocket và chuông thông báo.
+
+### Giai đoạn 2 – Booking
+
+Tích hợp thông báo Booking, Outbox, Retry, timeline và các thông báo cần xác nhận.
+
+### Giai đoạn 3 – Reminder
+
+Xử lý nhắc lịch cho đơn `SCHEDULED` trước một ngày và trước khoảng một giờ.
+
+### Giai đoạn 4 – Map
+
+Nếu Map Service hỗ trợ ETA hoặc khoảng cách đáng tin cậy thì bổ sung `BOOKING_STAFF_NEARBY`.
+
+### Giai đoạn 5 – OceanPay và Complaint
+
+Tích hợp thông báo thanh toán, hoàn tiền và khiếu nại.
+
+### Giai đoạn 6 – Mobile
+
+Tích hợp realtime, lịch sử, badge và điều hướng trên Customer Mobile.
+
+### Giai đoạn 7 – Mở rộng
+
+Chat Notification và Push Notification khi ứng dụng không hoạt động.
+
+---
+
+# 22. Kết luận
+
+Notification Service của Ocean là một microservice độc lập cung cấp hệ thống thông báo realtime cho Customer.
+
+Hệ thống sử dụng REST để nhận sự kiện từ các microservice và WebSocket STOMP để gửi thông báo realtime. MySQL lưu lịch sử thông báo, trong khi Transactional Outbox, Retry và Event ID giúp hạn chế bỏ lỡ hoặc tạo trùng thông báo.
+
+Customer có thể nhận thông báo về Booking, lịch dịch vụ sắp tới, vị trí nhân viên, OceanPay và khiếu nại. Những sự kiện quan trọng được hiển thị trên chuông thông báo và có thể điều hướng trực tiếp đến nghiệp vụ tương ứng.
+
+Đối với đơn đặt lịch, hệ thống chủ động nhắc Customer trước thời gian thực hiện. Đối với đơn đang được thực hiện, Customer có thể nhận thông báo khi nhân viên bắt đầu di chuyển, sắp đến, đến nơi và khi cần xác nhận hoàn thành.
+
+Trang chi tiết Booking cung cấp timeline riêng để lưu toàn bộ tiến trình đơn hàng, trong khi Notification Service chỉ lưu các sự kiện cần thông báo cho Customer.
+
+Thiết kế này giúp hệ thống vừa cung cấp trải nghiệm realtime, vừa đảm bảo Customer không bị bỏ lỡ những thông tin quan trọng ngay cả khi tạm thời mất kết nối hoặc không sử dụng hệ thống tại thời điểm sự kiện phát sinh.

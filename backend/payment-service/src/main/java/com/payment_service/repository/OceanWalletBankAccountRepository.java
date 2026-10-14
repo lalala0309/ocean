@@ -10,53 +10,41 @@ import com.payment_service.entity.OceanWalletBankAccount;
 
 @Repository
 public interface OceanWalletBankAccountRepository
-        extends JpaRepository<OceanWalletBankAccount, Long> {
+        extends JpaRepository<
+                OceanWalletBankAccount,
+                Long
+        > {
 
-    /*
-     * =========================================================
-     * LẤY TẤT CẢ TÀI KHOẢN NGÂN HÀNG CỦA MỘT VÍ
-     * =========================================================
-     */
     List<OceanWalletBankAccount>
     findByWalletIdOrderByCreatedAtDesc(
             Long walletId
     );
 
-    /*
-     * =========================================================
-     * LẤY CÁC TÀI KHOẢN NGÂN HÀNG ĐANG HOẠT ĐỘNG CỦA VÍ
-     * =========================================================
-     */
     List<OceanWalletBankAccount>
     findByWalletIdAndActiveTrueOrderByCreatedAtDesc(
             Long walletId
     );
 
-    /*
-     * =========================================================
-     * TÌM TÀI KHOẢN THEO BANK ACCOUNT XID CỦA SEPAY
-     *
-     * Dùng khi nhận webhook:
-     * BANK_ACCOUNT_LINKED
-     * BANK_ACCOUNT_UNLINKED
-     * BANK_ACCOUNT_INACTIVATED
-     * =========================================================
-     */
     Optional<OceanWalletBankAccount>
     findByBankAccountXid(
             String bankAccountXid
     );
 
-    /*
-     * =========================================================
-     * TÌM TÀI KHOẢN CỤ THỂ THUỘC MỘT VÍ
-     *
-     * Dùng để đảm bảo tài khoản ngân hàng thuộc đúng wallet.
-     * =========================================================
-     */
     Optional<OceanWalletBankAccount>
     findByWalletIdAndBankAccountXid(
             Long walletId,
             String bankAccountXid
+    );
+
+    /*
+     * Dùng cho withdraw.
+     *
+     * Bank phải vừa đúng ID
+     * vừa thuộc wallet hiện tại.
+     */
+    Optional<OceanWalletBankAccount>
+    findByBankAccountIdAndWalletId(
+            Long bankAccountId,
+            Long walletId
     );
 }

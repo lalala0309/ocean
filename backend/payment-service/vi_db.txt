@@ -103,3 +103,43 @@ CREATE TABLE IF NOT EXISTS ocean_wallet_bank_link_session (
         link_session_xid
     )
 );
+
+///////////////////////////
+ALTER TABLE ocean_wallet_transaction
+    ADD COLUMN bank_account_id BIGINT NULL,
+    ADD COLUMN bank_code VARCHAR(50) NULL,
+    ADD COLUMN bank_name VARCHAR(150) NULL,
+    ADD COLUMN account_number VARCHAR(50) NULL,
+    ADD COLUMN account_holder_name VARCHAR(150) NULL;
+
+//////////////////
+CREATE TABLE ocean_wallet_pin_reset_otp (
+    otp_id BIGINT NOT NULL AUTO_INCREMENT,
+
+    auth_id BIGINT NOT NULL,
+
+    email VARCHAR(150) NOT NULL,
+
+    otp_code VARCHAR(6) NOT NULL,
+
+    expires_at DATETIME(6) NOT NULL,
+
+    attempt_count INT NOT NULL DEFAULT 0,
+
+    used BIT(1) NOT NULL DEFAULT 0,
+
+    created_at DATETIME(6) NOT NULL,
+
+    PRIMARY KEY (otp_id),
+
+    INDEX idx_wallet_pin_reset_auth (auth_id),
+
+    INDEX idx_wallet_pin_reset_email (email)
+);
+/////////////
+ALTER TABLE ocean_wallet_transaction
+    ADD COLUMN bank_account_id BIGINT NULL,
+    ADD COLUMN bank_code VARCHAR(50) NULL,
+    ADD COLUMN bank_name VARCHAR(150) NULL,
+    ADD COLUMN account_number VARCHAR(50) NULL,
+    ADD COLUMN account_holder_name VARCHAR(150) NULL;

@@ -1,27 +1,37 @@
 package com.payment_service.repository;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.payment_service.entity.OceanWalletTransaction;
 import com.payment_service.enums.WalletTransactionStatus;
 import com.payment_service.enums.WalletTransactionType;
 
+import jakarta.persistence.LockModeType;
+
 @Repository
 public interface OceanWalletTransactionRepository
-        extends JpaRepository<OceanWalletTransaction, Long> {
+        extends JpaRepository<
+                OceanWalletTransaction,
+                Long
+        > {
 
     /*
      * =========================================================
-     * LỊCH SỬ TẤT CẢ GIAO DỊCH
+     * TRANSACTION HISTORY
      * =========================================================
+     *
+     * Lấy lịch sử giao dịch của wallet
+     * theo thời gian mới nhất.
      */
     Page<OceanWalletTransaction>
     findByWalletIdOrderByCreatedAtDesc(
@@ -31,34 +41,7 @@ public interface OceanWalletTransactionRepository
 
     /*
      * =========================================================
-     * LỊCH SỬ THEO TRẠNG THÁI
-     * =========================================================
-     *
-     * Dùng để lấy các giao dịch:
-     *
-     * SUCCESS
-     * FAILED
-     */
-    Page<OceanWalletTransaction>
-    findByWalletIdAndStatusInOrderByCreatedAtDesc(
-            Long walletId,
-            Collection<WalletTransactionStatus> statuses,
-            Pageable pageable
-    );
-
-    /*
-     * =========================================================
-     * TÌM GIAO DỊCH THEO REFERENCE CODE
-     * =========================================================
-     */
-    Optional<OceanWalletTransaction>
-    findByReferenceCode(
-            String referenceCode
-    );
-
-    /*
-     * =========================================================
-     * KIỂM TRA REFERENCE CODE ĐÃ TỒN TẠI
+     * CHECK REFERENCE CODE
      * =========================================================
      */
     boolean existsByReferenceCode(
@@ -67,10 +50,10 @@ public interface OceanWalletTransactionRepository
 
     /*
      * =========================================================
-     * CHỐNG WEBHOOK TRÙNG
+     * CHECK EXTERNAL TRANSACTION ID
      * =========================================================
      *
-     * Mỗi giao dịch SePay chỉ được xử lý một lần.
+     * Dùng chống xử lý trùng webhook / IPN.
      */
     boolean existsByExternalTransactionId(
             String externalTransactionId
@@ -78,30 +61,45 @@ public interface OceanWalletTransactionRepository
 
     /*
      * =========================================================
-     * TÌM TOP UP PENDING ĐÃ QUÁ HẠN
+     * FIND BY REFERENCE CODE
      * =========================================================
      *
-     * Scheduler sử dụng query này để tìm:
-     *
-     * transactionType = TOP_UP
-     * status = PENDING
-     * createdAt < thời điểm hết hạn
+     * Top-up service đang sử dụng method này.
      */
-    List<OceanWalletTransaction>
-    findByTransactionTypeAndStatusAndCreatedAtBefore(
-            WalletTransactionType transactionType,
-            WalletTransactionStatus status,
-            LocalDateTime createdAt
+    Optional<OceanWalletTransaction>
+    findByReferenceCode(
+            String referenceCode
     );
 
     /*
      * =========================================================
-     * LẤY TOP UP PENDING MỚI NHẤT CỦA MỘT VÍ
+     * FIND TRANSACTIONS BY:
+     *
+     * walletId
+     * transactionType
+     * status
+     *
+     * ORDER BY createdAt DESC
      * =========================================================
      *
-     * Dùng cho:
+     * Top-up service đang sử dụng method này.
+     */
+    List<OceanWalletTransaction>
+    findByWalletIdAndTransactionTypeAndStatusOrderByCreatedAtDesc(
+            Long walletId,
+            WalletTransactionType transactionType,
+            WalletTransactionStatus status
+    );
+
+    /*
+     * =========================================================
+     * FIND FIRST PENDING TRANSACTION
+     * =========================================================
      *
-     * GET /api/wallet/top-up/pending
+     * Withdraw đang sử dụng method này để:
+     *
+     * một wallet chỉ có tối đa
+     * một WITHDRAW PENDING.
      */
     Optional<OceanWalletTransaction>
     findFirstByWalletIdAndTransactionTypeAndStatusOrderByCreatedAtDesc(
@@ -112,21 +110,43 @@ public interface OceanWalletTransactionRepository
 
     /*
      * =========================================================
-     * LẤY TẤT CẢ TOP UP PENDING CỦA MỘT VÍ
+     * FIND EXPIRED TRANSACTIONS
      * =========================================================
      *
-     * Dùng khi tạo phiên nạp mới:
-     *
-     * các phiên PENDING cũ
-     * -> EXPIRED
-     *
-     * để mỗi ví chỉ giữ một phiên nạp tiền
-     * đang chờ tại một thời điểm.
+     * OceanWalletTopUpExpirationScheduler
+     * đang sử dụng method này.
      */
     List<OceanWalletTransaction>
-    findByWalletIdAndTransactionTypeAndStatusOrderByCreatedAtDesc(
-            Long walletId,
+    findByTransactionTypeAndStatusAndCreatedAtBefore(
             WalletTransactionType transactionType,
-            WalletTransactionStatus status
+            WalletTransactionStatus status,
+            LocalDateTime createdAt
+    );
+
+    /*
+     * =========================================================
+     * FIND BY REFERENCE CODE + PESSIMISTIC LOCK
+     * =========================================================
+     *
+     * Dùng khi webhook/IPN xử lý transaction.
+     *
+     * Mục đích:
+     *
+     * - tránh hai webhook cùng xử lý
+     * - tránh transaction SUCCESS hai lần
+     * - tránh double balance update
+     */
+    @Lock(
+            LockModeType.PESSIMISTIC_WRITE
+    )
+    @Query("""
+            SELECT transaction
+            FROM OceanWalletTransaction transaction
+            WHERE transaction.referenceCode = :referenceCode
+            """)
+    Optional<OceanWalletTransaction>
+    findByReferenceCodeForUpdate(
+            @Param("referenceCode")
+            String referenceCode
     );
 }

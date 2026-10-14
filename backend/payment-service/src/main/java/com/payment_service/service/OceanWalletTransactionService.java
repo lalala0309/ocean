@@ -27,6 +27,9 @@ public class OceanWalletTransactionService {
      * =========================================================
      * DANH SÁCH GIAO DỊCH
      * =========================================================
+     *
+     * GET
+     * /api/wallet/transactions?page=0&size=20
      */
     @Transactional(readOnly = true)
     public Page<OceanWalletTransactionDTO> getMyTransactions(
@@ -35,18 +38,39 @@ public class OceanWalletTransactionService {
             int size
     ) {
 
+        /*
+         * =====================================================
+         * 1. LẤY VÍ HIỆN TẠI
+         * =====================================================
+         */
         OceanWallet wallet =
                 oceanWalletService
                         .getWalletEntity(
                                 authId
                         );
 
+        /*
+         * =====================================================
+         * 2. CHUẨN HÓA PAGE
+         * =====================================================
+         */
         int safePage =
                 Math.max(
                         page,
                         0
                 );
 
+        /*
+         * =====================================================
+         * 3. CHUẨN HÓA SIZE
+         * =====================================================
+         *
+         * Tối thiểu:
+         * 1
+         *
+         * Tối đa:
+         * 100
+         */
         int safeSize =
                 Math.min(
                         Math.max(
@@ -62,6 +86,11 @@ public class OceanWalletTransactionService {
                         safeSize
                 );
 
+        /*
+         * =====================================================
+         * 4. LẤY DANH SÁCH GIAO DỊCH
+         * =====================================================
+         */
         return transactionRepository
                 .findByWalletIdOrderByCreatedAtDesc(
                         wallet.getWalletId(),
@@ -76,6 +105,9 @@ public class OceanWalletTransactionService {
      * =========================================================
      * CHI TIẾT GIAO DỊCH
      * =========================================================
+     *
+     * GET
+     * /api/wallet/transactions/{transactionId}
      */
     @Transactional(readOnly = true)
     public OceanWalletTransactionDTO getMyTransactionDetail(
@@ -83,6 +115,11 @@ public class OceanWalletTransactionService {
             Long transactionId
     ) {
 
+        /*
+         * =====================================================
+         * 1. VALIDATE TRANSACTION ID
+         * =====================================================
+         */
         if (
                 transactionId == null
                         || transactionId <= 0
@@ -92,12 +129,22 @@ public class OceanWalletTransactionService {
             );
         }
 
+        /*
+         * =====================================================
+         * 2. LẤY VÍ HIỆN TẠI
+         * =====================================================
+         */
         OceanWallet wallet =
                 oceanWalletService
                         .getWalletEntity(
                                 authId
                         );
 
+        /*
+         * =====================================================
+         * 3. TÌM GIAO DỊCH
+         * =====================================================
+         */
         OceanWalletTransaction transaction =
                 transactionRepository
                         .findById(
@@ -111,8 +158,12 @@ public class OceanWalletTransactionService {
                         );
 
         /*
+         * =====================================================
+         * 4. KIỂM TRA OWNER
+         * =====================================================
+         *
          * Không cho user đọc giao dịch
-         * của ví người khác.
+         * của ví OceanPay khác.
          */
         if (
                 transaction.getWalletId()
@@ -128,6 +179,11 @@ public class OceanWalletTransactionService {
             );
         }
 
+        /*
+         * =====================================================
+         * 5. RESPONSE
+         * =====================================================
+         */
         return toDTO(
                 transaction
         );
@@ -137,6 +193,18 @@ public class OceanWalletTransactionService {
      * =========================================================
      * ENTITY -> DTO
      * =========================================================
+     *
+     * DTO dùng chung cho:
+     *
+     * TOP_UP
+     * WITHDRAW
+     * PAYMENT
+     * REFUND
+     * RECEIVE
+     * ADJUSTMENT
+     *
+     * Các field ngân hàng có thể null
+     * nếu giao dịch không phải WITHDRAW.
      */
     private OceanWalletTransactionDTO toDTO(
             OceanWalletTransaction transaction
@@ -145,36 +213,125 @@ public class OceanWalletTransactionService {
         return OceanWalletTransactionDTO
                 .builder()
 
+                /*
+                 * =================================================
+                 * THÔNG TIN CƠ BẢN
+                 * =================================================
+                 */
                 .transactionId(
-                        transaction.getTransactionId()
+                        transaction
+                                .getTransactionId()
                 )
 
                 .transactionType(
-                        transaction.getTransactionType()
+                        transaction
+                                .getTransactionType()
                 )
 
                 .source(
-                        transaction.getSource()
+                        transaction
+                                .getSource()
                 )
 
                 .amount(
-                        transaction.getAmount()
+                        transaction
+                                .getAmount()
                 )
 
                 .status(
-                        transaction.getStatus()
+                        transaction
+                                .getStatus()
                 )
 
+                /*
+                 * =================================================
+                 * BALANCE
+                 * =================================================
+                 *
+                 * TOP_UP:
+                 * balanceBefore -> balanceAfter tăng
+                 *
+                 * WITHDRAW:
+                 * balanceBefore -> balanceAfter giảm
+                 */
+                .balanceBefore(
+                        transaction
+                                .getBalanceBefore()
+                )
+
+                .balanceAfter(
+                        transaction
+                                .getBalanceAfter()
+                )
+
+                /*
+                 * =================================================
+                 * REFERENCE
+                 * =================================================
+                 */
                 .referenceCode(
-                        transaction.getReferenceCode()
+                        transaction
+                                .getReferenceCode()
                 )
 
                 .externalTransactionId(
-                        transaction.getExternalTransactionId()
+                        transaction
+                                .getExternalTransactionId()
                 )
 
+                /*
+                 * =================================================
+                 * THÔNG TIN NGÂN HÀNG
+                 * =================================================
+                 *
+                 * Chủ yếu dùng cho WITHDRAW.
+                 *
+                 * TOP_UP / PAYMENT / REFUND
+                 * có thể null.
+                 */
+                .bankCode(
+                        transaction
+                                .getBankCode()
+                )
+
+                .bankName(
+                        transaction
+                                .getBankName()
+                )
+
+                .accountNumber(
+                        transaction
+                                .getAccountNumber()
+                )
+
+                .accountHolderName(
+                        transaction
+                                .getAccountHolderName()
+                )
+
+                /*
+                 * =================================================
+                 * DESCRIPTION
+                 * =================================================
+                 */
+                .description(
+                        transaction
+                                .getDescription()
+                )
+
+                /*
+                 * =================================================
+                 * TIME
+                 * =================================================
+                 */
                 .createdAt(
-                        transaction.getCreatedAt()
+                        transaction
+                                .getCreatedAt()
+                )
+
+                .completedAt(
+                        transaction
+                                .getCompletedAt()
                 )
 
                 .build();

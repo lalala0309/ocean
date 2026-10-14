@@ -1,0 +1,307 @@
+-- =========================================================
+-- NOTIFICATION SERVICE DATABASE
+-- Ocean Microservices
+-- =========================================================
+
+
+-- =========================================================
+-- 1. TẠO DATABASE
+-- =========================================================
+
+CREATE DATABASE IF NOT EXISTS notification_db
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+USE notification_db;
+
+
+-- =========================================================
+-- 2. TẠO BẢNG NOTIFICATIONS
+-- =========================================================
+
+CREATE TABLE IF NOT EXISTS notifications (
+
+    -- =====================================================
+    -- ID THÔNG BÁO
+    -- =====================================================
+    notification_id BIGINT NOT NULL AUTO_INCREMENT,
+
+
+    -- =====================================================
+    -- ID SỰ KIỆN
+    --
+    -- UUID do service nguồn tạo.
+    -- Dùng để chống xử lý trùng khi REST retry.
+    --
+    -- Ví dụ:
+    -- 550e8400-e29b-41d4-a716-446655440000
+    -- =====================================================
+    event_id CHAR(36) NOT NULL,
+
+
+    -- =====================================================
+    -- SERVICE PHÁT SINH SỰ KIỆN
+    --
+    -- Ví dụ:
+    -- BOOKING_SERVICE
+    -- PAYMENT_SERVICE
+    -- COMPLAINT_SERVICE
+    -- CHAT_SERVICE
+    -- SYSTEM
+    -- =====================================================
+    source_service VARCHAR(50) NOT NULL,
+
+
+    -- =====================================================
+    -- ID NGƯỜI NHẬN
+    --
+    -- Là userId của Customer từ AUTH-SERVICE.
+    --
+    -- Không tạo Foreign Key sang Auth Service
+    -- vì các microservice có database riêng.
+    -- =====================================================
+    recipient_user_id BIGINT NOT NULL,
+
+
+    -- =====================================================
+    -- LOẠI THÔNG BÁO CHI TIẾT
+    --
+    -- Ví dụ:
+    -- BOOKING_CONFIRMED
+    -- BOOKING_ON_THE_WAY
+    -- BOOKING_REMINDER_TOMORROW
+    -- WALLET_TOPUP_SUCCESS
+    -- COMPLAINT_RESOLVED
+    -- =====================================================
+    type VARCHAR(80) NOT NULL,
+
+
+    -- =====================================================
+    -- NHÓM THÔNG BÁO
+    --
+    -- BOOKING
+    -- WALLET
+    -- COMPLAINT
+    -- CHAT
+    -- SYSTEM
+    -- =====================================================
+    category VARCHAR(30) NOT NULL,
+
+
+    -- =====================================================
+    -- TIÊU ĐỀ
+    --
+    -- Ví dụ:
+    -- Nhân viên đang di chuyển
+    -- Nạp tiền thành công
+    -- =====================================================
+    title VARCHAR(150) NOT NULL,
+
+
+    -- =====================================================
+    -- NỘI DUNG THÔNG BÁO
+    -- =====================================================
+    content VARCHAR(500) NOT NULL,
+
+
+    -- =====================================================
+    -- LOẠI ĐỐI TƯỢNG LIÊN QUAN
+    --
+    -- Ví dụ:
+    -- BOOKING
+    -- WALLET_TRANSACTION
+    -- COMPLAINT
+    -- CHAT_ROOM
+    -- =====================================================
+    reference_type VARCHAR(30) DEFAULT NULL,
+
+
+    -- =====================================================
+    -- ID ĐỐI TƯỢNG LIÊN QUAN
+    --
+    -- Ví dụ:
+    -- bookingId = 123
+    -- transactionId = 57
+    -- complaintId = 25
+    -- =====================================================
+    reference_id BIGINT DEFAULT NULL,
+
+
+    -- =====================================================
+    -- MỨC ĐỘ ƯU TIÊN
+    --
+    -- NORMAL
+    -- IMPORTANT
+    -- =====================================================
+    priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL',
+
+
+    -- =====================================================
+    -- CÓ YÊU CẦU CUSTOMER THỰC HIỆN HÀNH ĐỘNG KHÔNG
+    --
+    -- FALSE:
+    -- chỉ để xem.
+    --
+    -- TRUE:
+    -- cần xác nhận hoặc xử lý.
+    -- =====================================================
+    action_required BOOLEAN NOT NULL DEFAULT FALSE,
+
+
+    -- =====================================================
+    -- LOẠI HÀNH ĐỘNG
+    --
+    -- Ví dụ:
+    -- OPEN_BOOKING
+    -- CONFIRM_ARRIVAL
+    -- CONFIRM_COMPLETION
+    -- OPEN_WALLET
+    -- OPEN_WALLET_TRANSACTION
+    -- OPEN_COMPLAINT
+    -- OPEN_CHAT
+    -- =====================================================
+    action_type VARCHAR(50) DEFAULT NULL,
+
+
+    -- =====================================================
+    -- TRẠNG THÁI HÀNH ĐỘNG
+    --
+    -- NULL      : thông báo không yêu cầu hành động
+    -- PENDING   : đang chờ Customer xử lý
+    -- COMPLETED : đã xử lý
+    -- EXPIRED   : hành động không còn hiệu lực
+    -- =====================================================
+    action_status VARCHAR(20) DEFAULT NULL,
+
+
+    -- =====================================================
+    -- DỮ LIỆU PHỤ PHỤC VỤ GIAO DIỆN
+    --
+    -- Ví dụ Booking:
+    -- {
+    --   "bookingCode": "BK000123",
+    --   "serviceName": "Vệ sinh máy lạnh",
+    --   "staffName": "Nguyễn Văn A"
+    -- }
+    --
+    -- Không lưu toàn bộ Booking/Payment vào đây.
+    -- =====================================================
+    metadata JSON DEFAULT NULL,
+
+
+    -- =====================================================
+    -- TRẠNG THÁI ĐÃ ĐỌC
+    -- =====================================================
+    is_read BOOLEAN NOT NULL DEFAULT FALSE,
+
+
+    -- =====================================================
+    -- THỜI ĐIỂM CUSTOMER ĐỌC
+    -- =====================================================
+    read_at DATETIME(6) DEFAULT NULL,
+
+
+    -- =====================================================
+    -- THỜI ĐIỂM SỰ KIỆN NGHIỆP VỤ THỰC SỰ XẢY RA
+    --
+    -- Ví dụ Staff bắt đầu di chuyển lúc 14:00
+    -- thì event_occurred_at = 14:00
+    -- =====================================================
+    event_occurred_at DATETIME(6) NOT NULL,
+
+
+    -- =====================================================
+    -- THỜI ĐIỂM NOTIFICATION SERVICE LƯU THÔNG BÁO
+    -- =====================================================
+    created_at DATETIME(6)
+        NOT NULL
+        DEFAULT CURRENT_TIMESTAMP(6),
+
+
+    -- =====================================================
+    -- PRIMARY KEY
+    -- =====================================================
+    PRIMARY KEY (notification_id),
+
+
+    -- =====================================================
+    -- CHỐNG TẠO THÔNG BÁO TRÙNG
+    --
+    -- Cùng một event không được tạo 2 thông báo
+    -- cho cùng một người nhận.
+    -- =====================================================
+    CONSTRAINT uk_notifications_event_recipient
+        UNIQUE (
+            event_id,
+            recipient_user_id
+        ),
+
+
+    -- =====================================================
+    -- INDEX:
+    -- lấy danh sách thông báo của Customer
+    -- mới nhất -> cũ nhất
+    -- =====================================================
+    INDEX idx_notifications_user_created (
+        recipient_user_id,
+        created_at
+    ),
+
+
+    -- =====================================================
+    -- INDEX:
+    -- lấy / đếm thông báo chưa đọc
+    -- =====================================================
+    INDEX idx_notifications_user_unread (
+        recipient_user_id,
+        is_read,
+        created_at
+    ),
+
+
+    -- =====================================================
+    -- INDEX:
+    -- lọc thông báo theo category
+    --
+    -- BOOKING / WALLET / COMPLAINT...
+    -- =====================================================
+    INDEX idx_notifications_user_category (
+        recipient_user_id,
+        category,
+        created_at
+    ),
+
+
+    -- =====================================================
+    -- INDEX:
+    -- tìm notification theo đối tượng nghiệp vụ
+    --
+    -- Ví dụ tất cả notification của BOOKING 123
+    -- =====================================================
+    INDEX idx_notifications_reference (
+        reference_type,
+        reference_id
+    ),
+
+
+    -- =====================================================
+    -- INDEX:
+    -- tìm theo loại notification
+    -- =====================================================
+    INDEX idx_notifications_type (
+        type
+    )
+
+)
+ENGINE = InnoDB
+DEFAULT CHARACTER SET = utf8mb4
+COLLATE = utf8mb4_unicode_ci;
+
+
+-- =========================================================
+-- 3. KIỂM TRA BẢNG SAU KHI TẠO
+-- =========================================================
+
+SHOW TABLES;
+
+DESCRIBE notifications;

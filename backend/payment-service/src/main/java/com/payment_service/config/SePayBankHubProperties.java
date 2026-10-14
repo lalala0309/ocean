@@ -9,7 +9,9 @@ import lombok.Setter;
 @Getter
 @Setter
 @Component
-@ConfigurationProperties(prefix = "sepay.bankhub")
+@ConfigurationProperties(
+        prefix = "sepay.bankhub"
+)
 public class SePayBankHubProperties {
 
     private String baseUrl;

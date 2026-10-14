@@ -16,7 +16,6 @@ import com.payment_service.dto.SePayCreateCompanyRequestDTO;
 import com.payment_service.dto.SePayCreateCompanyResponseDTO;
 import com.payment_service.dto.SePayLinkTokenRequestDTO;
 import com.payment_service.dto.SePayLinkTokenResponseDTO;
-
 @Component
 public class SePayBankHubClient {
 
@@ -203,4 +202,5 @@ public class SePayBankHubClient {
             );
         }
     }
+
 }

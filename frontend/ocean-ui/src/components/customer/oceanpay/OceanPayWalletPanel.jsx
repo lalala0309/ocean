@@ -37,6 +37,7 @@ import {
     normalizeOceanPayTransactions,
 } from "../../../api/OceanPayApi";
 
+
 export default function OceanPayWalletPanel({
     userData,
     token: tokenProp,
@@ -50,6 +51,7 @@ export default function OceanPayWalletPanel({
     const token =
         tokenProp ||
         getOceanPayToken();
+
 
     /*
      * =========================================================
@@ -92,6 +94,7 @@ export default function OceanPayWalletPanel({
         setShowBalance,
     ] = useState(true);
 
+
     /*
      * =========================================================
      * MODAL STATE
@@ -128,19 +131,22 @@ export default function OceanPayWalletPanel({
         setSelectedTransactionId,
     ] = useState(null);
 
+
     /*
      * Transaction PENDING muốn mở lại.
      *
      * null:
-     * mở luồng nạp mới.
+     * -> mở luồng nạp mới.
      *
      * có object:
-     * mở lại QR / giao dịch cũ.
+     * -> mở lại giao dịch PENDING cũ.
      */
+
     const [
         resumeTopUp,
         setResumeTopUp,
     ] = useState(null);
+
 
     /*
      * =========================================================
@@ -196,6 +202,7 @@ export default function OceanPayWalletPanel({
                 token,
             ]
         );
+
 
     /*
      * =========================================================
@@ -273,6 +280,7 @@ export default function OceanPayWalletPanel({
             ]
         );
 
+
     /*
      * =========================================================
      * LOAD PENDING TOP UP
@@ -327,9 +335,20 @@ export default function OceanPayWalletPanel({
             ]
         );
 
+
     /*
      * =========================================================
      * LOAD WALLET
+     * =========================================================
+     *
+     * Chỉ dùng khi:
+     *
+     * - lần đầu mở trang
+     * - kích hoạt ví
+     * - reload toàn bộ dữ liệu
+     *
+     * KHÔNG dùng khi top-up SUCCESS,
+     * vì hàm này setLoading(true) sẽ làm modal bị unmount.
      * =========================================================
      */
 
@@ -448,6 +467,94 @@ export default function OceanPayWalletPanel({
             ]
         );
 
+
+    /*
+     * =========================================================
+     * REFRESH SAU KHI TOP UP THÀNH CÔNG
+     * =========================================================
+     *
+     * CỰC KỲ QUAN TRỌNG:
+     *
+     * Hàm này KHÔNG setLoading(true).
+     *
+     * Vì nếu setLoading(true):
+     *
+     * OceanPayWalletPanel
+     * -> return loading screen
+     * -> OceanPayTopupModal bị unmount
+     * -> màn hình SUCCESS biến mất.
+     *
+     * Hàm này chỉ cập nhật âm thầm:
+     *
+     * - balance
+     * - bank accounts
+     * - recent transactions
+     * - clear pending
+     *
+     * Modal vẫn giữ nguyên.
+     * =========================================================
+     */
+
+    const refreshWalletAfterTopUp =
+        useCallback(
+            async () => {
+                if (
+                    !token
+                ) {
+                    return;
+                }
+
+                try {
+                    /*
+                     * Không setLoading(true)
+                     */
+                    const data =
+                        await getMyOceanWallet(
+                            token
+                        );
+
+                    setWallet(
+                        data
+                    );
+
+                    /*
+                     * Transaction vừa SUCCESS
+                     * nên không còn pending.
+                     */
+                    setPendingTopUp(
+                        null
+                    );
+
+                    /*
+                     * Refresh các phần phía sau modal.
+                     */
+                    await Promise.all([
+                        loadBankAccounts(),
+                        loadRecentTransactions(),
+                    ]);
+                } catch (
+                    err
+                ) {
+                    /*
+                     * Không đóng modal nếu refresh phụ thất bại.
+                     *
+                     * Transaction đã thành công rồi,
+                     * nên chỉ log lỗi.
+                     */
+                    console.error(
+                        "Không thể làm mới OceanPay sau khi nạp tiền:",
+                        err
+                    );
+                }
+            },
+            [
+                token,
+                loadBankAccounts,
+                loadRecentTransactions,
+            ]
+        );
+
+
     /*
      * =========================================================
      * FIRST LOAD
@@ -459,6 +566,7 @@ export default function OceanPayWalletPanel({
     }, [
         loadWallet,
     ]);
+
 
     /*
      * =========================================================
@@ -485,6 +593,7 @@ export default function OceanPayWalletPanel({
         bankAccounts[0] ||
         null;
 
+
     /*
      * =========================================================
      * TOP UP
@@ -504,7 +613,7 @@ export default function OceanPayWalletPanel({
             }
 
             /*
-             * Nạp tiền từ đầu.
+             * Nạp tiền mới.
              */
             setResumeTopUp(
                 null
@@ -514,6 +623,7 @@ export default function OceanPayWalletPanel({
                 true
             );
         };
+
 
     /*
      * =========================================================
@@ -538,6 +648,7 @@ export default function OceanPayWalletPanel({
                 true
             );
         };
+
 
     /*
      * =========================================================
@@ -573,6 +684,7 @@ export default function OceanPayWalletPanel({
             );
         };
 
+
     /*
      * =========================================================
      * BANK
@@ -596,6 +708,7 @@ export default function OceanPayWalletPanel({
             );
         };
 
+
     /*
      * =========================================================
      * TRANSACTIONS
@@ -613,6 +726,7 @@ export default function OceanPayWalletPanel({
             );
         };
 
+
     const handleOpenTransaction =
         (
             transactionId
@@ -626,6 +740,7 @@ export default function OceanPayWalletPanel({
             );
         };
 
+
     const handleCloseTransactions =
         () => {
             setTransactionsOpen(
@@ -636,6 +751,7 @@ export default function OceanPayWalletPanel({
                 null
             );
         };
+
 
     /*
      * =========================================================
@@ -661,6 +777,7 @@ export default function OceanPayWalletPanel({
                 "
             >
                 <div className="text-center">
+
                     <Loader2
                         size={22}
                         className="
@@ -670,13 +787,22 @@ export default function OceanPayWalletPanel({
                         "
                     />
 
-                    <p className="mt-3 text-[8.5px] font-semibold text-[#587C8D]/60">
+                    <p
+                        className="
+                            mt-3
+                            text-[8.5px]
+                            font-semibold
+                            text-[#587C8D]/60
+                        "
+                    >
                         Đang tải OceanPay...
                     </p>
+
                 </div>
             </div>
         );
     }
+
 
     /*
      * =========================================================
@@ -701,9 +827,16 @@ export default function OceanPayWalletPanel({
                     shadow-[0_5px_22px_rgba(47,65,109,0.05)]
                 "
             >
-                <p className="text-[9px] font-semibold text-red-500">
+                <p
+                    className="
+                        text-[9px]
+                        font-semibold
+                        text-red-500
+                    "
+                >
                     {error}
                 </p>
+
 
                 <button
                     type="button"
@@ -732,9 +865,11 @@ export default function OceanPayWalletPanel({
 
                     Thử lại
                 </button>
+
             </div>
         );
     }
+
 
     /*
      * =========================================================
@@ -763,7 +898,7 @@ export default function OceanPayWalletPanel({
                                 Number(
                                     wallet
                                         ?.balance ||
-                                        0
+                                    0
                                 )
                             }
                             showBalance={
@@ -785,6 +920,7 @@ export default function OceanPayWalletPanel({
                             }
                         />
 
+
                         {!activated && (
                             <OceanPayNotActivated
                                 onActivate={() =>
@@ -794,6 +930,7 @@ export default function OceanPayWalletPanel({
                                 }
                             />
                         )}
+
 
                         {activated && (
                             <>
@@ -808,6 +945,7 @@ export default function OceanPayWalletPanel({
                                         handleManageBank
                                     }
                                 />
+
 
                                 {pendingTopUp && (
                                     <OceanPayPendingTopUpSection
@@ -825,6 +963,7 @@ export default function OceanPayWalletPanel({
                             </>
                         )}
 
+
                         <OceanPayRecentTransactions
                             transactions={
                                 recentTransactions
@@ -836,6 +975,7 @@ export default function OceanPayWalletPanel({
                                 handleViewAllTransactions
                             }
                         />
+
                     </>
                 ) : (
                     <OceanPayLockedWallet
@@ -847,7 +987,10 @@ export default function OceanPayWalletPanel({
                 )}
             </div>
 
-            {/* ACTIVATION */}
+
+            {/* =====================================================
+                ACTIVATION
+            ====================================================== */}
 
             <OceanPayActivationModal
                 open={
@@ -875,7 +1018,10 @@ export default function OceanPayWalletPanel({
                 }
             />
 
-            {/* BANK */}
+
+            {/* =====================================================
+                BANK
+            ====================================================== */}
 
             <OceanPayBankModal
                 open={
@@ -902,7 +1048,10 @@ export default function OceanPayWalletPanel({
                 }}
             />
 
-            {/* TOP UP */}
+
+            {/* =====================================================
+                TOP UP
+            ====================================================== */}
 
             <OceanPayTopupModal
                 open={
@@ -914,6 +1063,19 @@ export default function OceanPayWalletPanel({
                 resumeTransaction={
                     resumeTopUp
                 }
+
+                /*
+                 * =================================================
+                 * USER CHỦ ĐỘNG ĐÓNG
+                 * =================================================
+                 *
+                 * Chỉ chạy khi người dùng:
+                 *
+                 * - bấm X
+                 * - hoặc đóng modal ở màn chưa SUCCESS
+                 *
+                 * SUCCESS screen đã khóa backdrop + ESC.
+                 */
                 onClose={
                     async () => {
                         setTopupOpen(
@@ -925,31 +1087,37 @@ export default function OceanPayWalletPanel({
                         );
 
                         /*
-                         * Nếu user chỉ đóng QR,
-                         * backend vẫn PENDING.
+                         * Nếu transaction vẫn PENDING,
+                         * lấy lại để card pending hiện.
                          *
-                         * Load lại để card hiện ra.
+                         * Nếu vừa SUCCESS,
+                         * backend sẽ trả null.
                          */
                         await loadPendingTopUp();
                     }
                 }
+
+                /*
+                 * =================================================
+                 * TOP UP SUCCESS
+                 * =================================================
+                 *
+                 * TUYỆT ĐỐI KHÔNG:
+                 *
+                 * setTopupOpen(false)
+                 * loadWallet()
+                 *
+                 * Vì loadWallet() bật loading=true,
+                 * khiến modal bị unmount.
+                 *
+                 * Chỉ refresh dữ liệu âm thầm.
+                 */
                 onSuccess={
                     async () => {
-                        /*
-                         * loadWallet đã load luôn:
-                         *
-                         * balance
-                         * bank
-                         * recent
-                         * pending
-                         */
-                        await loadWallet();
-
-                        setPendingTopUp(
-                            null
-                        );
+                        await refreshWalletAfterTopUp();
                     }
                 }
+
                 onManageBank={() => {
                     setTopupOpen(
                         false
@@ -965,7 +1133,10 @@ export default function OceanPayWalletPanel({
                 }}
             />
 
-            {/* WITHDRAW */}
+
+            {/* =====================================================
+                WITHDRAW
+            ====================================================== */}
 
             <OceanPayWithdrawModal
                 open={
@@ -973,8 +1144,9 @@ export default function OceanPayWalletPanel({
                 }
                 balance={
                     Number(
-                        wallet?.balance ||
-                            0
+                        wallet
+                            ?.balance ||
+                        0
                     )
                 }
                 initialScreen="WITHDRAW"
@@ -985,7 +1157,10 @@ export default function OceanPayWalletPanel({
                 }}
             />
 
-            {/* HISTORY */}
+
+            {/* =====================================================
+                HISTORY
+            ====================================================== */}
 
             <OceanPayTransactionsModal
                 open={
@@ -1001,6 +1176,7 @@ export default function OceanPayWalletPanel({
                     handleCloseTransactions
                 }
             />
+
         </>
     );
 }

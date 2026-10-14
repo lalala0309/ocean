@@ -62,7 +62,8 @@ public class SecurityConfig {
                                 "/api/payments/webhook/sepay/outgoing-test",
                                 "/api/wallet/banks/webhook/**",
                                 "/api/wallet/banks/webhook/**",
-                                "/api/wallet/top-up/webhook/**"
+                                "/api/wallet/top-up/webhook/**",
+                                "/api/wallet/withdraw/webhook/**"
                         ).permitAll()
 
                         // Cho phép request preflight CORS.

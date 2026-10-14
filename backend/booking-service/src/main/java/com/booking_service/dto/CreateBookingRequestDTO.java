@@ -1,3 +1,4 @@
+
 package com.booking_service.dto;
 
 import java.math.BigDecimal;
@@ -8,11 +9,19 @@ import lombok.Data;
 @Data
 public class CreateBookingRequestDTO {
 
+    // =========================================
+    // KHÁCH HÀNG
+    // =========================================
+
     private Long customerId;
 
     private String customerName;
 
     private String customerPhone;
+
+    // =========================================
+    // PROVIDER - SERVICE - PACKAGE
+    // =========================================
 
     private Long providerId;
 
@@ -24,13 +33,43 @@ public class CreateBookingRequestDTO {
 
     private String packageName;
 
+    private String serviceCategoryName;
+
+    private Integer durationMinutes;
+
+    // =========================================
+    // THỜI GIAN THỰC HIỆN
+    // =========================================
+
     private LocalDateTime scheduledTime;
 
+    // =========================================
+    // ĐỊA CHỈ THỰC HIỆN
+    // =========================================
+
+    // Vĩ độ khách đã xác nhận trên bản đồ
     private Double latitude;
 
+    // Kinh độ khách đã xác nhận trên bản đồ
     private Double longitude;
 
+    // Địa chỉ dạng chữ, ví dụ:
+    // "123 Đường ABC, Phường XYZ, Cần Thơ"
+    private String serviceAddress;
+
+    // Hướng dẫn tìm nhà, ví dụ:
+    // "Hẻm bên cạnh nhà thuốc, tầng 2"
+    private String addressNote;
+
+    // =========================================
+    // GHI CHÚ DỊCH VỤ
+    // =========================================
+
     private String note;
+
+    // =========================================
+    // GIÁ DỊCH VỤ
+    // =========================================
 
     private BigDecimal basePrice;
 
@@ -50,9 +89,18 @@ public class CreateBookingRequestDTO {
 
     private BigDecimal totalPrice;
 
+    // =========================================
+    // THANH TOÁN
+    // =========================================
+
     private String paymentMethod;
+    // =========================================
+    // XÁC NHẬN ĐIỀU KHOẢN ĐẶT DỊCH VỤ
+    // =========================================
 
-    private String serviceCategoryName;
+    // Khách đã tích đồng ý trên giao diện
+    private Boolean termsAccepted;
 
-    private Integer durationMinutes;
+    // Phiên bản điều khoản khách đã xem
+    private String termsVersion;
 }

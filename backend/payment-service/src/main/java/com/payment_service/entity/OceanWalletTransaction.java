@@ -18,6 +18,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -51,13 +52,24 @@ import lombok.Setter;
 @Builder
 public class OceanWalletTransaction {
 
+    /*
+     * =========================================================
+     * ID
+     * =========================================================
+     */
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    @Column(name = "transaction_id")
+    @GeneratedValue(
+            strategy = GenerationType.IDENTITY
+    )
+    @Column(
+            name = "transaction_id"
+    )
     private Long transactionId;
 
-    /**
-     * Ví thực hiện giao dịch.
+    /*
+     * =========================================================
+     * WALLET
+     * =========================================================
      */
     @Column(
             name = "wallet_id",
@@ -65,11 +77,21 @@ public class OceanWalletTransaction {
     )
     private Long walletId;
 
-    /**
-     * Loại giao dịch:
-     * TOP_UP, WITHDRAW, REFUND,...
+    /*
+     * =========================================================
+     * LOẠI GIAO DỊCH
+     * =========================================================
+     *
+     * TOP_UP
+     * WITHDRAW
+     * PAYMENT
+     * REFUND
+     * RECEIVE
+     * ADJUSTMENT
      */
-    @Enumerated(EnumType.STRING)
+    @Enumerated(
+            EnumType.STRING
+    )
     @Column(
             name = "transaction_type",
             nullable = false,
@@ -77,10 +99,14 @@ public class OceanWalletTransaction {
     )
     private WalletTransactionType transactionType;
 
-    /**
-     * Nguồn phát sinh giao dịch.
+    /*
+     * =========================================================
+     * NGUỒN GIAO DỊCH
+     * =========================================================
      */
-    @Enumerated(EnumType.STRING)
+    @Enumerated(
+            EnumType.STRING
+    )
     @Column(
             name = "source",
             nullable = false,
@@ -88,10 +114,14 @@ public class OceanWalletTransaction {
     )
     private WalletTransactionSource source;
 
-    /**
-     * Trạng thái giao dịch.
+    /*
+     * =========================================================
+     * TRẠNG THÁI
+     * =========================================================
      */
-    @Enumerated(EnumType.STRING)
+    @Enumerated(
+            EnumType.STRING
+    )
     @Column(
             name = "status",
             nullable = false,
@@ -99,8 +129,10 @@ public class OceanWalletTransaction {
     )
     private WalletTransactionStatus status;
 
-    /**
-     * Số tiền giao dịch.
+    /*
+     * =========================================================
+     * SỐ TIỀN
+     * =========================================================
      */
     @Column(
             name = "amount",
@@ -110,8 +142,10 @@ public class OceanWalletTransaction {
     )
     private BigDecimal amount;
 
-    /**
-     * Số dư trước khi giao dịch.
+    /*
+     * =========================================================
+     * BALANCE TRƯỚC GIAO DỊCH
+     * =========================================================
      */
     @Column(
             name = "balance_before",
@@ -120,8 +154,10 @@ public class OceanWalletTransaction {
     )
     private BigDecimal balanceBefore;
 
-    /**
-     * Số dư sau giao dịch.
+    /*
+     * =========================================================
+     * BALANCE SAU GIAO DỊCH
+     * =========================================================
      */
     @Column(
             name = "balance_after",
@@ -130,8 +166,18 @@ public class OceanWalletTransaction {
     )
     private BigDecimal balanceAfter;
 
-    /**
-     * Mã tham chiếu do Ocean tạo.
+    /*
+     * =========================================================
+     * REFERENCE CODE
+     * =========================================================
+     *
+     * Ví dụ:
+     *
+     * TOP UP:
+     * OTPA1E06A7196
+     *
+     * WITHDRAW:
+     * OWD7A45BC123A
      */
     @Column(
             name = "reference_code",
@@ -139,11 +185,14 @@ public class OceanWalletTransaction {
     )
     private String referenceCode;
 
-    /**
-     * ID giao dịch bên hệ thống ngoài,
-     * ví dụ transaction_id của SePay.
+    /*
+     * =========================================================
+     * EXTERNAL TRANSACTION ID
+     * =========================================================
      *
-     * UNIQUE để chống IPN bị xử lý hai lần.
+     * ID giao dịch bên hệ thống ngoài.
+     *
+     * UNIQUE để chống xử lý webhook/IPN trùng.
      */
     @Column(
             name = "external_transaction_id",
@@ -151,29 +200,97 @@ public class OceanWalletTransaction {
     )
     private String externalTransactionId;
 
+    /*
+     * =========================================================
+     * SNAPSHOT TÀI KHOẢN NGÂN HÀNG
+     * =========================================================
+     *
+     * Chủ yếu dùng cho WITHDRAW.
+     *
+     * Không chỉ lưu bankAccountId vì sau này user có thể
+     * hủy liên kết ngân hàng nhưng lịch sử giao dịch
+     * vẫn phải hiển thị đúng thông tin lúc giao dịch xảy ra.
+     */
+
+    @Column(
+            name = "bank_account_id"
+    )
+    private Long bankAccountId;
+
+    @Column(
+            name = "bank_code",
+            length = 50
+    )
+    private String bankCode;
+
+    @Column(
+            name = "bank_name",
+            length = 150
+    )
+    private String bankName;
+
+    @Column(
+            name = "account_number",
+            length = 50
+    )
+    private String accountNumber;
+
+    @Column(
+            name = "account_holder_name",
+            length = 150
+    )
+    private String accountHolderName;
+
+    /*
+     * =========================================================
+     * DESCRIPTION
+     * =========================================================
+     */
     @Column(
             name = "description",
             length = 500
     )
     private String description;
 
+    /*
+     * =========================================================
+     * CREATED AT
+     * =========================================================
+     */
     @Column(
             name = "created_at",
             nullable = false
     )
     private LocalDateTime createdAt;
 
+    /*
+     * =========================================================
+     * COMPLETED AT
+     * =========================================================
+     */
     @Column(
             name = "completed_at"
     )
     private LocalDateTime completedAt;
 
+    /*
+     * =========================================================
+     * PRE PERSIST
+     * =========================================================
+     */
     @PrePersist
     public void onCreate() {
 
-        if (createdAt == null) {
+        if (
+                createdAt == null
+        ) {
             createdAt =
                     LocalDateTime.now();
         }
     }
+    @Column(
+        name = "bank_account_xid",
+        length = 100
+        )
+        private String bankAccountXid;
 }

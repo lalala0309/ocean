@@ -1,3 +1,4 @@
+
 package com.booking_service.dto;
 
 import java.math.BigDecimal;
@@ -16,35 +17,51 @@ public class BookingDetailResponse {
     private String status;
     private String paymentStatus;
     private String paymentMethod;
+
     private LocalDateTime scheduledTime;
+
+    // =========================================
+    // ĐỊA CHỈ THỰC HIỆN - MỚI
+    // =========================================
+
+    private String serviceAddress;
+    private String addressNote;
+
+    private Double customerLatitude;
+    private Double customerLongitude;
+
+    // =========================================
+    // GHI CHÚ VÀ GIÁ
+    // =========================================
 
     private String note;
 
     private BigDecimal basePrice;
 
     private Boolean hasDiscount;
-
     private String discountScope;
-
     private String discountType;
 
     private BigDecimal discountValue;
-
     private BigDecimal discountAmount;
 
     private BigDecimal finalPrice;
-
     private BigDecimal extraFee;
-
     private BigDecimal totalPrice;
 
-    // Provider
+    // =========================================
+    // PROVIDER
+    // =========================================
+
     private Long providerId;
     private String providerName;
     private String providerAvatar;
     private String providerPhone;
 
-    // Service
+    // =========================================
+    // SERVICE
+    // =========================================
+
     private Long serviceId;
     private String serviceName;
     private String serviceImage;
@@ -59,44 +76,69 @@ public class BookingDetailResponse {
 
     private List<ServiceImageDTO> serviceImages;
 
-    // Package
+    // =========================================
+    // PACKAGE
+    // =========================================
+
     private Long packageId;
     private String packageName;
     private Integer durationMinutes;
 
-    // Customer
+    // =========================================
+    // KHÁCH HÀNG
+    // =========================================
+
     private Long customerId;
     private String customerName;
     private String customerPhone;
+
     private LocalDateTime createdAt;
     private LocalDateTime completedAt;
 
+    // =========================================
+    // NHÂN VIÊN
+    // =========================================
+
     private Long employeeId;
     private Long staffUserId;
+
     private String staffName;
     private String staffPhone;
     private String staffAvatar;
-    private String completionImageUrl;
 
+    // =========================================
+    // NGHIỆM THU
+    // =========================================
+
+    private String completionImageUrl;
     private List<String> proofImageUrls;
 
-    // Complaint
+    // =========================================
+    // KHIẾU NẠI
+    // =========================================
+
     private Boolean hasComplaint;
     private Long complaintId;
 
-    // booking arrival
+    // =========================================
+    // XÁC NHẬN ĐÃ ĐẾN
+    // =========================================
+
     private LocalDateTime arrivalReportedAt;
     private LocalDateTime arrivalWaitingDeadline;
 
     private Double arrivalLatitude;
     private Double arrivalLongitude;
+
     private Double arrivalDistanceMeters;
     private Double arrivalGpsAccuracyMeters;
 
     private Boolean customerMetConfirmed;
     private Boolean staffReportedNotMet;
+
     private LocalDateTime customerMetConfirmedAt;
     private LocalDateTime staffReportedNotMetAt;
+
     private LocalDateTime serviceStartedAt;
 
     private String noShowResult;
@@ -109,8 +151,13 @@ public class BookingDetailResponse {
     private Boolean customerCancelConfirmed;
     private LocalDateTime customerCancelConfirmedAt;
 
+    // =========================================
+    // ĐIỂM UY TÍN
+    // =========================================
+
     private Integer customerReputationScore;
     private Boolean customerCodAllowed;
+
     private Boolean customerBookingBlocked;
     private LocalDateTime customerBookingBlockedUntil;
 }
