@@ -20,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.booking_service.client.AuthReputationClient;
 import com.booking_service.client.ComplaintClient;
@@ -51,10 +52,13 @@ import com.booking_service.entity.BookingProofImage;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.PaymentStatus;
 import com.booking_service.entity.ReputationAction;
+import com.booking_service.entity.BookingType;
+import com.booking_service.entity.ProviderScheduleLock;
 import com.booking_service.repository.BookingArrivalRepository;
 import com.booking_service.repository.BookingAssignmentRepository;
 import com.booking_service.repository.BookingProofImageRepository;
 import com.booking_service.repository.BookingRepository;
+import com.booking_service.repository.ProviderScheduleLockRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -74,6 +78,7 @@ public class BookingService {
     private final BookingRepository bookingRepository;
     private final GeometryFactory geometryFactory;
     private final BookingAssignmentRepository bookingAssignmentRepository;
+    private final ProviderScheduleLockRepository providerScheduleLockRepository;
     private final BookingProofImageRepository bookingProofImageRepository;
     private final BookingArrivalRepository bookingArrivalRepository;
 
@@ -117,6 +122,53 @@ public class BookingService {
                             + "để sử dụng thanh toán khi hoàn thành.");
         }
 
+        // Kiểm tra lịch hoạt động khi khách đặt lịch trước
+        BookingType bookingType = request.getBookingType() != null
+                ? request.getBookingType()
+                : BookingType.INSTANT;
+
+        if (bookingType == BookingType.SCHEDULED) {
+
+        if (request.getScheduledTime() == null
+                || request.getDurationMinutes() == null
+                || request.getDurationMinutes() <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Thời gian đặt lịch không hợp lệ");
+        }
+
+        ProviderProfileResponseDTO provider =
+                providerClient.getProvider(request.getProviderId());
+
+        if (provider == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy nhà cung cấp");
+        }
+
+        if (!"ACTIVE".equalsIgnoreCase(provider.getStatus())
+                || !Boolean.TRUE.equals(provider.getIsOpen())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Nhà cung cấp đang tạm ngừng nhận đơn");
+        }
+
+        if ("ORGANIZATION".equalsIgnoreCase(provider.getProviderType())) {
+
+                Boolean available = providerClient.checkScheduledAvailability(
+                        provider.getUserId(),
+                        request.getScheduledTime().toString(),
+                        request.getDurationMinutes()
+                );
+
+                if (!Boolean.TRUE.equals(available)) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Thời gian đặt lịch nằm ngoài lịch hoạt động của nhà cung cấp");
+                }
+        }
+        }
+
         Point customerLocation = geometryFactory.createPoint(
                 new Coordinate(
                         request.getLongitude(),
@@ -129,6 +181,10 @@ public class BookingService {
                 .customerName(request.getCustomerName())
                 .customerPhone(request.getCustomerPhone())
                 .providerId(request.getProviderId())
+                .bookingType(
+                        request.getBookingType() != null
+                                ? request.getBookingType()
+                                : BookingType.INSTANT)
                 .serviceId(request.getServiceId())
                 .packageId(request.getPackageId())
                 .serviceName(request.getServiceName())
@@ -309,22 +365,50 @@ public class BookingService {
         Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new RuntimeException("Chỉ có thể xác nhận đơn đang chờ");
+                throw new RuntimeException(
+                        "Chỉ có thể xác nhận đơn đang chờ");
         }
 
-        boolean hasActiveBooking = bookingRepository.existsByProviderIdAndStatusIn(
-                booking.getProviderId(),
-                List.of(
-                        BookingStatus.CONFIRMED,
-                        BookingStatus.ON_THE_WAY,
-                        BookingStatus.ARRIVAL_CONFIRMING,
-                        BookingStatus.ARRIVED,
-                        BookingStatus.IN_PROGRESS,
-                        BookingStatus.COMPLETION_CONFIRMING));
+        boolean isScheduled =
+                booking.getBookingType() == BookingType.SCHEDULED;
 
-        if (hasActiveBooking) {
-            throw new RuntimeException(
-                    "Bạn đang có đơn đang thực hiện, không thể nhận thêm đơn mới");
+        if (!isScheduled) {
+
+                // Giữ nguyên kiểm tra đơn đang hoạt động cho Đặt ngay
+                boolean hasActiveBooking =
+                        bookingRepository.existsByProviderIdAndStatusIn(
+                                booking.getProviderId(),
+                                List.of(
+                                        BookingStatus.CONFIRMED,
+                                        BookingStatus.ON_THE_WAY,
+                                        BookingStatus.ARRIVAL_CONFIRMING,
+                                        BookingStatus.ARRIVED,
+                                        BookingStatus.IN_PROGRESS,
+                                        BookingStatus.COMPLETION_CONFIRMING
+                                )
+                        );
+
+                if (hasActiveBooking) {
+                throw new RuntimeException(
+                        "Bạn đang có đơn đang thực hiện, không thể nhận thêm đơn mới");
+                }
+
+        } else {
+
+                // Đặt lịch trước: không chặn vì Provider đang bận hiện tại
+                if (booking.getScheduledTime() == null
+                        || booking.getDurationMinutes() == null
+                        || booking.getDurationMinutes() <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Thời gian đặt lịch không hợp lệ");
+                }
+
+                if (!booking.getScheduledTime().isAfter(LocalDateTime.now())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Thời gian đặt lịch đã qua");
+                }
         }
 
         booking.setStatus(BookingStatus.CONFIRMED);
@@ -384,47 +468,158 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
+    private void lockProviderSchedule(Long providerId) {
+
+        if (providerId == null) {
+                throw new IllegalArgumentException(
+                        "Provider ID không được để trống");
+        }
+
+        // Tự tạo dòng khóa nếu Provider chưa có
+        providerScheduleLockRepository.ensureProviderLockExists(providerId);
+
+        // Khóa dòng Provider cho đến khi transaction kết thúc
+        ProviderScheduleLock lock = providerScheduleLockRepository
+                .findByProviderIdForUpdate(providerId)
+                .orElseThrow(() ->
+                        new IllegalStateException(
+                                "Không thể khóa lịch của nhà cung cấp"));
+    }
+    
+
     /**
      * Provider phân công nhân viên và bắt đầu xử lý booking
      * Status: PENDING/CONFIRMED -> ON_THE_WAY
      **/
+    @Transactional
     public Booking assignStaff(
                 Long bookingId,
                 AssignStaffRequestDTO request) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
-        if (booking.getStatus() != BookingStatus.PENDING
-                && booking.getStatus() != BookingStatus.CONFIRMED) {
-                throw new RuntimeException(
-                        "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+        // Khóa lịch Provider trước khi kiểm tra phân công
+        lockProviderSchedule(booking.getProviderId());
+
+        // Đọc lại Booking với khóa ghi
+        booking = bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() ->
+                        new RuntimeException("Không tìm thấy booking"));
+
+        // Không cho phân công lặp lại một Booking
+        if (!bookingAssignmentRepository
+                .findByBooking_BookingId(bookingId).isEmpty()) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Đơn hàng đã được phân công nhân viên");
         }
 
-        EmployeeAssignmentStatusDTO employeeStatus =
-                providerClient.getEmployeeAssignmentStatus(
-                        booking.getProviderId(),
-                        request.getEmployeeId());
+        boolean isScheduled =
+                booking.getBookingType() == BookingType.SCHEDULED;
 
-        if (!Boolean.TRUE.equals(employeeStatus.getAssignable())) {
+        if (isScheduled) {
+
+                // Đặt lịch trước phải được xác nhận trước khi phân công
+                if (booking.getStatus() != BookingStatus.PENDING
+                        && booking.getStatus() != BookingStatus.CONFIRMED) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+                }
+
+                if (booking.getScheduledTime() == null
+                        || booking.getDurationMinutes() == null
+                        || booking.getDurationMinutes() <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Thời gian đặt lịch không hợp lệ");
+                }
+
+                LocalDateTime startTime = booking.getScheduledTime();
+                LocalDateTime endTime =
+                        startTime.plusMinutes(booking.getDurationMinutes());
+
+                // Kiểm tra nhân viên còn hoạt động và không nghỉ phép
+                // tại đúng thời gian khách đặt
+                EmployeeAssignmentStatusDTO employeeStatus =
+                        providerClient.getEmployeeScheduledAvailability(
+                                booking.getProviderId(),
+                                request.getEmployeeId(),
+                                startTime.toString(),
+                                booking.getDurationMinutes());
+
+                if (employeeStatus == null
+                        || !Boolean.TRUE.equals(employeeStatus.getAssignable())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Nhân viên không khả dụng tại thời gian khách đặt");
+                }
+
+                List<BookingStatus> activeStatuses = List.of(
+                        BookingStatus.CONFIRMED,
+                        BookingStatus.ON_THE_WAY,
+                        BookingStatus.ARRIVAL_CONFIRMING,
+                        BookingStatus.ARRIVED,
+                        BookingStatus.IN_PROGRESS,
+                        BookingStatus.COMPLETION_CONFIRMING
+                );
+
+                // Kiểm tra Booking đã phân công trùng khoảng thời gian
+                Long conflictCount =
+                        bookingAssignmentRepository.existsOverlappingAssignedBooking(
+                                request.getEmployeeId(),
+                                startTime,
+                                endTime,
+                                activeStatuses.stream()
+                                        .map(Enum::name)
+                                        .toList());
+
+                boolean hasConflict = conflictCount != null && conflictCount > 0;
+
+                if (hasConflict) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Nhân viên đã có lịch làm việc trùng thời gian này");
+                }
+
+        } else {
+
+                // Giữ nguyên logic kiểm tra nhân viên cho Đặt ngay
+                if (booking.getStatus() != BookingStatus.PENDING
+                        && booking.getStatus() != BookingStatus.CONFIRMED) {
+                throw new RuntimeException(
+                        "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+                }
+
+                EmployeeAssignmentStatusDTO employeeStatus =
+                        providerClient.getEmployeeAssignmentStatus(
+                                booking.getProviderId(),
+                                request.getEmployeeId());
+
+                if (!Boolean.TRUE.equals(employeeStatus.getAssignable())) {
 
                 if ("OFF".equals(employeeStatus.getWorkStatus())) {
-                throw new RuntimeException(
-                        "Nhân viên đang nghỉ, không thể phân công");
+                        throw new RuntimeException(
+                                "Nhân viên đang nghỉ, không thể phân công");
                 }
 
                 if ("LOCKED".equals(employeeStatus.getWorkStatus())) {
-                throw new RuntimeException(
-                        "Tài khoản nhân viên đang bị khóa");
+                        throw new RuntimeException(
+                                "Tài khoản nhân viên đang bị khóa");
                 }
 
                 throw new RuntimeException(
                         "Nhân viên hiện không thể nhận đơn");
+                }
+
+                if (!getBusyEmployeeIds(
+                        List.of(request.getEmployeeId())).isEmpty()) {
+                throw new RuntimeException(
+                        "Nhân viên này đang bận");
+                }
         }
 
-        if (!getBusyEmployeeIds(List.of(request.getEmployeeId())).isEmpty()) {
-                throw new RuntimeException("Nhân viên này đang bận");
-        }
-
+        // Lưu phân công nhân viên
         BookingAssignment assignment = BookingAssignment.builder()
                 .booking(booking)
                 .employeeId(request.getEmployeeId())
@@ -436,10 +631,54 @@ public class BookingService {
 
         bookingAssignmentRepository.save(assignment);
 
-        booking.setStatus(BookingStatus.ON_THE_WAY);
+        if (isScheduled) {
+                // Lịch tương lai: phân công xong vẫn chờ ngày thực hiện
+                booking.setStatus(BookingStatus.CONFIRMED);
+        } else {
+                // Đặt ngay: giữ nguyên hành vi cũ
+                booking.setStatus(BookingStatus.ON_THE_WAY);
+        }
 
         return bookingRepository.save(booking);
     }
+
+    
+    public boolean hasEmployeeScheduleConflict(
+                Long employeeId,
+                String scheduledTime,
+                Integer durationMinutes) {
+
+        if (employeeId == null || scheduledTime == null
+                || durationMinutes == null || durationMinutes <= 0) {
+                throw new IllegalArgumentException(
+                        "Thông tin kiểm tra lịch hẹn không hợp lệ");
+        }
+
+        LocalDateTime startTime = LocalDateTime.parse(scheduledTime);
+        LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
+
+        List<BookingStatus> activeStatuses = List.of(
+                BookingStatus.CONFIRMED,
+                BookingStatus.ON_THE_WAY,
+                BookingStatus.ARRIVAL_CONFIRMING,
+                BookingStatus.ARRIVED,
+                BookingStatus.IN_PROGRESS,
+                BookingStatus.COMPLETION_CONFIRMING
+        );
+
+        Long conflictCount =
+                bookingAssignmentRepository.existsOverlappingAssignedBooking(
+                        employeeId,
+                        startTime,
+                        endTime,
+                        activeStatuses.stream()
+                                .map(Enum::name)
+                                .toList()
+                );
+
+        return conflictCount != null && conflictCount > 0;
+    }
+
 
     /**
      * Kiểm tra nhân viên đang bận trong các đơn chưa kết thúc
@@ -475,24 +714,6 @@ public class BookingService {
                 .map(BookingAssignment::getBooking)
                 .map(this::toResponse)
                 .toList();
-    }
-
-    /**
-     * Provider/Nhân viên báo đang di chuyển
-     * Status: CONFIRMED -> ON_THE_WAY
-     **/
-    public Booking markArriving(Long bookingId) {
-
-        Booking booking = getBookingOrThrow(bookingId);
-
-        if (booking.getStatus() != BookingStatus.CONFIRMED) {
-            throw new RuntimeException(
-                    "Chỉ có thể chuyển đơn đã xác nhận sang trạng thái đang đến");
-        }
-
-        booking.setStatus(BookingStatus.ON_THE_WAY);
-
-        return bookingRepository.save(booking);
     }
 
     /**
@@ -853,6 +1074,11 @@ public class BookingService {
                 .bookingId(booking.getBookingId())
                 .status(booking.getStatus().name())
                 .paymentStatus(booking.getPaymentStatus().name())
+                .bookingType(
+                        booking.getBookingType() != null
+                                ? booking.getBookingType()
+                                : BookingType.INSTANT
+                )
                 .scheduledTime(booking.getScheduledTime())
                 .note(booking.getNote())
                 .basePrice(booking.getBasePrice())

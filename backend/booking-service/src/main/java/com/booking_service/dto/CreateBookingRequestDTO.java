@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 
 import lombok.Data;
 
+import com.booking_service.entity.BookingType;
+
 @Data
 public class CreateBookingRequestDTO {
 
@@ -25,6 +27,8 @@ public class CreateBookingRequestDTO {
     private String packageName;
 
     private LocalDateTime scheduledTime;
+
+    private BookingType bookingType;
 
     private Double latitude;
 

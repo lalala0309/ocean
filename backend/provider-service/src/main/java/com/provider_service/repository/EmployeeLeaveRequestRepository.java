@@ -41,4 +41,17 @@ public interface EmployeeLeaveRequestRepository
             @Param("employeeId") Long employeeId,
             @Param("startDateTime") LocalDateTime startDateTime,
             @Param("endDateTime") LocalDateTime endDateTime);
+
+    @Query("""
+            SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
+            FROM EmployeeLeaveRequest r
+            WHERE r.employee.employeeId = :employeeId
+            AND r.status = 'APPROVED'
+            AND r.startDateTime < :endDateTime
+            AND r.endDateTime >= :startDateTime
+            """)
+    boolean existsApprovedLeaveOverlap(
+            @Param("employeeId") Long employeeId,
+            @Param("startDateTime") LocalDateTime startDateTime,
+            @Param("endDateTime") LocalDateTime endDateTime);
 }

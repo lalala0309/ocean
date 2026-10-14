@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -39,6 +40,32 @@ public class GlobalExceptionHandler {
                                 HttpStatus.CONFLICT.value(),
                                 "CONFLICT",
                                 exception.getMessage(),
+                                LocalDateTime.now()
+                        )
+                );
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<ApiErrorResponse> handleResponseStatusException(
+                ResponseStatusException exception
+    ) {
+        int status = exception.getStatusCode().value();
+
+        String error = HttpStatus.resolve(status) != null
+                ? HttpStatus.resolve(status).name()
+                : "HTTP_ERROR";
+
+        String message = exception.getReason() != null
+                ? exception.getReason()
+                : "Yêu cầu không hợp lệ";
+
+        return ResponseEntity
+                .status(exception.getStatusCode())
+                .body(
+                        new ApiErrorResponse(
+                                status,
+                                error,
+                                message,
                                 LocalDateTime.now()
                         )
                 );

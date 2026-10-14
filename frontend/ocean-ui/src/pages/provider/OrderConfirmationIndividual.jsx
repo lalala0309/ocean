@@ -94,6 +94,7 @@ const PROCESSING_STATUSES = [
 const TAB_LABELS = [
     { key: "ALL", label: "Tất cả" },
     { key: "PENDING", label: "Chờ xác nhận" },
+    { key: "UPCOMING", label: "Lịch sắp tới" },
     { key: "PROCESSING", label: "Đang thực hiện" },
     { key: "COMPLETED", label: "Hoàn thành" },
     { key: "CANCELLED", label: "Đã hủy" },
@@ -301,6 +302,12 @@ const mapBookingToOrder = (booking) => {
     return {
         booking_id:
             booking.bookingId,
+
+        bookingType:
+            booking.bookingType || "INSTANT",
+
+        scheduledTime:
+            booking.scheduledTime || null,
 
         customer_name:
             booking.customerName
@@ -536,15 +543,25 @@ export default function OrderConfirmation() {
     const filteredOrders = orders.filter((order) => {
         if (activeTab === "ALL") return true;
 
+        if (activeTab === "UPCOMING") {
+            return (
+                order.bookingType === "SCHEDULED" &&
+                order.status === "CONFIRMED"
+            );
+        }
+
         if (activeTab === "PROCESSING") {
-            return PROCESSING_STATUSES.includes(order.status);
+            return (
+                PROCESSING_STATUSES.includes(order.status) &&
+                !(
+                    order.bookingType === "SCHEDULED" &&
+                    order.status === "CONFIRMED"
+                )
+            );
         }
 
         if (activeTab === "CANCELLED") {
-            return [
-                "CANCELLED",
-                "REJECTED",
-            ].includes(order.status);
+            return ["CANCELLED", "REJECTED"].includes(order.status);
         }
 
         return order.status === activeTab;
@@ -584,12 +601,28 @@ export default function OrderConfirmation() {
 
     const handleConfirm = async (bookingId) => {
         try {
+            const currentOrder = orders.find(
+                (order) =>
+                    Number(order.booking_id) === Number(bookingId)
+            );
+
             await confirmBooking(bookingId);
+
             updateStatus(bookingId, "CONFIRMED");
-            setActiveTab("PROCESSING");
+
+            if (currentOrder?.bookingType === "SCHEDULED") {
+                setActiveTab("UPCOMING");
+            } else {
+                setActiveTab("PROCESSING");
+            }
+
         } catch (error) {
             console.error("CONFIRM BOOKING ERROR", error);
-            alert(error.response?.data?.message || "Xác nhận đơn thất bại");
+
+            alert(
+                error.response?.data?.message ||
+                "Xác nhận đơn thất bại"
+            );
         }
     };
 
@@ -608,9 +641,18 @@ export default function OrderConfirmation() {
         try {
             await markArriving(bookingId);
             updateStatus(bookingId, "ON_THE_WAY");
+            setActiveTab("PROCESSING");
+            return true;
         } catch (error) {
             console.error("ARRIVING BOOKING ERROR", error);
-            alert(error.response?.data?.message || "Cập nhật trạng thái thất bại");
+
+            alert(
+                error.response?.data?.message ||
+                error.message ||
+                "Không thể bắt đầu di chuyển."
+            );
+
+            return false;
         }
     };
 
@@ -818,25 +860,39 @@ export default function OrderConfirmation() {
 
     const getInitials = (name) =>
         name ? name.split(" ").pop().charAt(0).toUpperCase() : "?";
+    
     const getCount = (key) => {
         if (key === "ALL") return orders.length;
 
+        if (key === "UPCOMING") {
+            return orders.filter(
+                (order) =>
+                    order.bookingType === "SCHEDULED" &&
+                    order.status === "CONFIRMED"
+            ).length;
+        }
+
         if (key === "PROCESSING") {
-            return orders.filter((order) =>
-                PROCESSING_STATUSES.includes(order.status)
+            return orders.filter(
+                (order) =>
+                    PROCESSING_STATUSES.includes(order.status) &&
+                    !(
+                        order.bookingType === "SCHEDULED" &&
+                        order.status === "CONFIRMED"
+                    )
             ).length;
         }
 
         if (key === "CANCELLED") {
-            return orders.filter((order) =>
-                [
-                    "CANCELLED",
-                    "REJECTED",
-                ].includes(order.status)
+            return orders.filter(
+                (order) =>
+                    ["CANCELLED", "REJECTED"].includes(order.status)
             ).length;
         }
 
-        return orders.filter((order) => order.status === key).length;
+        return orders.filter(
+            (order) => order.status === key
+        ).length;
     };
 
     const showToast = (
@@ -1195,9 +1251,24 @@ export default function OrderConfirmation() {
                                                 : "bg-slate-50/80 border-sky/40"
                                                 }`}
                                         >
-                                            <span className="font-bold text-navy">
-                                                #SO{order.booking_id}
-                                            </span>
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <span className="font-bold text-navy whitespace-nowrap">
+                                                    #SO{order.booking_id}
+                                                </span>
+
+                                                <span
+                                                    className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap ${
+                                                        order.bookingType === "SCHEDULED"
+                                                            ? "border-violet-200 bg-violet-50 text-violet-600"
+                                                            : "border-sky-200 bg-sky-50 text-sky-700"
+                                                    }`}
+                                                >
+                                                    {order.bookingType === "SCHEDULED"
+                                                        ? "Đặt lịch trước"
+                                                        : "Đặt ngay"}
+                                                </span>
+                                            </div>
+
                                             <StatusBadge status={order.status} />
                                         </div>
 
@@ -1296,13 +1367,16 @@ export default function OrderConfirmation() {
                                     )
                                 }
                                 onOpenRoute={async () => {
-                                    if (
-                                        selectedOrder.status
-                                        !== "ON_THE_WAY"
-                                    ) {
-                                        await handleArriving(
+                                    if (selectedOrder.status === "CONFIRMED") {
+                                        const success = await handleArriving(
                                             selectedOrder.booking_id
                                         );
+
+                                        if (!success) {
+                                            return;
+                                        }
+                                    } else if (selectedOrder.status !== "ON_THE_WAY") {
+                                        return;
                                     }
 
                                     setRouteOrder({
@@ -1819,7 +1893,10 @@ function OrderDetailPane({
                         className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                     >
                         <Map size={12} />
-                        Định vị đường đi
+
+                        {order.bookingType === "SCHEDULED"
+                            ? "Bắt đầu di chuyển"
+                            : "Định vị đường đi"}
                     </button>
                 )}
 

@@ -1,5 +1,7 @@
+
 package com.booking_service.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,6 +16,7 @@ import com.booking_service.entity.BookingStatus;
 @Repository
 public interface BookingAssignmentRepository
         extends JpaRepository<BookingAssignment, Long> {
+
     List<BookingAssignment> findByBooking_BookingId(Long bookingId);
 
     List<BookingAssignment> findByEmployeeId(Long employeeId);
@@ -22,35 +25,63 @@ public interface BookingAssignmentRepository
             Long bookingId,
             Long employeeId);
 
+    // Kiểm tra nhân viên đang bận xử lý đơn.
+    // SCHEDULED đang CONFIRMED chưa được tính là BUSY hiện tại.
     @Query("""
-                SELECT DISTINCT a.employeeId
-                FROM BookingAssignment a
-                JOIN a.booking b
-                WHERE a.employeeId IN :employeeIds
-                  AND b.status IN :activeStatuses
-                  AND a.status = 'ASSIGNED'
+            SELECT DISTINCT a.employeeId
+            FROM BookingAssignment a
+            JOIN a.booking b
+            WHERE a.employeeId IN :employeeIds
+              AND b.status IN :activeStatuses
+              AND a.status = 'ASSIGNED'
+              AND (
+                  b.bookingType IS NULL
+                  OR b.bookingType = com.booking_service.entity.BookingType.INSTANT
+                  OR b.status <> com.booking_service.entity.BookingStatus.CONFIRMED
+              )
             """)
     List<Long> findBusyEmployeeIds(
             @Param("employeeIds") List<Long> employeeIds,
             @Param("activeStatuses") List<BookingStatus> activeStatuses);
 
-    List<BookingAssignment> findByStaffUserIdOrderByAssignedAtDesc(Long staffUserId);
+    // Kiểm tra Booking đã phân công có trùng khoảng thời gian không.
+    // Khoảng thời gian dùng quy tắc [startTime, endTime).
+    @Query(value = """
+            SELECT CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END
+            FROM booking_assignments a
+            JOIN bookings b ON b.booking_id = a.booking_id
+            WHERE a.employee_id = :employeeId
+              AND a.status = 'ASSIGNED'
+              AND b.status IN (:activeStatuses)
+              AND b.scheduled_time < :endTime
+              AND DATE_ADD(
+                  b.scheduled_time,
+                  INTERVAL b.duration_minutes MINUTE
+              ) > :startTime
+            """, nativeQuery = true)
+    Long existsOverlappingAssignedBooking(
+            @Param("employeeId") Long employeeId,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime,
+            @Param("activeStatuses") List<String> activeStatuses);
 
-    List<BookingAssignment> findByEmployeeIdOrderByAssignedAtDesc(Long employeeId);
+    List<BookingAssignment> findByStaffUserIdOrderByAssignedAtDesc(
+            Long staffUserId);
 
-    Optional<BookingAssignment> findTopByBooking_BookingIdOrderByAssignedAtDesc(Long bookingId);
+    List<BookingAssignment> findByEmployeeIdOrderByAssignedAtDesc(
+            Long employeeId);
+
+    Optional<BookingAssignment> findTopByBooking_BookingIdOrderByAssignedAtDesc(
+            Long bookingId);
 
     Optional<BookingAssignment> findTopByBooking_BookingIdAndStaffUserIdOrderByAssignedAtDesc(
             Long bookingId,
             Long staffUserId);
 
-    Optional<BookingAssignment> findFirstByBooking_BookingIdOrderByAssignedAtDesc(Long bookingId);
+    Optional<BookingAssignment> findFirstByBooking_BookingIdOrderByAssignedAtDesc(
+            Long bookingId);
 
-        Optional<BookingAssignment>
-        findFirstByBooking_BookingIdAndStatusOrderByAssignedAtDesc(
-                Long bookingId,
-                String status
-        );
-
-
+    Optional<BookingAssignment> findFirstByBooking_BookingIdAndStatusOrderByAssignedAtDesc(
+            Long bookingId,
+            String status);
 }

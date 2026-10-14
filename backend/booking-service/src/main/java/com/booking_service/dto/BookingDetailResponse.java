@@ -7,11 +7,14 @@ import java.util.List;
 import lombok.Builder;
 import lombok.Data;
 
+import com.booking_service.entity.BookingType;
+
 @Data
 @Builder
 public class BookingDetailResponse {
 
     private Long bookingId;
+    private BookingType bookingType;
 
     private String status;
     private String paymentStatus;

@@ -1,5 +1,8 @@
 package com.booking_service.client;
 
+import java.time.LocalDateTime;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -18,10 +21,25 @@ public interface ProviderClient {
     ProviderProfileResponseDTO getProvider(
             @PathVariable Long profileId);
 
+    @GetMapping("/api/providers/working-hours/{userId}/scheduled-availability")
+    Boolean checkScheduledAvailability(
+             @PathVariable("userId") Long userId,
+             @RequestParam("scheduledTime") String scheduledTime,
+            @RequestParam("durationMinutes") Integer durationMinutes
+    );
+
     @GetMapping("/api/providers/internal/{providerId}/employees/{employeeId}/assignment-status")
     EmployeeAssignmentStatusDTO getEmployeeAssignmentStatus(
             @PathVariable("providerId") Long providerId,
             @PathVariable("employeeId") Long employeeId);
+
+    @GetMapping("/api/providers/internal/{providerId}/employees/{employeeId}/scheduled-availability")
+    EmployeeAssignmentStatusDTO getEmployeeScheduledAvailability(
+            @PathVariable("providerId") Long providerId,
+            @PathVariable("employeeId") Long employeeId,
+            @RequestParam("scheduledTime") String scheduledTime,
+            @RequestParam("durationMinutes") Integer durationMinutes
+    );
 
     @PostMapping("/api/providers/internal/statistics/booking-completed")
     void recordBookingCompleted(

@@ -24,6 +24,7 @@ import { useNavigate } from "react-router-dom";
 
 import {
     assignStaffToBooking,
+    checkEmployeeScheduleConflict,
     getProviderBookings,
     rejectBooking,
 } from "../../api/BookingApi";
@@ -31,6 +32,7 @@ import { API_BASE_URL } from "../../api/apiClient";
 import {
     getProviderEmployees,
     getProviderProfile,
+    getEmployeeScheduledAvailability,
 } from "../../api/ProviderApi";
 import { useAuth } from "../../context/AuthContext";
 
@@ -205,6 +207,8 @@ const mapBookingToOrder = (booking) => {
 
     return {
         booking_id: booking.bookingId,
+        booking_type: booking.bookingType || "INSTANT",
+        scheduled_time: booking.scheduledTime,
 
         customer_name:
             booking.customerName
@@ -335,19 +339,14 @@ export default function OrderConfirmation() {
     const { user } = useAuth();
     const [orders, setOrders] = useState([]);
     const [selectedOrder, setSelectedOrder] = useState(null);
+    
+    const [providerId, setProviderId] = useState(null);
     const [assigningOrder, setAssigningOrder] = useState(null);
     const [employees, setEmployees] = useState([]);
     const [loadingEmployees, setLoadingEmployees] = useState(false);
+    const [scheduledAvailability, setScheduledAvailability] = useState({});
+    const [loadingScheduledAvailability, setLoadingScheduledAvailability] = useState(false);
     const [activeTab, setActiveTab] = useState("ALL");
-
-    useEffect(() => {
-        if (
-            user?.authId
-            || localStorage.getItem("authId")
-        ) {
-            loadBookings();
-        }
-    }, [user?.authId]);
 
     useEffect(() => {
         if (
@@ -368,6 +367,8 @@ export default function OrderConfirmation() {
 
             const profile =
                 await getProviderProfile(authId);
+
+            setProviderId(profile.profileId);
 
             const data =
                 await getProviderBookings(
@@ -517,14 +518,92 @@ export default function OrderConfirmation() {
         );
     }, [activeTab, orders]);
 
+    
     const handleOpenAssign = async () => {
-        if (!selectedOrder?.booking_id) {
+        if (!selectedOrder?.booking_id) return;
+
+        setScheduledAvailability({});
+        setAssigningOrder(selectedOrder);
+
+        await loadEmployees();
+    };
+
+    
+    useEffect(() => {
+        if (!assigningOrder || assigningOrder.booking_type !== "SCHEDULED") {
+            setLoadingScheduledAvailability(false);
             return;
         }
 
-        await loadEmployees();
-        setAssigningOrder(selectedOrder);
-    };
+        if (loadingEmployees || !providerId) return;
+
+        if (!assigningOrder.scheduled_time || employees.length === 0) {
+            setScheduledAvailability({});
+            setLoadingScheduledAvailability(false);
+            return;
+        }
+
+        let cancelled = false;
+
+        const checkAvailability = async () => {
+            setLoadingScheduledAvailability(true);
+
+            const results = await Promise.all(
+                employees.map(async (staff) => {
+                    try {
+                        const [availabilityResult, hasConflict] = await Promise.all([
+                            getEmployeeScheduledAvailability(
+                                providerId,
+                                staff.employeeId,
+                                assigningOrder.scheduled_time,
+                                Number(assigningOrder.package.duration_minutes)
+                            ),
+                            checkEmployeeScheduleConflict(
+                                staff.employeeId,
+                                assigningOrder.scheduled_time,
+                                Number(assigningOrder.package.duration_minutes)
+                            ),
+                        ]);
+
+                        return [
+                            staff.employeeId,
+                            {
+                                ...availabilityResult,
+                                hasConflict: hasConflict === true,
+                                assignable:
+                                    availabilityResult.assignable === true &&
+                                    hasConflict === false,
+                            },
+                        ];
+                    } catch (error) {
+                        console.error("CHECK SCHEDULED AVAILABILITY ERROR", error);
+                        return [
+                            staff.employeeId,
+                            {
+                                assignable: false,
+                                hasConflict: false,
+                                checkFailed: true,
+                                workStatus: "UNKNOWN",
+                            },
+                        ];
+                    }
+                })
+            );
+
+            if (!cancelled) {
+                setScheduledAvailability(Object.fromEntries(results));
+                setLoadingScheduledAvailability(false);
+            }
+        };
+
+        checkAvailability();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [assigningOrder, employees, loadingEmployees, providerId]);
+
+
 
     const handleAssignStaff = async (
         bookingId,
@@ -662,14 +741,26 @@ export default function OrderConfirmation() {
                                         : "bg-white border-sky/70 hover:border-teal/50"
                                         }`}
                                 >
-                                    <div className="px-3 py-1.5 border-b flex items-center justify-between text-[10px] bg-slate-50/80 border-sky/40">
-                                        <span className="font-bold text-navy">
-                                            #SO{order.booking_id}
-                                        </span>
+                                    <div className="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-[10px] bg-slate-50/80 border-sky/40">
+                                        <div className="flex items-center gap-2 min-w-0">
+                                            <span className="font-bold text-navy whitespace-nowrap">
+                                                #SO{order.booking_id}
+                                            </span>
 
-                                        <StatusBadge
-                                            status={order.status}
-                                        />
+                                            <span
+                                                className={`rounded-md border px-1.5 py-0.5 text-[9px] font-semibold whitespace-nowrap ${
+                                                    order.booking_type === "SCHEDULED"
+                                                        ? "border-violet-200 bg-violet-50 text-violet-600"
+                                                        : "border-sky-200 bg-sky-50 text-sky-700"
+                                                }`}
+                                            >
+                                                {order.booking_type === "SCHEDULED"
+                                                    ? "Đặt lịch trước"
+                                                    : "Đặt ngay"}
+                                            </span>
+                                        </div>
+
+                                        <StatusBadge status={order.status} />
                                     </div>
 
                                     <div className="p-2.5 flex gap-2.5 items-center">
@@ -776,6 +867,8 @@ export default function OrderConfirmation() {
                     order={assigningOrder}
                     employees={employees}
                     loadingEmployees={loadingEmployees}
+                    scheduledAvailability={scheduledAvailability}
+                    loadingScheduledAvailability={loadingScheduledAvailability}
                     onClose={() =>
                         setAssigningOrder(null)
                     }
@@ -1110,7 +1203,7 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrack
                         </div>
                     )}
 
-                    {order.status === "CONFIRMED" && (
+                    {order.status === "CONFIRMED" && !order.assigned_staff && (
                         <button
                             onClick={onConfirmClick}
                             className="h-7 w-full rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
@@ -1239,11 +1332,14 @@ function AssignStaffModal({
     order,
     employees = [],
     loadingEmployees = false,
+    scheduledAvailability = {},
+    loadingScheduledAvailability = false,
     onClose,
     onSelectStaff,
 }) {
     const [searchTerm, setSearchTerm] = useState("");
     const [staffFilter, setStaffFilter] = useState("ALL");
+    const isScheduledOrder = order.booking_type === "SCHEDULED";
 
     const filteredStaff = employees.filter((staff) => {
         const name = staff.fullName || staff.displayName || staff.name || "";
@@ -1263,6 +1359,23 @@ function AssignStaffModal({
         const isOff =
             staff.isActive !== false &&
             staff.workStatus === "OFF";
+
+        if (isScheduledOrder) {
+            const result = scheduledAvailability[staff.employeeId];
+            const canReceive = staff.isActive !== false &&
+                staff.workStatus !== "LOCKED" &&
+                result?.assignable === true;
+
+            if (staffFilter === "AVAILABLE") {
+                return matchSearch && !loadingScheduledAvailability && canReceive;
+            }
+
+            if (staffFilter === "BUSY") {
+                return matchSearch && !loadingScheduledAvailability && !canReceive;
+            }
+
+            return matchSearch;
+        }
 
         if (staffFilter === "AVAILABLE") {
             return matchSearch && isAvailable;
@@ -1288,7 +1401,9 @@ function AssignStaffModal({
                             <UserCheck size={14} /> Phân công đơn #SO{order.booking_id}
                         </h2>
                         <p className="text-[10px] text-teal">
-                            Chỉ chọn nhân viên đang sẵn sàng để tránh trùng lịch.
+                            {isScheduledOrder
+                                ? `Lịch hẹn: ${order.scheduled_at} - ${order.package.duration_minutes} phút`
+                                : "Chỉ chọn nhân viên đang sẵn sàng để tránh trùng lịch."}
                         </p>
                     </div>
 
@@ -1312,9 +1427,9 @@ function AssignStaffModal({
                     <div className="flex gap-1.5 bg-slate-200/60 p-0.5 rounded-md text-[10px]">
                         {[
                             { key: "ALL", label: "Tất cả" },
-                            { key: "AVAILABLE", label: "Sẵn sàng" },
-                            { key: "BUSY", label: "Đang bận" },
-                            { key: "OFF", label: "Đang nghỉ" },
+                            { key: "AVAILABLE", label: isScheduledOrder ? "Có thể nhận" : "Sẵn sàng" },
+                            { key: "BUSY", label: isScheduledOrder ? "Không thể nhận" : "Đang bận" },
+                            ...(!isScheduledOrder ? [{ key: "OFF", label: "Đang nghỉ" }] : []),
                         ].map((tab) => (
                             <button
                                 key={tab.key}
@@ -1344,27 +1459,60 @@ function AssignStaffModal({
                             const staffName = staff.fullName || staff.displayName || staff.name || "Nhân viên";
                             const staffPhone = staff.phone || "Chưa có SĐT";
                             const avatarUrl = resolveImageUrl(staff.avatarUrl);
+                            
+                            const isScheduled = order.booking_type === "SCHEDULED";
+                            const scheduleResult = scheduledAvailability[staff.employeeId];
+
                             const isAvailable = staff.isActive !== false && staff.workStatus === "AVAILABLE";
                             const isOff = staff.isActive !== false && staff.workStatus === "OFF";
                             const isLocked = staff.isActive === false || staff.workStatus === "LOCKED";
+
+                            const canAssign = isScheduled
+                                ? !loadingScheduledAvailability &&
+                                !loadingEmployees &&
+                                !isLocked &&
+                                scheduleResult?.assignable === true
+                                : isAvailable;
+
 
                             return (
                                 <div
                                     key={staff.employeeId}
                                     onClick={() => {
-                                        if (isOff) {
-                                            alert("Nhân viên này đang nghỉ");
-                                            return;
-                                        }
+                                        if (isScheduled) {
+                                            if (loadingScheduledAvailability || !scheduleResult) {
+                                                alert("Đang kiểm tra lịch nhân viên, vui lòng đợi.");
+                                                return;
+                                            }
 
-                                        if (isLocked) {
-                                            alert("Tài khoản nhân viên đang bị khóa");
-                                            return;
-                                        }
+                                            if (isLocked) {
+                                                alert("Nhân viên này không còn hoạt động.");
+                                                return;
+                                            }
 
-                                        if (!isAvailable) {
-                                            alert("Nhân viên này đang bận");
-                                            return;
+                                            if (scheduleResult.hasConflict) {
+                                                return;
+                                            }
+
+                                            if (!scheduleResult.assignable) {
+                                                alert("Nhân viên không thể nhận lịch hẹn này. Vui lòng chọn nhân viên khác.");
+                                                return;
+                                            }
+                                        } else {
+                                            if (isOff) {
+                                                alert("Nhân viên này đang nghỉ");
+                                                return;
+                                            }
+
+                                            if (isLocked) {
+                                                alert("Tài khoản nhân viên đang bị khóa");
+                                                return;
+                                            }
+
+                                            if (!isAvailable) {
+                                                alert("Nhân viên này đang bận");
+                                                return;
+                                            }
                                         }
 
                                         onSelectStaff({
@@ -1374,10 +1522,10 @@ function AssignStaffModal({
                                             phone: staffPhone,
                                         });
                                     }}
-                                    className={`group flex items-center justify-between p-2.5 rounded-lg border transition-all ${isAvailable
+                                    className={`group flex items-center justify-between p-2.5 rounded-lg border transition-all ${canAssign
                                         ? "border-slate-200 hover:border-teal hover:bg-teal/5 cursor-pointer"
                                         : "border-red-100 bg-red-50/30 opacity-70 cursor-not-allowed"
-                                        }`}
+                                    }`}
                                 >
                                     <div className="flex items-center gap-2.5 min-w-0">
                                         {avatarUrl ? (
@@ -1401,22 +1549,42 @@ function AssignStaffModal({
 
                                     <span
                                         className={`text-[9px] px-1.5 py-0.5 border font-bold rounded-sm shrink-0 ${
-                                            isAvailable
-                                                ? "bg-green-50 text-green-600 border-green-200"
-                                                : isOff
-                                                    ? "bg-red-50 text-red-500 border-red-200"
-                                                    : isLocked
-                                                        ? "bg-slate-100 text-slate-500 border-slate-200"
-                                                        : "bg-amber-50 text-amber-600 border-amber-200"
+                                            isScheduled
+                                                ? loadingScheduledAvailability || !scheduleResult
+                                                    ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                    : canAssign
+                                                        ? "bg-green-50 text-green-600 border-green-200"
+                                                        : "bg-red-50 text-red-500 border-red-200"
+                                                : isAvailable
+                                                    ? "bg-green-50 text-green-600 border-green-200"
+                                                    : isOff
+                                                        ? "bg-red-50 text-red-500 border-red-200"
+                                                        : isLocked
+                                                            ? "bg-slate-100 text-slate-500 border-slate-200"
+                                                            : "bg-amber-50 text-amber-600 border-amber-200"
                                         }`}
                                     >
-                                        {isAvailable
-                                            ? "Sẵn sàng"
-                                            : isOff
-                                                ? "Đang nghỉ"
-                                                : isLocked
-                                                    ? "Đã khóa"
-                                                    : "Đang bận"}
+                                        
+                                        {isScheduled
+                                            ? loadingScheduledAvailability || !scheduleResult
+                                                ? "Đang kiểm tra"
+                                                : scheduleResult.checkFailed
+                                                    ? "Lỗi kiểm tra"
+                                                    : isLocked
+                                                        ? "Đã khóa"
+                                                        : scheduleResult.hasConflict
+                                                            ? "Trùng lịch"
+                                                            : canAssign
+                                                                ? "Có thể nhận"
+                                                                : "Không thể nhận"
+                                            : isAvailable
+                                                ? "Sẵn sàng"
+                                                : isOff
+                                                    ? "Đang nghỉ"
+                                                    : isLocked
+                                                        ? "Đã khóa"
+                                                        : "Đang bận"}
+
                                     </span>
                                 </div>
                             );
@@ -1426,7 +1594,9 @@ function AssignStaffModal({
 
                 <div className="px-3 py-2 bg-slate-50 border-t border-slate-100 flex justify-between items-center shrink-0">
                     <p className="text-[9px] text-teal/70 italic">
-                        * Chỉ nhân viên đang sẵn sàng mới có thể được phân công.
+                        {isScheduledOrder
+                            ? "* Khả năng nhận lịch được kiểm tra theo giờ hẹn. Hệ thống kiểm tra trùng lịch khi phân công."
+                            : "* Chỉ nhân viên đang sẵn sàng mới có thể được phân công."}
                     </p>
 
                     <button

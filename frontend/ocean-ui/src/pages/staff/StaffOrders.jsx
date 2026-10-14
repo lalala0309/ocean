@@ -13,7 +13,8 @@ import {
     Star,
     User,
     X,
-    ZoomIn
+    ZoomIn,
+    CalendarClock
 } from "lucide-react";
 
 import { useCallback, useEffect, useState } from "react";
@@ -21,9 +22,10 @@ import { useNavigate } from "react-router-dom";
 import {
     confirmArrival,
     getStaffBookings,
+    markArriving,
     requestCompleteBooking,
     resolveArrivalNoShow,
-    startBooking
+    startBooking,
 } from "../../api/BookingApi";
 import { API_BASE_URL } from "../../api/apiClient";
 import NoShowResolutionModal from "../../components/booking/NoShowResolutionModal";
@@ -1316,6 +1318,16 @@ export default function StaffOrders() {
         "IN_PROGRESS",
         "COMPLETION_CONFIRMING",
     ];
+
+    const upcomingOrders = orders
+        .filter((order) =>
+            order.bookingType === "SCHEDULED"
+            && order.status === "CONFIRMED"
+        )
+        .sort((a, b) =>
+            new Date(a.scheduledAt) - new Date(b.scheduledAt)
+        );
+
     const [noShowOrder, setNoShowOrder] = useState(null);
     const [resolvingNoShow, setResolvingNoShow] = useState(false);
 
@@ -1646,6 +1658,7 @@ export default function StaffOrders() {
                 id: `#SO${booking.bookingId}`,
                 bookingId: booking.bookingId,
                 status: booking.status,
+                bookingType: booking.bookingType || "INSTANT",
 
                 customerName: booking.customerName || "Chưa có tên khách",
                 customerPhone: booking.customerPhone || "Chưa có SĐT",
@@ -1754,6 +1767,37 @@ export default function StaffOrders() {
             setOrders(mapped);
         } catch (error) {
             console.error("LOAD STAFF BOOKINGS ERROR", error);
+        }
+    };
+
+    const [departingId, setDepartingId] = useState(null);
+
+    const handleStartMoving = async (bookingId) => {
+        if (departingId !== null) return;
+
+        const confirmed = window.confirm(
+            "Bạn xác nhận bắt đầu di chuyển đến địa điểm của khách hàng?"
+        );
+
+        if (!confirmed) return;
+
+        try {
+            setDepartingId(bookingId);
+
+            await markArriving(bookingId);
+
+            await loadStaffBookings();
+
+            setActiveTab("current");
+        } catch (error) {
+            console.error("START MOVING ERROR:", error);
+
+            alert(
+                error?.response?.data?.message ||
+                "Không thể bắt đầu di chuyển. Vui lòng thử lại."
+            );
+        } finally {
+            setDepartingId(null);
         }
     };
 
@@ -2163,7 +2207,30 @@ export default function StaffOrders() {
                             <h1 className="text-sm font-extrabold text-[#2F416D] tracking-tight uppercase">Quản lý đơn</h1>
                             <p className="text-[10px] text-[#587C8D] mt-0.5">Theo dõi và cập nhật trạng thái đơn dịch vụ</p>
                         </div>
-                        <div className="flex bg-white p-0.5 rounded-xl border border-[#CBD9E6] self-start sm:self-auto shadow-sm">
+                        <div className="flex bg-white p-0.5 rounded-xl border border-[#CBD9E6] self-start sm:self-auto shadow-sm"> 
+                            <button
+                                onClick={() => setActiveTab("upcoming")}
+                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 ${
+                                    activeTab === "upcoming"
+                                        ? "bg-[#2F416D] text-white shadow-sm"
+                                        : "text-[#587C8D] hover:text-[#2F416D]"
+                                }`}
+                            >
+                                <CalendarClock size={11} />
+                                Lịch sắp tới
+                                {upcomingOrders.length > 0 && (
+                                    <span
+                                        className={`text-[9px] px-1.5 py-0.5 rounded-full font-extrabold ${
+                                            activeTab === "upcoming"
+                                                ? "bg-white text-[#2F416D]"
+                                                : "bg-[#2F416D] text-white"
+                                        }`}
+                                    >
+                                        {upcomingOrders.length}
+                                    </span>
+                                )}
+                            </button>
+
                             <button
                                 onClick={() => setActiveTab("current")}
                                 className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all duration-200 ${activeTab === "current" ? "bg-[#2F416D] text-white shadow-sm" : "text-[#587C8D] hover:text-[#2F416D]"}`}
@@ -2183,6 +2250,125 @@ export default function StaffOrders() {
                             </button>
                         </div>
                     </div>
+                    
+                    {/* TAB: Lịch sắp tới */}
+                    {activeTab === "upcoming" && (
+                        <div className="space-y-2.5">
+                            {upcomingOrders.length === 0 ? (
+                                <div className="rounded-xl border border-dashed border-[#CBD9E6] bg-white px-5 py-10 text-center">
+                                    <CalendarClock
+                                        size={28}
+                                        className="mx-auto mb-2 text-[#CBD9E6]"
+                                    />
+                                    <p className="text-[12px] font-bold text-[#2F416D]">
+                                        Chưa có lịch hẹn sắp tới
+                                    </p>
+                                    <p className="mt-1 text-[10px] text-[#587C8D]">
+                                        Các đơn đặt lịch trước được phân công sẽ xuất hiện tại đây.
+                                    </p>
+                                </div>
+                            ) : (
+                                upcomingOrders.map((order) => (
+                                    <div
+                                        key={order.bookingId}
+                                        className="overflow-hidden rounded-xl border border-[#D9E6F2] bg-white shadow-[0_2px_8px_rgba(47,65,109,0.05)] transition-shadow hover:shadow-[0_4px_14px_rgba(47,65,109,0.08)]"
+                                    >
+                                        {/* HEADER */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-3 pb-2">
+                                            <div className="flex min-w-0 items-center gap-2.5">
+                                                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF2F8]">
+                                                    <CalendarClock
+                                                        size={15}
+                                                        className="text-[#2F416D]"
+                                                    />
+                                                </div>
+
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[12px] font-extrabold text-[#2F416D]">
+                                                        {order.id} – {order.serviceName}
+                                                    </p>
+                                                    <p className="mt-0.5 truncate text-[10px] text-[#587C8D]">
+                                                        {order.packageName}
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <span className="shrink-0 rounded-full border border-blue-100 bg-[#F0F5FF] px-2.5 py-1 text-[9px] font-bold text-[#4169A6]">
+                                                Đặt lịch trước
+                                            </span>
+                                        </div>
+        
+                                        {/* THÔNG TIN LỊCH HẸN */}
+                                        <div className="mx-4 mt-1 flex flex-col gap-3 rounded-lg bg-[#F8F6F4] p-3 sm:flex-row sm:items-center">
+
+                                            {/* Ô NGÀY HẸN */}
+                                            <div className="flex w-full shrink-0 flex-col items-center justify-center rounded-xl bg-[#F0EBE7] px-3 py-2.5 sm:w-[95px]">
+                                                <span className="text-[9px] font-bold uppercase text-[#587C8D]">
+                                                    {order.scheduledAt
+                                                        ? new Date(order.scheduledAt).toLocaleDateString("vi-VN", {
+                                                            weekday: "long",
+                                                        })
+                                                        : "Ngày hẹn"}
+                                                </span>
+
+                                                <span className="mt-1 text-[25px] font-extrabold leading-none text-[#2F416D]">
+                                                    {order.scheduledAt
+                                                        ? String(new Date(order.scheduledAt).getDate()).padStart(2, "0")
+                                                        : "--"}
+                                                </span>
+
+                                                <span className="mt-1 text-[10px] text-[#587C8D]">
+                                                    {order.scheduledAt
+                                                        ? `${String(new Date(order.scheduledAt).getMonth() + 1).padStart(2, "0")}/${new Date(order.scheduledAt).getFullYear()}`
+                                                        : "--/----"}
+                                                </span>
+                                            </div>
+
+                                            {/* THÔNG TIN BÊN PHẢI */}
+                                            <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
+                                                <InfoRow
+                                                    icon={<CalendarClock size={12} />}
+                                                    label="Giờ hẹn"
+                                                    value={fmtDate(order.scheduledAt)}
+                                                />
+                                                <InfoRow
+                                                    icon={<Clock size={12} />}
+                                                    label="Thời lượng"
+                                                    value={`${order.durationMinutes} phút`}
+                                                />
+                                                <InfoRow
+                                                    icon={<User size={12} />}
+                                                    label="Khách hàng"
+                                                    value={order.customerName}
+                                                />
+                                                <InfoRow
+                                                    icon={<Phone size={12} />}
+                                                    label="Điện thoại"
+                                                    value={order.customerPhone}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        {/* TRẠNG THÁI CHỜ */}
+                                        <div className="flex items-center justify-end px-4 py-2.5">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleStartMoving(order.bookingId)}
+                                                disabled={departingId !== null}
+                                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#2F416D] px-3 py-1.5 text-[10px] font-bold text-white transition-colors hover:bg-[#24365C] disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                <Compass size={12} />
+                                                {departingId === order.bookingId
+                                                    ? "Đang xử lý..."
+                                                    : "Bắt đầu di chuyển"}
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))
+                            )}
+                        </div>
+                    )}
+
 
                     {/* ── TAB: Đang thực hiện ── */}
                     {activeTab === "current" && (

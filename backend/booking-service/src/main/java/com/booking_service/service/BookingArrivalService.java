@@ -455,6 +455,48 @@ public class BookingArrivalService {
         return savedBooking;
     }
 
+    
+        /**
+         * Người thực hiện bắt đầu di chuyển.
+         * Hỗ trợ Provider cá nhân và nhân viên Provider tập thể.
+         *
+         * CONFIRMED -> ON_THE_WAY
+         */
+        @Transactional
+        public Booking markArriving(
+                        Long bookingId,
+                        Long currentUserId) {
+
+                Booking booking = getBookingOrThrow(bookingId);
+
+                // 1. Kiểm tra đúng người được phép thực hiện.
+                validateMover(booking, currentUserId);
+
+                // 2. Kiểm tra trạng thái đơn.
+                if (booking.getStatus() != BookingStatus.CONFIRMED) {
+                        throw new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "Chỉ đơn đã xác nhận mới được bắt đầu di chuyển");
+                }
+
+                // 3. Chuyển trạng thái.
+                booking.setStatus(BookingStatus.ON_THE_WAY);
+
+                Booking savedBooking = bookingRepository.save(booking);
+
+                // 4. Ghi lịch sử thay đổi trạng thái.
+                saveStatusLog(
+                        savedBooking,
+                        BookingStatus.CONFIRMED,
+                        BookingStatus.ON_THE_WAY,
+                        "USER:" + currentUserId,
+                        "Người thực hiện bắt đầu di chuyển"
+                );
+
+                return savedBooking;
+        }
+
+
     /**
      * Booking có nhân viên thì chỉ nhân viên được phân công được thao tác.
      * Booking provider cá nhân thì provider.userId được thao tác.

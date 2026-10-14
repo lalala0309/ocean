@@ -63,6 +63,11 @@ public class Booking {
     @Column(name = "scheduled_time", nullable = false)
     private LocalDateTime scheduledTime;
 
+    @Column(name = "booking_type", length = 20)
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    private BookingType bookingType = BookingType.INSTANT;
+
     @Column(name = "customer_location", columnDefinition = "POINT SRID 4326")
     private Point customerLocation;
 

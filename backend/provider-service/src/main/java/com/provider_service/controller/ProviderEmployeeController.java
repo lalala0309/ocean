@@ -2,6 +2,10 @@ package com.provider_service.controller;
 
 import java.util.Map;
 
+import java.time.LocalDateTime;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -107,5 +111,26 @@ public class ProviderEmployeeController {
                             "message",
                             e.getMessage()));
         }
+    }
+
+    @GetMapping("/internal/{providerId}/employees/{employeeId}/scheduled-availability")
+    public ResponseEntity<?> getEmployeeScheduledAvailability(
+            @PathVariable Long providerId,
+            @PathVariable Long employeeId,
+
+            @RequestParam
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime scheduledTime,
+
+            @RequestParam Integer durationMinutes
+    ) {
+        return ResponseEntity.ok(
+                providerEmployeeService.getEmployeeScheduledAvailability(
+                        providerId,
+                        employeeId,
+                        scheduledTime,
+                        durationMinutes
+                )
+        );
     }
 }

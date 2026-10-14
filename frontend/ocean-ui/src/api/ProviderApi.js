@@ -140,6 +140,27 @@ export const getProviderEmployees = async (providerUserId) => {
     return response.data;
 };
 
+
+export const getEmployeeScheduledAvailability = async (
+    providerId,
+    employeeId,
+    scheduledTime,
+    durationMinutes
+) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/internal/${providerId}/employees/${employeeId}/scheduled-availability`,
+        {
+            params: {
+                scheduledTime,
+                durationMinutes,
+            },
+        }
+    );
+
+    return response.data;
+};
+
+
 export const createProviderEmployee = async (providerUserId, payload) => {
     const response = await apiClient.post(
         `${PROVIDER_BASE}/${providerUserId}/employees`,
