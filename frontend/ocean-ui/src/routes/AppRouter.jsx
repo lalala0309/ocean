@@ -30,7 +30,7 @@ import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
 import ServiceGroupPage from "../pages/user/ServiceGroupPage";
 import UserProfile from "../pages/user/UserProfile";
-
+import CustomerNotificationRealtimeTest from "../pages/user/CustomerNotificationRealtimeTest";
 // =========================
 // ADMIN - USERS
 // =========================
@@ -219,6 +219,11 @@ const AppRouter = () => {
                         path="provider-store/:profileId/service/:serviceId"
                         element={<ServiceDetail />}
                     />
+{/* CUSTOMER NOTIFICATION REALTIME TEST */}
+<Route
+    path="notification-realtime-test"
+    element={<CustomerNotificationRealtimeTest />}
+/>
                 </Route>
 
                 {/* =========================

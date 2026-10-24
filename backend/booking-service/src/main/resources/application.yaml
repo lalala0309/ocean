@@ -60,3 +60,12 @@ app:
     completion-dir: ${BOOKING_COMPLETION_UPLOAD_DIR:uploads/bookings/completions}
     proof-dir: ${BOOKING_PROOF_UPLOAD_DIR:uploads/booking-proofs}
     completed-dir: ${BOOKING_COMPLETED_UPLOAD_DIR:uploads/booking-completions}
+
+notification:
+  internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
+
+  outbox:
+    poll-delay-ms: ${NOTIFICATION_OUTBOX_POLL_DELAY_MS:2000}
+    batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE:30}
+    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
+    stale-seconds: ${NOTIFICATION_OUTBOX_STALE_SECONDS:120}

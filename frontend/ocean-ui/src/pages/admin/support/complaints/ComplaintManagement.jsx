@@ -56,13 +56,36 @@ const formatDateTime = (value) => {
     });
 };
 
-const mapEvidence = (evidences = []) => {
+const mapEvidence = (evidences) => {
+    // Trường hợp API trả về null, undefined
+    // hoặc dữ liệu không phải mảng
+    if (!Array.isArray(evidences)) {
+        return [];
+    }
+
     return evidences
-        .map((item) => ({
-            ...item,
-            url: resolveComplaintAssetUrl(item.fileUrl),
-        }))
-        .filter((item) => item.url);
+        .filter((item) => item != null)
+        .map((item) => {
+            // Hỗ trợ minh chứng dạng chuỗi URL
+            const evidence =
+                typeof item === "string"
+                    ? { fileUrl: item }
+                    : item;
+
+            const fileUrl =
+                evidence.fileUrl ||
+                evidence.url ||
+                evidence.imageUrl ||
+                "";
+
+            return {
+                ...evidence,
+                url: fileUrl
+                    ? resolveComplaintAssetUrl(fileUrl)
+                    : "",
+            };
+        })
+        .filter((item) => Boolean(item.url));
 };
 
 const mapComplaintListItem = (item) => ({
@@ -167,20 +190,21 @@ export default function ComplaintManagement() {
                         )
                 ) || {};
 
-            const providerReply =
-                detail?.replies?.find(
-                    (reply) =>
-                        reply.responderRole?.startsWith(
-                            "SERVICE_PROVIDER"
-                        )
-                );
+            const replies = Array.isArray(detail?.replies)
+                ? detail.replies.filter(Boolean)
+                : [];
 
-            const staffReply =
-                detail?.replies?.find(
-                    (reply) =>
-                        reply.responderRole ===
-                        "STAFF"
-                );
+            const providerReply = replies.find(
+                (reply) =>
+                    reply.responderRole?.startsWith(
+                        "SERVICE_PROVIDER"
+                    )
+            );
+
+            const staffReply = replies.find(
+                (reply) =>
+                    reply.responderRole === "STAFF"
+            );
 
             const merged = {
                 ...base,

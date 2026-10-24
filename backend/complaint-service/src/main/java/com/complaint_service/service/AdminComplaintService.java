@@ -57,6 +57,7 @@ public class AdminComplaintService {
     private final ProviderClient providerClient;
     private final AuthClient authClient;
     private final BookingClient bookingClient;
+    private final ComplaintNotificationOutboxService complaintNotificationOutboxService;
 
     @Transactional(readOnly = true)
     public List<ComplaintResponse> getAllComplaints(ComplaintStatus status) {
@@ -273,6 +274,20 @@ public class AdminComplaintService {
                 .build();
 
         complaintStatusHistoryRepository.save(history);
+        String notificationType =
+                request.getDecision() == DecisionType.APPROVED_COMPLAINT
+                        ? "COMPLAINT_RESOLVED"
+                        : "COMPLAINT_REJECTED";
+
+        complaintNotificationOutboxService.enqueue(
+        complaint,
+        notificationType,
+        "complaint-decision-" + savedDecision.getDecisionId(),
+        java.util.Map.of(
+                "decisionId", savedDecision.getDecisionId(),
+                "decision", request.getDecision().name()
+        )
+        );
 
         return AdminDecisionResponse.builder()
                 .decisionId(savedDecision.getDecisionId())

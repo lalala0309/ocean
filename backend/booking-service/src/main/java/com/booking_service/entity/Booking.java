@@ -15,6 +15,8 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -108,10 +110,40 @@ public class Booking {
     private String termsVersion;
     @Column(name = "terms_accepted_at")
     private LocalDateTime termsAcceptedAt;
-    @Column(name = "created_at", insertable = false, updatable = false)
+    // =====================================================
+    // THỜI GIAN TẠO VÀ CẬP NHẬT BOOKING
+    // =====================================================
+
+    @Column(
+            name = "created_at",
+            nullable = false,
+            updatable = false
+    )
     private LocalDateTime createdAt;
-    @Column(name = "updated_at", insertable = false, updatable = false)
+
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    // Tự động gán thời gian khi tạo đơn
+    @PrePersist
+    public void onCreate() {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        if (createdAt == null) {
+            createdAt = now;
+        }
+
+        if (updatedAt == null) {
+            updatedAt = now;
+        }
+    }
+
+    // Tự động cập nhật thời gian khi thay đổi đơn
+    @PreUpdate
+    public void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
 
     @OneToMany(mappedBy = "booking")
     private List<BookingAssignment> assignments;

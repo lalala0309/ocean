@@ -188,20 +188,37 @@ spring:
           predicates:
             - Path=/api/calls/**
 
-                - id: notification-service
+                # =====================================================
+        # NOTIFICATION REST
+        # =====================================================
+        - id: notification-service
           uri: lb://NOTIFICATION-SERVICE
           predicates:
             - Path=/api/notifications/**
 
-        # Web frontend - SockJS
+        # =====================================================
+        # NOTIFICATION SOCKJS WEBSOCKET TRANSPORT
+        # Route này ưu tiên trước SockJS HTTP
+        # =====================================================
+        - id: notification-sockjs-websocket
+          order: -1
+          uri: lb:ws://NOTIFICATION-SERVICE
+          predicates:
+            - Path=/ws-notifications/**
+
+        # =====================================================
+        # NOTIFICATION SOCKJS HTTP
+        # =====================================================
         - id: notification-websocket
           uri: lb://NOTIFICATION-SERVICE
           predicates:
-            - Path=/ws-notifications/**
+            - Path=/ws-notifications,/ws-notifications/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
 
-        # Mobile - Native WebSocket
+        # =====================================================
+        # NOTIFICATION NATIVE WEBSOCKET
+        # =====================================================
         - id: notification-websocket-native
           uri: lb:ws://NOTIFICATION-SERVICE
           predicates:

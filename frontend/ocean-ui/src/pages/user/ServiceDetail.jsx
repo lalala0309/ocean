@@ -412,7 +412,9 @@ export default function ServiceDetail() {
                     await getProviderCurrentOpenStatus(
                         provider.userId
                     );
-
+                    console.log("PROVIDER OPEN API:", data);
+console.log("PROVIDER TYPE:", provider.providerType);
+console.log("PROVIDER USER ID:", provider.userId);
                 if (!cancelled) {
                     setProviderCurrentOpen(
                         data === true || data === "true"

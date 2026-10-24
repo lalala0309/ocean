@@ -1,4 +1,3 @@
-
 package com.booking_service.dto;
 
 import java.math.BigDecimal;
@@ -24,7 +23,7 @@ public class BookingDetailResponse {
     private LocalDateTime scheduledTime;
 
     // =========================================
-    // ĐỊA CHỈ THỰC HIỆN - MỚI
+    // ĐỊA CHỈ THỰC HIỆN
     // =========================================
 
     private String serviceAddress;
@@ -163,4 +162,10 @@ public class BookingDetailResponse {
 
     private Boolean customerBookingBlocked;
     private LocalDateTime customerBookingBlockedUntil;
+
+    // =========================================
+    // TIMELINE - LỊCH SỬ TRẠNG THÁI
+    // =========================================
+
+    private List<BookingStatusHistoryDTO> statusHistory;
 }
