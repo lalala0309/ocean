@@ -74,6 +74,14 @@ public class SecurityConfig {
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers("/health", "/actuator/health").permitAll()
 
+                        
+                        // API thống kê doanh thu Provider bắt buộc đăng nhập
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/providers/*/revenue/statistics",
+                                "/api/providers/*/revenue/chart"
+                        ).authenticated()
+
                         // Tạm thời mở toàn bộ provider để debug
                         .requestMatchers("/api/providers/**").permitAll()
 

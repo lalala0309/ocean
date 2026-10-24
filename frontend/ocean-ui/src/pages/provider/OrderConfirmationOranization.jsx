@@ -25,6 +25,7 @@ import { useNavigate } from "react-router-dom";
 import {
     assignStaffToBooking,
     checkEmployeeScheduleConflict,
+    confirmBooking,
     getProviderBookings,
     rejectBooking,
 } from "../../api/BookingApi";
@@ -605,37 +606,51 @@ export default function OrderConfirmation() {
 
 
 
-    const handleAssignStaff = async (
-        bookingId,
-        staff
-    ) => {
+    const handleAssignStaff = async (bookingId, staff) => {
         try {
-            await assignStaffToBooking(
-                bookingId,
-                {
-                    employeeId: staff.employeeId,
-                    staffUserId: staff.userId,
-                    staffName: staff.name,
-                    staffPhone: staff.phone,
-                }
+            // Lấy trạng thái đơn hiện tại
+            const currentOrder = orders.find(
+                (order) =>
+                    Number(order.booking_id) === Number(bookingId)
             );
+
+            if (!currentOrder) {
+                alert("Không tìm thấy thông tin đơn hàng.");
+                return;
+            }
+
+            // Đơn mới cần được xác nhận trước khi phân công
+            if (currentOrder.status === "PENDING") {
+                await confirmBooking(bookingId);
+            } else if (currentOrder.status !== "CONFIRMED") {
+                alert("Đơn hàng không ở trạng thái có thể phân công.");
+                return;
+            }
+
+            // Sau khi xác nhận, tiến hành phân công nhân viên
+            await assignStaffToBooking(bookingId, {
+                employeeId: staff.employeeId,
+                staffUserId: staff.userId,
+                staffName: staff.name,
+                staffPhone: staff.phone,
+            });
 
             setAssigningOrder(null);
             setActiveTab("PROCESSING");
 
             await loadBookings();
 
-            alert("Phân công nhân viên thành công");
+            alert("Nhận và phân công nhân viên thành công");
 
         } catch (error) {
-            console.error(
-                "ASSIGN STAFF ERROR",
-                error
-            );
+            console.error("CONFIRM / ASSIGN STAFF ERROR", error);
+
+            // Cập nhật trạng thái để tránh giao diện hiển thị dữ liệu cũ
+            await loadBookings();
 
             alert(
-                error.response?.data?.message
-                || "Không thể phân công nhân viên"
+                error.response?.data?.message ||
+                "Không thể nhận hoặc phân công nhân viên."
             );
         }
     };

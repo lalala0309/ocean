@@ -46,6 +46,7 @@ import {
 
 import {
     assignStaffToBooking,
+    checkEmployeeScheduleConflict,
     confirmArrival,
     confirmBooking,
     getBookingDetail,
@@ -57,7 +58,10 @@ import {
 } from "../../../api/BookingApi";
 
 import {
+    getEmployeeScheduledAvailability,
     getProviderEmployees,
+    getProviderProfile,
+    type EmployeeScheduledAvailability,
     type ProviderEmployee,
 } from "../../../api/ProviderApi";
 
@@ -84,6 +88,11 @@ type Props =
         ProviderStackParamList,
         "ProviderOrderDetail"
     >;
+
+type StaffScheduleResult = EmployeeScheduledAvailability & {
+    hasConflict?: boolean;
+    checkFailed?: boolean;
+};
 
 export default function ProviderOrderDetailScreen({
     navigation,
@@ -145,6 +154,24 @@ export default function ProviderOrderDetailScreen({
     const [
         loadingEmployees,
         setLoadingEmployees,
+    ] = useState(false);
+
+    // Provider ID dùng để kiểm tra lịch nhân viên
+    const [
+        providerId,
+        setProviderId,
+    ] = useState<number | null>(null);
+
+    // Kết quả kiểm tra lịch của từng nhân viên
+    const [
+        scheduledAvailability,
+        setScheduledAvailability,
+    ] = useState<Record<number, StaffScheduleResult>>({});
+
+    // Trạng thái đang kiểm tra lịch hẹn
+    const [
+        loadingScheduledAvailability,
+        setLoadingScheduledAvailability,
     ] = useState(false);
 
     const isOrganization =
@@ -355,12 +382,110 @@ export default function ProviderOrderDetailScreen({
             try {
                 setLoadingEmployees(true);
 
-                const data =
-                    await getProviderEmployees(
-                        Number(user.authId),
-                    );
+                const profile = await getProviderProfile(
+                    Number(user.authId),
+                );
 
-                setEmployees(data ?? []);
+                if (!profile?.profileId) {
+                    Alert.alert(
+                        "Không thể kiểm tra lịch",
+                        "Không tìm thấy hồ sơ nhà cung cấp.",
+                    );
+                    return;
+                }
+
+                const data = await getProviderEmployees(
+                    Number(user.authId),
+                );
+
+                setProviderId(profile.profileId);
+                setScheduledAvailability({});
+
+                const staffList = Array.isArray(data) ? data : [];
+
+                setEmployees(staffList);
+
+                if (order?.bookingType === "SCHEDULED") {
+                    const scheduledTime = order.scheduledTime;
+                    const durationMinutes = Number(order.durationMinutes);
+
+                    // Không cho phân công nếu thiếu thông tin lịch hẹn
+                    if (
+                        !scheduledTime ||
+                        !Number.isFinite(durationMinutes) ||
+                        durationMinutes <= 0
+                    ) {
+                        Alert.alert(
+                            "Thiếu thông tin lịch hẹn",
+                            "Không thể kiểm tra lịch nhân viên vì đơn hàng thiếu thời gian hoặc thời lượng.",
+                        );
+                        return;
+                    }
+
+                    setLoadingScheduledAvailability(true);
+
+                    try {
+                        const results = await Promise.all(
+                            staffList.map(async (staff) => {
+                                try {
+                                    const [availability, hasConflict] =
+                                        await Promise.all([
+                                            getEmployeeScheduledAvailability(
+                                                profile.profileId,
+                                                staff.employeeId,
+                                                scheduledTime,
+                                                durationMinutes,
+                                            ),
+                                            checkEmployeeScheduleConflict(
+                                                staff.employeeId,
+                                                scheduledTime,
+                                                durationMinutes,
+                                            ),
+                                        ]);
+
+                                    return {
+                                        employeeId: staff.employeeId,
+                                        result: {
+                                            ...availability,
+                                            hasConflict: hasConflict === true,
+                                            assignable:
+                                                availability.assignable === true &&
+                                                hasConflict === false,
+                                        },
+                                    };
+                                } catch (error) {
+                                    console.error(
+                                        "CHECK STAFF SCHEDULE ERROR:",
+                                        error,
+                                    );
+
+                                    return {
+                                        employeeId: staff.employeeId,
+                                        result: {
+                                            assignable: false,
+                                            hasConflict: false,
+                                            checkFailed: true,
+                                        },
+                                    };
+                                }
+                            }),
+                        );
+
+                        const availabilityMap: Record<
+                            number,
+                            StaffScheduleResult
+                        > = {};
+
+                        results.forEach(({ employeeId, result }) => {
+                            availabilityMap[employeeId] = result;
+                        });
+
+                        setScheduledAvailability(availabilityMap);
+                    } finally {
+                        setLoadingScheduledAvailability(false);
+                    }
+                }
+
                 setAssignModalVisible(true);
             } catch (err: any) {
                 Alert.alert(
@@ -373,10 +498,8 @@ export default function ProviderOrderDetailScreen({
         };
 
     const handleAssignStaff =
-        async (
-            staff: ProviderEmployee,
-        ) => {
-            if (!order) {
+        async (staff: ProviderEmployee) => {
+            if (!order || processing) {
                 return;
             }
 
@@ -389,17 +512,28 @@ export default function ProviderOrderDetailScreen({
             try {
                 setProcessing(true);
 
+                // Lấy trạng thái mới nhất trước khi phân công
+                const latestOrder = await getBookingDetail(
+                    order.bookingId,
+                );
+
+                // Đơn đang chờ thì xác nhận trước
+                if (latestOrder.status === "PENDING") {
+                    await confirmBooking(order.bookingId);
+                } else if (latestOrder.status !== "CONFIRMED") {
+                    throw new Error(
+                        "Đơn hàng không còn ở trạng thái có thể phân công.",
+                    );
+                }
+
+                // Phân công sau khi đơn đã được xác nhận
                 await assignStaffToBooking(
                     order.bookingId,
                     {
-                        employeeId:
-                            staff.employeeId,
-                        staffUserId:
-                            staff.userId,
+                        employeeId: staff.employeeId,
+                        staffUserId: staff.userId,
                         staffName,
-                        staffPhone:
-                            staff.phone ??
-                            "",
+                        staffPhone: staff.phone ?? "",
                     },
                 );
 
@@ -409,9 +543,19 @@ export default function ProviderOrderDetailScreen({
 
                 Alert.alert(
                     "Thành công",
-                    `Đã phân công ${staffName}.`,
+                    `Đã nhận đơn và phân công ${staffName}.`,
                 );
             } catch (err: any) {
+                // Cập nhật lại trạng thái thực tế nếu có lỗi
+                try {
+                    await loadBookingDetail();
+                } catch (refreshError) {
+                    console.error(
+                        "REFRESH BOOKING ERROR:",
+                        refreshError,
+                    );
+                }
+
                 Alert.alert(
                     "Không thể phân công",
                     getErrorMessage(err),
@@ -826,13 +970,19 @@ export default function ProviderOrderDetailScreen({
               }
             : null;
 
-    const showBottomActions =[
-        "PENDING",
-        "CONFIRMED",
-        "ON_THE_WAY",
-        "ARRIVAL_CONFIRMING",
-        "IN_PROGRESS",
-    ].includes(order.status);
+    const showBottomActions =
+        [
+            "PENDING",
+            "CONFIRMED",
+            "ON_THE_WAY",
+            "ARRIVAL_CONFIRMING",
+            "IN_PROGRESS",
+        ].includes(order.status) &&
+        !(
+            isOrganization &&
+            order.status === "CONFIRMED" &&
+            !!order.staffUserId
+        );
 
     const showProofSection =
         proofImages.length > 0 ||
@@ -877,12 +1027,31 @@ export default function ProviderOrderDetailScreen({
                         Chi tiết đơn hàng
                     </Text>
 
-                    <Text className="mt-0.5 text-[17px] font-black text-white">
-                        #SO
-                        {
-                            order.bookingId
-                        }
-                    </Text>
+                    <View className="mt-1 flex-row items-center gap-2">
+                        <Text className="text-[17px] font-black text-white">
+                            #SO{order.bookingId}
+                        </Text>
+
+                        <View
+                            className={`rounded-md border px-2 py-1 ${
+                                order.bookingType === "SCHEDULED"
+                                    ? "border-violet-200 bg-violet-50"
+                                    : "border-blue-200 bg-blue-50"
+                            }`}
+                        >
+                            <Text
+                                className={`text-[9px] font-bold ${
+                                    order.bookingType === "SCHEDULED"
+                                        ? "text-violet-600"
+                                        : "text-blue-600"
+                                }`}
+                            >
+                                {order.bookingType === "SCHEDULED"
+                                    ? "Đặt lịch trước"
+                                    : "Đặt ngay"}
+                            </Text>
+                        </View>
+                    </View>
                 </View>
 
                 <StatusBadge
@@ -1521,7 +1690,7 @@ export default function ProviderOrderDetailScreen({
 
                     {order.status === "CONFIRMED" && (
                         <>
-                            {isOrganization ? (
+                            {isOrganization && !order.staffUserId ? (
                                 <Pressable
                                     disabled={
                                         processing ||
@@ -1559,7 +1728,7 @@ export default function ProviderOrderDetailScreen({
                                         </>
                                     )}
                                 </Pressable>
-                            ) : (
+                            ) : !isOrganization ? (
                                 <Pressable
                                     disabled={processing}
                                     onPress={() =>
@@ -1583,11 +1752,13 @@ export default function ProviderOrderDetailScreen({
                                         />
                                     ) : (
                                         <Text className="text-[12px] font-bold text-white">
-                                            Định vị đường đi
+                                            {order.bookingType === "SCHEDULED"
+                                                ? "Bắt đầu di chuyển"
+                                                : "Định vị đường đi"}
                                         </Text>
                                     )}
                                 </Pressable>
-                            )}
+                            ) : null}
                         </>
                     )}
 
@@ -1688,9 +1859,12 @@ export default function ProviderOrderDetailScreen({
 
             <AssignStaffModal
                 visible={assignModalVisible}
+                order={order}
                 employees={employees}
                 loading={loadingEmployees}
                 processing={processing}
+                scheduledAvailability={scheduledAvailability}
+                loadingScheduledAvailability={loadingScheduledAvailability}
                 onClose={() =>
                     setAssignModalVisible(false)
                 }
@@ -1738,20 +1912,24 @@ function DetailHeader({
 
 function AssignStaffModal({
     visible,
+    order,
     employees,
     loading,
     processing,
+    scheduledAvailability,
+    loadingScheduledAvailability,
     onClose,
     onSelect,
 }: {
     visible: boolean;
+    order: ProviderBooking;
     employees: ProviderEmployee[];
     loading: boolean;
     processing: boolean;
+    scheduledAvailability: Record<number, StaffScheduleResult>;
+    loadingScheduledAvailability: boolean;
     onClose: () => void;
-    onSelect: (
-        staff: ProviderEmployee,
-    ) => void;
+    onSelect: (staff: ProviderEmployee) => void;
 }) {
     const [
         search,
@@ -1891,9 +2069,46 @@ function AssignStaffModal({
                                             staff.phone ??
                                             "Chưa có SĐT";
 
+                                        const isScheduled =
+                                            order.bookingType === "SCHEDULED";
+
+                                        const scheduleResult =
+                                            scheduledAvailability[staff.employeeId];
+
+                                        const isLocked =
+                                            staff.isActive === false ||
+                                            staff.workStatus === "LOCKED";
+
                                         const isAvailable =
                                             staff.isActive !== false &&
                                             staff.workStatus === "AVAILABLE";
+
+                                        const canAssign = isScheduled
+                                            ? !loadingScheduledAvailability &&
+                                            !isLocked &&
+                                            scheduleResult?.assignable === true &&
+                                            scheduleResult?.hasConflict === false
+                                            : isAvailable;
+
+                                        const staffStatusLabel = isScheduled
+                                            ? loadingScheduledAvailability || !scheduleResult
+                                                ? "Đang kiểm tra"
+                                                : scheduleResult.checkFailed
+                                                ? "Lỗi kiểm tra"
+                                                : isLocked
+                                                    ? "Đã khóa"
+                                                    : scheduleResult.hasConflict
+                                                    ? "Trùng lịch"
+                                                    : canAssign
+                                                        ? "Có thể nhận"
+                                                        : "Không thể nhận"
+                                            : isAvailable
+                                            ? "Sẵn sàng"
+                                            : staff.workStatus === "OFF"
+                                                ? "Đang nghỉ"
+                                                : isLocked
+                                                ? "Đã khóa"
+                                                : "Đang bận";
 
                                         return (
                                             <Pressable
@@ -1901,7 +2116,7 @@ function AssignStaffModal({
                                                     staff.employeeId
                                                 }
                                                 disabled={
-                                                    !isAvailable ||
+                                                    !canAssign ||
                                                     processing
                                                 }
                                                 onPress={() =>
@@ -1918,7 +2133,7 @@ function AssignStaffModal({
                                                     bg-white
                                                     p-3.5
                                                     ${
-                                                        isAvailable
+                                                        canAssign
                                                             ? "border-border active:bg-[#F8FAFC]"
                                                             : "border-slate-200 opacity-55"
                                                     }
@@ -1966,8 +2181,10 @@ function AssignStaffModal({
                                                         px-2.5
                                                         py-1.5
                                                         ${
-                                                            isAvailable
+                                                            canAssign
                                                                 ? "bg-emerald-50"
+                                                                : isScheduled && scheduleResult?.hasConflict
+                                                                ? "bg-red-50"
                                                                 : "bg-slate-100"
                                                         }
                                                     `}
@@ -1977,15 +2194,15 @@ function AssignStaffModal({
                                                             text-[9px]
                                                             font-semibold
                                                             ${
-                                                                isAvailable
+                                                                canAssign
                                                                     ? "text-emerald-600"
+                                                                    : isScheduled && scheduleResult?.hasConflict
+                                                                    ? "text-red-500"
                                                                     : "text-slate-500"
                                                             }
                                                         `}
                                                     >
-                                                        {isAvailable
-                                                            ? "Sẵn sàng"
-                                                            : "Đang bận"}
+                                                        {staffStatusLabel}
                                                     </Text>
                                                 </View>
                                             </Pressable>

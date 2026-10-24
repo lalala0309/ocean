@@ -78,6 +78,7 @@ import ProviderWorkingHours from "../pages/provider/ProviderWorkingHours";
 import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
 import ProviderLeaveRequests from "../pages/provider/ProviderLeaveRequests";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
+import EmployeeStatistics from "../pages/provider/EmployeeStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
 
 // =========================
@@ -363,6 +364,11 @@ const AppRouter = () => {
                     <Route
                         path="revenue"
                         element={<RevenueStatistics />}
+                    />
+
+                    <Route
+                        path="employee-statistics"
+                        element={<EmployeeStatistics />}
                     />
 
                     <Route

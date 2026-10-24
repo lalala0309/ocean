@@ -72,4 +72,50 @@ public interface BookingRepository
             """)
     Optional<Booking> findByIdForUpdate(
             @Param("bookingId") Long bookingId);
+
+    @Query("""
+            SELECT COUNT(b)
+            FROM Booking b
+            WHERE b.providerId = :providerId
+              AND b.status = :status
+              AND b.completedAt >= :from
+              AND b.completedAt < :to
+            """)
+    Long countCompletedBookingsForStatistics(
+            @Param("providerId") Long providerId,
+            @Param("status") BookingStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
+    @Query("""
+            SELECT COALESCE(SUM(b.totalPrice), 0)
+            FROM Booking b
+            WHERE b.providerId = :providerId
+              AND b.status = :status
+              AND b.completedAt >= :from
+              AND b.completedAt < :to
+            """)
+    java.math.BigDecimal sumCompletedBookingValueForStatistics(
+            @Param("providerId") Long providerId,
+            @Param("status") BookingStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
+
+    @Query("""
+            SELECT b
+            FROM Booking b
+            WHERE b.providerId = :providerId
+              AND b.status = :status
+              AND b.completedAt >= :from
+              AND b.completedAt < :to
+            ORDER BY b.completedAt DESC
+            """)
+    List<Booking> findCompletedBookingsForStatistics(
+            @Param("providerId") Long providerId,
+            @Param("status") BookingStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
 }

@@ -189,22 +189,33 @@ export default function ProviderSidebar() {
                         />
                     </SidebarGroup>
                 )}
-
-                {/* TÀI CHÍNH */}
+                
+                {/* THỐNG KÊ */}
                 <SidebarGroup
-                    title="Tài chính"
-                    icon={WalletCards}
+                    title="Thống kê"
+                    icon={ChartColumn}
                     open={openGroups.finance}
                     active={isPathActive([
                         "/provider/revenue",
+                        ...(isOrganization
+                            ? ["/provider/employee-statistics"]
+                            : []),
                     ])}
                     onToggle={() => toggleGroup("finance")}
                 >
                     <SidebarItem
                         to="/provider/revenue"
-                        icon={ChartColumn}
+                        icon={WalletCards}
                         title="Doanh thu"
                     />
+
+                    {isOrganization && (
+                        <SidebarItem
+                            to="/provider/employee-statistics"
+                            icon={Users}
+                            title="Hiệu suất nhân viên"
+                        />
+                    )}
                 </SidebarGroup>
 
                 {/* TƯƠNG TÁC */}

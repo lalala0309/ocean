@@ -1,6 +1,8 @@
 package com.booking_service.controller;
 
 import java.util.List;
+import java.time.LocalDateTime;
+import org.springframework.format.annotation.DateTimeFormat;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -27,10 +29,12 @@ import com.booking_service.dto.arrival.ArrivalResolutionResponseDTO;
 import com.booking_service.dto.arrival.ResolveArrivalRequestDTO;
 import com.booking_service.dto.payment.PaymentDetailResponseDTO;
 import com.booking_service.dto.payment.PaymentQrResponseDTO;
+import com.booking_service.dto.EmployeeStatisticsDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.security.jwt.CurrentUserService;
 import com.booking_service.service.BookingArrivalService;
 import com.booking_service.service.BookingService;
+import com.booking_service.service.EmployeeStatisticsService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -43,7 +47,8 @@ public class BookingController {
     private final BookingService bookingService;
     private final BookingArrivalService bookingArrivalService;
     private final CurrentUserService currentUserService;
-
+    private final EmployeeStatisticsService employeeStatisticsService;
+   
     /**
      * Khách hàng tạo booking.
      */
@@ -127,6 +132,35 @@ public class BookingController {
         return bookingService.getProviderBookings(
                 providerId);
     }
+
+    
+    /**
+     * THỐNG KÊ HIỆU SUẤT NHÂN VIÊN PROVIDER TẬP THỂ
+    **/
+    @GetMapping("/provider/{providerId}/employee-statistics")
+    public List<EmployeeStatisticsDTO> getEmployeeStatistics(
+            @PathVariable Long providerId,
+
+            @RequestParam("from")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime from,
+
+            @RequestParam("to")
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+            LocalDateTime to) {
+
+        // Lấy authId của người đang đăng nhập từ JWT
+        Long currentUserId =
+                currentUserService.getCurrentUserId();
+
+        // Service sẽ kiểm tra quyền sở hữu và loại Provider
+        return employeeStatisticsService.getEmployeeStatistics(
+                providerId,
+                currentUserId,
+                from,
+                to);
+    }
+
 
     /**
      * Danh sách booking của nhân viên.

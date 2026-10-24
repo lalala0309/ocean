@@ -76,6 +76,12 @@ export type ProviderEmployee = {
     updatedAt?: string | null;
 };
 
+export type EmployeeScheduledAvailability = {
+    assignable: boolean;
+    workStatus?: string | null;
+    reason?: string | null;
+};
+
 export type CreateProviderEmployeePayload = {
     fullName: string;
     email: string;
@@ -368,6 +374,27 @@ export const getProviderEmployees =
                 ProviderEmployee[]
             >(
                 `${PROVIDER_BASE}/${providerUserId}/employees`,
+            );
+
+        return response.data;
+    };
+
+export const getEmployeeScheduledAvailability =
+    async (
+        providerId: number,
+        employeeId: number,
+        scheduledTime: string,
+        durationMinutes: number,
+    ): Promise<EmployeeScheduledAvailability> => {
+        const response =
+            await apiClient.get<EmployeeScheduledAvailability>(
+                `${PROVIDER_BASE}/internal/${providerId}/employees/${employeeId}/scheduled-availability`,
+                {
+                    params: {
+                        scheduledTime,
+                        durationMinutes,
+                    },
+                },
             );
 
         return response.data;

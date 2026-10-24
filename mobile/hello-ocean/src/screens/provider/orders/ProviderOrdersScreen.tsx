@@ -54,6 +54,7 @@ import type {
 type FilterKey =
     | "ALL"
     | "PENDING"
+    | "UPCOMING"
     | "PROCESSING"
     | "COMPLETED"
     | "CANCELLED"
@@ -86,6 +87,10 @@ const FILTERS: {
         label: "Chờ xác nhận",
     },
     {
+        key: "UPCOMING",
+        label: "Lịch sắp tới",
+    },
+    {
         key: "PROCESSING",
         label: "Đang thực hiện",
     },
@@ -114,6 +119,10 @@ export default function ProviderOrdersScreen() {
     const {
         user,
     } = useAuth();
+
+    const isOrganization =
+        user?.role ===
+        "SERVICE_PROVIDER_ORGANIZATION";
 
     const [
         orders,
@@ -247,11 +256,24 @@ export default function ProviderOrdersScreen() {
             return orders.length;
         }
 
+        if (key === "UPCOMING") {
+            return orders.filter(
+                (order) =>
+                    order.bookingType === "SCHEDULED" &&
+                    order.status === "CONFIRMED",
+            ).length;
+        }
+
         if (key === "PROCESSING") {
             return orders.filter(
                 (order) =>
                     PROCESSING_STATUSES.includes(
                         order.status,
+                    ) &&
+                    !(
+                        !isOrganization &&
+                        order.bookingType === "SCHEDULED" &&
+                        order.status === "CONFIRMED"
                     ),
             ).length;
         }
@@ -279,14 +301,24 @@ export default function ProviderOrdersScreen() {
                 return orders;
             }
 
-            if (
-                activeFilter ===
-                "PROCESSING"
-            ) {
+            if (activeFilter === "UPCOMING") {
+                return orders.filter(
+                    (order) =>
+                        order.bookingType === "SCHEDULED" &&
+                        order.status === "CONFIRMED",
+                );
+            }
+
+            if (activeFilter === "PROCESSING") {
                 return orders.filter(
                     (order) =>
                         PROCESSING_STATUSES.includes(
                             order.status,
+                        ) &&
+                        !(
+                            !isOrganization &&
+                            order.bookingType === "SCHEDULED" &&
+                            order.status === "CONFIRMED"
                         ),
                 );
             }
@@ -311,6 +343,7 @@ export default function ProviderOrdersScreen() {
         }, [
             activeFilter,
             orders,
+            isOrganization,
         ]);
 
     return (
@@ -388,7 +421,11 @@ export default function ProviderOrdersScreen() {
                             gap: 8,
                         }}
                     >
-                        {FILTERS.map(
+                        {FILTERS.filter(
+                            (item) =>
+                                item.key !== "UPCOMING" ||
+                                !isOrganization,
+                        ).map(
                             (item) => {
                                 const active =
                                     item.key ===
@@ -597,13 +634,33 @@ function OrderCard({
         >
             {/* TOP */}
             <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
-                <Text className="text-[12px] font-black text-primary">
-                    #SO{order.bookingId}
-                </Text>
+                <View className="flex-1 flex-row items-center gap-2">
+                    <Text className="text-[12px] font-black text-primary">
+                        #SO{order.bookingId}
+                    </Text>
 
-                <StatusBadge
-                    status={order.status}
-                />
+                    <View
+                        className={`rounded-md border px-2 py-1 ${
+                            order.bookingType === "SCHEDULED"
+                                ? "border-violet-200 bg-violet-50"
+                                : "border-blue-200 bg-blue-50"
+                        }`}
+                    >
+                        <Text
+                            className={`text-[9px] font-bold ${
+                                order.bookingType === "SCHEDULED"
+                                    ? "text-violet-600"
+                                    : "text-blue-600"
+                            }`}
+                        >
+                            {order.bookingType === "SCHEDULED"
+                                ? "Đặt lịch trước"
+                                : "Đặt ngay"}
+                        </Text>
+                    </View>
+                </View>
+
+                <StatusBadge status={order.status} />
             </View>
 
             {/* BODY */}

@@ -481,49 +481,85 @@ public class BookingService {
 
     public Booking confirmBooking(Long bookingId) {
 
-        Booking booking = getBookingOrThrow(bookingId);
+    Booking booking = getBookingOrThrow(bookingId);
 
-        if (booking.getStatus() != BookingStatus.PENDING) {
-            throw new RuntimeException(
-                    "Chỉ có thể xác nhận đơn đang chờ");
+    if (booking.getStatus() != BookingStatus.PENDING) {
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Chỉ có thể xác nhận đơn đang chờ");
+    }
+
+    boolean isScheduled =
+            booking.getBookingType() == BookingType.SCHEDULED;
+
+    if (!isScheduled) {
+
+        // Lấy thông tin loại Provider từ Provider Service
+        ProviderProfileResponseDTO provider =
+                providerClient.getProvider(booking.getProviderId());
+
+        if (provider == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy nhà cung cấp");
         }
 
-        boolean isScheduled = booking.getBookingType() == BookingType.SCHEDULED;
+        String providerType = provider.getProviderType();
 
-        if (!isScheduled) {
+        if (providerType == null
+                || (!"INDIVIDUAL".equalsIgnoreCase(providerType)
+                && !"ORGANIZATION".equalsIgnoreCase(providerType))) {
 
-            // Giữ nguyên kiểm tra đơn đang hoạt động cho Đặt ngay
-            boolean hasActiveBooking = bookingRepository.existsByProviderIdAndStatusIn(
-                    booking.getProviderId(),
-                    List.of(
-                            BookingStatus.CONFIRMED,
-                            BookingStatus.ON_THE_WAY,
-                            BookingStatus.ARRIVAL_CONFIRMING,
-                            BookingStatus.ARRIVED,
-                            BookingStatus.IN_PROGRESS,
-                            BookingStatus.COMPLETION_CONFIRMING));
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Loại nhà cung cấp không hợp lệ");
+        }
 
-            if (hasActiveBooking) {
-                throw new RuntimeException(
-                        "Bạn đang có đơn đang thực hiện, không thể nhận thêm đơn mới");
-            }
+        // PROVIDER CÁ NHÂN:
+        // Giữ nguyên quy tắc không nhận thêm đơn khi đang bận.
+        if ("INDIVIDUAL".equalsIgnoreCase(providerType)) {
+
+            boolean hasActiveBooking =
+                    bookingRepository.existsByProviderIdAndStatusIn(
+                            booking.getProviderId(),
+                            List.of(
+                                    BookingStatus.CONFIRMED,
+                                    BookingStatus.ON_THE_WAY,
+                                    BookingStatus.ARRIVAL_CONFIRMING,
+                                    BookingStatus.ARRIVED,
+                                    BookingStatus.IN_PROGRESS,
+                                    BookingStatus.COMPLETION_CONFIRMING
+                            ));
+
+                if (hasActiveBooking) {
+                        throw new ResponseStatusException(
+                                HttpStatus.CONFLICT,
+                                "Bạn đang có đơn đang thực hiện, không thể nhận thêm đơn mới");
+                }
+                }
+
+                // PROVIDER TẬP THỂ:
+                // Không chặn toàn cửa hàng vì có đơn đang thực hiện.
+                // Nhân viên bận/rảnh sẽ được kiểm tra trong assignStaff().
 
         } else {
 
-            // Đặt lịch trước: không chặn vì Provider đang bận hiện tại
-            if (booking.getScheduledTime() == null
-                    || booking.getDurationMinutes() == null
-                    || booking.getDurationMinutes() <= 0) {
+                // ĐẶT LỊCH TRƯỚC:
+                // Giữ nguyên toàn bộ quy tắc cũ.
+                if (booking.getScheduledTime() == null
+                        || booking.getDurationMinutes() == null
+                        || booking.getDurationMinutes() <= 0) {
+
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Thời gian đặt lịch không hợp lệ");
-            }
+                }
 
-            if (!booking.getScheduledTime().isAfter(LocalDateTime.now())) {
+                if (!booking.getScheduledTime().isAfter(LocalDateTime.now())) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "Thời gian đặt lịch đã qua");
-            }
+                }
         }
 
         booking.setStatus(BookingStatus.CONFIRMED);

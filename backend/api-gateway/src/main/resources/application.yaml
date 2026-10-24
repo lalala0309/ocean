@@ -188,7 +188,7 @@ spring:
           predicates:
             - Path=/api/calls/**
 
-                - id: notification-service
+        - id: notification-service
           uri: lb://NOTIFICATION-SERVICE
           predicates:
             - Path=/api/notifications/**

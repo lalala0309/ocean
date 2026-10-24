@@ -84,4 +84,36 @@ public interface BookingAssignmentRepository
     Optional<BookingAssignment> findFirstByBooking_BookingIdAndStatusOrderByAssignedAtDesc(
             Long bookingId,
             String status);
+
+    // Lấy các đơn hoàn thành của nhân viên theo thời gian
+    @Query("""
+            SELECT a
+            FROM BookingAssignment a
+            JOIN FETCH a.booking b
+            WHERE b.providerId = :providerId
+              AND b.status = :completedStatus
+              AND b.completedAt >= :from
+              AND b.completedAt < :to
+            ORDER BY b.completedAt DESC
+            """)
+    List<BookingAssignment> findCompletedAssignmentsForStatistics(
+            @Param("providerId") Long providerId,
+            @Param("completedStatus") BookingStatus completedStatus,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    // Lấy danh sách đơn được phân công theo khoảng thời gian
+    @Query("""
+            SELECT a
+            FROM BookingAssignment a
+            JOIN FETCH a.booking b
+            WHERE b.providerId = :providerId
+              AND a.assignedAt >= :from
+              AND a.assignedAt < :to
+            ORDER BY a.assignedAt DESC
+            """)
+    List<BookingAssignment> findAssignmentsForStatistics(
+            @Param("providerId") Long providerId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
 }
