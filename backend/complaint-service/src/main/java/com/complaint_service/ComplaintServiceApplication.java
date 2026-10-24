@@ -3,12 +3,17 @@ package com.complaint_service;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
-@EnableFeignClients
 @SpringBootApplication
+@EnableFeignClients
+@EnableScheduling
 public class ComplaintServiceApplication {
 
     public static void main(String[] args) {
-        SpringApplication.run(ComplaintServiceApplication.class, args);
+        SpringApplication.run(
+            ComplaintServiceApplication.class,
+            args
+        );
     }
 }

@@ -52,3 +52,7 @@ eureka:
 app:
   upload:
     complaint-dir: ${COMPLAINT_UPLOAD_DIR:uploads/complaints}
+
+  notification:
+    internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
+    outbox-delay-ms: ${NOTIFICATION_OUTBOX_DELAY_MS:5000}

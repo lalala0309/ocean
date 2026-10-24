@@ -23,10 +23,6 @@ public interface NotificationRepository
     // IDEMPOTENCY
     // =========================================================
 
-    /*
-     * Kiểm tra event đã được tạo cho
-     * Customer này chưa.
-     */
     Optional<Notification>
     findByEventIdAndRecipientUserId(
             String eventId,
@@ -34,9 +30,6 @@ public interface NotificationRepository
     );
 
 
-    /*
-     * Có thể dùng nhanh thay vì SELECT object.
-     */
     boolean existsByEventIdAndRecipientUserId(
             String eventId,
             Long recipientUserId
@@ -44,7 +37,26 @@ public interface NotificationRepository
 
 
     // =========================================================
-    // CUSTOMER NOTIFICATION LIST
+    // ACTION LIFECYCLE
+    // =========================================================
+
+    Optional<Notification>
+    findTopByRecipientUserIdAndTypeAndReferenceTypeAndReferenceIdAndActionTypeOrderByCreatedAtDesc(
+
+            Long recipientUserId,
+
+            String type,
+
+            String referenceType,
+
+            Long referenceId,
+
+            String actionType
+    );
+
+
+    // =========================================================
+    // CUSTOMER LIST
     // =========================================================
 
     @Query("""
@@ -77,13 +89,9 @@ public interface NotificationRepository
 
 
     // =========================================================
-    // OWNERSHIP
+    // CUSTOMER OWNERSHIP
     // =========================================================
 
-    /*
-     * Customer chỉ lấy được notification
-     * thuộc tài khoản của chính mình.
-     */
     Optional<Notification>
     findByNotificationIdAndRecipientUserId(
             Long notificationId,

@@ -3550,19 +3550,18 @@ export default function ServiceBookingMap() {
             ================================================= */}
 
             <header
-                ref={
-                    headerRef
-                }
+                ref={headerRef}
                 className="
-                    bg-white
+                    relative
+                    z-10
+                    shrink-0
                     border-b
                     border-[#CBD9E6]
-                    shadow-sm
+                    bg-white
                     px-3
-                    sm:px-4
                     py-3
-                    z-50
-                    shrink-0
+                    shadow-sm
+                    sm:px-4
                 "
             >
                 <div

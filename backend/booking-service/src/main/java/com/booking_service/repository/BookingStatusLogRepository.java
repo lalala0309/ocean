@@ -11,7 +11,29 @@ import com.booking_service.entity.BookingStatusLog;
 public interface BookingStatusLogRepository
         extends JpaRepository<BookingStatusLog, Long> {
 
-    List<BookingStatusLog> findByBookingBookingIdOrderByChangedAtDesc(Long bookingId);
+    // =====================================================
+    // LẤY LỊCH SỬ BOOKING - PHƯƠNG THỨC CŨ
+    // =====================================================
 
-    List<BookingStatusLog> findByChangedBy(String changedBy);
+    List<BookingStatusLog>
+    findByBookingBookingIdOrderByChangedAtDesc(
+            Long bookingId
+    );
+
+    // =====================================================
+    // LẤY LỊCH SỬ TIMELINE - PHƯƠNG THỨC MỚI
+    // =====================================================
+
+    List<BookingStatusLog>
+    findByBooking_BookingIdOrderByChangedAtDescLogIdDesc(
+            Long bookingId
+    );
+
+    // =====================================================
+    // TÌM LỊCH SỬ THEO NGƯỜI THỰC HIỆN
+    // =====================================================
+
+    List<BookingStatusLog> findByChangedBy(
+            String changedBy
+    );
 }

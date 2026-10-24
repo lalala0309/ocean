@@ -1,9 +1,19 @@
 server:
   port: 8092
 
+
+# =========================================================
+# JWT
+# =========================================================
+
 jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
+  secret: ${JWT_SECRET}
   expiration-ms: 86400000
+
+
+# =========================================================
+# SPRING
+# =========================================================
 
 spring:
   config:
@@ -21,30 +31,81 @@ spring:
     restart:
       enabled: false
 
+
+# =========================================================
+# MAP / TRACKING CONFIG
+# =========================================================
+
 app:
   tracking:
+
+    # Giữ nguyên Redis TTL cũ
     redis-ttl-minutes: 60
 
+    # -----------------------------------------------------
+    # Điều kiện được phép "Báo đã đến"
+    # -----------------------------------------------------
     arrival:
-      radius-meters: 300
-      max-accuracy-meters: 150
-      max-gps-age-seconds: 30
+      radius-meters: ${TRACKING_ARRIVAL_RADIUS_METERS:300}
+      max-accuracy-meters: ${TRACKING_MAX_ACCURACY_METERS:150}
+      max-gps-age-seconds: ${TRACKING_MAX_GPS_AGE_SECONDS:30}
+
+    # -----------------------------------------------------
+    # Notification khi người thực hiện ở gần khách
+    # -----------------------------------------------------
+    nearby:
+      radius-meters: ${TRACKING_NEARBY_RADIUS_METERS:800}
+      event-ttl-seconds: ${TRACKING_NEARBY_EVENT_TTL_SECONDS:86400}
+
+
+# =========================================================
+# INTER-SERVICE CONFIG
+# =========================================================
 
 services:
+
   booking-service:
+
+    # Client notification mới dùng Eureka
+    name: ${BOOKING_SERVICE_NAME:BOOKING-SERVICE}
+
+    # Giữ nguyên để client cũ không bị ảnh hưởng
     url: ${BOOKING_SERVICE_URL:http://booking-service:8087}
+
   provider-service:
+
+    # Giữ nguyên client cũ
     url: ${PROVIDER_SERVICE_URL:http://provider-service:8083}
+
+
+# =========================================================
+# INTERNAL SERVICE AUTHENTICATION
+# =========================================================
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}
+
+
+# =========================================================
+# EUREKA
+# =========================================================
 
 eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_URL}
+
     register-with-eureka: true
     fetch-registry: true
+
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+
+# =========================================================
+# GOONG MAP API
+# =========================================================
 
 goong:
   api:

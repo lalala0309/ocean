@@ -10,7 +10,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -32,21 +34,50 @@ public class BookingStatusLog {
     private Long logId;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "booking_id", nullable = false)
+    @JoinColumn(
+            name = "booking_id",
+            nullable = false
+    )
     private Booking booking;
 
     @Column(name = "old_status")
     private String oldStatus;
 
-    @Column(name = "new_status", nullable = false)
+    @Column(
+            name = "new_status",
+            nullable = false
+    )
     private String newStatus;
 
-    @Column(name = "changed_by", nullable = false)
+    @Column(
+            name = "changed_by",
+            nullable = false
+    )
     private String changedBy;
 
     @Column(columnDefinition = "TEXT")
     private String note;
 
-    @Column(name = "changed_at", insertable = false, updatable = false)
+    // =====================================================
+    // THỜI GIAN THAY ĐỔI TRẠNG THÁI
+    // =====================================================
+
+    @Column(
+            name = "changed_at",
+            nullable = false,
+            updatable = false
+    )
     private LocalDateTime changedAt;
+
+    // =====================================================
+    // TỰ ĐỘNG GÁN THỜI GIAN KHI TẠO LOG
+    // =====================================================
+
+    @PrePersist
+    public void onCreate() {
+
+        if (changedAt == null) {
+            changedAt = LocalDateTime.now();
+        }
+    }
 }

@@ -88,7 +88,9 @@ public class SecurityConfig {
                                 HttpMethod.PUT,
                                 "/api/bookings/*/arrival/customer-cancel"
                         ).authenticated()
-
+                        .requestMatchers(
+                                "/internal/bookings/**"
+                        ).permitAll()
                         // Các API khác tạm giữ để không phá frontend cũ
                         .anyRequest().permitAll()
                 )

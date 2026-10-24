@@ -25,8 +25,6 @@ spring:
       #     "[/**]":
       #       allowed-origins:
       #         - "http://localhost:5173"
-      #       # allowed-origin-patterns:
-      #       #   - "http://localhost:5173"
       #       allowed-methods:
       #         - GET
       #         - POST
@@ -39,6 +37,9 @@ spring:
       #       max-age: 3600
 
       routes:
+        # =====================================================
+        # AUTH SERVICE
+        # =====================================================
         - id: auth-service
           uri: lb://AUTH-SERVICE
           predicates:
@@ -49,6 +50,9 @@ spring:
           predicates:
             - Path=/uploads/customers/**,/uploads/employees/**
 
+        # =====================================================
+        # PROVIDER SERVICE
+        # =====================================================
         - id: provider-service
           uri: lb://PROVIDER-SERVICE
           predicates:
@@ -59,6 +63,9 @@ spring:
           predicates:
             - Path=/uploads/providers/**
 
+        # =====================================================
+        # SERVICE SERVICE
+        # =====================================================
         - id: service-categories
           uri: lb://SERVICE-SERVICE
           predicates:
@@ -84,35 +91,45 @@ spring:
           predicates:
             - Path=/uploads/services/**
 
+        # =====================================================
+        # SEARCH SERVICE
+        # =====================================================
         - id: search-service
           uri: lb://SEARCH-SERVICE
           predicates:
             - Path=/api/search/**
 
+        # =====================================================
+        # AREA SERVICE
+        # =====================================================
         - id: area-service
           uri: lb://AREA-SERVICE
           predicates:
             - Path=/api/areas/**
 
+        # =====================================================
+        # FAVORITE SERVICE
+        # =====================================================
         - id: service-favorite
           uri: lb://SERVICE-SERVICE
           predicates:
             - Path=/api/favorites/**
 
+        # =====================================================
+        # RECOMMENDATION SERVICE
+        # =====================================================
         - id: recommendation-service
           uri: lb://RECOMMENDATION-SERVICE
           predicates:
             - Path=/api/recommendations/**
 
+        # =====================================================
+        # BOOKING SERVICE
+        # =====================================================
         - id: booking-service
           uri: lb://BOOKING-SERVICE
           predicates:
             - Path=/api/bookings/**
-
-        - id: payment-service
-          uri: lb://PAYMENT-SERVICE
-          predicates:
-            - Path=/api/payments/**,/api/payment-refunds/**,/api/wallet/**
 
         - id: booking-proof-upload
           uri: lb://BOOKING-SERVICE
@@ -124,6 +141,17 @@ spring:
           predicates:
             - Path=/uploads/bookings/**
 
+        # =====================================================
+        # PAYMENT SERVICE
+        # =====================================================
+        - id: payment-service
+          uri: lb://PAYMENT-SERVICE
+          predicates:
+            - Path=/api/payments/**,/api/payment-refunds/**,/api/wallet/**
+
+        # =====================================================
+        # REVIEW SERVICE
+        # =====================================================
         - id: review-service
           uri: lb://REVIEW-SERVICE
           predicates:
@@ -134,6 +162,9 @@ spring:
           predicates:
             - Path=/uploads/reviews/**
 
+        # =====================================================
+        # CHAT SERVICE
+        # =====================================================
         - id: chat-service
           uri: lb://CHAT-SERVICE
           predicates:
@@ -158,6 +189,9 @@ spring:
           predicates:
             - Path=/ws-chat-native,/ws-chat-native/**
 
+        # =====================================================
+        # COMPLAINT SERVICE
+        # =====================================================
         - id: complaint-service
           uri: lb://COMPLAINT-SERVICE
           predicates:
@@ -168,16 +202,25 @@ spring:
           predicates:
             - Path=/uploads/complaints/**
 
+        # =====================================================
+        # MAP SERVICE
+        # =====================================================
         - id: map-service
           uri: lb://MAP-SERVICE
           predicates:
             - Path=/api/map/**,/ws-map/**,/ws-map-native/**
 
+        # =====================================================
+        # CHATBOT SERVICE
+        # =====================================================
         - id: chatbot-service
           uri: lb://CHATBOT-SERVICE
           predicates:
             - Path=/api/chatbot/**
 
+        # =====================================================
+        # CALL SERVICE
+        # =====================================================
         - id: call-service-websocket
           uri: lb:ws://CALL-SERVICE
           predicates:
@@ -188,25 +231,45 @@ spring:
           predicates:
             - Path=/api/calls/**
 
+        # =====================================================
+        # NOTIFICATION REST
+        # =====================================================
         - id: notification-service
           uri: lb://NOTIFICATION-SERVICE
           predicates:
             - Path=/api/notifications/**
 
-        # Web frontend - SockJS
+        # =====================================================
+        # NOTIFICATION SOCKJS WEBSOCKET
+        # =====================================================
+        - id: notification-sockjs-websocket
+          order: -1
+          uri: lb:ws://NOTIFICATION-SERVICE
+          predicates:
+            - Path=/ws-notifications/**
+            - Header=Upgrade, websocket
+
+        # =====================================================
+        # NOTIFICATION SOCKJS HTTP
+        # =====================================================
         - id: notification-websocket
           uri: lb://NOTIFICATION-SERVICE
           predicates:
-            - Path=/ws-notifications/**
+            - Path=/ws-notifications,/ws-notifications/**
           filters:
             - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_FIRST
 
-        # Mobile - Native WebSocket
+        # =====================================================
+        # NOTIFICATION NATIVE WEBSOCKET
+        # =====================================================
         - id: notification-websocket-native
           uri: lb:ws://NOTIFICATION-SERVICE
           predicates:
             - Path=/ws-notifications-native,/ws-notifications-native/**
 
+# =========================================================
+# EUREKA
+# =========================================================
 eureka:
   client:
     register-with-eureka: true
@@ -218,6 +281,9 @@ eureka:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
 
+# =========================================================
+# LOGGING
+# =========================================================
 logging:
   level:
     org.springframework.cloud.gateway: DEBUG
