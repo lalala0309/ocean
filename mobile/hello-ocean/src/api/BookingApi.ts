@@ -692,3 +692,27 @@ export const getPaymentQrByBookingId =
 
         return response.data;
     };
+
+/**
+ * Kiểm tra nhân viên có bị trùng lịch
+ * với đơn đặt lịch trước (SCHEDULED) không.
+ */
+export const checkEmployeeScheduleConflict =
+    async (
+        employeeId: number,
+        scheduledTime: string,
+        durationMinutes: number,
+    ): Promise<boolean> => {
+        const response =
+            await apiClient.get<boolean>(
+                `/api/bookings/employees/${employeeId}/schedule-conflict`,
+                {
+                    params: {
+                        scheduledTime,
+                        durationMinutes,
+                    },
+                },
+            );
+
+        return response.data;
+    };

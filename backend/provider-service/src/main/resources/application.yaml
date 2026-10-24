@@ -1,5 +1,6 @@
+
 server:
-  port: 8083
+  port: ${SERVER_PORT:8083}
   address: 0.0.0.0
 
 spring:
@@ -20,8 +21,8 @@ spring:
     show-sql: true
 
   mail:
-    host: smtp.gmail.com
-    port: 587
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
     username: ${MAIL_USERNAME}
     password: ${MAIL_PASSWORD}
     properties:
@@ -44,7 +45,11 @@ eureka:
 
   instance:
     prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:172.20.10.3}
     instance-id: ${spring.application.name}:${server.port}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}
 
 app:
   upload:

@@ -2,6 +2,7 @@ package com.booking_service.entity;
 
 import java.time.LocalDateTime;
 
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -38,7 +39,7 @@ public class BookingAssignment {
     @Column(name = "employee_id", nullable = false)
     private Long employeeId;
 
-    @Column(name = "assigned_at", insertable = false, updatable = false)
+    @Column(name = "assigned_at", nullable = false, updatable = false)
     private LocalDateTime assignedAt;
 
     @Column(nullable = false)
@@ -52,4 +53,11 @@ public class BookingAssignment {
 
     @Column(name = "staff_phone")
     private String staffPhone;
+
+    @PrePersist
+    public void onCreate() {
+        if (assignedAt == null) {
+            assignedAt = LocalDateTime.now();
+        }
+    }
 }
