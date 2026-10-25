@@ -1,11 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import type {
-    NativeStackScreenProps,
-} from "@react-navigation/native-stack";
-import React, {
-    useMemo,
-    useState,
-} from "react";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import React, { useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
@@ -22,11 +17,7 @@ import PublicLayout from "../../layouts/PublicLayout";
 import type { PublicStackParamList } from "../../navigation/types";
 import { colors } from "../../theme/colors";
 
-type Props = NativeStackScreenProps<
-    PublicStackParamList,
-    "Register"
->;
-
+type Props = NativeStackScreenProps<PublicStackParamList, "Register">;
 type Gender = "Nam" | "Nữ" | "";
 
 type RegisterFormData = {
@@ -50,39 +41,20 @@ const INITIAL_FORM: RegisterFormData = {
 };
 
 const genderOptions = [
-    {
-        label: "Nam",
-        value: "Nam",
-    },
-    {
-        label: "Nữ",
-        value: "Nữ",
-    },
+    { label: "Nam", value: "Nam" },
+    { label: "Nữ", value: "Nữ" },
 ];
 
-export default function RegisterScreen({
-    navigation,
-}: Props) {
-    const [formData, setFormData] =
-        useState<RegisterFormData>(INITIAL_FORM);
-
+export default function RegisterScreen({ navigation }: Props) {
+    const [formData, setFormData] = useState<RegisterFormData>(INITIAL_FORM);
     const [message, setMessage] = useState("");
-    const [isSubmitting, setIsSubmitting] =
-        useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-    const [showPassword, setShowPassword] =
-        useState(false);
-
-    const [
-        showConfirmPassword,
-        setShowConfirmPassword,
-    ] = useState(false);
-
-    const updateField = <
-        K extends keyof RegisterFormData,
-    >(
+    const updateField = <K extends keyof RegisterFormData>(
         field: K,
-        value: RegisterFormData[K],
+        value: RegisterFormData[K]
     ) => {
         setFormData((current) => ({
             ...current,
@@ -108,14 +80,9 @@ export default function RegisterScreen({
     }, [formData, isSubmitting]);
 
     const validateForm = (): string | null => {
-        const emailPattern =
-            /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-        const phonePattern =
-            /^(0|\+84)[0-9]{9,10}$/;
-
-        const datePattern =
-            /^\d{4}-\d{2}-\d{2}$/;
+        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        const phonePattern = /^(0|\+84)[0-9]{9,10}$/;
+        const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
         if (!formData.fullName.trim()) {
             return "Vui lòng nhập họ và tên.";
@@ -125,11 +92,7 @@ export default function RegisterScreen({
             return "Vui lòng nhập email.";
         }
 
-        if (
-            !emailPattern.test(
-                formData.email.trim(),
-            )
-        ) {
+        if (!emailPattern.test(formData.email.trim())) {
             return "Email không đúng định dạng.";
         }
 
@@ -137,11 +100,7 @@ export default function RegisterScreen({
             return "Vui lòng nhập số điện thoại.";
         }
 
-        if (
-            !phonePattern.test(
-                formData.phone.trim(),
-            )
-        ) {
+        if (!phonePattern.test(formData.phone.trim())) {
             return "Số điện thoại không hợp lệ.";
         }
 
@@ -149,11 +108,7 @@ export default function RegisterScreen({
             return "Vui lòng nhập ngày sinh.";
         }
 
-        if (
-            !datePattern.test(
-                formData.dateOfBirth.trim(),
-            )
-        ) {
+        if (!datePattern.test(formData.dateOfBirth.trim())) {
             return "Ngày sinh phải có định dạng YYYY-MM-DD.";
         }
 
@@ -173,10 +128,7 @@ export default function RegisterScreen({
             return "Vui lòng xác nhận mật khẩu.";
         }
 
-        if (
-            formData.password !==
-            formData.confirmPassword
-        ) {
+        if (formData.password !== formData.confirmPassword) {
             return "Mật khẩu xác nhận không khớp.";
         }
 
@@ -184,28 +136,29 @@ export default function RegisterScreen({
     };
 
     const handleSubmit = async () => {
-        if (isSubmitting) {
-            return;
-        }
+        if (isSubmitting) return;
 
-        const validationMessage =
-            validateForm();
+        const validationMessage = validateForm();
 
         if (validationMessage) {
             setMessage(validationMessage);
             return;
         }
 
+        const selectedGender = formData.gender;
+
+        if (selectedGender !== "Nam" && selectedGender !== "Nữ") {
+            setMessage("Vui lòng chọn giới tính.");
+            return;
+        }
+
         const dataSend = {
             fullName: formData.fullName.trim(),
-            email: formData.email
-                .trim()
-                .toLowerCase(),
+            email: formData.email.trim().toLowerCase(),
             phone: formData.phone.trim(),
             password: formData.password,
-            dateOfBirth:
-                formData.dateOfBirth.trim(),
-            gender: formData.gender,
+            dateOfBirth: formData.dateOfBirth.trim(),
+            gender: selectedGender,
         };
 
         try {
@@ -220,8 +173,7 @@ export default function RegisterScreen({
                     typeof result === "object" &&
                     result !== null &&
                     "message" in result &&
-                    result.message ===
-                    "Register success"
+                    result.message === "Register success"
                 );
 
             if (success) {
@@ -231,14 +183,10 @@ export default function RegisterScreen({
                     [
                         {
                             text: "Đăng nhập",
-                            onPress: () =>
-                                navigation.replace(
-                                    "Login",
-                                ),
+                            onPress: () => navigation.replace("Login"),
                         },
-                    ],
+                    ]
                 );
-
                 return;
             }
 
@@ -251,34 +199,23 @@ export default function RegisterScreen({
                 typeof result === "object" &&
                 result !== null &&
                 "message" in result &&
-                typeof result.message ===
-                "string"
+                typeof result.message === "string"
             ) {
                 setMessage(result.message);
                 return;
             }
 
-            setMessage(
-                "Đăng ký không thành công.",
-            );
+            setMessage("Đăng ký không thành công.");
         } catch (error: any) {
-            console.error(
-                "Register Error:",
-                error,
-            );
+            console.error("Register Error:", error);
 
-            const serverData =
-                error?.response?.data;
-
+            const serverData = error?.response?.data;
             const serverMessage =
                 typeof serverData === "string"
                     ? serverData
                     : serverData?.message;
 
-            setMessage(
-                serverMessage ||
-                "Không thể kết nối đến máy chủ.",
-            );
+            setMessage(serverMessage || "Không thể kết nối đến máy chủ.");
         } finally {
             setIsSubmitting(false);
         }
@@ -310,7 +247,6 @@ export default function RegisterScreen({
                         size={22}
                         color={colors.primary}
                     />
-
                     <Text className="text-sm font-semibold text-primary">
                         Trang chủ
                     </Text>
@@ -340,7 +276,6 @@ export default function RegisterScreen({
                                 size={19}
                                 color="#EF4444"
                             />
-
                             <Text className="flex-1 text-[13px] leading-5 text-red-500">
                                 {message}
                             </Text>
@@ -355,15 +290,9 @@ export default function RegisterScreen({
                             size={18}
                             color="#98A2B3"
                         />
-
                         <TextInput
                             value={formData.fullName}
-                            onChangeText={(value) =>
-                                updateField(
-                                    "fullName",
-                                    value,
-                                )
-                            }
+                            onChangeText={(value) => updateField("fullName", value)}
                             placeholder="Nhập họ tên"
                             placeholderTextColor="#98A2B3"
                             autoCapitalize="words"
@@ -373,10 +302,7 @@ export default function RegisterScreen({
                         />
                     </InputContainer>
 
-                    <FormLabel
-                        text="Email"
-                        className="mt-4"
-                    />
+                    <FormLabel text="Email" className="mt-4" />
 
                     <InputContainer>
                         <Ionicons
@@ -384,15 +310,9 @@ export default function RegisterScreen({
                             size={18}
                             color="#98A2B3"
                         />
-
                         <TextInput
                             value={formData.email}
-                            onChangeText={(value) =>
-                                updateField(
-                                    "email",
-                                    value,
-                                )
-                            }
+                            onChangeText={(value) => updateField("email", value)}
                             placeholder="Nhập email"
                             placeholderTextColor="#98A2B3"
                             keyboardType="email-address"
@@ -414,15 +334,9 @@ export default function RegisterScreen({
                                     size={17}
                                     color="#98A2B3"
                                 />
-
                                 <TextInput
                                     value={formData.phone}
-                                    onChangeText={(value) =>
-                                        updateField(
-                                            "phone",
-                                            value,
-                                        )
-                                    }
+                                    onChangeText={(value) => updateField("phone", value)}
                                     placeholder="SĐT"
                                     placeholderTextColor="#98A2B3"
                                     keyboardType="phone-pad"
@@ -442,16 +356,10 @@ export default function RegisterScreen({
                                     size={17}
                                     color="#98A2B3"
                                 />
-
                                 <TextInput
-                                    value={
-                                        formData.dateOfBirth
-                                    }
+                                    value={formData.dateOfBirth}
                                     onChangeText={(value) =>
-                                        updateField(
-                                            "dateOfBirth",
-                                            value,
-                                        )
+                                        updateField("dateOfBirth", value)
                                     }
                                     placeholder="YYYY-MM-DD"
                                     placeholderTextColor="#98A2B3"
@@ -464,10 +372,7 @@ export default function RegisterScreen({
                         </View>
                     </View>
 
-                    <FormLabel
-                        text="Giới tính"
-                        className="mt-4"
-                    />
+                    <FormLabel text="Giới tính" className="mt-4" />
 
                     <View className="h-[52px] flex-row items-center rounded-2xl border border-slate-200 bg-white px-[14px]">
                         <Ionicons
@@ -475,7 +380,6 @@ export default function RegisterScreen({
                             size={18}
                             color="#98A2B3"
                         />
-
                         <Dropdown
                             style={{
                                 flex: 1,
@@ -495,18 +399,12 @@ export default function RegisterScreen({
                             placeholder="Chọn giới tính"
                             value={formData.gender}
                             onChange={(item) =>
-                                updateField(
-                                    "gender",
-                                    item.value as Gender,
-                                )
+                                updateField("gender", item.value as Gender)
                             }
                         />
                     </View>
 
-                    <FormLabel
-                        text="Mật khẩu"
-                        className="mt-4"
-                    />
+                    <FormLabel text="Mật khẩu" className="mt-4" />
 
                     <InputContainer>
                         <Ionicons
@@ -514,53 +412,32 @@ export default function RegisterScreen({
                             size={18}
                             color="#98A2B3"
                         />
-
                         <TextInput
                             value={formData.password}
-                            onChangeText={(value) =>
-                                updateField(
-                                    "password",
-                                    value,
-                                )
-                            }
+                            onChangeText={(value) => updateField("password", value)}
                             placeholder="Nhập mật khẩu"
                             placeholderTextColor="#98A2B3"
-                            secureTextEntry={
-                                !showPassword
-                            }
+                            secureTextEntry={!showPassword}
                             autoCapitalize="none"
                             autoCorrect={false}
                             textContentType="newPassword"
                             returnKeyType="next"
                             className="h-full flex-1 text-[14px] text-text"
                         />
-
                         <Pressable
                             hitSlop={8}
                             className="active:opacity-60"
-                            onPress={() =>
-                                setShowPassword(
-                                    (current) =>
-                                        !current,
-                                )
-                            }
+                            onPress={() => setShowPassword((current) => !current)}
                         >
                             <Ionicons
-                                name={
-                                    showPassword
-                                        ? "eye-off-outline"
-                                        : "eye-outline"
-                                }
+                                name={showPassword ? "eye-off-outline" : "eye-outline"}
                                 size={20}
                                 color="#98A2B3"
                             />
                         </Pressable>
                     </InputContainer>
 
-                    <FormLabel
-                        text="Xác nhận mật khẩu"
-                        className="mt-4"
-                    />
+                    <FormLabel text="Xác nhận mật khẩu" className="mt-4" />
 
                     <InputContainer>
                         <Ionicons
@@ -568,40 +445,26 @@ export default function RegisterScreen({
                             size={18}
                             color="#98A2B3"
                         />
-
                         <TextInput
-                            value={
-                                formData.confirmPassword
-                            }
+                            value={formData.confirmPassword}
                             onChangeText={(value) =>
-                                updateField(
-                                    "confirmPassword",
-                                    value,
-                                )
+                                updateField("confirmPassword", value)
                             }
                             placeholder="Nhập lại mật khẩu"
                             placeholderTextColor="#98A2B3"
-                            secureTextEntry={
-                                !showConfirmPassword
-                            }
+                            secureTextEntry={!showConfirmPassword}
                             autoCapitalize="none"
                             autoCorrect={false}
                             textContentType="newPassword"
                             returnKeyType="done"
-                            onSubmitEditing={
-                                handleSubmit
-                            }
+                            onSubmitEditing={handleSubmit}
                             className="h-full flex-1 text-[14px] text-text"
                         />
-
                         <Pressable
                             hitSlop={8}
                             className="active:opacity-60"
                             onPress={() =>
-                                setShowConfirmPassword(
-                                    (current) =>
-                                        !current,
-                                )
+                                setShowConfirmPassword((current) => !current)
                             }
                         >
                             <Ionicons
@@ -630,7 +493,6 @@ export default function RegisterScreen({
                                     size="small"
                                     color={colors.white}
                                 />
-
                                 <Text className="text-[15px] font-extrabold text-white">
                                     Đang đăng ký...
                                 </Text>
@@ -646,14 +508,9 @@ export default function RegisterScreen({
                         <Text className="text-sm text-text-secondary">
                             Đã có tài khoản?
                         </Text>
-
                         <Pressable
                             className="active:opacity-70"
-                            onPress={() =>
-                                navigation.replace(
-                                    "Login",
-                                )
-                            }
+                            onPress={() => navigation.replace("Login")}
                         >
                             <Text className="text-sm font-extrabold text-[#456EFF]">
                                 Đăng nhập
@@ -671,14 +528,9 @@ type FormLabelProps = {
     className?: string;
 };
 
-function FormLabel({
-    text,
-    className = "",
-}: FormLabelProps) {
+function FormLabel({ text, className = "" }: FormLabelProps) {
     return (
-        <Text
-            className={`mb-2 text-[13px] font-bold text-slate-700 ${className}`}
-        >
+        <Text className={`mb-2 text-[13px] font-bold text-slate-700 ${className}`}>
             {text}
         </Text>
     );
@@ -688,9 +540,7 @@ type InputContainerProps = {
     children: React.ReactNode;
 };
 
-function InputContainer({
-    children,
-}: InputContainerProps) {
+function InputContainer({ children }: InputContainerProps) {
     return (
         <View className="h-[52px] flex-row items-center gap-3 rounded-2xl border border-slate-200 bg-white px-[14px]">
             {children}

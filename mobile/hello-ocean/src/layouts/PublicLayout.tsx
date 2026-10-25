@@ -1,5 +1,4 @@
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import React, { type ReactNode } from "react";
+import { type ReactNode } from "react";
 import {
     KeyboardAvoidingView,
     Platform,
@@ -10,20 +9,17 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import PublicFooter from "../components/public/PublicFooter";
 import PublicHeader from "../components/public/PublicHeader";
-import type { PublicStackParamList } from "../navigation/types";
+import type { PublicSharedNavigationProp } from "../navigation/types";
 
 type PublicLayoutProps = {
-    navigation: NativeStackNavigationProp<PublicStackParamList>;
+    navigation: PublicSharedNavigationProp;
     children: ReactNode;
-
     scroll?: boolean;
     showHeader?: boolean;
     showFooter?: boolean;
     keyboardAvoiding?: boolean;
-
     className?: string;
     contentContainerClassName?: string;
-
     onTermsPress?: () => void;
     onPrivacyPress?: () => void;
 };
@@ -31,15 +27,12 @@ type PublicLayoutProps = {
 export default function PublicLayout({
     navigation,
     children,
-
     scroll = true,
     showHeader = true,
     showFooter = true,
     keyboardAvoiding = false,
-
     className = "",
     contentContainerClassName = "",
-
     onTermsPress,
     onPrivacyPress,
 }: PublicLayoutProps) {
@@ -53,9 +46,7 @@ export default function PublicLayout({
     const content = scroll ? (
         <ScrollView
             className={`flex-1 bg-white ${className}`}
-            contentContainerClassName={
-                contentContainerClassName
-            }
+            contentContainerClassName={contentContainerClassName}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentInsetAdjustmentBehavior="never"
@@ -68,7 +59,6 @@ export default function PublicLayout({
             <View className="flex-1">
                 {children}
             </View>
-
             {footer}
         </View>
     );
@@ -85,11 +75,7 @@ export default function PublicLayout({
             {keyboardAvoiding ? (
                 <KeyboardAvoidingView
                     className="flex-1"
-                    behavior={
-                        Platform.OS === "ios"
-                            ? "padding"
-                            : undefined
-                    }
+                    behavior={Platform.OS === "ios" ? "padding" : undefined}
                     keyboardVerticalOffset={0}
                 >
                     {content}

@@ -1,20 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import type {
-    NativeStackNavigationProp,
-    NativeStackScreenProps,
-} from "@react-navigation/native-stack";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import React, { useState } from "react";
-import {
-    Image,
-    type ImageSourcePropType,
-    Pressable,
-    Text,
-    View,
-} from "react-native";
-
+import { Image, type ImageSourcePropType, Pressable, Text, View } from "react-native";
 import PublicLayout from "../../layouts/PublicLayout";
-
-import type { PublicStackParamList } from "../../navigation/types";
+import type {
+    PublicSharedNavigationProp,
+    PublicStackParamList,
+} from "../../navigation/types";
 import { colors } from "../../theme/colors";
 
 type Props = NativeStackScreenProps<PublicStackParamList, "Home">;
@@ -40,8 +32,7 @@ type BenefitContentProps = {
 };
 
 export default function HomeScreen({ navigation }: Props) {
-    const [activeBenefit, setActiveBenefit] =
-        useState<BenefitType>("customer");
+    const [activeBenefit, setActiveBenefit] = useState<BenefitType>("customer");
 
     const benefitContent: BenefitContentProps =
         activeBenefit === "customer"
@@ -71,29 +62,19 @@ export default function HomeScreen({ navigation }: Props) {
     return (
         <PublicLayout navigation={navigation}>
             <HeroSection navigation={navigation} />
-
             <FeaturesSection />
-
             <HowItWorksSection />
-
             <BenefitsSection
                 activeBenefit={activeBenefit}
                 setActiveBenefit={setActiveBenefit}
                 content={benefitContent}
             />
-
-            <CallToActionSection
-                navigation={navigation}
-            />
+            <CallToActionSection navigation={navigation} />
         </PublicLayout>
     );
 }
 
-function HeroSection({
-    navigation,
-}: {
-    navigation: NativeStackNavigationProp<PublicStackParamList>;
-}) {
+function HeroSection({ navigation }: { navigation: PublicSharedNavigationProp }) {
     return (
         <View className="bg-white px-5 pt-[34px]">
             <Text className="mt-[10px] text-[30px] font-black leading-[35px] text-text">
@@ -104,8 +85,7 @@ function HeroSection({
             </Text>
 
             <Text className="mt-4 text-base leading-[25px] text-text-secondary">
-                Kết nối khách hàng và hàng trăm nhà cung cấp dịch vụ
-                uy tín trong một nền tảng duy nhất.
+                Kết nối khách hàng và hàng trăm nhà cung cấp dịch vụ uy tín trong một nền tảng duy nhất.
             </Text>
 
             <View className="mt-[4px] h-[350px] overflow-hidden">
@@ -115,43 +95,28 @@ function HeroSection({
                     resizeMode="contain"
                 />
             </View>
+
             <View className="gap-2 mb-5">
                 <Pressable
                     className="min-h-[54px] flex-row items-center justify-center gap-2.5 rounded-2xl bg-primary px-[18px] active:scale-[0.98] active:opacity-80"
-                    onPress={() =>
-                        navigation.navigate("ServiceRegistration")
-                    }
+                    onPress={() => navigation.navigate("ServiceRegistration")}
                 >
                     <Text className="text-[15px] font-extrabold text-white">
                         Đăng ký kinh doanh
                     </Text>
-
-                    <Ionicons
-                        name="arrow-forward"
-                        size={18}
-                        color={colors.white}
-                    />
+                    <Ionicons name="arrow-forward" size={18} color={colors.white} />
                 </Pressable>
 
                 <Pressable
                     className="min-h-[54px] flex-row items-center justify-center gap-2.5 rounded-2xl border-[1.5px] border-sky bg-white px-[18px] active:scale-[0.98] active:opacity-80"
-                    onPress={() =>
-                        navigation.navigate("ServiceCatalog")
-                    }
+                    onPress={() => navigation.navigate("ServiceCatalog")}
                 >
-                    <Ionicons
-                        name="search-outline"
-                        size={18}
-                        color={colors.primary}
-                    />
-
+                    <Ionicons name="search-outline" size={18} color={colors.primary} />
                     <Text className="text-[15px] font-extrabold text-primary">
                         Khám phá dịch vụ
                     </Text>
                 </Pressable>
             </View>
-
-
         </View>
     );
 }
@@ -170,11 +135,9 @@ function SectionHeading({
             <Text className="mb-2 text-[11px] font-black tracking-[0.5px] text-teal">
                 {eyebrow}
             </Text>
-
             <Text className="text-center text-[27px] font-black leading-[34px] text-primary">
                 {title}
             </Text>
-
             {description ? (
                 <Text className="mt-2.5 max-w-[340px] text-center text-sm leading-[21px] text-text-secondary">
                     {description}
@@ -214,26 +177,17 @@ function FeaturesSection() {
     );
 }
 
-function FeatureCard({
-    icon,
-    title,
-    description,
-}: FeatureProps) {
+function FeatureCard({ icon, title, description }: FeatureProps) {
     return (
         <View className="flex-row gap-[15px] rounded-[22px] border border-[#DCE6EB] bg-white p-[18px] shadow-sm">
             <View className="h-[50px] w-[50px] items-center justify-center rounded-2xl bg-[#E4EDF1]">
-                <Ionicons
-                    name={icon}
-                    size={24}
-                    color={colors.primary}
-                />
+                <Ionicons name={icon} size={24} color={colors.primary} />
             </View>
 
             <View className="flex-1">
                 <Text className="text-base font-extrabold leading-[21px] text-primary">
                     {title}
                 </Text>
-
                 <Text className="mt-[5px] text-[13px] leading-5 text-text-secondary">
                     {description}
                 </Text>
@@ -285,7 +239,6 @@ function StepCard({ number, title, description }: StepProps) {
                 <Text className="text-base font-extrabold text-primary">
                     {title}
                 </Text>
-
                 <Text className="mt-1 text-[13px] leading-5 text-text-secondary">
                     {description}
                 </Text>
@@ -300,9 +253,7 @@ function BenefitsSection({
     content,
 }: {
     activeBenefit: BenefitType;
-    setActiveBenefit: React.Dispatch<
-        React.SetStateAction<BenefitType>
-    >;
+    setActiveBenefit: React.Dispatch<React.SetStateAction<BenefitType>>;
     content: BenefitContentProps;
 }) {
     return (
@@ -319,7 +270,6 @@ function BenefitsSection({
                     label="Khách hàng"
                     onPress={() => setActiveBenefit("customer")}
                 />
-
                 <BenefitTab
                     active={activeBenefit === "provider"}
                     icon="briefcase-outline"
@@ -339,7 +289,6 @@ function BenefitsSection({
                     <Text className="text-[21px] font-black leading-7 text-teal">
                         {content.title}
                     </Text>
-
                     <Text className="mt-2.5 text-sm leading-[22px] text-text-secondary">
                         {content.description}
                     </Text>
@@ -357,7 +306,6 @@ function BenefitsSection({
                                         color={colors.success}
                                     />
                                 </View>
-
                                 <Text className="flex-1 text-[13px] font-semibold leading-[19px] text-slate-700">
                                     {item}
                                 </Text>
@@ -390,17 +338,10 @@ function BenefitTab({
             <Ionicons
                 name={icon}
                 size={17}
-                color={
-                    active
-                        ? colors.white
-                        : colors.textSecondary
-                }
+                color={active ? colors.white : colors.textSecondary}
             />
-
             <Text
-                className={`text-[13px] font-extrabold ${active
-                    ? "text-white"
-                    : "text-text-secondary"
+                className={`text-[13px] font-extrabold ${active ? "text-white" : "text-text-secondary"
                     }`}
             >
                 {label}
@@ -412,7 +353,7 @@ function BenefitTab({
 function CallToActionSection({
     navigation,
 }: {
-    navigation: NativeStackNavigationProp<PublicStackParamList>;
+    navigation: PublicSharedNavigationProp;
 }) {
     return (
         <View className="bg-white px-5 py-12">
@@ -430,25 +371,17 @@ function CallToActionSection({
                 </Text>
 
                 <Text className="mt-2.5 text-center text-sm leading-[22px] text-[#E5EEF2]">
-                    Tham gia cộng đồng Ocean để tiếp cận những yêu cầu
-                    dịch vụ phù hợp quanh bạn.
+                    Tham gia cộng đồng Ocean để tiếp cận những yêu cầu dịch vụ phù hợp quanh bạn.
                 </Text>
 
                 <Pressable
                     className="mt-[22px] min-h-[52px] w-full flex-row items-center justify-center gap-[9px] rounded-[15px] bg-white active:opacity-80"
-                    onPress={() =>
-                        navigation.navigate("ServiceRegistration")
-                    }
+                    onPress={() => navigation.navigate("ServiceRegistration")}
                 >
                     <Text className="text-[15px] font-extrabold text-primary">
                         Đăng ký kinh doanh
                     </Text>
-
-                    <Ionicons
-                        name="arrow-forward"
-                        size={18}
-                        color={colors.primary}
-                    />
+                    <Ionicons name="arrow-forward" size={18} color={colors.primary} />
                 </Pressable>
             </View>
         </View>

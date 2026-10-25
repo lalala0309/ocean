@@ -1,7 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { StatusBar } from "expo-status-bar";
-import React, { useState } from "react";
+import { useState } from "react";
 import {
     Image,
     Pressable,
@@ -10,12 +9,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import type { PublicStackParamList } from "../../navigation/types";
+import type { PublicSharedNavigationProp } from "../../navigation/types";
 import { colors } from "../../theme/colors";
 import PublicDrawer from "./PublicDrawer";
 
 type PublicHeaderProps = {
-    navigation: NativeStackNavigationProp<PublicStackParamList>;
+    navigation: PublicSharedNavigationProp;
 };
 
 export default function PublicHeader({
@@ -25,11 +24,7 @@ export default function PublicHeader({
 
     return (
         <>
-            <StatusBar
-                style="light"
-                backgroundColor={colors.primary}
-                translucent={false}
-            />
+            <StatusBar style="light" />
 
             <SafeAreaView
                 edges={["top"]}
@@ -38,16 +33,13 @@ export default function PublicHeader({
                 <View className="h-16 flex-row items-center justify-between border-b border-white/15 bg-primary px-[18px]">
                     <Pressable
                         className="flex-row items-center gap-2 active:opacity-70"
-                        onPress={() =>
-                            navigation.navigate("Home")
-                        }
+                        onPress={() => navigation.navigate("Home")}
                     >
                         <Image
                             source={require("../../assets/images/logo.png")}
                             className="h-10 w-10"
                             resizeMode="contain"
                         />
-
                         <Text className="text-[21px] font-black text-white">
                             Ocean
                         </Text>
@@ -56,16 +48,13 @@ export default function PublicHeader({
                     <View className="flex-row items-center gap-2">
                         <Pressable
                             className="min-h-10 flex-row items-center gap-1.5 rounded-[13px] border border-white/40 bg-white/10 px-3 active:opacity-70"
-                            onPress={() =>
-                                navigation.navigate("Login")
-                            }
+                            onPress={() => navigation.navigate("Login")}
                         >
                             <Ionicons
                                 name="person-outline"
                                 size={17}
                                 color={colors.white}
                             />
-
                             <Text className="text-[13px] font-bold text-white">
                                 Đăng nhập
                             </Text>
@@ -73,9 +62,7 @@ export default function PublicHeader({
 
                         <Pressable
                             className="h-[42px] w-[42px] items-center justify-center rounded-[13px] bg-white/10 active:opacity-70"
-                            onPress={() =>
-                                setMenuVisible(true)
-                            }
+                            onPress={() => setMenuVisible(true)}
                             hitSlop={6}
                         >
                             <Ionicons

@@ -1,4 +1,4 @@
-import type {
+﻿import type {
     NativeStackScreenProps,
 } from "@react-navigation/native-stack";
 import {
@@ -49,7 +49,7 @@ type PaymentMethodFilter =
 const mockBookings: AdminBooking[] = [
     {
         bookingId: 501,
-        bookingCode: "BK-20260806-0501",
+        hasAcceptance: false, bookingCode: "BK-20260806-0501",
 
         status: "IN_PROGRESS",
 
@@ -89,7 +89,7 @@ const mockBookings: AdminBooking[] = [
     },
     {
         bookingId: 502,
-        bookingCode: "BK-20260806-0502",
+        hasAcceptance: false, bookingCode: "BK-20260806-0502",
 
         status: "PENDING_PROVIDER",
 
@@ -130,7 +130,7 @@ const mockBookings: AdminBooking[] = [
     },
     {
         bookingId: 503,
-        bookingCode: "BK-20260805-0503",
+        hasAcceptance: false, bookingCode: "BK-20260805-0503",
 
         status: "COMPLETED",
 
@@ -171,7 +171,7 @@ const mockBookings: AdminBooking[] = [
     },
     {
         bookingId: 504,
-        bookingCode: "BK-20260805-0504",
+        hasAcceptance: false, bookingCode: "BK-20260805-0504",
 
         status: "BOOM",
 
@@ -212,7 +212,7 @@ const mockBookings: AdminBooking[] = [
     },
     {
         bookingId: 505,
-        bookingCode: "BK-20260804-0505",
+        hasAcceptance: false, bookingCode: "BK-20260804-0505",
 
         status: "DISPUTED",
 
@@ -673,3 +673,4 @@ export default function AdminBookingsScreen({
         </AdminLayout>
     );
 }
+

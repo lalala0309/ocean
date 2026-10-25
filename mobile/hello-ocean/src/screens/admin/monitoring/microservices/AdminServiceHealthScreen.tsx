@@ -1,3 +1,4 @@
+import type { RouteProp } from "@react-navigation/native";
 import type {
     LucideIcon,
 } from "lucide-react-native";
@@ -36,10 +37,7 @@ import {
     useRoute,
 } from "@react-navigation/native";
 
-import type {
-    NativeStackNavigationProp,
-    RouteProp,
-} from "@react-navigation/native-stack";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 
 import AdminScreenContainer from "../../../../components/admin/AdminScreenContainer";
 import AdminSection from "../../../../components/admin/AdminSection";

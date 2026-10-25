@@ -1,0 +1,48 @@
+{
+  "expo": {
+    "name": "OCEAN",
+    "slug": "ocean",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./src/assets/images/logo-square.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./src/assets/images/logo.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Ocean cÃ¡ÂºÂ§n truy cÃ¡ÂºÂ­p vÃ¡Â»â€¹ trÃƒÂ­ cÃ¡Â»Â§a bÃ¡ÂºÂ¡n Ã„â€˜Ã¡Â»Æ’ Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p vÃƒÂ  tÃƒÂ¬m cÃƒÂ¡c dÃ¡Â»â€¹ch vÃ¡Â»Â¥ gÃ¡ÂºÂ§n nhÃ¡ÂºÂ¥t."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./src/assets/images/logo-adaptive.png",
+        "backgroundColor": "#ffffff"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./src/assets/images/logo.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Ocean cÃ¡ÂºÂ§n truy cÃ¡ÂºÂ­p vÃ¡Â»â€¹ trÃƒÂ­ cÃ¡Â»Â§a bÃ¡ÂºÂ¡n Ã„â€˜Ã¡Â»Æ’ Ã„â€˜Ã„Æ’ng nhÃ¡ÂºÂ­p vÃƒÂ  tÃƒÂ¬m cÃƒÂ¡c dÃ¡Â»â€¹ch vÃ¡Â»Â¥ gÃ¡ÂºÂ§n nhÃ¡ÂºÂ¥t."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      "expo-status-bar",
+      "expo-splash-screen"
+    ]
+  }
+}

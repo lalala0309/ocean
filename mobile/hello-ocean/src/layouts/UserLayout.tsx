@@ -1,6 +1,4 @@
-import type {
-    ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 
 import {
     KeyboardAvoidingView,
@@ -9,15 +7,11 @@ import {
     View,
 } from "react-native";
 
-import {
-    SafeAreaView,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type UserLayoutProps = {
     children: ReactNode;
-
     backgroundColor?: string;
-
     keyboardAvoiding?: boolean;
 };
 
@@ -45,19 +39,13 @@ export default function UserLayout({
                 backgroundColor,
             }}
         >
-            <StatusBar
-                barStyle="dark-content"
-                backgroundColor={
-                    backgroundColor
-                }
-            />
+            <StatusBar barStyle="dark-content" />
 
             {keyboardAvoiding ? (
                 <KeyboardAvoidingView
                     className="flex-1"
                     behavior={
-                        Platform.OS ===
-                        "ios"
+                        Platform.OS === "ios"
                             ? "padding"
                             : undefined
                     }

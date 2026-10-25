@@ -1,15 +1,13 @@
-import type {
-    ReactNode,
-} from "react";
+import type { ReactNode } from "react";
+
 import {
     KeyboardAvoidingView,
     Platform,
     StatusBar,
     View,
 } from "react-native";
-import {
-    SafeAreaView,
-} from "react-native-safe-area-context";
+
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type AdminLayoutProps = {
     children: ReactNode;
@@ -22,11 +20,11 @@ export default function AdminLayout({
         <SafeAreaView
             edges={["top"]}
             className="flex-1 bg-background"
+            style={{
+                backgroundColor: "#F8FAFC",
+            }}
         >
-            <StatusBar
-                barStyle="dark-content"
-                backgroundColor="#F8FAFC"
-            />
+            <StatusBar barStyle="dark-content" />
 
             <KeyboardAvoidingView
                 className="flex-1"

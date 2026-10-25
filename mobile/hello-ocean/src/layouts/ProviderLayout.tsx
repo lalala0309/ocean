@@ -1,6 +1,4 @@
-import type {
-    ReactNode,
-} from "react";
+import type { ReactNode } from "react";
 
 import {
     KeyboardAvoidingView,
@@ -9,9 +7,7 @@ import {
     View,
 } from "react-native";
 
-import {
-    SafeAreaView,
-} from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type ProviderLayoutProps = {
     children: ReactNode;
@@ -24,11 +20,11 @@ export default function ProviderLayout({
         <SafeAreaView
             edges={["top"]}
             className="flex-1 bg-background"
+            style={{
+                backgroundColor: "#2F416D",
+            }}
         >
-            <StatusBar
-                barStyle="light-content"
-                backgroundColor="#2F416D"
-            />
+            <StatusBar barStyle="light-content" />
 
             <KeyboardAvoidingView
                 className="flex-1"
