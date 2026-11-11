@@ -116,4 +116,52 @@ public interface BookingAssignmentRepository
             @Param("providerId") Long providerId,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
+
+
+    // =====================================================
+    // THỐNG KÊ CÔNG VIỆC DÀNH RIÊNG CHO STAFF
+    // =====================================================
+
+    /**
+     * Lấy đơn Staff được phân công trong kỳ.
+     * Thống kê theo assignedAt.
+     */
+    @Query("""
+            SELECT a
+            FROM BookingAssignment a
+            JOIN FETCH a.booking b
+            WHERE a.staffUserId = :staffUserId
+              AND a.status = 'ASSIGNED'
+              AND a.assignedAt >= :from
+              AND a.assignedAt < :to
+            ORDER BY a.assignedAt DESC
+            """)
+    List<BookingAssignment> findStaffAssignmentsForStatistics(
+            @Param("staffUserId") Long staffUserId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+
+    /**
+     * Lấy đơn Staff đã hoàn thành trong kỳ.
+     * Thống kê theo completedAt.
+     */
+    @Query("""
+            SELECT a
+            FROM BookingAssignment a
+            JOIN FETCH a.booking b
+            WHERE a.staffUserId = :staffUserId
+              AND a.status = 'ASSIGNED'
+              AND b.status = :completedStatus
+              AND b.completedAt >= :from
+              AND b.completedAt < :to
+            ORDER BY b.completedAt DESC
+            """)
+    List<BookingAssignment> findStaffCompletedAssignmentsForStatistics(
+            @Param("staffUserId") Long staffUserId,
+            @Param("completedStatus") BookingStatus completedStatus,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+
 }

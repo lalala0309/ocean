@@ -457,6 +457,8 @@ export type ProviderStackParamList = {
 
     ProviderRevenue: undefined;
 
+    ProviderEmployeeStatistics: undefined;
+
     ProviderComplaints: undefined;
 
     ProviderComplaintDetail: {

@@ -281,12 +281,27 @@ function EmployeeAvatar({ employee, small = false }) {
 // =====================================================
 // STATUS
 // =====================================================
-
 function getWorkStatus(employee) {
-    if (employee.isActive === false) return "INACTIVE";
+    if (employee.isActive === false) {
+        return "INACTIVE";
+    }
 
-    if (["READY", "BUSY", "OFF"].includes(employee.workStatus)) {
-        return employee.workStatus;
+    const status = String(
+        employee.workStatus || ""
+    ).trim().toUpperCase();
+
+    // Backend có thể trả AVAILABLE hoặc READY
+    // Cả hai đều được hiển thị là Sẵn sàng
+    if (status === "AVAILABLE" || status === "READY") {
+        return "READY";
+    }
+
+    if (status === "BUSY") {
+        return "BUSY";
+    }
+
+    if (status === "OFF") {
+        return "OFF";
     }
 
     return "OTHER";

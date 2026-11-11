@@ -543,3 +543,40 @@ export const checkEmployeeScheduleConflict = async (
     return response.data;
 };
 
+
+/**
+ * Kiểm tra khả năng nhận đơn Đặt ngay.
+ *
+ * available = true: có thể đặt
+ * available = false: Provider đang bận hoặc không hoạt động
+ */
+
+/**
+ * Kiểm tra khả dụng Đặt ngay theo thời lượng gói dịch vụ.
+ * Backend kiểm tra Provider đang bận và lịch SCHEDULED trùng giờ.
+ */
+export const getInstantAvailability = async (
+    providerId,
+    durationMinutes
+) => {
+    if (!providerId) {
+        throw new Error("Thiếu thông tin nhà cung cấp");
+    }
+
+    const duration = Number(durationMinutes);
+
+    if (!Number.isInteger(duration) || duration <= 0) {
+        throw new Error("Thời lượng gói dịch vụ không hợp lệ");
+    }
+
+    const response = await apiClient.get(
+        `/api/bookings/providers/${providerId}/instant-availability`,
+        {
+            params: {
+                durationMinutes: duration,
+            },
+        }
+    );
+
+    return response.data;
+};

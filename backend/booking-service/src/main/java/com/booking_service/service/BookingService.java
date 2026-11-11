@@ -891,74 +891,44 @@ public class BookingService {
                 .toList();
     }
 
-
     // =========================================================
-    // PROVIDER XÁC NHẬN BOOKING
+    // KIỂM TRA TRẠNG THÁI BẬN CỦA PROVIDER CÁ NHÂN
+    // PHỤC VỤ CHỨC NĂNG ĐẶT NGAY (INSTANT)
     // =========================================================
-// =========================================================
-// PROVIDER XÁC NHẬN BOOKING
-// =========================================================
 
-@Transactional
-public Booking confirmBooking(Long bookingId) {
+    @Transactional(readOnly = true)
+    public Map<String, Object> getInstantAvailability(Long providerId) {
 
-    // =====================================================
-    // 1. LẤY THÔNG TIN BOOKING
-    // =====================================================
+        if (providerId == null || providerId <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Provider ID không hợp lệ"
+            );
+        }
 
-    Booking booking = getBookingOrThrow(bookingId);
-
-    // Chỉ cho phép xác nhận đơn đang PENDING
-    if (booking.getStatus() != BookingStatus.PENDING) {
-
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Chỉ có thể xác nhận đơn đang chờ"
-        );
-    }
-
-    // =====================================================
-    // 2. XÁC ĐỊNH LOẠI BOOKING
-    // =====================================================
-
-    boolean isScheduled =
-            booking.getBookingType() == BookingType.SCHEDULED;
-
-    // =====================================================
-    // 3. XỬ LÝ BOOKING INSTANT
-    // =====================================================
-
-    if (!isScheduled) {
-
-        // Lấy thông tin Provider từ Provider Service
         ProviderProfileResponseDTO provider =
-                providerClient.getProvider(
-                        booking.getProviderId()
-                );
+                providerClient.getProvider(providerId);
 
         if (provider == null) {
-
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Không tìm thấy nhà cung cấp"
             );
         }
 
-        String providerType = provider.getProviderType();
+        // Provider tổ chức không bị khóa theo trạng thái
+        // bận của toàn bộ cửa hàng.
+        if ("ORGANIZATION".equalsIgnoreCase(
+                provider.getProviderType())) {
 
-        // =================================================
-        // KIỂM TRA LOẠI PROVIDER
-        // =================================================
+            return Map.of(
+                    "available", true,
+                    "reason", ""
+            );
+        }
 
-        if (
-                providerType == null
-                ||
-                (
-                        !"INDIVIDUAL".equalsIgnoreCase(providerType)
-                        &&
-                        !"ORGANIZATION".equalsIgnoreCase(providerType)
-                )
-        ) {
+        if (!"INDIVIDUAL".equalsIgnoreCase(
+                provider.getProviderType())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -966,74 +936,251 @@ public Booking confirmBooking(Long bookingId) {
             );
         }
 
-        // =================================================
-        // PROVIDER CÁ NHÂN
-        // =================================================
-        //
-        // Không được xác nhận thêm đơn INSTANT
-        // khi đang có một đơn hoạt động.
-        //
-        // Giữ nguyên nghiệp vụ main.
-        // =================================================
+        List<BookingStatus> activeStatuses = List.of(
+                BookingStatus.CONFIRMED,
+                BookingStatus.ON_THE_WAY,
+                BookingStatus.ARRIVAL_CONFIRMING,
+                BookingStatus.ARRIVED,
+                BookingStatus.IN_PROGRESS,
+                BookingStatus.COMPLETION_CONFIRMING
+        );
 
-        if ("INDIVIDUAL".equalsIgnoreCase(providerType)) {
+        boolean isBusy =
+                bookingRepository
+                        .existsActiveBookingForInstantAvailability(
+                                providerId,
+                                activeStatuses
+                        );
 
-            boolean hasActiveBooking =
-                    bookingRepository.existsByProviderIdAndStatusIn(
-                            booking.getProviderId(),
-                            List.of(
-                                    BookingStatus.CONFIRMED,
-                                    BookingStatus.ON_THE_WAY,
-                                    BookingStatus.ARRIVAL_CONFIRMING,
-                                    BookingStatus.ARRIVED,
-                                    BookingStatus.IN_PROGRESS,
-                                    BookingStatus.COMPLETION_CONFIRMING
-                            )
-                    );
+        if (isBusy) {
+            return Map.of(
+                    "available", false,
+                    "reason",
+                    "Nhà cung cấp đang thực hiện đơn dịch vụ khác."
+            );
+        }
 
-            if (hasActiveBooking) {
+        return Map.of(
+                "available", true,
+                "reason", ""
+        );
+    }
 
+    // =========================================================
+    // KIỂM TRA ĐẶT NGAY THEO THỜI LƯỢNG GÓI DỊCH VỤ
+    // Chỉ áp dụng cho Provider cá nhân
+    // =========================================================
+    @Transactional(readOnly = true)
+    public Map<String, Object> getInstantAvailability(
+            Long providerId,
+            Integer durationMinutes
+    ) {
+
+        if (durationMinutes == null || durationMinutes <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Thời lượng gói dịch vụ không hợp lệ"
+            );
+        }
+
+        // Tận dụng kiểm tra Provider đang bận đã hoạt động
+        Map<String, Object> currentAvailability =
+                getInstantAvailability(providerId);
+
+        if (!Boolean.TRUE.equals(
+                currentAvailability.get("available"))) {
+            return currentAvailability;
+        }
+
+        ProviderProfileResponseDTO provider =
+                providerClient.getProvider(providerId);
+
+        if (provider == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy nhà cung cấp"
+            );
+        }
+
+        // Giữ nguyên cách xử lý Provider tổ chức
+        if ("ORGANIZATION".equalsIgnoreCase(
+                provider.getProviderType())) {
+            return currentAvailability;
+        }
+
+        LocalDateTime startTime = LocalDateTime.now();
+
+        LocalDateTime endTime =
+                startTime.plusMinutes(durationMinutes);
+
+        boolean hasScheduledConflict =
+                bookingRepository
+                        .existsConfirmedScheduledConflictWithInstant(
+                                providerId,
+                                startTime,
+                                endTime
+                        );
+
+        if (hasScheduledConflict) {
+            return Map.of(
+                    "available", false,
+                    "reason",
+                    "Nhà cung cấp có lịch hẹn sắp tới, "
+                            + "không đủ thời gian thực hiện gói dịch vụ này."
+            );
+        }
+
+        return Map.of(
+                "available", true,
+                "reason", ""
+        );
+    }
+
+    // =========================================================
+    // PROVIDER XÁC NHẬN BOOKING
+    // =========================================================
+
+    @Transactional
+    public Booking confirmBooking(Long bookingId) {
+
+        // =====================================================
+        // 1. LẤY BOOKING VÀ KHÓA LỊCH PROVIDER
+        // =====================================================
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        // Chống hai request xác nhận đồng thời
+        lockProviderSchedule(booking.getProviderId());
+
+        // Đọc lại Booking sau khi đã khóa lịch Provider
+        booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy đơn hàng"
+                ));
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Bạn đang có đơn đang thực hiện, không thể nhận thêm đơn mới"
+                        "Chỉ có thể xác nhận đơn đang chờ"
+                );
+    }
+
+    // =====================================================
+    // 2. LẤY THÔNG TIN PROVIDER
+    // =====================================================
+
+    ProviderProfileResponseDTO provider =
+            providerClient.getProvider(
+                    booking.getProviderId()
+            );
+
+    if (provider == null) {
+        throw new ResponseStatusException(
+                HttpStatus.NOT_FOUND,
+                "Không tìm thấy nhà cung cấp"
+        );
+    }
+
+    String providerType = provider.getProviderType();
+
+    if (providerType == null ||
+            (!"INDIVIDUAL".equalsIgnoreCase(providerType)
+                    && !"ORGANIZATION".equalsIgnoreCase(providerType))) {
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Loại nhà cung cấp không hợp lệ"
+        );
+    }
+
+    boolean isIndividual =
+            "INDIVIDUAL".equalsIgnoreCase(providerType);
+
+    boolean isScheduled =
+            booking.getBookingType() == BookingType.SCHEDULED;
+
+    // =====================================================
+    // 3. ĐƠN INSTANT - KIỂM TRA PROVIDER CÁ NHÂN
+    // =====================================================
+    if (!isScheduled) {
+
+        if (isIndividual) {
+
+            // Kiểm tra thời lượng đơn INSTANT.
+            Integer durationMinutes = booking.getDurationMinutes();
+
+            if (durationMinutes == null || durationMinutes <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Thời lượng gói dịch vụ không hợp lệ"
+                );
+            }
+
+            // Kiểm tra Provider đang thực hiện đơn khác.
+            // Không khóa vì các lịch SCHEDULED CONFIRMED
+            // chưa bắt đầu thực hiện.
+            List<BookingStatus> activeStatuses = List.of(
+                    BookingStatus.CONFIRMED,
+                    BookingStatus.ON_THE_WAY,
+                    BookingStatus.ARRIVAL_CONFIRMING,
+                    BookingStatus.ARRIVED,
+                    BookingStatus.IN_PROGRESS,
+                    BookingStatus.COMPLETION_CONFIRMING
+            );
+
+            boolean hasActiveBooking =
+                    bookingRepository
+                            .existsActiveBookingForInstantAvailability(
+                                    booking.getProviderId(),
+                                    activeStatuses
+                            );
+
+            if (hasActiveBooking) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Nhà cung cấp đang thực hiện đơn dịch vụ khác."
+                );
+            }
+
+            // Kiểm tra lịch SCHEDULED CONFIRMED sắp tới.
+            LocalDateTime startTime = LocalDateTime.now();
+
+            LocalDateTime endTime =
+                    startTime.plusMinutes(durationMinutes);
+
+            boolean hasScheduledConflict =
+                    bookingRepository
+                            .existsConfirmedScheduledConflictWithInstant(
+                                    booking.getProviderId(),
+                                    startTime,
+                                    endTime
+                            );
+
+            if (hasScheduledConflict) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Không thể xác nhận đơn. Nhà cung cấp có lịch "
+                                + "hẹn sắp tới, không đủ thời gian "
+                                + "thực hiện gói dịch vụ này."
                 );
             }
         }
 
-        // =================================================
-        // PROVIDER TỔ CHỨC
-        // =================================================
-        //
-        // Cho phép nhận nhiều đơn INSTANT.
-        //
-        // Không chặn toàn bộ cửa hàng chỉ vì
-        // có một đơn đang thực hiện.
-        //
-        // Việc kiểm tra nhân viên bận/rảnh
-        // được thực hiện trong assignStaff().
-        //
-        // Giữ nguyên nghiệp vụ main.
-        // =================================================
+        // Provider ORGANIZATION:
+        // Giữ nguyên khả năng nhận nhiều đơn INSTANT.
+        // Kiểm tra nhân viên tại assignStaff().
 
     } else {
 
         // =================================================
-        // 4. XỬ LÝ BOOKING SCHEDULED
-        // =================================================
-        //
-        // Đặt lịch trước không bị chặn chỉ vì
-        // Provider đang có đơn hoạt động.
-        //
-        // Giữ nguyên nghiệp vụ đặt lịch trước.
+        // 4. KIỂM TRA THỜI GIAN ĐẶT LỊCH TRƯỚC
         // =================================================
 
-        if (
-                booking.getScheduledTime() == null
-                ||
-                booking.getDurationMinutes() == null
-                ||
-                booking.getDurationMinutes() <= 0
-        ) {
+        if (booking.getScheduledTime() == null ||
+                booking.getDurationMinutes() == null ||
+                booking.getDurationMinutes() <= 0) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -1041,14 +1188,8 @@ public Booking confirmBooking(Long bookingId) {
             );
         }
 
-        // =================================================
-        // KIỂM TRA THỜI GIAN ĐẶT LỊCH
-        // =================================================
-
-        if (
-                !booking.getScheduledTime()
-                        .isAfter(LocalDateTime.now())
-        ) {
+        if (!booking.getScheduledTime()
+                .isAfter(LocalDateTime.now())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
@@ -1057,37 +1198,69 @@ public Booking confirmBooking(Long bookingId) {
         }
 
         // =================================================
-        // KIỂM TRA TRÙNG LỊCH NHÂN VIÊN
+        // 5. CHỐNG TRÙNG LỊCH PROVIDER CÁ NHÂN
         // =================================================
-        //
-        // Được xử lý trong assignStaff().
-        //
-        // Không thay đổi luồng SCHEDULED.
+
+        if (isIndividual) {
+
+            LocalDateTime startTime =
+                    booking.getScheduledTime();
+
+            LocalDateTime endTime =
+                    startTime.plusMinutes(
+                            booking.getDurationMinutes()
+                    );
+
+            List<BookingStatus> activeStatuses = List.of(
+                    BookingStatus.CONFIRMED,
+                    BookingStatus.ON_THE_WAY,
+                    BookingStatus.ARRIVAL_CONFIRMING,
+                    BookingStatus.ARRIVED,
+                    BookingStatus.IN_PROGRESS,
+                    BookingStatus.COMPLETION_CONFIRMING
+            );
+
+            Long conflictCount =
+                    bookingRepository.countOverlappingScheduledBookings(
+                            booking.getProviderId(),
+                            booking.getBookingId(),
+                            startTime,
+                            endTime,
+                            activeStatuses
+                    );
+
+            if (conflictCount != null && conflictCount > 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Không thể xác nhận đơn. Bạn đã có lịch "
+                                + "thực hiện dịch vụ trùng thời gian này."
+                );
+            }
+        }
+
         // =================================================
+        // 6. PROVIDER TỔ CHỨC
+        // =================================================
+
+        // Giữ nguyên nghiệp vụ:
+        // Không chặn xác nhận theo lịch của toàn cửa hàng.
+        // Kiểm tra trùng lịch nhân viên trong assignStaff().
     }
 
     // =====================================================
-    // 5. LƯU TRẠNG THÁI CŨ
+    // 7. LƯU TRẠNG THÁI CŨ
     // =====================================================
 
     BookingStatus oldStatus = booking.getStatus();
 
     // =====================================================
-    // 6. XÁC NHẬN BOOKING
+    // 8. XÁC NHẬN BOOKING
     // =====================================================
 
     booking.setStatus(BookingStatus.CONFIRMED);
 
     // =====================================================
-    // 7. LƯU BOOKING VÀ NOTIFICATION OUTBOX
-    // =====================================================
-    //
-    // Giữ nguyên BookingNotificationTransactionService.
-    //
-    // Booking CONFIRMED và sự kiện thông báo
-    // được xử lý trong cùng transaction.
-    //
-    // Không thay bằng bookingRepository.save().
+    // 9. LƯU BOOKING VÀ NOTIFICATION OUTBOX
     // =====================================================
 
     Booking savedBooking =
@@ -1095,7 +1268,7 @@ public Booking confirmBooking(Long bookingId) {
                     .saveConfirmedWithEvent(booking);
 
     // =====================================================
-    // 8. GHI LỊCH SỬ TRẠNG THÁI BOOKING
+    // 10. GHI LỊCH SỬ TRẠNG THÁI
     // =====================================================
 
     saveBookingStatusHistory(
@@ -1107,11 +1280,12 @@ public Booking confirmBooking(Long bookingId) {
     );
 
     // =====================================================
-    // 9. TRẢ VỀ BOOKING ĐÃ XÁC NHẬN
+    // 11. TRẢ VỀ BOOKING
     // =====================================================
 
     return savedBooking;
 }
+
 
     // =========================================================
     // PROVIDER TỪ CHỐI BOOKING

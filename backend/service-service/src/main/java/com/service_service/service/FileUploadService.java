@@ -59,14 +59,40 @@ public class FileUploadService {
 
     public void delete(String imageUrl) {
         try {
-            if (imageUrl == null || imageUrl.isBlank())
+            if (imageUrl == null || imageUrl.isBlank()) {
                 return;
-            String relativePath = imageUrl.startsWith("/")
-                    ? imageUrl.substring(1)
-                    : imageUrl;
-            Files.deleteIfExists(Paths.get(relativePath));
+            }
+
+            String prefix = "/uploads/services/";
+
+            if (!imageUrl.startsWith(prefix)) {
+                return;
+            }
+
+            String fileName = imageUrl.substring(prefix.length());
+
+            if (fileName.isBlank()) {
+                return;
+            }
+
+            Path baseDir = Paths.get(uploadDir)
+                    .toAbsolutePath()
+                    .normalize();
+
+            Path filePath = baseDir
+                    .resolve(fileName)
+                    .normalize();
+
+            // Không cho phép xóa file ngoài thư mục upload
+            if (!filePath.getParent().equals(baseDir)) {
+                return;
+            }
+
+            Files.deleteIfExists(filePath);
+
         } catch (Exception e) {
-            e.printStackTrace();
+            throw new RuntimeException(
+                    "Xóa ảnh dịch vụ thất bại", e);
         }
     }
 

@@ -49,6 +49,32 @@ public class BookingController {
     private final CurrentUserService currentUserService;
     private final EmployeeStatisticsService employeeStatisticsService;
    
+   // =========================================================
+   // KIỂM TRA KHẢ DỤNG ĐẶT NGAY
+   // =========================================================
+
+    
+    // =========================================================
+    // KIỂM TRA KHẢ DỤNG ĐẶT NGAY
+    // Có xét thời lượng gói và lịch SCHEDULED sắp tới
+    // =========================================================
+    @GetMapping("/providers/{providerId}/instant-availability")
+    public java.util.Map<String, Object> getInstantAvailability(
+            @PathVariable Long providerId,
+            @RequestParam(value = "durationMinutes", required = false)
+            Integer durationMinutes
+    ) {
+
+        if (durationMinutes == null) {
+            return bookingService.getInstantAvailability(providerId);
+        }
+
+        return bookingService.getInstantAvailability(
+                providerId,
+                durationMinutes
+        );
+    }
+
     /**
      * Khách hàng tạo booking.
      */

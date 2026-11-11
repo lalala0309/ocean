@@ -1,299 +1,1333 @@
+
 import {
+    AlertCircle,
     Calendar,
+    CheckCircle2,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
     ClipboardList,
     Clock,
     Coins,
+    History,
+    Loader2,
     Package,
+    RefreshCw,
     Star,
-    Target,
     TrendingUp,
-    User
+    User,
 } from "lucide-react";
-import { useState } from "react";
+
+import {
+    useEffect,
+    useMemo,
+    useState,
+} from "react";
+
 import { Link } from "react-router-dom";
+import { API_BASE_URL } from "../../api/apiClient";
+import { getStaffBookings } from "../../api/BookingApi";
 
-export default function StaffDashboard() {
-    // Trạng thái lọc mốc thời gian thống kê doanh thu: "week" hoặc "month"
-    const [revenuePeriod, setRevenuePeriod] = useState("week");
+import {
+    getMyEmployeeProfile,
+    getPublicProviderProfile,
+} from "../../api/ProviderApi";
 
-    // Thông tin cửa hàng chi nhánh nhân viên đang làm việc
-    const currentStore = {
-        name: "Ocean Services - Chi nhánh Cầu Giấy",
-        address: "Số 12 Chùa Hà, Quan Hoa, Cầu Giấy, Hà Nội",
-        manager: "Nguyễn Hải Nam",
-        managerPhone: "0987.654.321",
-        shift: "Ca sáng (08:00 - 12:00)",
-        colleaguesCount: 8,
-        coverImage: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80",
-        logoImage: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=150&auto=format&fit=crop&q=80"
+import { useAuth } from "../../context/AuthContext";
+
+// =====================================================
+// FORMAT HELPERS
+// =====================================================
+
+const numberFormatter = new Intl.NumberFormat("vi-VN");
+
+function money(value) {
+    const number = Number(value ?? 0);
+
+    if (!Number.isFinite(number)) return "0đ";
+
+    return `${numberFormatter.format(number)}đ`;
+}
+
+function validDate(value) {
+    return (
+        !!value &&
+        !Number.isNaN(new Date(value).getTime())
+    );
+}
+
+function formatDate(date) {
+    return date.toLocaleDateString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+    });
+}
+
+function formatDateTime(value) {
+    if (!validDate(value)) return "—";
+
+    return new Date(value).toLocaleString("vi-VN", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}
+
+function dayKey(date) {
+    const year = date.getFullYear();
+    const month = String(
+        date.getMonth() + 1
+    ).padStart(2, "0");
+
+    const day = String(
+        date.getDate()
+    ).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+}
+
+function localDateTime(date) {
+    const hours = String(
+        date.getHours()
+    ).padStart(2, "0");
+
+    const minutes = String(
+        date.getMinutes()
+    ).padStart(2, "0");
+
+    const seconds = String(
+        date.getSeconds()
+    ).padStart(2, "0");
+
+    return `${dayKey(date)}T${hours}:${minutes}:${seconds}`;
+}
+
+function imageUrl(value) {
+    if (!value) return "";
+
+    if (/^(https?:\/\/|blob:|data:)/i.test(value)) {
+        return value;
+    }
+
+    return `${API_BASE_URL.replace(/\/$/, "")}/${String(
+        value
+    ).replace(/^\//, "")}`;
+}
+
+// =====================================================
+// TIME RANGE - WEEK / MONTH / YEAR
+// =====================================================
+
+function getRange(period, offset = 0) {
+    const now = new Date();
+
+    const today = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate()
+    );
+
+    let from;
+    let to;
+    let groupBy = "DAY";
+
+    if (period === "week") {
+        const weekday = (today.getDay() + 6) % 7;
+
+        const monday = new Date(today);
+        monday.setDate(monday.getDate() - weekday);
+
+        from = new Date(monday);
+        from.setDate(from.getDate() + offset * 7);
+
+        to = new Date(from);
+        to.setDate(to.getDate() + 7);
+
+    } else if (period === "month") {
+        from = new Date(
+            today.getFullYear(),
+            today.getMonth() + offset,
+            1
+        );
+
+        to = new Date(
+            from.getFullYear(),
+            from.getMonth() + 1,
+            1
+        );
+
+    } else {
+        const year = today.getFullYear() + offset;
+
+        from = new Date(year, 0, 1);
+        to = new Date(year + 1, 0, 1);
+
+        groupBy = "MONTH";
+    }
+
+    return {
+        from,
+        to,
+        groupBy,
     };
+}
 
-    // Dữ liệu chỉ số nhanh (Compact cards)
-    const cards = [
-        { title: "Đơn phân công", value: "02", icon: ClipboardList, link: "/staff/orders", desc: "Chờ thực hiện", color: "text-[#2F416D] bg-[#CBD9E6]/30" },
-        { title: "Đánh giá cá nhân", value: "4.8/5", icon: Star, link: "/staff/reviews", desc: "42 khách hàng", color: "text-amber-600 bg-amber-50" },
-        { title: "Đơn hoàn thành", value: "128", icon: Package, link: "/staff/packages", desc: "Tổng đơn tháng", color: "text-emerald-600 bg-emerald-50" },
-        { title: "Lương tạm tính", value: "8.450.000đ", icon: Coins, link: "/staff/profile", desc: "Thực lĩnh tháng", color: "text-[#587C8D] bg-[#F5EFEB]" },
-    ];
+function periodText(period, range) {
+    if (!range) return "";
 
-    // Lịch trình chi tiết các ca trực/Đơn phân công trong ngày của nhân viên (Agenda khoa học)
-    const todayAgenda = [
-        { id: "A1", time: "08:00", type: "system", title: "Điểm danh ca sáng (Check-in)", status: "done", desc: "Đã xác nhận vân tay tại chi nhánh" },
-        { id: "A2", time: "08:30 - 11:30", type: "order", orderId: "BK-8492", title: "Đơn: Dọn dẹp căn hộ 3PN", status: "inprogress", desc: "Khách hàng: Minh Hải - Căn hộ 1205 Vinhomes" },
-        { id: "A3", time: "14:00 - 15:30", type: "order", orderId: "BK-9031", title: "Đơn: Cắt tạo kiểu Hàn Quốc", status: "pending", desc: "Khách hàng: Độc Cô Cầu Bại - Chùa Láng" }
-    ];
+    if (period === "week") {
+        const end = new Date(range.to);
+        end.setDate(end.getDate() - 1);
 
-    // Các phím tắt tiện ích nhanh
-    const shortcuts = [
-        { title: "Đơn được phân công", path: "/staff/orders", description: "Cập nhật tiến độ đơn hàng" },
-        { title: "Xem phản hồi khách", path: "/staff/reviews", description: "Bình luận và chấm sao" },
-        { title: "Đăng ký ca trực tuần", path: "/staff/profile", description: "Chọn lịch trực tiếp theo" },
-    ];
+        return (
+            `${formatDate(range.from)} - ` +
+            `${formatDate(end)}`
+        );
+    }
 
-    // Giả lập dữ liệu thu nhập hàng ngày
-    const weeklyRevenue = [
-        { day: "T2", value: 350000, percentage: "45%" },
-        { day: "T3", value: 500000, percentage: "65%" },
-        { day: "T4", value: 200000, percentage: "25%" },
-        { day: "T5", value: 750000, percentage: "95%" },
-        { day: "T6", value: 450000, percentage: "60%" },
-        { day: "T7", value: 850000, percentage: "100%" },
-        { day: "CN", value: 600000, percentage: "78%" },
-    ];
+    if (period === "month") {
+        return (
+            `Tháng ${range.from.getMonth() + 1} ` +
+            `năm ${range.from.getFullYear()}`
+        );
+    }
 
-    // Tiến độ đạt chỉ tiêu KPI thưởng tháng
-    const kpiTarget = {
-        current: 8450000,
-        target: 15000000,
-        percentage: 56.3,
-    };
+    return `Năm ${range.from.getFullYear()}`;
+}
+
+function chartLabel(value, groupBy) {
+    if (!value) return "";
+
+    const parts = String(value).split("-");
+
+    if (groupBy === "MONTH") {
+        return parts.length >= 2
+            ? `T${Number(parts[1])}`
+            : value;
+    }
+
+    if (parts.length >= 3) {
+        return `${parts[2]}/${parts[1]}`;
+    }
+
+    return value;
+}
+
+// =====================================================
+// STAFF STATISTICS API
+// GIỮ CÁCH GỌI TỪ TRANG THỐNG KÊ CŨ
+// =====================================================
+
+async function fetchStatistics(
+    resource,
+    range,
+    signal
+) {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Không tìm thấy phiên đăng nhập. Vui lòng đăng nhập lại."
+        );
+    }
+
+    const params = new URLSearchParams({
+        from: localDateTime(range.from),
+        to: localDateTime(range.to),
+    });
+
+    if (resource === "chart") {
+        params.set("groupBy", range.groupBy);
+    }
+
+    const path = resource ? `/${resource}` : "";
+
+    const response = await fetch(
+        `${API_BASE_URL}/api/bookings/staff/me/statistics${path}?${params}`,
+        {
+            method: "GET",
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+            signal,
+        }
+    );
+
+    if (!response.ok) {
+        if (response.status === 401) {
+            throw new Error(
+                "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+            );
+        }
+
+        if (response.status === 403) {
+            throw new Error(
+                "Bạn không có quyền xem thống kê công việc."
+            );
+        }
+
+        throw new Error(
+            `Không tải được thống kê (HTTP ${response.status}).`
+        );
+    }
+
+    return response.json();
+}
+
+function getErrorMessage(error) {
+    if (error?.response?.status === 401) {
+        return "Phiên đăng nhập hết hạn.";
+    }
+
+    if (error?.response?.status === 403) {
+        return "Tài khoản không có quyền xem dữ liệu.";
+    }
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto p-4 bg-[#F5EFEB]/30 rounded-2xl select-none">
+        error?.response?.data?.message ||
+        error?.message ||
+        "Không thể tải dữ liệu."
+    );
+}
 
-            {/* TIÊU ĐỀ TRANG (COMPACT HEADER) */}
-            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between pb-2 border-b border-[#CBD9E6]/40">
-                <div>
-                    <h1 className="text-xl font-black text-[#2F416D] uppercase tracking-tight">Trang tổng quan nhân viên</h1>
-                    <p className="text-xs text-[#587C8D] font-bold mt-0.5">Hệ thống điều phối ca trực, hiệu suất công tác và thống kê tài chính cá nhân.</p>
-                </div>
+// =====================================================
+// HISTORY PANEL
+// =====================================================
 
-                <Link
-                    to="/staff/orders"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F416D] px-4 py-2 text-xs font-bold text-white transition hover:bg-[#587C8D] shadow-sm shrink-0"
-                >
-                    <ClipboardList size={14} /> Mở đơn phân công
-                </Link>
+function HistoryPanel({ history, loading }) {
+    const [showAll, setShowAll] = useState(false);
+
+    const sortedHistory = useMemo(() => {
+        return [...history].sort(
+            (a, b) =>
+                new Date(b.completedAt || 0).getTime() -
+                new Date(a.completedAt || 0).getTime()
+        );
+    }, [history]);
+
+    useEffect(() => {
+        setShowAll(false);
+    }, [history]);
+
+    const visibleHistory = showAll
+        ? sortedHistory
+        : sortedHistory.slice(0, 5);
+
+    return (
+        <section className="overflow-hidden rounded-2xl border border-[#CBD9E6]/60 bg-white shadow-sm">
+
+            <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+                <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#2F416D]">
+                    <History size={16} />
+                    Lịch sử công việc
+                </h3>
+
+                <span className="rounded-lg bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">
+                    {sortedHistory.length} đơn
+                </span>
             </div>
 
-            {/* BỐ CỤC CHÍNH CHIA 3 CỘT KHA HỌC HƠN */}
-            <div className="grid gap-4 lg:grid-cols-3 items-start">
+            <div className="space-y-2 p-3">
 
-                {/* PHÂN VÙNG BÊN TRÁI & TRUNG TÂM (CHIẾM 2 PHẦN: CHỈ SỐ, TÀI CHÍNH & KPI) */}
-                <div className="lg:col-span-2 space-y-4">
+                {sortedHistory.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center py-8 text-center">
+                        <History
+                            size={24}
+                            className="mb-2 text-[#CBD9E6]"
+                        />
 
-                    {/* 1. KHU VỰC THẺ CHỈ SỐ QUẢN LÝ (Grid 4 Cột) */}
-                    <div className="grid gap-3 grid-cols-2 sm:grid-cols-4">
+                        <p className="text-[11px] font-bold text-[#587C8D]">
+                            {loading
+                                ? "Đang tải lịch sử..."
+                                : "Chưa có đơn hoàn thành trong khoảng thời gian này."}
+                        </p>
+                    </div>
+                ) : (
+                    visibleHistory.map((item) => (
+                        <div
+                            key={item.bookingId}
+                            className="rounded-xl border border-[#CBD9E6]/50 bg-[#F5EFEB]/20 p-3 transition hover:border-[#587C8D]/50 hover:bg-[#F5EFEB]/40"
+                        >
+                            <div className="flex items-start justify-between gap-3">
+
+                                <div className="min-w-0 flex-1">
+
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="rounded bg-white px-1.5 py-0.5 text-[9px] font-black text-[#2F416D]">
+                                            #{item.bookingId}
+                                        </span>
+
+                                        <span className="flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[9px] font-bold text-emerald-700">
+                                            <CheckCircle2 size={10} />
+                                            Hoàn thành
+                                        </span>
+                                    </div>
+
+                                    <p className="mt-1.5 truncate text-[11px] font-extrabold text-[#2F416D]">
+                                        {item.serviceName || "Dịch vụ"}
+                                    </p>
+
+                                    <p className="truncate text-[10px] text-[#587C8D]">
+                                        {item.packageName || "Không có gói"}
+                                    </p>
+                                </div>
+
+                                <span className="shrink-0 text-[11px] font-black text-[#2F416D]">
+                                    {money(item.completedServiceValue)}
+                                </span>
+                            </div>
+
+                            <div className="mt-2 flex flex-wrap items-center justify-between gap-1 border-t border-[#CBD9E6]/40 pt-2 text-[9px] text-[#587C8D]">
+                                <span className="truncate">
+                                    {item.customerName || "Khách hàng"}
+                                </span>
+
+                                <span className="flex items-center gap-1">
+                                    <Clock size={10} />
+                                    {formatDateTime(item.completedAt)}
+                                </span>
+                            </div>
+                        </div>
+                    ))
+                )}
+
+                {sortedHistory.length > 5 && (
+                    <button
+                        type="button"
+                        onClick={() =>
+                            setShowAll((previous) => !previous)
+                        }
+                        className="flex w-full items-center justify-center gap-1 rounded-lg bg-[#F5EFEB]/70 px-3 py-2 text-[10px] font-bold text-[#2F416D] transition hover:bg-[#CBD9E6]/40"
+                    >
+                        {showAll ? (
+                            <ChevronUp size={12} />
+                        ) : (
+                            <ChevronDown size={12} />
+                        )}
+
+                        {showAll
+                            ? "Thu gọn"
+                            : `Xem tất cả ${sortedHistory.length} đơn`}
+                    </button>
+                )}
+            </div>
+        </section>
+    );
+}
+
+// =====================================================
+// MAIN COMPONENT
+// =====================================================
+
+export default function StaffDashboard() {
+    const { user } = useAuth();
+
+    const staffId =
+        user?.authId ||
+        localStorage.getItem("authId");
+
+    // =====================================================
+    // FILTER STATE
+    // =====================================================
+
+    const [revenuePeriod, setRevenuePeriod] =
+        useState("month");
+
+    // Mỗi chế độ nhớ kỳ đang xem riêng
+    const [periodOffsets, setPeriodOffsets] = useState({
+        week: 0,
+        month: 0,
+        year: 0,
+    });
+
+    const currentOffset =
+        periodOffsets[revenuePeriod] ?? 0;
+
+    const [refreshKey, setRefreshKey] = useState(0);
+
+    const range = useMemo(
+        () => getRange(revenuePeriod, currentOffset),
+        [revenuePeriod, currentOffset]
+    );
+
+    const currentPeriodLabel = periodText(
+        revenuePeriod,
+        range
+    );
+
+    function changePeriod(direction) {
+        setPeriodOffsets((previous) => ({
+            ...previous,
+            [revenuePeriod]: Math.min(
+                0,
+                (previous[revenuePeriod] ?? 0) + direction
+            ),
+        }));
+    }
+
+    // =====================================================
+    // DATA STATE
+    // =====================================================
+
+    const [employee, setEmployee] = useState(null);
+    const [store, setStore] = useState(null);
+    const [orders, setOrders] = useState([]);
+
+    const [summary, setSummary] = useState(null);
+    const [chart, setChart] = useState(null);
+    const [history, setHistory] = useState([]);
+
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    // =====================================================
+    // LOAD PROFILE + STORE + BOOKINGS
+    // =====================================================
+
+    useEffect(() => {
+        if (!staffId) return;
+
+        let cancelled = false;
+
+        async function loadProfileData() {
+            try {
+                const employeeData =
+                    await getMyEmployeeProfile(staffId);
+
+                if (cancelled) return;
+
+                setEmployee(employeeData);
+
+                const [
+                    storeResult,
+                    bookingsResult,
+                ] = await Promise.allSettled([
+                    employeeData?.providerId
+                        ? getPublicProviderProfile(
+                            employeeData.providerId
+                        )
+                        : Promise.resolve(null),
+
+                    getStaffBookings(staffId),
+                ]);
+
+                if (cancelled) return;
+
+                if (storeResult.status === "fulfilled") {
+                    setStore(storeResult.value);
+                } else {
+                    console.error(
+                        "LOAD STORE ERROR",
+                        storeResult.reason
+                    );
+                }
+
+                if (bookingsResult.status === "fulfilled") {
+                    setOrders(
+                        Array.isArray(bookingsResult.value)
+                            ? bookingsResult.value
+                            : []
+                    );
+                } else {
+                    console.error(
+                        "LOAD BOOKINGS ERROR",
+                        bookingsResult.reason
+                    );
+                }
+
+            } catch (caught) {
+                if (!cancelled) {
+                    console.error(
+                        "LOAD STAFF PROFILE ERROR",
+                        caught
+                    );
+                }
+            }
+        }
+
+        loadProfileData();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [staffId, refreshKey]);
+
+    // =====================================================
+    // LOAD REAL STATISTICS
+    // =====================================================
+
+    useEffect(() => {
+        if (!staffId) {
+            setLoading(false);
+            setError("Không xác định được nhân viên.");
+            return;
+        }
+
+        const controller = new AbortController();
+        let cancelled = false;
+
+        async function loadStatistics() {
+            setLoading(true);
+            setError("");
+
+            try {
+                const [
+                    summaryData,
+                    chartData,
+                    historyData,
+                ] = await Promise.all([
+                    fetchStatistics(
+                        "",
+                        range,
+                        controller.signal
+                    ),
+
+                    fetchStatistics(
+                        "chart",
+                        range,
+                        controller.signal
+                    ),
+
+                    fetchStatistics(
+                        "history",
+                        range,
+                        controller.signal
+                    ),
+                ]);
+
+                if (cancelled) return;
+
+                setSummary(summaryData);
+                setChart(chartData);
+
+                setHistory(
+                    Array.isArray(historyData)
+                        ? historyData
+                        : []
+                );
+
+            } catch (caught) {
+                if (
+                    !cancelled &&
+                    caught.name !== "AbortError"
+                ) {
+                    setSummary(null);
+                    setChart(null);
+                    setHistory([]);
+
+                    setError(getErrorMessage(caught));
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        }
+
+        loadStatistics();
+
+        return () => {
+            cancelled = true;
+            controller.abort();
+        };
+
+    }, [
+        staffId,
+        range.from.getTime(),
+        range.to.getTime(),
+        range.groupBy,
+        refreshKey,
+    ]);
+
+    // =====================================================
+    // TODAY AGENDA
+    // =====================================================
+
+    const today = dayKey(new Date());
+
+    const todayAgenda = useMemo(() => {
+        const activeStatuses = [
+            "CONFIRMED",
+            "ON_THE_WAY",
+            "ARRIVAL_CONFIRMING",
+            "ARRIVED",
+            "IN_PROGRESS",
+            "COMPLETION_CONFIRMING",
+        ];
+
+        return orders
+            .filter((order) => {
+                if (!validDate(order.scheduledTime)) {
+                    return false;
+                }
+
+                return (
+                    dayKey(new Date(order.scheduledTime)) === today &&
+                    activeStatuses.includes(order.status)
+                );
+            })
+            .sort(
+                (a, b) =>
+                    new Date(a.scheduledTime).getTime() -
+                    new Date(b.scheduledTime).getTime()
+            );
+    }, [orders, today]);
+
+    const activeToday = todayAgenda.filter(
+        (order) => order.status !== "CONFIRMED"
+    ).length;
+
+    // =====================================================
+    // SUMMARY CARDS
+    // =====================================================
+
+    const cards = [
+        {
+            title: "Đơn phân công",
+            value: summary
+                ? numberFormatter.format(
+                    Number(summary.assignedBookings || 0)
+                )
+                : "—",
+            icon: ClipboardList,
+            link: "/staff/orders",
+            desc: "Được phân công trong kỳ",
+            color: "text-[#2F416D] bg-[#CBD9E6]/30",
+        },
+        {
+            title: "Đánh giá cá nhân",
+            value:
+                Number(employee?.ratingCount || 0) > 0
+                    ? `${Number(employee.ratingAvg).toFixed(1)}/5`
+                    : "—",
+            icon: Star,
+            link: "/staff/reviews",
+            desc: employee
+                ? `${Number(employee.ratingCount || 0)} lượt đánh giá`
+                : "Chưa có dữ liệu",
+            color: "text-amber-600 bg-amber-50",
+        },
+        {
+            title: "Đơn hoàn thành",
+            value: summary
+                ? numberFormatter.format(
+                    Number(summary.completedBookings || 0)
+                )
+                : "—",
+            icon: Package,
+            link: "/staff/orders",
+            desc: "Hoàn thành trong kỳ",
+            color: "text-emerald-600 bg-emerald-50",
+        },
+        {
+            title: "Hoa hồng nhận được",
+            value: "—",
+            icon: Coins,
+            link: "/staff/profile",
+            desc: "Chưa thiết lập cách tính",
+            color: "text-[#587C8D] bg-[#F5EFEB]",
+        },
+    ];
+
+    // =====================================================
+    // CHART
+    // =====================================================
+
+    const points = Array.isArray(chart?.points)
+        ? chart.points
+        : [];
+
+    const maxValue = Math.max(
+        1,
+        ...points.map((point) =>
+            Number(point.completedServiceValue || 0)
+        )
+    );
+
+    const shortcuts = [
+        {
+            title: "Đơn được phân công",
+            path: "/staff/orders",
+        },
+        {
+            title: "Xem phản hồi khách",
+            path: "/staff/reviews",
+        },
+        {
+            title: "Hồ sơ của tôi",
+            path: "/staff/profile",
+        },
+    ];
+
+    // =====================================================
+    // RENDER
+    // =====================================================
+
+    return (
+        <div className="mx-auto max-w-7xl space-y-4 rounded-2xl bg-[#F5EFEB]/30 p-4 text-[#2F416D]">
+
+            {/* HEADER */}
+
+            <div className="flex flex-col gap-3 border-b border-[#CBD9E6]/40 pb-2 md:flex-row md:items-center md:justify-between">
+
+                <div>
+                    <h1 className="text-xl font-black uppercase tracking-tight">
+                        Trang tổng quan nhân viên
+                    </h1>
+
+                    <p className="mt-0.5 text-xs font-bold text-[#587C8D]">
+                        Lịch làm việc, kết quả thực hiện dịch vụ và thông tin cửa hàng.
+                    </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+
+                    <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() =>
+                            setRefreshKey((current) => current + 1)
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD9E6] bg-white px-3 py-2 text-xs font-bold text-[#587C8D] transition hover:bg-[#F5EFEB] disabled:opacity-50"
+                    >
+                        <RefreshCw
+                            size={14}
+                            className={loading ? "animate-spin" : ""}
+                        />
+                        Làm mới
+                    </button>
+
+                    <Link
+                        to="/staff/orders"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F416D] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#587C8D]"
+                    >
+                        <ClipboardList size={14} />
+                        Mở đơn phân công
+                    </Link>
+                </div>
+            </div>
+
+            {/* ERROR */}
+
+            {error && (
+                <div
+                    role="alert"
+                    className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800"
+                >
+                    <AlertCircle
+                        size={15}
+                        className="shrink-0"
+                    />
+                    {error}
+                </div>
+            )}
+
+            {/* MAIN GRID */}
+
+            <div className="grid items-start gap-4 lg:grid-cols-3">
+
+                {/* LEFT */}
+
+                <div className="space-y-4 lg:col-span-2">
+
+                    {/* FOUR CARDS */}
+
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+
                         {cards.map((item) => {
                             const Icon = item.icon;
+
                             return (
                                 <Link
                                     key={item.title}
                                     to={item.link}
-                                    className="group rounded-2xl border border-[#CBD9E6]/60 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md flex flex-col justify-between min-h-[100px]"
+                                    className="group flex min-h-[100px] flex-col justify-between rounded-2xl border border-[#CBD9E6]/60 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                                 >
                                     <div className="flex items-start justify-between gap-1.5">
+
                                         <div className="min-w-0">
-                                            <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#587C8D] truncate">{item.title}</p>
-                                            <h2 className="mt-1 text-base font-black text-[#2F416D] leading-tight truncate">{item.value}</h2>
+                                            <p className="truncate text-[9px] font-extrabold uppercase tracking-wider text-[#587C8D]">
+                                                {item.title}
+                                            </p>
+
+                                            <h2 className="mt-1 truncate text-base font-black leading-tight text-[#2F416D]">
+                                                {item.value}
+                                            </h2>
                                         </div>
-                                        <div className={`rounded-xl p-2 shrink-0 transition ${item.color}`}>
+
+                                        <div
+                                            className={`shrink-0 rounded-xl p-2 ${item.color}`}
+                                        >
                                             <Icon size={14} />
                                         </div>
                                     </div>
-                                    <p className="mt-1.5 text-[9px] font-bold text-slate-400 truncate">{item.desc}</p>
+
+                                    <p className="mt-1.5 truncate text-[9px] font-bold text-slate-400">
+                                        {item.desc}
+                                    </p>
                                 </Link>
                             );
                         })}
                     </div>
 
-                    {/* 2. KHU VỰC TRUNG TÂM TÀI CHÍNH & TIẾN TRÌNH KPI THÁNG */}
-                    <section className="rounded-2xl border border-[#CBD9E6]/60 bg-white p-4 shadow-sm space-y-3.5">
+                    {/* PERFORMANCE */}
 
-                        {/* Header của mục thống kê */}
-                        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
-                            <div className="flex items-center gap-1.5">
-                                <TrendingUp className="text-[#2F416D]" size={16} />
-                                <h3 className="font-extrabold text-xs text-[#2F416D] uppercase tracking-wide">Thống kê thu nhập & Mục tiêu KPI</h3>
-                            </div>
+                    <section className="space-y-3.5 rounded-2xl border border-[#CBD9E6]/60 bg-white p-4 shadow-sm">
 
-                            <div className="flex bg-[#F5EFEB] rounded-lg p-0.5 border border-[#CBD9E6]/40 shrink-0">
-                                <button
-                                    onClick={() => setRevenuePeriod("week")}
-                                    className={`px-2 py-0.5 text-[9px] font-black rounded-md transition-all ${revenuePeriod === "week" ? "bg-[#2F416D] text-white shadow-sm" : "text-[#587C8D]"}`}
-                                >
-                                    Tuần này
-                                </button>
-                                <button
-                                    onClick={() => setRevenuePeriod("month")}
-                                    className={`px-2 py-0.5 text-[9px] font-black rounded-md transition-all ${revenuePeriod === "month" ? "bg-[#2F416D] text-white shadow-sm" : "text-[#587C8D]"}`}
-                                >
-                                    Tháng này
-                                </button>
+                        {/* HEADER + FILTER */}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+
+                            <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#2F416D]">
+                                <TrendingUp size={16} />
+                                Thống kê hiệu suất công việc
+                            </h3>
+
+                            <div className="flex shrink-0 rounded-lg border border-[#CBD9E6]/40 bg-[#F5EFEB] p-0.5">
+
+                                {[
+                                    {
+                                        key: "week",
+                                        label: "Theo tuần",
+                                    },
+                                    {
+                                        key: "month",
+                                        label: "Theo tháng",
+                                    },
+                                    {
+                                        key: "year",
+                                        label: "Theo năm",
+                                    },
+                                ].map((option) => (
+                                    <button
+                                        key={option.key}
+                                        type="button"
+                                        onClick={() =>
+                                            setRevenuePeriod(option.key)
+                                        }
+                                        className={`rounded-md px-2.5 py-1 text-[9px] font-black transition ${
+                                            revenuePeriod === option.key
+                                                ? "bg-[#2F416D] text-white shadow-sm"
+                                                : "text-[#587C8D] hover:bg-white/70"
+                                        }`}
+                                    >
+                                        {option.label}
+                                    </button>
+                                ))}
                             </div>
                         </div>
 
-                        {/* Thanh đo lường KPI thưởng */}
-                        <div className="bg-[#F5EFEB]/20 border border-[#CBD9E6]/30 rounded-xl p-2.5 text-[11px]">
-                            <div className="flex items-center justify-between font-bold text-[#2F416D] mb-1">
-                                <span className="flex items-center gap-1 text-[10px]">
-                                    <Target size={12} className="text-[#587C8D]" />
-                                    TIẾN ĐỘ KPI THÁNG: <span className="text-[#587C8D]">{kpiTarget.percentage}%</span>
-                                </span>
-                                <span className="text-[10px] text-slate-500">
-                                    {kpiTarget.current.toLocaleString('vi-VN')}đ / <span className="text-[#2F416D]">{kpiTarget.target.toLocaleString('vi-VN')}đ</span>
-                                </span>
+                        {/* VALUE + PERIOD NAVIGATION */}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#CBD9E6]/30 border-l-[3px] border-l-[#587C8D] bg-[#F5EFEB]/20 p-3">
+
+                            {/* LEFT: VALUE */}
+
+                            <div className="min-w-0">
+                                <p className="text-[9px] font-bold uppercase text-[#587C8D]">
+                                    Giá trị dịch vụ hoàn thành
+                                </p>
+
+                                <p className="mt-1 text-base font-black text-[#2F416D]">
+                                    {loading && !summary
+                                        ? "Đang tải..."
+                                        : summary
+                                            ? money(summary.completedServiceValue)
+                                            : "—"}
+                                </p>
                             </div>
-                            <div className="w-full bg-[#CBD9E6]/40 h-1.5 rounded-full overflow-hidden">
-                                <div
-                                    style={{ width: `${kpiTarget.percentage}%` }}
-                                    className="bg-gradient-to-r from-[#587C8D] to-[#2F416D] h-full rounded-full transition-all duration-1000"
-                                />
+
+                            {/* RIGHT: ARROWS + PERIOD LABEL */}
+
+                            <div className="ml-auto flex items-center gap-1">
+
+                                {/* PREVIOUS PERIOD */}
+
+                                <button
+                                    type="button"
+                                    onClick={() => changePeriod(-1)}
+                                    disabled={loading}
+                                    title="Xem kỳ trước"
+                                    aria-label="Xem kỳ trước"
+                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-transparent text-[#587C8D] transition hover:border-[#CBD9E6] hover:bg-white disabled:opacity-40"
+                                >
+                                    <ChevronLeft size={16} />
+                                </button>
+
+                                {/* PERIOD TEXT */}
+
+                                <span
+                                    className="min-w-[128px] whitespace-nowrap px-1 text-center text-[10px] font-extrabold text-[#587C8D] sm:min-w-[150px]"
+                                >
+                                    {currentPeriodLabel}
+                                </span>
+
+                                {/* NEXT PERIOD */}
+
+                                <button
+                                    type="button"
+                                    onClick={() => changePeriod(1)}
+                                    disabled={
+                                        loading ||
+                                        currentOffset >= 0
+                                    }
+                                    title="Xem kỳ tiếp theo"
+                                    aria-label="Xem kỳ tiếp theo"
+                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-transparent text-[#587C8D] transition hover:border-[#CBD9E6] hover:bg-white disabled:cursor-not-allowed disabled:opacity-30"
+                                >
+                                    <ChevronRight size={16} />
+                                </button>
+
                             </div>
                         </div>
 
-                        {/* Bảng chiết khấu chi tiết và Biểu đồ */}
-                        <div className="grid gap-3 md:grid-cols-3 items-stretch">
-                            {/* Chi tiết chiết khấu ví */}
-                            <div className="md:col-span-1 space-y-2 bg-[#F5EFEB]/30 border border-[#CBD9E6]/40 rounded-xl p-3 flex flex-col justify-center text-[11px] font-bold text-[#587C8D]">
-                                <div className="flex justify-between">
-                                    <span>Doanh số:</span>
-                                    <span className="text-slate-800 font-extrabold">14.500.000đ</span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span>Hoa hồng (55%):</span>
-                                    <span className="text-emerald-600 font-extrabold">7.975.000đ</span>
+                        {/* SUMMARY + CHART */}
+
+                        <div className="grid items-stretch gap-3 md:grid-cols-3">
+
+                            {/* SUMMARY DETAIL */}
+
+                            <div className="flex flex-col justify-center space-y-2 rounded-xl border border-[#CBD9E6]/40 bg-[#F5EFEB]/30 p-3 text-[11px] font-bold text-[#587C8D] md:col-span-1">
+
+                                <div className="flex items-center justify-between gap-2">
+                                    <span>Đơn được giao</span>
+
+                                    <span className="font-extrabold text-[#2F416D]">
+                                        {summary
+                                            ? Number(summary.assignedBookings || 0)
+                                            : "—"}
+                                    </span>
                                 </div>
 
-                                <div className="border-t border-dashed border-[#CBD9E6] pt-1.5 mt-1 flex justify-between text-[#2F416D] font-black">
-                                    <span>Thực lĩnh:</span>
-                                    <span className="text-red-500">{kpiTarget.current.toLocaleString('vi-VN')}đ</span>
+                                <div className="flex items-center justify-between gap-2">
+                                    <span>Đơn hoàn thành</span>
+
+                                    <span className="font-extrabold text-emerald-700">
+                                        {summary
+                                            ? Number(summary.completedBookings || 0)
+                                            : "—"}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between gap-2 border-t border-dashed border-[#CBD9E6] pt-2">
+                                    <span>Hoa hồng</span>
+
+                                    <span className="font-extrabold text-[#2F416D]">
+                                        Chưa thiết lập
+                                    </span>
                                 </div>
                             </div>
 
-                            {/* Sparkline Column Chart vẽ biểu đồ mini */}
-                            <div className="md:col-span-2 flex flex-col justify-between bg-slate-50/40 border border-[#CBD9E6]/20 rounded-xl p-2.5">
-                                <span className="text-[9px] font-black text-[#587C8D] uppercase tracking-wider">Doanh thu tuần theo ngày</span>
-                                <div className="flex items-end justify-between gap-1 h-20 pt-1.5">
-                                    {weeklyRevenue.map((item, index) => (
-                                        <div key={index} className="flex-1 flex flex-col items-center gap-1 h-full group/bar relative">
-                                            {/* Tooltip khi di chuột */}
-                                            <div className="opacity-0 group-hover/bar:opacity-100 absolute -translate-y-6 bg-[#2F416D] text-white text-[8px] font-bold px-1.5 py-0.5 rounded shadow-sm transition-all pointer-events-none z-10">
-                                                {item.value.toLocaleString('vi-VN')}đ
-                                            </div>
-                                            {/* Cột dữ liệu */}
-                                            <div className="w-full bg-[#CBD9E6]/30 rounded-t h-[75%] flex flex-col justify-end overflow-hidden">
-                                                <div
-                                                    style={{ height: item.percentage }}
-                                                    className="w-full bg-[#587C8D] group-hover/bar:bg-[#2F416D] rounded-t transition-colors duration-300"
-                                                />
-                                            </div>
-                                            <span className="text-[8px] font-black text-[#587C8D]">{item.day}</span>
+                            {/* CHART */}
+
+                            <div className="flex min-w-0 flex-col justify-between rounded-xl border border-[#CBD9E6]/20 bg-slate-50/40 p-2.5 md:col-span-2">
+
+                                <div className="flex items-center gap-1.5">
+                                    <span className="h-1.5 w-1.5 rounded-full bg-[#587C8D]" />
+
+                                    <span className="text-[9px] font-black uppercase tracking-wider text-[#587C8D]">
+                                        Giá trị dịch vụ hoàn thành theo{" "}
+                                        {range.groupBy === "MONTH" ? "tháng" : "ngày"}
+                                    </span>
+                                </div>
+
+                                {loading && !chart ? (
+                                    <div className="flex h-24 items-center justify-center gap-2 text-[10px] text-[#587C8D]">
+                                        <Loader2
+                                            size={14}
+                                            className="animate-spin"
+                                        />
+                                        Đang tải biểu đồ...
+                                    </div>
+                                ) : points.length === 0 ? (
+                                    <p className="flex h-24 items-center justify-center text-[10px] text-[#587C8D]">
+                                        Chưa có dữ liệu trong kỳ này.
+                                    </p>
+                                ) : (
+                                    <div className="mt-2 overflow-x-auto pb-1">
+
+                                        <div
+                                            className="flex h-24 min-w-full items-end gap-1.5"
+                                            style={{
+                                                width: `${Math.max(
+                                                    300,
+                                                    points.length * 34
+                                                )}px`,
+                                            }}
+                                        >
+                                            {points.map((point) => {
+                                                const value = Number(
+                                                    point.completedServiceValue || 0
+                                                );
+
+                                                const height =
+                                                    value > 0
+                                                        ? Math.max(
+                                                            5,
+                                                            (value / maxValue) * 100
+                                                        )
+                                                        : 0;
+
+                                                return (
+                                                    <div
+                                                        key={point.period}
+                                                        className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                                                        title={`${point.period}: ${
+                                                            point.completedBookings || 0
+                                                        } đơn · ${money(value)}`}
+                                                    >
+                                                        <div className="flex h-[75%] w-full items-end rounded-t bg-[#CBD9E6]/30">
+                                                            <div
+                                                                style={{
+                                                                    height: `${height}%`,
+                                                                }}
+                                                                className="w-full rounded-t bg-[#587C8D] transition-colors group-hover:bg-[#2F416D]"
+                                                            />
+                                                        </div>
+
+                                                        <span className="whitespace-nowrap text-[8px] font-black text-[#587C8D]">
+                                                            {chartLabel(
+                                                                point.period,
+                                                                chart?.groupBy || range.groupBy
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
-                                    ))}
-                                </div>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
+                        <p className="text-[9px] text-[#8297A3]">
+                            Giá trị dịch vụ không phải là tiền lương
+                            hoặc hoa hồng thực nhận.
+                        </p>
                     </section>
 
+                    {/* HISTORY */}
+
+                    <HistoryPanel
+                        history={history}
+                        loading={loading}
+                    />
                 </div>
 
-                {/* PHÂN VÙNG BÊN PHẢI (CHIM 1 PHẦN: CHI NHÁNH & AGENDA NHIỆM VỤ TRONG NGÀY) */}
-                <div className="lg:col-span-1 space-y-4">
+                {/* RIGHT */}
 
-                    {/* 1. PROFILE CHI NHÁNH CỦA TIỆM (BANNER & AVATAR ĐỒNG BỘ) */}
-                    <section className="rounded-2xl border border-[#CBD9E6]/60 bg-white shadow-sm overflow-hidden flex flex-col">
-                        <div className="relative h-20 w-full bg-slate-100 shrink-0">
-                            <img src={currentStore.coverImage} alt="Store Cover" className="w-full h-full object-cover" />
-                            <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+                <div className="space-y-4 lg:col-span-1">
 
-                            <div className="absolute -bottom-4 left-3.5 w-10 h-10 rounded-xl border-2 border-white shadow bg-white overflow-hidden">
-                                <img src={currentStore.logoImage} alt="Store Logo" className="w-full h-full object-cover" />
+                    {/* STORE PROFILE */}
+
+                    <section className="flex flex-col overflow-hidden rounded-2xl border border-[#CBD9E6]/60 bg-white shadow-sm">
+
+                        <div className="relative h-20 w-full shrink-0 bg-[#CBD9E6]/40">
+
+                            {store?.coverUrl && (
+                                <img
+                                    src={imageUrl(store.coverUrl)}
+                                    alt="Ảnh bìa cửa hàng"
+                                    className="h-full w-full object-cover"
+                                />
+                            )}
+
+                            <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
+
+                            <div className="absolute -bottom-4 left-3.5 flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border-2 border-white bg-white shadow">
+
+                                {store?.avatarUrl ? (
+                                    <img
+                                        src={imageUrl(store.avatarUrl)}
+                                        alt="Ảnh cửa hàng"
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : (
+                                    <User
+                                        size={20}
+                                        className="text-[#587C8D]"
+                                    />
+                                )}
                             </div>
                         </div>
 
-                        <div className="p-3.5 pt-5 space-y-2.5">
+                        <div className="space-y-2.5 p-3.5 pt-5">
+
                             <div>
-                                <span className="text-[8px] font-black text-[#587C8D] uppercase tracking-wider block">Cơ sở trực thuộc</span>
-                                <h3 className="text-xs font-black text-[#2F416D] leading-tight block mt-0.5">{currentStore.name}</h3>
-                                <p className="text-[9px] text-slate-400 font-bold mt-0.5">{currentStore.address}</p>
+                                <span className="block text-[8px] font-black uppercase tracking-wider text-[#587C8D]">
+                                    Cơ sở trực thuộc
+                                </span>
+
+                                <h3 className="mt-0.5 text-xs font-black leading-tight text-[#2F416D]">
+                                    {store?.shopName ||
+                                        employee?.shopName ||
+                                        "Chưa có thông tin cửa hàng"}
+                                </h3>
+
+                                <p className="mt-0.5 text-[9px] font-bold text-slate-400">
+                                    {store?.fullAddress ||
+                                        store?.addressDetail ||
+                                        "Chưa cập nhật địa chỉ"}
+                                </p>
                             </div>
 
-                            <div className="bg-[#F5EFEB]/40 border border-[#CBD9E6]/40 rounded-xl p-2 space-y-1 text-[9px] font-bold text-slate-700">
+                            <div className="space-y-1 rounded-xl border border-[#CBD9E6]/40 bg-[#F5EFEB]/40 p-2 text-[9px] font-bold text-slate-700">
+
                                 <div className="flex items-center gap-1.5">
-                                    <Clock size={11} className="text-[#587C8D]" />
-                                    <span>Ca trực: <span className="text-[#2F416D] font-extrabold">{currentStore.shift}</span></span>
+                                    <User
+                                        size={11}
+                                        className="text-[#587C8D]"
+                                    />
+
+                                    <span>
+                                        Chủ cửa hàng:{" "}
+                                        <span className="font-extrabold text-[#2F416D]">
+                                            {store?.ownerFullName || "Chưa cập nhật"}
+                                        </span>
+                                    </span>
                                 </div>
+
                                 <div className="flex items-center gap-1.5">
-                                    <User size={11} className="text-[#587C8D]" />
-                                    <span>Quản lý: <span className="text-[#2F416D] font-extrabold">{currentStore.manager}</span></span>
+                                    <Star
+                                        size={11}
+                                        className="text-[#587C8D]"
+                                    />
+
+                                    <span>
+                                        Đánh giá cửa hàng:{" "}
+                                        <span className="font-extrabold text-[#2F416D]">
+                                            {Number(store?.ratingCount || 0) > 0
+                                                ? `${Number(store.ratingAvg).toFixed(1)}/5`
+                                                : "Chưa có đánh giá"}
+                                        </span>
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center gap-1.5">
+                                    <CheckCircle2
+                                        size={11}
+                                        className="text-[#587C8D]"
+                                    />
+
+                                    <span>
+                                        Trạng thái làm việc:{" "}
+                                        <span className="font-extrabold text-[#2F416D]">
+                                            {employee?.workStatus === "AVAILABLE"
+                                                ? "Sẵn sàng"
+                                                : employee?.workStatus ||
+                                                  "Chưa có dữ liệu"}
+                                        </span>
+                                    </span>
                                 </div>
                             </div>
                         </div>
                     </section>
 
-                    {/* 2. LỊCH TRÌNH & ĐƠN PHÂN CÔNG HÔM NAY (Nhiệm vụ chi tiết) */}
-                    <section className="rounded-2xl border border-[#CBD9E6]/60 bg-white p-3.5 shadow-sm space-y-3">
-                        <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
-                            <Calendar size={14} className="text-[#2F416D]" />
-                            <h3 className="font-extrabold text-xs text-[#2F416D] uppercase tracking-wide">Lịch trình hôm nay</h3>
+                    {/* TODAY AGENDA */}
+
+                    <section className="space-y-3 rounded-2xl border border-[#CBD9E6]/60 bg-white p-3.5 shadow-sm">
+
+                        <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+
+                            <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#2F416D]">
+                                <Calendar size={14} />
+                                Lịch trình hôm nay
+                            </h3>
+
+                            <span className="text-[9px] font-bold text-[#587C8D]">
+                                {todayAgenda.length} đơn
+                            </span>
                         </div>
 
-                        <div className="space-y-3 relative before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#CBD9E6]/40">
-                            {todayAgenda.map((agenda) => (
-                                <div key={agenda.id} className="flex gap-3 relative items-start">
-                                    {/* Điểm nút trạng thái */}
-                                    <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[9px] font-bold shrink-0 z-10 ${
-                                        agenda.status === "done" ? "bg-emerald-50 text-emerald-600 border border-emerald-200" :
-                                        agenda.status === "inprogress" ? "bg-indigo-50 text-indigo-600 border border-indigo-200 animate-pulse" :
-                                        "bg-amber-50 text-amber-600 border border-amber-200"
-                                    }`}>
-                                        {agenda.time.split(" ")[0]}
-                                    </div>
+                        {todayAgenda.length === 0 ? (
+                            <div className="flex flex-col items-center justify-center py-6 text-center">
 
-                                    {/* Chi tiết công việc */}
-                                    <div className="flex-1 min-w-0 bg-[#F5EFEB]/20 border border-[#CBD9E6]/20 rounded-lg p-2 hover:bg-slate-50/50 transition-colors">
-                                        <div className="flex items-center justify-between gap-1">
-                                            <span className="text-[10px] font-black text-[#2F416D] truncate leading-tight">{agenda.title}</span>
-                                            {agenda.orderId && (
-                                                <span className="text-[8px] font-bold text-[#587C8D] shrink-0">#{agenda.orderId}</span>
-                                            )}
+                                <Calendar
+                                    size={24}
+                                    className="mb-2 text-[#CBD9E6]"
+                                />
+
+                                <p className="text-[11px] font-bold text-[#587C8D]">
+                                    Hôm nay chưa có lịch trình công việc.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="relative space-y-3 before:absolute before:bottom-2 before:left-3 before:top-2 before:w-0.5 before:bg-[#CBD9E6]/40">
+
+                                {todayAgenda.map((item) => (
+                                    <Link
+                                        key={item.bookingId}
+                                        to="/staff/orders"
+                                        className="relative flex items-start gap-3"
+                                    >
+                                        <div
+                                            className={`z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[9px] font-bold ${
+                                                item.status === "CONFIRMED"
+                                                    ? "border-amber-200 bg-amber-50 text-amber-600"
+                                                    : "border-indigo-200 bg-indigo-50 text-indigo-600"
+                                            }`}
+                                        >
+                                            <Clock size={11} />
                                         </div>
-                                        <p className="text-[9px] text-slate-500 font-bold mt-0.5 line-clamp-1">{agenda.desc}</p>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+
+                                        <div className="min-w-0 flex-1 rounded-lg border border-[#CBD9E6]/20 bg-[#F5EFEB]/20 p-2 transition hover:bg-slate-50">
+
+                                            <div className="flex items-center justify-between gap-1">
+
+                                                <span className="truncate text-[10px] font-black text-[#2F416D]">
+                                                    {item.serviceName || "Dịch vụ"}
+                                                </span>
+
+                                                <span className="shrink-0 text-[8px] font-bold text-[#587C8D]">
+                                                    #{item.bookingId}
+                                                </span>
+                                            </div>
+
+                                            <p className="mt-0.5 truncate text-[9px] font-bold text-slate-500">
+                                                {formatDateTime(item.scheduledTime)}
+                                                {" · "}
+                                                {item.customerName || "Khách hàng"}
+                                            </p>
+
+                                            <p className="mt-1 text-[9px] text-[#587C8D]">
+                                                {item.status === "CONFIRMED"
+                                                    ? "Chờ thực hiện"
+                                                    : "Đang xử lý"}
+                                            </p>
+                                        </div>
+                                    </Link>
+                                ))}
+                            </div>
+                        )}
+
+                        {activeToday > 0 && (
+                            <p className="text-[9px] text-[#587C8D]">
+                                Có {activeToday} đơn đang xử lý trong hôm nay.
+                            </p>
+                        )}
                     </section>
 
-                    {/* 3. PHÍM TẮT THAO TÁC NHANH (Bọc gọn gàng) */}
-                    <div className="grid gap-2 grid-cols-3">
-                        {shortcuts.map((item, index) => (
+                    {/* SHORTCUTS */}
+
+                    <div className="grid grid-cols-3 gap-2">
+                        {shortcuts.map((item) => (
                             <Link
-                                key={index}
+                                key={`${item.path}-${item.title}`}
                                 to={item.path}
-                                className="rounded-xl border border-[#CBD9E6]/60 bg-white p-2 text-center shadow-sm hover:border-[#587C8D] hover:shadow transition-all group flex flex-col justify-between"
+                                className="flex flex-col justify-between rounded-xl border border-[#CBD9E6]/60 bg-white p-2 text-center shadow-sm transition hover:border-[#587C8D] hover:shadow"
                             >
-                                <span className="text-[9px] font-extrabold text-[#2F416D] group-hover:text-[#587C8D] transition-colors leading-tight line-clamp-2">{item.title}</span>
+                                <span className="line-clamp-2 text-[9px] font-extrabold leading-tight text-[#2F416D]">
+                                    {item.title}
+                                </span>
                             </Link>
                         ))}
                     </div>
-
                 </div>
-
             </div>
-
         </div>
     );
 }

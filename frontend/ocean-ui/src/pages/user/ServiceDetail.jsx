@@ -21,6 +21,7 @@ import {
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import apiClient from "../../api/apiClient";
+import { getInstantAvailability } from "../../api/BookingApi";
 import { createStoreCustomerRoom } from "../../api/ChatApi";
 import { addFavoriteService, getFavoriteServices, removeFavoriteService } from "../../api/favoriteApi";
 import {
@@ -244,6 +245,11 @@ export default function ServiceDetail() {
     const [selectedOpt, setSelectedOpt] = useState(null);
     const [provider, setProvider] = useState(null);
     const [providerCurrentOpen, setProviderCurrentOpen] = useState(null);
+
+    const [instantAvailability, setInstantAvailability] = useState(null);
+    const [instantAvailabilityLoading, setInstantAvailabilityLoading] = useState(false);
+    const [instantBookingSubmitting, setInstantBookingSubmitting] = useState(false);
+
     const [
         providerAreaLocation,
         setProviderAreaLocation
@@ -446,6 +452,127 @@ console.log("PROVIDER USER ID:", provider.userId);
     }, [
         provider?.providerType,
         provider?.userId,
+    ]);
+
+    
+    // Thời lượng gói đang được khách chọn.
+    // Dùng để kiểm tra lịch SCHEDULED trước khi Đặt ngay.
+    const selectedInstantDuration = Number(
+        packages.find(
+            (pkg) =>
+                Number(pkg.packageId) === Number(selectedOpt)
+        )?.durationMinutes
+    );
+    
+    // =========================================================
+    // KIỂM TRA PROVIDER CÁ NHÂN ĐANG BẬN
+    // =========================================================
+
+    
+    useEffect(() => {
+        const providerId = serviceDetail?.providerId;
+
+        const isIndividual =
+            String(provider?.providerType || "").toUpperCase() ===
+            "INDIVIDUAL";
+
+        if (!providerId || !isIndividual) {
+            setInstantAvailability(null);
+            setInstantAvailabilityLoading(false);
+            return;
+        }
+
+        // Chưa có thời lượng hợp lệ thì không mở nút Đặt ngay.
+        if (
+            !Number.isInteger(selectedInstantDuration) ||
+            selectedInstantDuration <= 0
+        ) {
+            setInstantAvailability(null);
+            setInstantAvailabilityLoading(false);
+            return;
+        }
+
+        let active = true;
+        let requestVersion = 0;
+
+        const refreshAvailability = async () => {
+            const currentRequest = ++requestVersion;
+
+            try {
+                const response = await getInstantAvailability(
+                    providerId,
+                    selectedInstantDuration
+                );
+
+                if (!active || currentRequest !== requestVersion) {
+                    return;
+                }
+
+                if (typeof response?.available === "boolean") {
+                    setInstantAvailability({
+                        ...response,
+                        durationMinutes: selectedInstantDuration,
+                    });
+                } else {
+                    setInstantAvailability({
+                        available: false,
+                        durationMinutes: selectedInstantDuration,
+                        reason:
+                            "Chưa xác định được trạng thái nhà cung cấp.",
+                    });
+                }
+            } catch (error) {
+                if (!active || currentRequest !== requestVersion) {
+                    return;
+                }
+
+                console.error(
+                    "INSTANT AVAILABILITY ERROR:",
+                    error
+                );
+
+                setInstantAvailability({
+                    available: false,
+                    durationMinutes: selectedInstantDuration,
+                    reason:
+                        "Không thể kiểm tra trạng thái nhà cung cấp. Vui lòng thử lại sau.",
+                });
+            } finally {
+                if (active && currentRequest === requestVersion) {
+                    setInstantAvailabilityLoading(false);
+                }
+            }
+        };
+
+        // Kiểm tra ngay khi mở trang hoặc đổi gói.
+        setInstantAvailability(null);
+        setInstantAvailabilityLoading(true);
+        refreshAvailability();
+
+        // Kiểm tra định kỳ.
+        const intervalId = window.setInterval(
+            refreshAvailability,
+            15000
+        );
+
+        // Kiểm tra khi quay lại tab trình duyệt.
+        const handleFocus = () => {
+            refreshAvailability();
+        };
+
+        window.addEventListener("focus", handleFocus);
+
+        return () => {
+            active = false;
+            requestVersion++;
+
+            window.clearInterval(intervalId);
+            window.removeEventListener("focus", handleFocus);
+        };
+    }, [
+        serviceDetail?.providerId,
+        provider?.providerType,
+        selectedInstantDuration,
     ]);
 
     useEffect(() => {
@@ -690,6 +817,95 @@ console.log("PROVIDER USER ID:", provider.userId);
         isProviderSuspended ||
         isProviderClosed ||
         isCheckingProviderAvailability;
+
+    
+    // =========================================================
+    // ĐIỀU KIỆN KHÓA NÚT ĐẶT NGAY
+    // =========================================================
+
+    const isIndividualProvider =
+        String(provider?.providerType || "").toUpperCase() ===
+        "INDIVIDUAL";
+
+    
+    const isInstantAvailabilityBlocked =
+        isIndividualProvider &&
+        (
+            instantAvailabilityLoading ||
+            !Number.isInteger(selectedInstantDuration) ||
+            selectedInstantDuration <= 0 ||
+            instantAvailability?.available !== true ||
+            instantAvailability?.durationMinutes !== selectedInstantDuration
+        );
+
+    const isInstantBookingDisabled =
+        isProviderUnavailable ||
+        !serviceDetail?.serviceId ||
+        !selectedPackage?.packageId ||
+        (Boolean(serviceDetail?.providerId) && !provider) ||
+        isInstantAvailabilityBlocked ||
+        instantBookingSubmitting;
+
+    // =========================================================
+    // XỬ LÝ KHI KHÁCH NHẤN ĐẶT NGAY
+    // =========================================================
+
+    const handleBookInstant = async () => {
+        if (isInstantBookingDisabled) {
+            return;
+        }
+
+        try {
+            setInstantBookingSubmitting(true);
+
+            // Kiểm tra lần cuối trước khi chuyển trang.
+            if (isIndividualProvider) {
+                const latest = await getInstantAvailability(
+                    serviceDetail.providerId,
+                    selectedInstantDuration
+                );
+
+                if (latest?.available !== true) {
+                    setInstantAvailability({
+                        available: false,
+                        reason:
+                            latest?.reason ||
+                            "Nhà cung cấp hiện không thể nhận đơn Đặt ngay.",
+                    });
+
+                    return;
+                }
+
+                setInstantAvailability({
+                    ...latest,
+                    durationMinutes: selectedInstantDuration,
+                });
+            }
+
+            // Giữ nguyên điều hướng hiện tại.
+            navigate(
+                `/user/booking/${serviceDetail.serviceId}`,
+                {
+                    state: bookingData,
+                }
+            );
+        } catch (error) {
+            console.error(
+                "CHECK INSTANT BOOKING ERROR:",
+                error
+            );
+
+            if (isIndividualProvider) {
+                setInstantAvailability({
+                    available: false,
+                    reason:
+                        "Không thể kiểm tra trạng thái nhà cung cấp. Vui lòng thử lại sau.",
+                });
+            }
+        } finally {
+            setInstantBookingSubmitting(false);
+        }
+    };
 
     const handleToggleFavorite = async () => {
         try {
@@ -994,10 +1210,16 @@ console.log("PROVIDER USER ID:", provider.userId);
 
                             </div>
 
-                            {/*  NÚT THAO TÁC MUA HÀNG */}
+                            
+                            {/* NÚT THAO TÁC MUA HÀNG */}
                             <div className="pt-4 border-t border-dashed border-[#CBD9E6] flex flex-wrap items-center justify-between gap-4">
+
+                                {/* Tổng thanh toán */}
                                 <div className="flex items-baseline gap-1.5">
-                                    <span className="text-xs font-medium text-[#587C8D]">Tổng thanh toán:</span>
+                                    <span className="text-xs font-medium text-[#587C8D]">
+                                        Tổng thanh toán:
+                                    </span>
+
                                     <div className="text-right">
                                         {hasDiscount && (
                                             <div className="text-xs text-[#587C8D] line-through">
@@ -1010,37 +1232,36 @@ console.log("PROVIDER USER ID:", provider.userId);
                                         </span>
                                     </div>
                                 </div>
+
+                                {/* Các nút thao tác */}
                                 <div className="flex items-center gap-3 w-full sm:w-auto">
+
+                                    {/* Nút yêu thích - giữ nguyên */}
                                     <button
                                         onClick={handleToggleFavorite}
-                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${isLiked
-                                            ? "bg-red-50 border-red-300 text-red-500"
-                                            : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
-                                            }`}
+                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${
+                                            isLiked
+                                                ? "bg-red-50 border-red-300 text-red-500"
+                                                : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
+                                        }`}
                                     >
                                         <Heart
                                             size={15}
-                                            className={isLiked ? "fill-red-500 text-red-500" : ""}
+                                            className={
+                                                isLiked
+                                                    ? "fill-red-500 text-red-500"
+                                                    : ""
+                                            }
                                         />
+
                                         {isLiked ? "Đã yêu thích" : "Thêm yêu thích"}
                                     </button>
+
+                                    {/* Nút Đặt ngay */}
                                     <button
-                                        disabled={isProviderUnavailable}
-                                        onClick={() => {
-                                            if (isProviderUnavailable) return;
-
-                                            if (!serviceDetail?.serviceId) {
-                                                alert("Không tìm thấy thông tin dịch vụ.");
-                                                return;
-                                            }
-
-                                            navigate(
-                                                `/user/booking/${serviceDetail.serviceId}`,
-                                                {
-                                                    state: bookingData,
-                                                }
-                                            );
-                                        }}
+                                        type="button"
+                                        disabled={isInstantBookingDisabled}
+                                        onClick={handleBookInstant}
                                         className={`
                                             flex-1 sm:flex-none
                                             px-8 py-3
@@ -1048,11 +1269,10 @@ console.log("PROVIDER USER ID:", provider.userId);
                                             rounded-md
                                             flex items-center justify-center gap-2
                                             transition-all shadow-xs
-                                            active:scale-98
                                             ${
-                                                isProviderUnavailable
+                                                isInstantBookingDisabled
                                                     ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
-                                                    : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white"
+                                                    : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white active:scale-98"
                                             }
                                         `}
                                     >
@@ -1060,10 +1280,31 @@ console.log("PROVIDER USER ID:", provider.userId);
 
                                         {isProviderSuspended
                                             ? "Tạm ngừng hoạt động"
-                                            : "Đặt Lịch Ngay"}
+                                            : instantBookingSubmitting
+                                                ? "Đang kiểm tra..."
+                                                : isIndividualProvider &&
+                                                    instantAvailabilityLoading
+                                                    ? "Đang kiểm tra..."
+                                                    : "Đặt Lịch Ngay"}
                                     </button>
                                 </div>
+
+                                {/* Thông báo lý do khi Provider cá nhân không khả dụng */}
+                                {isIndividualProvider &&
+                                    instantAvailability?.available === false &&
+                                    !isProviderUnavailable && (
+                                        <div className="w-full text-right">
+                                            <p
+                                                role="status"
+                                                className="text-[11px] font-medium text-amber-700"
+                                            >
+                                                {instantAvailability.reason ||
+                                                    "Nhà cung cấp hiện đang bận, chưa thể nhận đơn Đặt ngay."}
+                                            </p>
+                                        </div>
+                                    )}
                             </div>
+
                         </div>
 
                     </div>

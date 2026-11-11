@@ -1,3 +1,4 @@
+
 package com.booking_service.repository;
 
 import java.time.LocalDateTime;
@@ -60,9 +61,61 @@ public interface BookingRepository
             @Param("providerId") Long providerId,
             @Param("paidStatus") PaymentStatus paidStatus);
 
+    // =========================================================
+    // KIỂM TRA TRẠNG THÁI BOOKING
+    // GIỮ NGUYÊN HÀM CŨ
+    // =========================================================
+
     boolean existsByProviderIdAndStatusIn(
             Long providerId,
             List<BookingStatus> statuses);
+
+    // =========================================================
+    // KIỂM TRA PROVIDER ĐANG BẬN CHO ĐẶT NGAY
+    //
+    // INSTANT:
+    // - CONFIRMED trở đi -> bận
+    // - Đã kết thúc -> không bận
+    //
+    // SCHEDULED:
+    // - CONFIRMED -> chưa xem là đang thực hiện
+    // - ON_THE_WAY trở đi -> bận
+    // - Đã kết thúc -> không bận
+    //
+    // Chỉ đọc dữ liệu, không thay đổi Booking
+    // =========================================================
+
+    @Query("""
+            SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END
+            FROM Booking b
+            WHERE b.providerId = :providerId
+              AND (
+                  (
+                      b.bookingType = com.booking_service.entity.BookingType.INSTANT
+                      AND b.status IN :statuses
+                  )
+                  OR
+                  (
+                      b.bookingType = com.booking_service.entity.BookingType.SCHEDULED
+                      AND b.status IN (
+                          com.booking_service.entity.BookingStatus.ON_THE_WAY,
+                          com.booking_service.entity.BookingStatus.ARRIVAL_CONFIRMING,
+                          com.booking_service.entity.BookingStatus.ARRIVED,
+                          com.booking_service.entity.BookingStatus.IN_PROGRESS,
+                          com.booking_service.entity.BookingStatus.COMPLETION_CONFIRMING
+                      )
+                  )
+              )
+            """)
+    boolean existsActiveBookingForInstantAvailability(
+            @Param("providerId") Long providerId,
+            @Param("statuses") List<BookingStatus> statuses
+    );
+
+    // =========================================================
+    // KHÓA BOOKING KHI XÁC NHẬN
+    // GIỮ NGUYÊN
+    // =========================================================
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
@@ -72,6 +125,11 @@ public interface BookingRepository
             """)
     Optional<Booking> findByIdForUpdate(
             @Param("bookingId") Long bookingId);
+
+    // =========================================================
+    // THỐNG KÊ BOOKING HOÀN THÀNH
+    // GIỮ NGUYÊN
+    // =========================================================
 
     @Query("""
             SELECT COUNT(b)
@@ -118,4 +176,48 @@ public interface BookingRepository
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to
     );
+
+    // =========================================================
+    // KIỂM TRA TRÙNG LỊCH SCHEDULED
+    // GIỮ NGUYÊN NGHIỆP VỤ CŨ
+    // =========================================================
+    @Query("""
+        SELECT COUNT(b)
+        FROM Booking b
+        WHERE b.providerId = :providerId
+          AND b.bookingId <> :bookingId
+          AND b.bookingType = com.booking_service.entity.BookingType.SCHEDULED
+          AND b.status IN :statuses
+          AND b.scheduledTime < :endTime
+          AND FUNCTION('TIMESTAMPADD', MINUTE, b.durationMinutes, b.scheduledTime) > :startTime
+        """)
+    Long countOverlappingScheduledBookings(
+        @Param("providerId") Long providerId,
+        @Param("bookingId") Long bookingId,
+        @Param("startTime") LocalDateTime startTime,
+        @Param("endTime") LocalDateTime endTime,
+        @Param("statuses") List<BookingStatus> statuses
+    );
+
+    // =========================================================
+    // KIỂM TRA LỊCH SCHEDULED SẮP TỚI CÓ TRÙNG ĐẶT NGAY
+    //
+    // Chỉ xét lịch SCHEDULED đã xác nhận.
+    // Thời gian kết thúc INSTANT dự kiến được tính ở Service.
+    // =========================================================
+    @Query("""
+        SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END
+        FROM Booking b
+        WHERE b.providerId = :providerId
+          AND b.bookingType = com.booking_service.entity.BookingType.SCHEDULED
+          AND b.status = com.booking_service.entity.BookingStatus.CONFIRMED
+          AND b.scheduledTime >= :startTime
+          AND b.scheduledTime < :endTime
+        """)
+    boolean existsConfirmedScheduledConflictWithInstant(
+            @Param("providerId") Long providerId,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime
+    );
+
 }

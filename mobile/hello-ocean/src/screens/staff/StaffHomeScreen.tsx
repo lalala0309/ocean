@@ -1,76 +1,875 @@
-import {
-    CalendarDays,
-    ChevronRight,
-    CircleDollarSign,
-    ClipboardList,
-    MessageSquareWarning,
-    PackageCheck,
-    Star,
-    Target,
-    TrendingUp,
-    UserRound,
-} from "lucide-react-native";
+
+import React, {
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useState,
+} from "react";
 
 import {
+    ActivityIndicator,
     Pressable,
+    RefreshControl,
     SafeAreaView,
     ScrollView,
     Text,
     View,
 } from "react-native";
 
+import {
+    CalendarDays,
+    CheckCircle2,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
+    CircleDollarSign,
+    ClipboardList,
+    Clock3,
+    History,
+    MessageSquareWarning,
+    PackageCheck,
+    RefreshCw,
+    Star,
+    TrendingUp,
+    UserRound,
+} from "lucide-react-native";
+
+import apiClient from "../../api/apiClient";
+import { AuthContext } from "../../contexts/AuthContext";
 import StaffHeader from "../../components/staff/StaffHeader";
+
+// ======================================================
+// COLORS
+// ======================================================
+
+const COLORS = {
+    primary: "#2F416D",
+    secondary: "#587C8D",
+    green: "#16856D",
+    border: "#DDE5EC",
+};
+
+// ======================================================
+// TYPES
+// ======================================================
+
+type Period = "week" | "month" | "year";
+
+type Range = {
+    from: Date;
+    to: Date;
+    groupBy: "DAY" | "MONTH";
+};
+
+type StaffSummary = {
+    assignedBookings?: number;
+    completedBookings?: number;
+    completedServiceValue?: number;
+};
+
+type ChartPoint = {
+    period: string;
+    completedBookings?: number;
+    completedServiceValue?: number;
+};
+
+type StaffChart = {
+    groupBy?: "DAY" | "MONTH";
+    points?: ChartPoint[];
+};
+
+type HistoryItem = {
+    bookingId: number;
+    serviceName?: string;
+    packageName?: string;
+    customerName?: string;
+    completedAt?: string;
+    completedServiceValue?: number;
+};
+
+type StaffOrder = {
+    bookingId: number;
+    serviceName?: string;
+    customerName?: string;
+    scheduledTime?: string;
+    status?: string;
+};
+
+type EmployeeProfile = {
+    ratingAvg?: number;
+    ratingCount?: number;
+};
+
+// ======================================================
+// FORMAT HELPERS
+// ======================================================
+
+function formatMoney(value?: number) {
+    const amount = Number(value ?? 0);
+
+    if (!Number.isFinite(amount)) return "0đ";
+
+    return `${amount.toLocaleString("vi-VN")}đ`;
+}
+
+function pad(value: number) {
+    return String(value).padStart(2, "0");
+}
+
+function dateKey(date: Date) {
+    return (
+        `${date.getFullYear()}-` +
+        `${pad(date.getMonth() + 1)}-` +
+        `${pad(date.getDate())}`
+    );
+}
+
+function localDateTime(date: Date) {
+    return (
+        `${dateKey(date)}T` +
+        `${pad(date.getHours())}:` +
+        `${pad(date.getMinutes())}:` +
+        `${pad(date.getSeconds())}`
+    );
+}
+
+function formatDate(date: Date) {
+    return (
+        `${pad(date.getDate())}/` +
+        `${pad(date.getMonth() + 1)}/` +
+        `${date.getFullYear()}`
+    );
+}
+
+function parseLocalDate(value?: string) {
+    if (!value) return null;
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function formatCompletedAt(value?: string) {
+    const date = parseLocalDate(value);
+
+    if (!date) return "—";
+
+    return (
+        `${formatDate(date)} · ` +
+        `${pad(date.getHours())}:` +
+        `${pad(date.getMinutes())}`
+    );
+}
+
+function formatTime(value?: string) {
+    const date = parseLocalDate(value);
+
+    if (!date) return "--:--";
+
+    return (
+        `${pad(date.getHours())}:` +
+        `${pad(date.getMinutes())}`
+    );
+}
+
+// ======================================================
+// PERIOD HELPERS
+// ======================================================
+
+function getRange(
+    period: Period,
+    offset: number
+): Range {
+    const now = new Date();
+
+    const today = new Date(
+        now.getFullYear(),
+        now.getMonth(),
+        now.getDate()
+    );
+
+    let from: Date;
+    let to: Date;
+    let groupBy: "DAY" | "MONTH" = "DAY";
+
+    if (period === "week") {
+        const weekday = (today.getDay() + 6) % 7;
+
+        from = new Date(today);
+
+        from.setDate(
+            today.getDate() - weekday + offset * 7
+        );
+
+        to = new Date(from);
+        to.setDate(from.getDate() + 7);
+    } else if (period === "month") {
+        from = new Date(
+            today.getFullYear(),
+            today.getMonth() + offset,
+            1
+        );
+
+        to = new Date(
+            from.getFullYear(),
+            from.getMonth() + 1,
+            1
+        );
+    } else {
+        const year = today.getFullYear() + offset;
+
+        from = new Date(year, 0, 1);
+        to = new Date(year + 1, 0, 1);
+
+        groupBy = "MONTH";
+    }
+
+    return { from, to, groupBy };
+}
+
+function formatPeriod(
+    period: Period,
+    range: Range
+) {
+    if (period === "week") {
+        const end = new Date(range.to);
+        end.setDate(end.getDate() - 1);
+
+        return (
+            `${formatDate(range.from)} - ` +
+            `${formatDate(end)}`
+        );
+    }
+
+    if (period === "month") {
+        return (
+            `Tháng ${range.from.getMonth() + 1} ` +
+            `năm ${range.from.getFullYear()}`
+        );
+    }
+
+    return `Năm ${range.from.getFullYear()}`;
+}
+
+function formatChartLabel(
+    value: string,
+    groupBy: "DAY" | "MONTH"
+) {
+    const parts = String(value).split("-");
+
+    if (groupBy === "MONTH") {
+        if (parts.length >= 2) {
+            return `T${Number(parts[1])}`;
+        }
+        return value;
+    }
+
+    if (parts.length >= 3) {
+        return `${parts[2]}/${parts[1]}`;
+    }
+
+    return value;
+}
+
+// ======================================================
+// API - SỬ DỤNG AXIOS CLIENT CỦA MOBILE
+// ======================================================
+
+async function fetchStaffStatistics<T>(
+    resource: "" | "chart" | "history",
+    range: Range
+): Promise<T> {
+    const params = {
+        from: localDateTime(range.from),
+        to: localDateTime(range.to),
+        ...(resource === "chart"
+            ? { groupBy: range.groupBy }
+            : {}),
+    };
+
+    const suffix = resource ? `/${resource}` : "";
+
+    const response = await apiClient.get<T>(
+        `/api/bookings/staff/me/statistics${suffix}`,
+        { params }
+    );
+
+    return response.data;
+}
+
+async function fetchEmployeeProfile(
+    staffId: string
+): Promise<EmployeeProfile> {
+    const response = await apiClient.get<EmployeeProfile>(
+        `/api/providers/employees/me/${staffId}`
+    );
+
+    return response.data;
+}
+
+async function fetchStaffOrders(
+    staffId: string
+): Promise<StaffOrder[]> {
+    const response = await apiClient.get<StaffOrder[]>(
+        `/api/bookings/staff/${staffId}`
+    );
+
+    return Array.isArray(response.data)
+        ? response.data
+        : [];
+}
+
+function getErrorMessage(error: unknown) {
+    const caught = error as {
+        response?: {
+            status?: number;
+            data?: {
+                message?: string;
+            };
+        };
+        message?: string;
+    };
+
+    if (caught?.response?.status === 401) {
+        return "Phiên đăng nhập đã hết hạn.";
+    }
+
+    if (caught?.response?.status === 403) {
+        return "Bạn không có quyền xem thống kê.";
+    }
+
+    return (
+        caught?.response?.data?.message ||
+        caught?.message ||
+        "Không thể tải dữ liệu."
+    );
+}
+
+// ======================================================
+// SECTION HEADING
+// ======================================================
+
+function SectionHeading({
+    title,
+    subtitle,
+    icon: Icon,
+}: {
+    title: string;
+    subtitle?: string;
+    icon: React.ElementType;
+}) {
+    return (
+        <View className="mb-3 flex-row items-center">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2F7]">
+                <Icon size={16} color={COLORS.primary} />
+            </View>
+
+            <View className="ml-2 flex-1">
+                <Text className="text-[14px] font-bold text-[#2F416D]">
+                    {title}
+                </Text>
+
+                {!!subtitle && (
+                    <Text className="mt-0.5 text-[9px] text-[#587C8D]">
+                        {subtitle}
+                    </Text>
+                )}
+            </View>
+        </View>
+    );
+}
+
+// ======================================================
+// UTILITY ITEM
+// ======================================================
+
+function UtilityItem({
+    title,
+    description,
+    Icon,
+    iconColor,
+    iconBackground,
+    onPress,
+    badge,
+    last = false,
+    disabled = false,
+}: {
+    title: string;
+    description: string;
+    Icon: React.ElementType;
+    iconColor: string;
+    iconBackground: string;
+    onPress?: () => void;
+    badge?: string;
+    last?: boolean;
+    disabled?: boolean;
+}) {
+    return (
+        <Pressable
+            onPress={onPress}
+            disabled={disabled}
+            accessibilityRole="button"
+            accessibilityLabel={title}
+            className={`flex-row items-center px-4 py-4 active:bg-slate-50 ${
+                last
+                    ? ""
+                    : "border-b border-[#EDF1F4]"
+            }`}
+        >
+            <View
+                className="h-10 w-10 items-center justify-center rounded-xl"
+                style={{
+                    backgroundColor: iconBackground,
+                }}
+            >
+                <Icon
+                    size={18}
+                    color={iconColor}
+                />
+            </View>
+
+            <View className="ml-3 flex-1">
+                <View className="flex-row items-center">
+                    <Text className="text-[12px] font-semibold text-[#2F416D]">
+                        {title}
+                    </Text>
+
+                    {!!badge && (
+                        <View className="ml-2 min-w-[24px] items-center rounded-full bg-[#EEF2F7] px-2 py-0.5">
+                            <Text className="text-[8px] font-bold text-[#2F416D]">
+                                {badge}
+                            </Text>
+                        </View>
+                    )}
+                </View>
+
+                <Text className="mt-1 text-[9px] text-[#587C8D]">
+                    {description}
+                </Text>
+            </View>
+
+            <ChevronRight
+                size={17}
+                color="#94A3B8"
+            />
+        </Pressable>
+    );
+}
+
+// ======================================================
+// STAFF HOME SCREEN
+// ======================================================
 
 export default function StaffHomeScreen({
     navigation,
 }: any) {
+    // ==================================================
+    // AUTH CONTEXT
+    // ==================================================
+
+    const auth = useContext(AuthContext);
+
+    const user = auth?.user;
+    const accessToken = auth?.accessToken;
+    const isInitializing =
+        auth?.isInitializing ?? true;
+
+    const staffId =
+        user?.authId != null
+            ? String(user.authId)
+            : null;
+
+    const isReady =
+        !isInitializing &&
+        Boolean(accessToken && staffId);
+
+    // ==================================================
+    // FILTER STATES
+    // ==================================================
+
+    const [period, setPeriod] =
+        useState<Period>("month");
+
+    const [periodOffsets, setPeriodOffsets] =
+        useState({
+            week: 0,
+            month: 0,
+            year: 0,
+        });
+
+    const currentOffset =
+        periodOffsets[period];
+
+    const range = useMemo(
+        () => getRange(period, currentOffset),
+        [period, currentOffset]
+    );
+
+    const fromValue = localDateTime(range.from);
+    const toValue = localDateTime(range.to);
+
+    const changePeriod = (direction: number) => {
+        setPeriodOffsets((previous) => ({
+            ...previous,
+            [period]: Math.min(
+                0,
+                previous[period] + direction
+            ),
+        }));
+    };
+
+    // ==================================================
+    // DATA STATES
+    // ==================================================
+
+    const [summary, setSummary] =
+        useState<StaffSummary | null>(null);
+
+    const [chart, setChart] =
+        useState<StaffChart | null>(null);
+
+    const [history, setHistory] =
+        useState<HistoryItem[]>([]);
+
+    const [orders, setOrders] =
+        useState<StaffOrder[]>([]);
+
+    const [employee, setEmployee] =
+        useState<EmployeeProfile | null>(null);
+
+    const [loading, setLoading] =
+        useState(true);
+
+    const [refreshing, setRefreshing] =
+        useState(false);
+
+    const [error, setError] =
+        useState("");
+
+    const [expandedHistory, setExpandedHistory] =
+        useState(false);
+
+    const [refreshKey, setRefreshKey] =
+        useState(0);
+
+    // ==================================================
+    // RESET DATA KHI ĐỔI TÀI KHOẢN
+    // ==================================================
+
+    useEffect(() => {
+        setEmployee(null);
+        setOrders([]);
+        setSummary(null);
+        setChart(null);
+        setHistory([]);
+        setExpandedHistory(false);
+    }, [staffId, accessToken]);
+
+    // ==================================================
+    // LOAD PROFILE + ORDERS
+    // ==================================================
+
+    useEffect(() => {
+        if (!isReady || !staffId) {
+            setEmployee(null);
+            setOrders([]);
+            return;
+        }
+
+        let cancelled = false;
+
+        async function loadStaffData() {
+            const results = await Promise.allSettled([
+                fetchEmployeeProfile(staffId!),
+                fetchStaffOrders(staffId!),
+            ]);
+
+            if (cancelled) return;
+
+            const [
+                profileResult,
+                ordersResult,
+            ] = results;
+
+            if (profileResult.status === "fulfilled") {
+                setEmployee(profileResult.value);
+            } else {
+                setEmployee(null);
+                console.warn(
+                    "STAFF PROFILE ERROR:",
+                    getErrorMessage(profileResult.reason)
+                );
+            }
+
+            if (ordersResult.status === "fulfilled") {
+                setOrders(ordersResult.value);
+            } else {
+                setOrders([]);
+                console.warn(
+                    "STAFF ORDERS ERROR:",
+                    getErrorMessage(ordersResult.reason)
+                );
+            }
+        }
+
+        void loadStaffData();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        isReady,
+        staffId,
+        accessToken,
+        refreshKey,
+    ]);
+
+    // ==================================================
+    // LOAD STATISTICS
+    // ==================================================
+
+    useEffect(() => {
+        if (!isReady) {
+            setSummary(null);
+            setChart(null);
+            setHistory([]);
+            setLoading(false);
+            setRefreshing(false);
+
+            if (!isInitializing) {
+                setError(
+                    "Không xác định được phiên đăng nhập của nhân viên."
+                );
+            }
+
+            return;
+        }
+
+        let cancelled = false;
+
+        async function loadStatistics() {
+            setLoading(true);
+            setError("");
+
+            // Không giữ số liệu của kỳ trước trên kỳ mới.
+            setSummary(null);
+            setChart(null);
+            setHistory([]);
+            setExpandedHistory(false);
+
+            try {
+                const [
+                    summaryData,
+                    chartData,
+                    historyData,
+                ] = await Promise.all([
+                    fetchStaffStatistics<StaffSummary>(
+                        "",
+                        range
+                    ),
+                    fetchStaffStatistics<StaffChart>(
+                        "chart",
+                        range
+                    ),
+                    fetchStaffStatistics<HistoryItem[]>(
+                        "history",
+                        range
+                    ),
+                ]);
+
+                if (cancelled) return;
+
+                setSummary(summaryData);
+                setChart(chartData);
+
+                setHistory(
+                    Array.isArray(historyData)
+                        ? historyData
+                        : []
+                );
+            } catch (caught) {
+                if (!cancelled) {
+                    console.error(
+                        "STAFF STATISTICS ERROR:",
+                        caught
+                    );
+
+                    setSummary(null);
+                    setChart(null);
+                    setHistory([]);
+
+                    setError(
+                        getErrorMessage(caught)
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                    setRefreshing(false);
+                }
+            }
+        }
+
+        void loadStatistics();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [
+        isReady,
+        staffId,
+        accessToken,
+        fromValue,
+        toValue,
+        range.groupBy,
+        refreshKey,
+    ]);
+
+    // ==================================================
+    // REFRESH
+    // ==================================================
+
+    const refresh = useCallback(() => {
+        if (!isReady) return;
+
+        setRefreshing(true);
+
+        setRefreshKey((previous) => previous + 1);
+    }, [isReady]);
+
+    // ==================================================
+    // TODAY AGENDA
+    // ==================================================
+
+    const today = dateKey(new Date());
+
+    const agenda = useMemo(() => {
+        const activeStatuses = [
+            "CONFIRMED",
+            "ON_THE_WAY",
+            "ARRIVAL_CONFIRMING",
+            "ARRIVED",
+            "IN_PROGRESS",
+            "COMPLETION_CONFIRMING",
+        ];
+
+        return orders
+            .filter((order) => {
+                const scheduled = parseLocalDate(
+                    order.scheduledTime
+                );
+
+                if (!scheduled) return false;
+
+                return (
+                    dateKey(scheduled) === today &&
+                    activeStatuses.includes(
+                        order.status || ""
+                    )
+                );
+            })
+            .sort((a, b) => {
+                const aTime =
+                    parseLocalDate(a.scheduledTime)?.getTime() ?? 0;
+
+                const bTime =
+                    parseLocalDate(b.scheduledTime)?.getTime() ?? 0;
+
+                return aTime - bTime;
+            });
+    }, [orders, today]);
+
+    // ==================================================
+    // HISTORY
+    // ==================================================
+
+    const sortedHistory = useMemo(() => {
+        return [...history].sort((a, b) => {
+            const aTime =
+                parseLocalDate(a.completedAt)?.getTime() ?? 0;
+
+            const bTime =
+                parseLocalDate(b.completedAt)?.getTime() ?? 0;
+
+            return bTime - aTime;
+        });
+    }, [history]);
+
+    const visibleHistory = expandedHistory
+        ? sortedHistory
+        : sortedHistory.slice(0, 4);
+
+    // ==================================================
+    // CHART
+    // ==================================================
+
+    const chartPoints = Array.isArray(chart?.points)
+        ? chart.points
+        : [];
+
+    const maxChartValue = Math.max(
+        1,
+        ...chartPoints.map((point) =>
+            Number(point.completedServiceValue || 0)
+        )
+    );
+
+    // ==================================================
+    // QUICK STATISTICS
+    // ==================================================
+
     const quickStats = [
         {
+            label: "Đơn phân công",
+            value: summary
+                ? String(summary.assignedBookings ?? 0)
+                : "—",
+            description: "Trong kỳ đang chọn",
+            icon: ClipboardList,
+            color: COLORS.primary,
+            background: "#EEF2F7",
+        },
+        {
             label: "Đánh giá",
-            value: "4.8",
-            description: "42 lượt đánh giá",
+            value:
+                Number(employee?.ratingCount || 0) > 0
+                    ? Number(
+                        employee?.ratingAvg || 0
+                    ).toFixed(1)
+                    : "—",
+            description:
+                Number(employee?.ratingCount || 0) > 0
+                    ? `${employee?.ratingCount} lượt đánh giá`
+                    : "Chưa có đánh giá",
             icon: Star,
+            color: "#D59A22",
+            background: "#FFF8E7",
         },
         {
             label: "Hoàn thành",
-            value: "128",
-            description: "Trong tháng",
+            value: summary
+                ? String(summary.completedBookings ?? 0)
+                : "—",
+            description: "Trong kỳ đang chọn",
             icon: PackageCheck,
+            color: COLORS.green,
+            background: "#EEF7F2",
         },
         {
-            label: "Thu nhập",
-            value: "8,45tr",
-            description: "Tạm tính tháng",
+            label: "Hoa hồng",
+            value: "—",
+            description: "Chưa thiết lập",
             icon: CircleDollarSign,
-        },
-        {
-            label: "KPI",
-            value: "56%",
-            description: "Mục tiêu tháng",
-            icon: Target,
+            color: COLORS.secondary,
+            background: "#EEF2F7",
         },
     ];
 
-    const agenda = [
-        {
-            time: "08:00",
-            title: "Điểm danh ca sáng",
-            subtitle: "Đã hoàn thành",
-            active: false,
-        },
-        {
-            time: "08:30",
-            title: "Dọn dẹp căn hộ 3PN",
-            subtitle: "Đang thực hiện",
-            active: true,
-        },
-        {
-            time: "14:00",
-            title: "Cắt tạo kiểu",
-            subtitle: "Chờ thực hiện",
-            active: false,
-        },
-    ];
+    // ==================================================
+    // RENDER
+    // ==================================================
 
     return (
         <SafeAreaView className="flex-1 bg-[#F5EFEB]">
@@ -81,435 +880,650 @@ export default function StaffHomeScreen({
                 contentContainerStyle={{
                     paddingBottom: 40,
                 }}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={refresh}
+                        tintColor={COLORS.primary}
+                    />
+                }
             >
+                {/* =====================================
+                   OVERVIEW
+                ====================================== */}
 
-                {/* =====================================================
-                 * MONTHLY OVERVIEW
-                 * =================================================== */}
                 <View className="px-5 pt-5">
-                    <View className="mb-3">
-                        <Text className="text-[14px] font-bold text-[#2F416D]">
-                            Tổng quan tháng
-                        </Text>
+                    <View className="mb-3 flex-row items-center justify-between">
+                        <View>
+                            <Text className="text-[14px] font-bold text-[#2F416D]">
+                                Tổng quan công việc
+                            </Text>
 
-                        <Text className="mt-1 text-[9px] text-[#587C8D]">
-                            Hiệu suất và kết quả công việc cá nhân
-                        </Text>
+                            <Text className="mt-1 text-[9px] text-[#587C8D]">
+                                Kết quả công việc cá nhân
+                            </Text>
+                        </View>
+
+                        <Pressable
+                            onPress={refresh}
+                            disabled={!isReady || loading}
+                            accessibilityRole="button"
+                            accessibilityLabel="Làm mới"
+                            className="h-8 w-8 items-center justify-center rounded-lg bg-white"
+                        >
+                            <RefreshCw
+                                size={15}
+                                color={COLORS.secondary}
+                            />
+                        </Pressable>
                     </View>
 
                     <View className="flex-row flex-wrap justify-between">
-                        {quickStats.map(
-                            (item) => {
-                                const Icon =
-                                    item.icon;
+                        {quickStats.map((item) => {
+                            const Icon = item.icon;
+
+                            return (
+                                <View
+                                    key={item.label}
+                                    className="mb-3 w-[48.5%] rounded-2xl border border-[#DDE5EC] bg-white p-4"
+                                >
+                                    <View className="flex-row items-start justify-between">
+                                        <View className="flex-1">
+                                            <Text
+                                                numberOfLines={1}
+                                                className="text-[10px] font-medium text-[#587C8D]"
+                                            >
+                                                {item.label}
+                                            </Text>
+
+                                            <Text
+                                                numberOfLines={1}
+                                                className="mt-1 text-[18px] font-bold text-[#2F416D]"
+                                            >
+                                                {item.value}
+                                            </Text>
+                                        </View>
+
+                                        <View
+                                            className="h-9 w-9 items-center justify-center rounded-xl"
+                                            style={{
+                                                backgroundColor:
+                                                    item.background,
+                                            }}
+                                        >
+                                            <Icon
+                                                size={17}
+                                                color={item.color}
+                                            />
+                                        </View>
+                                    </View>
+
+                                    <Text
+                                        numberOfLines={1}
+                                        className="mt-2 text-[9px] text-slate-400"
+                                    >
+                                        {item.description}
+                                    </Text>
+                                </View>
+                            );
+                        })}
+                    </View>
+                </View>
+
+                {/* =====================================
+                   ERROR
+                ====================================== */}
+
+                {!!error && (
+                    <View
+                        className="mx-5 mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3"
+                    >
+                        <Text className="text-[10px] text-amber-800">
+                            {error}
+                        </Text>
+                    </View>
+                )}
+
+                {/* =====================================
+                   PERFORMANCE
+                ====================================== */}
+
+                <View className="px-5 pt-2">
+                    <SectionHeading
+                        title="Hiệu suất công việc"
+                        subtitle="Thống kê theo khoảng thời gian"
+                        icon={TrendingUp}
+                    />
+
+                    <View className="rounded-2xl border border-[#DDE5EC] bg-white p-4">
+
+                        {/* PERIOD FILTER */}
+
+                        <View className="flex-row rounded-lg bg-[#F5EFEB] p-1">
+                            {[
+                                {
+                                    key: "week",
+                                    label: "Theo tuần",
+                                },
+                                {
+                                    key: "month",
+                                    label: "Theo tháng",
+                                },
+                                {
+                                    key: "year",
+                                    label: "Theo năm",
+                                },
+                            ].map((item) => {
+                                const active =
+                                    period === item.key;
+
+                                return (
+                                    <Pressable
+                                        key={item.key}
+                                        onPress={() =>
+                                            setPeriod(
+                                                item.key as Period
+                                            )
+                                        }
+                                        className={`flex-1 items-center rounded-md py-2 ${
+                                            active
+                                                ? "bg-[#2F416D]"
+                                                : ""
+                                        }`}
+                                    >
+                                        <Text
+                                            className={`text-[10px] font-bold ${
+                                                active
+                                                    ? "text-white"
+                                                    : "text-[#587C8D]"
+                                            }`}
+                                        >
+                                            {item.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+
+                        {/* COMPLETED SERVICE VALUE */}
+
+                        <View className="mt-3 rounded-xl border border-[#E7EDF2] border-l-[3px] border-l-[#587C8D] bg-[#FAFAF9] p-3">
+                            <View className="flex-row items-center justify-between">
+                                <Text className="flex-1 text-[9px] font-semibold uppercase text-[#587C8D]">
+                                    Giá trị dịch vụ hoàn thành
+                                </Text>
+
+                                {loading && (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color={COLORS.secondary}
+                                    />
+                                )}
+                            </View>
+
+                            <Text className="mt-1 text-[18px] font-bold text-[#2F416D]">
+                                {summary
+                                    ? formatMoney(
+                                        summary.completedServiceValue
+                                    )
+                                    : "—"}
+                            </Text>
+
+                            {/* PERIOD NAVIGATION */}
+
+                            <View className="mt-3 flex-row items-center justify-center border-t border-[#E7EDF2] pt-2">
+                                <Pressable
+                                    onPress={() =>
+                                        changePeriod(-1)
+                                    }
+                                    disabled={loading}
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Kỳ trước"
+                                    className="h-8 w-8 items-center justify-center"
+                                >
+                                    <ChevronLeft
+                                        size={18}
+                                        color={COLORS.secondary}
+                                    />
+                                </Pressable>
+
+                                <Text
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                    className="mx-1 flex-1 text-center text-[10px] font-bold text-[#2F416D]"
+                                >
+                                    {formatPeriod(period, range)}
+                                </Text>
+
+                                <Pressable
+                                    onPress={() =>
+                                        changePeriod(1)
+                                    }
+                                    disabled={
+                                        loading ||
+                                        currentOffset >= 0
+                                    }
+                                    accessibilityRole="button"
+                                    accessibilityLabel="Kỳ tiếp theo"
+                                    className="h-8 w-8 items-center justify-center"
+                                >
+                                    <ChevronRight
+                                        size={18}
+                                        color={
+                                            currentOffset >= 0
+                                                ? "#C4CDD5"
+                                                : COLORS.secondary
+                                        }
+                                    />
+                                </Pressable>
+                            </View>
+                        </View>
+
+                        {/* COUNTERS */}
+
+                        <View className="mt-3 flex-row justify-between rounded-xl border border-[#E7EDF2] bg-[#F9FAFB] p-3">
+
+                            <View className="flex-1 items-center">
+                                <Text className="text-[10px] text-[#587C8D]">
+                                    Được giao
+                                </Text>
+
+                                <Text className="mt-1 text-[15px] font-bold text-[#2F416D]">
+                                    {summary
+                                        ? summary.assignedBookings ?? 0
+                                        : "—"}
+                                </Text>
+                            </View>
+
+                            <View className="w-px bg-[#DDE5EC]" />
+
+                            <View className="flex-1 items-center">
+                                <Text className="text-[10px] text-[#587C8D]">
+                                    Hoàn thành
+                                </Text>
+
+                                <Text className="mt-1 text-[15px] font-bold text-[#16856D]">
+                                    {summary
+                                        ? summary.completedBookings ?? 0
+                                        : "—"}
+                                </Text>
+                            </View>
+
+                            <View className="w-px bg-[#DDE5EC]" />
+
+                            <View className="flex-1 items-center">
+                                <Text className="text-[10px] text-[#587C8D]">
+                                    Hoa hồng
+                                </Text>
+
+                                <Text className="mt-1 text-[11px] font-bold text-[#2F416D]">
+                                    Chưa có
+                                </Text>
+                            </View>
+                        </View>
+
+                        {/* CHART */}
+
+                        <View className="mt-3 rounded-xl border border-[#E7EDF2] bg-white p-3">
+
+                            <View className="flex-row items-center">
+                                <View className="mr-1.5 h-1.5 w-1.5 rounded-full bg-[#587C8D]" />
+
+                                <Text className="text-[9px] font-bold uppercase text-[#587C8D]">
+                                    Giá trị dịch vụ theo{" "}
+                                    {range.groupBy === "MONTH"
+                                        ? "tháng"
+                                        : "ngày"}
+                                </Text>
+                            </View>
+
+                            {chartPoints.length === 0 ? (
+                                <View className="h-24 items-center justify-center">
+                                    <Text className="text-[10px] text-slate-400">
+                                        {loading
+                                            ? "Đang tải biểu đồ..."
+                                            : "Chưa có dữ liệu"}
+                                    </Text>
+                                </View>
+                            ) : (
+                                <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    className="mt-3"
+                                >
+                                    <View className="flex-row items-end">
+                                        {chartPoints.map((point) => {
+                                            const value = Number(
+                                                point.completedServiceValue || 0
+                                            );
+
+                                            const height =
+                                                value <= 0
+                                                    ? 0
+                                                    : Math.max(
+                                                        4,
+                                                        (value /
+                                                            maxChartValue) *
+                                                            64
+                                                    );
+
+                                            return (
+                                                <View
+                                                    key={point.period}
+                                                    className="mr-2 items-center"
+                                                    style={{
+                                                        width: 27,
+                                                    }}
+                                                >
+                                                    <View className="h-[70px] w-5 justify-end rounded-t bg-[#EEF2F7]">
+                                                        <View
+                                                            className="w-full rounded-t bg-[#587C8D]"
+                                                            style={{
+                                                                height,
+                                                            }}
+                                                        />
+                                                    </View>
+
+                                                    <Text
+                                                        numberOfLines={1}
+                                                        className="mt-1 text-[8px] font-semibold text-[#587C8D]"
+                                                    >
+                                                        {formatChartLabel(
+                                                            point.period,
+                                                            chart?.groupBy ||
+                                                                range.groupBy
+                                                        )}
+                                                    </Text>
+                                                </View>
+                                            );
+                                        })}
+                                    </View>
+                                </ScrollView>
+                            )}
+                        </View>
+
+                        <Text className="mt-3 text-[9px] leading-4 text-slate-400">
+                            Giá trị dịch vụ không phải là tiền lương
+                            hoặc hoa hồng thực nhận.
+                        </Text>
+                    </View>
+                </View>
+
+                {/* =====================================
+                   TODAY AGENDA
+                ====================================== */}
+
+                <View className="px-5 pt-5">
+                    <SectionHeading
+                        title="Lịch trình hôm nay"
+                        subtitle="Các công việc được phân công trong ngày"
+                        icon={CalendarDays}
+                    />
+
+                    <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white px-4">
+
+                        {agenda.length === 0 ? (
+                            <View className="items-center py-7">
+                                <CalendarDays
+                                    size={24}
+                                    color="#BBC8D4"
+                                />
+
+                                <Text className="mt-2 text-[10px] text-[#587C8D]">
+                                    Hôm nay chưa có lịch trình công việc.
+                                </Text>
+                            </View>
+                        ) : (
+                            agenda.map((item, index) => {
+                                const active =
+                                    item.status !== "CONFIRMED";
 
                                 return (
                                     <View
-                                        key={
-                                            item.label
-                                        }
-                                        className="mb-3 w-[48.5%] rounded-2xl border border-[#DDE5EC] bg-white p-4"
+                                        key={item.bookingId}
+                                        className={`flex-row items-center py-4 ${
+                                            index < agenda.length - 1
+                                                ? "border-b border-[#EDF1F4]"
+                                                : ""
+                                        }`}
                                     >
-                                        <View className="flex-row items-start justify-between">
-                                            <View className="flex-1">
-                                                <Text className="text-[10px] font-medium text-[#587C8D]">
-                                                    {
-                                                        item.label
-                                                    }
-                                                </Text>
-
-                                                <Text className="mt-1 text-[18px] font-bold text-[#2F416D]">
-                                                    {
-                                                        item.value
-                                                    }
-                                                </Text>
-                                            </View>
-
-                                            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
-                                                <Icon
-                                                    size={
-                                                        17
-                                                    }
-                                                    color="#2F416D"
-                                                />
-                                            </View>
+                                        <View
+                                            className={`h-10 w-10 items-center justify-center rounded-full ${
+                                                active
+                                                    ? "bg-[#2F416D]"
+                                                    : "bg-[#EEF2F7]"
+                                            }`}
+                                        >
+                                            <Text
+                                                className={`text-[9px] font-bold ${
+                                                    active
+                                                        ? "text-white"
+                                                        : "text-[#587C8D]"
+                                                }`}
+                                            >
+                                                {formatTime(
+                                                    item.scheduledTime
+                                                )}
+                                            </Text>
                                         </View>
 
-                                        <Text className="mt-2 text-[9px] text-slate-400">
-                                            {
-                                                item.description
-                                            }
+                                        <View className="ml-3 flex-1">
+                                            <Text
+                                                numberOfLines={1}
+                                                className="text-[12px] font-semibold text-[#1E293B]"
+                                            >
+                                                {item.serviceName ||
+                                                    "Dịch vụ"}
+                                            </Text>
+
+                                            <Text className="mt-1 text-[9px] text-[#587C8D]">
+                                                {item.customerName ||
+                                                    "Khách hàng"}{" "}
+                                                · #{item.bookingId}
+                                            </Text>
+                                        </View>
+
+                                        <Text className="text-[9px] font-semibold text-[#587C8D]">
+                                            {active
+                                                ? "Đang xử lý"
+                                                : "Chờ thực hiện"}
                                         </Text>
                                     </View>
                                 );
-                            },
+                            })
                         )}
                     </View>
                 </View>
 
-                {/* =====================================================
-                 * TODAY AGENDA
-                 * =================================================== */}
-                <View className="px-5 pt-2">
-                    <View className="mb-3 flex-row items-center">
-                        <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2F7]">
-                            <CalendarDays
-                                size={16}
-                                color="#2F416D"
-                            />
-                        </View>
+                {/* =====================================
+                   HISTORY
+                ====================================== */}
 
-                        <View className="ml-2">
-                            <Text className="text-[14px] font-bold text-[#2F416D]">
-                                Lịch trình hôm nay
-                            </Text>
-
-                            <Text className="mt-0.5 text-[9px] text-[#587C8D]">
-                                Theo dõi ca trực và công việc trong ngày
-                            </Text>
-                        </View>
-                    </View>
-
-                    <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white px-4">
-                        {agenda.map(
-                            (
-                                item,
-                                index,
-                            ) => (
-                                <View
-                                    key={`${item.time}-${item.title}`}
-                                    className={`flex-row items-center py-4 ${index <
-                                        agenda.length -
-                                        1
-                                        ? "border-b border-[#EDF1F4]"
-                                        : ""
-                                        }`}
-                                >
-                                    <View
-                                        className={`h-10 w-10 items-center justify-center rounded-full ${item.active
-                                            ? "bg-[#2F416D]"
-                                            : "bg-[#EEF2F7]"
-                                            }`}
-                                    >
-                                        <Text
-                                            className={`text-[9px] font-bold ${item.active
-                                                ? "text-white"
-                                                : "text-[#587C8D]"
-                                                }`}
-                                        >
-                                            {
-                                                item.time
-                                            }
-                                        </Text>
-                                    </View>
-
-                                    <View className="ml-3 flex-1">
-                                        <Text className="text-[12px] font-semibold text-[#1E293B]">
-                                            {
-                                                item.title
-                                            }
-                                        </Text>
-
-                                        <Text
-                                            className={`mt-1 text-[9px] ${item.active
-                                                ? "font-semibold text-[#2F416D]"
-                                                : "text-slate-400"
-                                                }`}
-                                        >
-                                            {
-                                                item.subtitle
-                                            }
-                                        </Text>
-                                    </View>
-
-                                    {item.active && (
-                                        <View className="rounded-full bg-[#EEF2F7] px-2 py-1">
-                                            <Text className="text-[8px] font-bold text-[#587C8D]">
-                                                Đang làm
-                                            </Text>
-                                        </View>
-                                    )}
-                                </View>
-                            ),
-                        )}
-                    </View>
-                </View>
-
-                {/* =====================================================
-                 * KPI
-                 * =================================================== */}
                 <View className="px-5 pt-5">
-                    <View className="rounded-2xl border border-[#DDE5EC] bg-white p-4">
-                        <View className="flex-row items-center justify-between">
-                            <View className="flex-row items-center">
-                                <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2F7]">
-                                    <TrendingUp
-                                        size={16}
-                                        color="#2F416D"
-                                    />
-                                </View>
+                    <SectionHeading
+                        title="Lịch sử công việc"
+                        subtitle="Các đơn đã hoàn thành trong kỳ"
+                        icon={History}
+                    />
 
-                                <View className="ml-2">
-                                    <Text className="text-[13px] font-bold text-[#2F416D]">
-                                        Thu nhập & KPI
-                                    </Text>
+                    <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white">
 
-                                    <Text className="mt-0.5 text-[9px] text-[#587C8D]">
-                                        Tiến độ mục tiêu trong tháng
-                                    </Text>
-                                </View>
-                            </View>
+                        <View className="flex-row items-center justify-between border-b border-[#EDF1F4] px-4 py-3">
+                            <Text className="text-[11px] font-bold text-[#2F416D]">
+                                Đơn hoàn thành
+                            </Text>
 
-                            <View className="rounded-full bg-[#EEF2F7] px-2.5 py-1">
-                                <Text className="text-[10px] font-bold text-[#2F416D]">
-                                    56%
+                            <View className="rounded-full bg-[#EEF7F2] px-2 py-1">
+                                <Text className="text-[9px] font-bold text-[#16856D]">
+                                    {sortedHistory.length} đơn
                                 </Text>
                             </View>
                         </View>
 
-                        <View className="mt-4 flex-row items-center justify-between">
-                            <View>
-                                <Text className="text-[9px] text-[#587C8D]">
-                                    Thu nhập tạm tính
-                                </Text>
-
-                                <Text className="mt-1 text-[18px] font-bold text-[#2F416D]">
-                                    8.450.000đ
-                                </Text>
-                            </View>
-
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#F5EFEB]">
-                                <Target
-                                    size={19}
-                                    color="#587C8D"
+                        {sortedHistory.length === 0 ? (
+                            <View className="items-center py-7">
+                                <CheckCircle2
+                                    size={23}
+                                    color="#BBC8D4"
                                 />
+
+                                <Text className="mt-2 text-[10px] text-[#587C8D]">
+                                    {loading
+                                        ? "Đang tải lịch sử..."
+                                        : "Chưa có đơn hoàn thành trong kỳ."}
+                                </Text>
                             </View>
-                        </View>
+                        ) : (
+                            <>
+                                {visibleHistory.map(
+                                    (item, index) => (
+                                        <View
+                                            key={item.bookingId}
+                                            className={`px-4 py-3 ${
+                                                index <
+                                                visibleHistory.length - 1
+                                                    ? "border-b border-[#EDF1F4]"
+                                                    : ""
+                                            }`}
+                                        >
+                                            <View className="flex-row items-start justify-between">
 
-                        <View className="mt-4 h-2 overflow-hidden rounded-full bg-[#E7EDF2]">
-                            <View className="h-full w-[56%] rounded-full bg-[#587C8D]" />
-                        </View>
+                                                <View className="mr-2 flex-1">
+                                                    <Text
+                                                        numberOfLines={1}
+                                                        className="text-[11px] font-bold text-[#2F416D]"
+                                                    >
+                                                        #{item.bookingId} ·{" "}
+                                                        {item.serviceName ||
+                                                            "Dịch vụ"}
+                                                    </Text>
 
-                        <View className="mt-2 flex-row justify-between">
-                            <Text className="text-[9px] text-slate-400">
-                                8.450.000đ
-                            </Text>
+                                                    <Text
+                                                        numberOfLines={1}
+                                                        className="mt-1 text-[9px] text-[#587C8D]"
+                                                    >
+                                                        {item.packageName ||
+                                                            "Không có gói"}
+                                                    </Text>
 
-                            <Text className="text-[9px] font-semibold text-[#587C8D]">
-                                Mục tiêu 15.000.000đ
-                            </Text>
-                        </View>
+                                                    <View className="mt-1 flex-row items-center">
+                                                        <Clock3
+                                                            size={10}
+                                                            color="#94A3B8"
+                                                        />
+
+                                                        <Text className="ml-1 text-[9px] text-slate-400">
+                                                            {formatCompletedAt(
+                                                                item.completedAt
+                                                            )}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+
+                                                <Text className="text-[11px] font-bold text-[#2F416D]">
+                                                    {formatMoney(
+                                                        item.completedServiceValue
+                                                    )}
+                                                </Text>
+                                            </View>
+                                        </View>
+                                    )
+                                )}
+
+                                {sortedHistory.length > 4 && (
+                                    <Pressable
+                                        onPress={() =>
+                                            setExpandedHistory(
+                                                (previous) => !previous
+                                            )
+                                        }
+                                        className="flex-row items-center justify-center border-t border-[#EDF1F4] py-3"
+                                    >
+                                        {expandedHistory ? (
+                                            <ChevronUp
+                                                size={13}
+                                                color="#587C8D"
+                                            />
+                                        ) : (
+                                            <ChevronDown
+                                                size={13}
+                                                color="#587C8D"
+                                            />
+                                        )}
+
+                                        <Text className="ml-1 text-[10px] font-bold text-[#587C8D]">
+                                            {expandedHistory
+                                                ? "Thu gọn"
+                                                : "Xem tất cả"}
+                                        </Text>
+                                    </Pressable>
+                                )}
+                            </>
+                        )}
                     </View>
                 </View>
+                
+                {/* =====================================
+                UTILITIES
+                ====================================== */}
 
-                {/* =====================================================
-                * UTILITIES
-                * =================================================== */}
                 <View className="px-5 pt-5">
                     <Text className="mb-3 text-[14px] font-bold text-[#2F416D]">
                         Tiện ích
                     </Text>
 
                     <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white">
-                        {/* ASSIGNED ORDERS */}
-                        <Pressable
-                            onPress={() =>
-                                navigation.navigate("StaffOrders")
-                            }
-                            className="flex-row items-center border-b border-[#EDF1F4] px-4 py-4 active:bg-slate-50"
-                        >
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
-                                <ClipboardList
-                                    size={18}
-                                    color="#2F416D"
-                                />
-                            </View>
-
-                            <View className="ml-3 flex-1">
-                                <View className="flex-row items-center">
-                                    <Text className="text-[12px] font-semibold text-[#2F416D]">
-                                        Đơn được phân công
-                                    </Text>
-
-                                    <View className="ml-2 min-w-[24px] items-center rounded-full bg-[#EEF2F7] px-2 py-0.5">
-                                        <Text className="text-[8px] font-bold text-[#2F416D]">
-                                            02
-                                        </Text>
-                                    </View>
-                                </View>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Xem và cập nhật tiến độ đơn hàng
-                                </Text>
-                            </View>
-
-                            <ChevronRight
-                                size={17}
-                                color="#94A3B8"
-                            />
-                        </Pressable>
 
                         {/* LEAVE REQUESTS */}
-                        <Pressable
+                        <UtilityItem
+                            title="Nghỉ phép"
+                            description="Gửi đơn và theo dõi trạng thái xét duyệt"
+                            Icon={CalendarDays}
+                            iconColor="#7C62A8"
+                            iconBackground="#F1EDFA"
                             onPress={() =>
                                 navigation.navigate("StaffLeaveRequests")
                             }
-                            accessibilityRole="button"
-                            accessibilityLabel="Nghỉ phép"
-                            className="flex-row items-center border-b border-[#EDF1F4] px-4 py-4 active:bg-slate-50"
-                        >
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#F1EDFA]">
-                                <CalendarDays
-                                    size={18}
-                                    color="#7C62A8"
-                                />
-                            </View>
-
-                            <View className="ml-3 flex-1">
-                                <Text className="text-[12px] font-semibold text-[#2F416D]">
-                                    Nghỉ phép
-                                </Text>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Gửi đơn và theo dõi trạng thái xét duyệt
-                                </Text>
-                            </View>
-
-                            <ChevronRight
-                                size={17}
-                                color="#94A3B8"
-                            />
-                        </Pressable>
+                        />
 
                         {/* COMPLAINTS */}
-                        <Pressable
+                        <UtilityItem
+                            title="Khiếu nại được giao"
+                            description="Kiểm tra và gửi phản hồi khiếu nại"
+                            Icon={MessageSquareWarning}
+                            iconColor="#D97706"
+                            iconBackground="#FFF4E8"
                             onPress={() =>
                                 navigation.navigate("StaffComplaints")
                             }
-                            className="flex-row items-center border-b border-[#EDF1F4] px-4 py-4 active:bg-slate-50"
-                        >
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFF4E8]">
-                                <MessageSquareWarning
-                                    size={18}
-                                    color="#D97706"
-                                />
-                            </View>
-
-                            <View className="ml-3 flex-1">
-                                <View className="flex-row items-center">
-                                    <Text className="text-[12px] font-semibold text-[#2F416D]">
-                                        Khiếu nại được giao
-                                    </Text>
-
-                                    <View className="ml-2 min-w-[24px] items-center rounded-full bg-[#FFF4E8] px-2 py-0.5">
-                                        <Text className="text-[8px] font-bold text-[#D97706]">
-                                            01
-                                        </Text>
-                                    </View>
-                                </View>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Kiểm tra và gửi phản hồi khiếu nại
-                                </Text>
-                            </View>
-
-                            <ChevronRight
-                                size={17}
-                                color="#94A3B8"
-                            />
-                        </Pressable>
+                        />
 
                         {/* REVIEWS */}
-                        <Pressable
+                        <UtilityItem
+                            title="Đánh giá khách hàng"
+                            description="Xem nhận xét và điểm đánh giá"
+                            Icon={Star}
+                            iconColor="#D59A22"
+                            iconBackground="#FFF8E7"
                             onPress={() =>
                                 navigation.navigate("StaffReviews")
                             }
-                            className="flex-row items-center border-b border-[#EDF1F4] px-4 py-4 active:bg-slate-50"
-                        >
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#FFF8E7]">
-                                <Star
-                                    size={18}
-                                    color="#D59A22"
-                                />
-                            </View>
-
-                            <View className="ml-3 flex-1">
-                                <Text className="text-[12px] font-semibold text-[#2F416D]">
-                                    Đánh giá khách hàng
-                                </Text>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Xem nhận xét và điểm đánh giá
-                                </Text>
-                            </View>
-
-                            <ChevronRight
-                                size={17}
-                                color="#94A3B8"
-                            />
-                        </Pressable>
+                        />
 
                         {/* PACKAGES */}
-                        <Pressable
-                            onPress={() => {
-                                // Sau này nối StaffPackages
-                            }}
-                            className="flex-row items-center border-b border-[#EDF1F4] px-4 py-4 active:bg-slate-50"
-                        >
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF7F2]">
-                                <PackageCheck
-                                    size={18}
-                                    color="#48836B"
-                                />
-                            </View>
+                        <UtilityItem
+                            title="Gói dịch vụ"
+                            description="Theo dõi các gói dịch vụ được phân công"
+                            Icon={PackageCheck}
+                            iconColor="#48836B"
+                            iconBackground="#EEF7F2"
+                            disabled
+                            last
+                        />
 
-                            <View className="ml-3 flex-1">
-                                <Text className="text-[12px] font-semibold text-[#2F416D]">
-                                    Gói dịch vụ
-                                </Text>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Theo dõi các gói dịch vụ được phân công
-                                </Text>
-                            </View>
-
-                            <ChevronRight
-                                size={17}
-                                color="#94A3B8"
-                            />
-                        </Pressable>
-
-                        {/* PROFILE */}
-                        <Pressable
-                            onPress={() =>
-                                navigation.navigate("StaffProfile")
-                            }
-                            className="flex-row items-center px-4 py-4 active:bg-slate-50"
-                        >
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
-                                <UserRound
-                                    size={18}
-                                    color="#2F416D"
-                                />
-                            </View>
-
-                            <View className="ml-3 flex-1">
-                                <Text className="text-[12px] font-semibold text-[#2F416D]">
-                                    Hồ sơ & ca làm việc
-                                </Text>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Thông tin cá nhân và lịch làm việc
-                                </Text>
-                            </View>
-
-                            <ChevronRight
-                                size={17}
-                                color="#94A3B8"
-                            />
-                        </Pressable>
                     </View>
                 </View>
+
             </ScrollView>
         </SafeAreaView>
     );

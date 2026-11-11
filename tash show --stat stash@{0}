@@ -1,0 +1,20 @@
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m HEAD@{0}: checkout: moving from HoangTram to main
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m refs/remotes/origin/HoangTram@{0}: update by push
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m refs/heads/HoangTram@{0}: merge main: Fast-forward
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m HEAD@{1}: merge main: Fast-forward
+[33m6d9f3d9b[m HEAD@{2}: checkout: moving from main to HoangTram
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m HEAD@{3}: reset: moving to HEAD
+[33ma811f815[m[33m ([m[1;35mrefs/stash[m[33m)[m refs/stash@{0}: On main: backup-main-truoc-khi-push-HoangTram
+[33md14b7749[m refs/stash@{1}: On main: backup-code-truoc-khi-chuyen-HoangTram
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m HEAD@{4}: reset: moving to HEAD
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m refs/heads/main@{0}: reset: moving to origin/main
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m HEAD@{5}: reset: moving to origin/main
+[33md87f24ab[m[33m ([m[1;31morigin/ThaoVy[m[33m)[m refs/remotes/origin/ThaoVy@{0}: fetch origin: fast-forward
+[33md045e184[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HoangTram[m[33m, [m[1;31morigin/HEAD[m[33m, [m[1;32mHoangTram[m[33m)[m refs/remotes/origin/main@{0}: fetch origin: fast-forward
+[33m0ee56e58[m refs/stash@{2}: On main: backup-env
+[33mdd9d5406[m HEAD@{6}: checkout: moving from HoangTram to main
+[33m6d9f3d9b[m refs/remotes/origin/HoangTram@{1}: update by push
+[33m6d9f3d9b[m refs/heads/HoangTram@{1}: commit: Update provider working hours leave requests and provider features
+[33m6d9f3d9b[m HEAD@{7}: commit: Update provider working hours leave requests and provider features
+[33mdd9d5406[m refs/heads/HoangTram@{2}: reset: moving to main
+[33mdd9d5406[m HEAD@{8}: reset: moving to main

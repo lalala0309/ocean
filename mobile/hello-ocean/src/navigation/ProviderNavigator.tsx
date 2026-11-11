@@ -23,6 +23,9 @@ import ProviderBottomTabs from "./ProviderBottomTabs";
 import ProviderStaffDetailScreen from "../screens/provider/staff/ProviderStaffDetailScreen";
 import ProviderStaffFormScreen from "../screens/provider/staff/ProviderStaffFormScreen";
 
+import ProviderRevenueScreen from "../screens/provider/statistics/ProviderRevenueScreen";
+import ProviderEmployeeStatisticsScreen from "../screens/provider/statistics/ProviderEmployeeStatisticsScreen";
+
 import type {
     ProviderStackParamList,
 } from "./types";
@@ -59,6 +62,18 @@ export default function ProviderNavigator() {
             <Stack.Screen
                 name="ProviderWorkingHours"
                 component={ProviderWorkingHoursScreen}
+            />
+
+            {/* THỐNG KÊ DOANH THU */}
+            <Stack.Screen
+                name="ProviderRevenue"
+                component={ProviderRevenueScreen}
+            />
+
+            {/* THỐNG KÊ HIỆU SUẤT NHÂN VIÊN */}
+            <Stack.Screen
+                name="ProviderEmployeeStatistics"
+                component={ProviderEmployeeStatisticsScreen}
             />
 
             {/* DANH SÁCH DỊCH VỤ */}

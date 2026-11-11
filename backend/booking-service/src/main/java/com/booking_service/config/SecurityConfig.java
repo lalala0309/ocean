@@ -71,6 +71,13 @@ public class SecurityConfig {
                                 "/api/bookings/*/call-access"
                         ).authenticated()
 
+                        // Thống kê công việc Staff - bắt buộc đăng nhập
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/bookings/staff/me/statistics",
+                                "/api/bookings/staff/me/statistics/**"
+                        ).authenticated()
+
                         // API đọc booking tạm giữ như hiện tại
                         .requestMatchers(
                                 HttpMethod.GET,

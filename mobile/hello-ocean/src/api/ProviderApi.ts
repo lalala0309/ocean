@@ -795,3 +795,94 @@ export const updateProviderAvailability =
 
         return response.data;
     };
+
+
+ // =====================================================
+ // PROVIDER REVENUE STATISTICS
+ // =====================================================
+
+ export type ProviderRevenueStatistics = {
+     completedBookings: number;
+     completedBookingValue: number;
+ };
+
+ export type ProviderRevenueChartPoint = {
+     period: string;
+     completedBookings: number;
+     completedBookingValue: number;
+ };
+
+ export type ProviderRevenueChart = {
+     groupBy: "DAY" | "MONTH";
+     points: ProviderRevenueChartPoint[];
+ };
+
+ export type ProviderRevenueParams = {
+     from: string;
+     to: string;
+ };
+
+ // Lấy tổng quan thống kê doanh thu
+ export const getProviderRevenueStatistics = async (
+     profileId: number,
+     params: ProviderRevenueParams,
+ ): Promise<ProviderRevenueStatistics> => {
+     const response =
+         await apiClient.get<ProviderRevenueStatistics>(
+             `${PROVIDER_BASE}/${profileId}/revenue/statistics`,
+             {
+                 params,
+             },
+         );
+
+     return response.data;
+ };
+
+ // Lấy dữ liệu biểu đồ doanh thu
+ export const getProviderRevenueChart = async (
+     profileId: number,
+     params: ProviderRevenueParams & {
+         groupBy: "DAY" | "MONTH";
+     },
+ ): Promise<ProviderRevenueChart> => {
+     const response =
+         await apiClient.get<ProviderRevenueChart>(
+             `${PROVIDER_BASE}/${profileId}/revenue/chart`,
+             {
+                 params,
+             },
+         );
+
+     return response.data;
+ };
+
+ 
+ // =====================================================
+ // PROVIDER EMPLOYEE STATISTICS
+ // =====================================================
+
+ export type ProviderEmployeeStatisticsItem = {
+     employeeId: number;
+     assignedBookings: number;
+     completedBookings: number;
+     completedBookingValue: number;
+ };
+
+ export type ProviderEmployeeStatisticsParams = {
+     from: string;
+     to: string;
+ };
+
+ export const getProviderEmployeeStatistics = async (
+     profileId: number,
+     params: ProviderEmployeeStatisticsParams,
+ ): Promise<ProviderEmployeeStatisticsItem[]> => {
+     const response = await apiClient.get<
+         ProviderEmployeeStatisticsItem[]
+     >(
+         `/api/bookings/provider/${profileId}/employee-statistics`,
+         { params },
+     );
+
+     return response.data;
+ };
