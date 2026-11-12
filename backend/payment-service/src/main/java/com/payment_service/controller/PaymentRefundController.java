@@ -1,24 +1,18 @@
+
 package com.payment_service.controller;
 
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.security.core.Authentication;
-
-import com.payment_service.entity.PaymentRefund;
-import com.payment_service.service.PaymentRefundService;
-import com.payment_service.dto.CompleteRefundRequestDTO;
-import com.payment_service.dto.FailRefundRequestDTO;
-import com.payment_service.enums.RefundStatus;
 import com.common_security.jwt.JwtUser;
+import com.payment_service.entity.PaymentRefund;
+import com.payment_service.enums.RefundStatus;
+import com.payment_service.service.PaymentRefundService;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import lombok.RequiredArgsConstructor;
 
 @RestController
 @RequestMapping("/api/payment-refunds")
@@ -27,6 +21,9 @@ public class PaymentRefundController {
 
     private final PaymentRefundService paymentRefundService;
 
+    // Tạo yêu cầu hoàn tiền.
+    // LƯU Ý: endpoint này phải được bảo vệ ở SecurityConfig
+    // và kiểm tra điều kiện nghiệp vụ từ Booking Service.
     @PostMapping("/payment/{paymentId}")
     public ResponseEntity<PaymentRefund> createRefund(
             @PathVariable Long paymentId) {
@@ -37,108 +34,88 @@ public class PaymentRefundController {
         return ResponseEntity.ok(refund);
     }
 
+    // Đồng bộ tài khoản hoàn tiền
     @PutMapping("/{refundId}/refresh-bank-account")
     public ResponseEntity<PaymentRefund> refreshBankAccount(
             @PathVariable Long refundId) {
 
-        PaymentRefund refund =
-                paymentRefundService.refreshBankAccount(refundId);
-
-        return ResponseEntity.ok(refund);
+        return ResponseEntity.ok(
+                paymentRefundService.refreshBankAccount(refundId)
+        );
     }
 
-    @PutMapping("/{refundId}/processing")
-    public ResponseEntity<PaymentRefund> markProcessing(
-            @PathVariable Long refundId) {
-
-        PaymentRefund refund =
-                paymentRefundService.markProcessing(refundId);
-
-        return ResponseEntity.ok(refund);
-    }
-
-    @PutMapping("/{refundCode}/complete")
-    public ResponseEntity<PaymentRefund> completeRefund(
-            @PathVariable String refundCode,
-            @RequestBody CompleteRefundRequestDTO request) {
-
-        PaymentRefund refund =
-                paymentRefundService.completeRefund(
-                        refundCode,
-                        request.getBankTransactionId(),
-                        request.getBankReferenceCode());
-
-        return ResponseEntity.ok(refund);
-    }
-
-    @PutMapping("/{refundId}/fail")
-    public ResponseEntity<PaymentRefund> failRefund(
-            @PathVariable Long refundId,
-            @RequestBody FailRefundRequestDTO request) {
-
-        PaymentRefund refund =
-                paymentRefundService.failRefund(
-                        refundId,
-                        request.getReason());
-
-        return ResponseEntity.ok(refund);
-    }
-
+    // Lấy danh sách refund
     @GetMapping
     public ResponseEntity<List<PaymentRefund>> getAllRefunds() {
+
         return ResponseEntity.ok(
-                paymentRefundService.getAllRefunds());
+                paymentRefundService.getAllRefunds()
+        );
     }
 
+    // Lấy refund theo ID
     @GetMapping("/{refundId}")
     public ResponseEntity<PaymentRefund> getRefundById(
             @PathVariable Long refundId) {
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundById(refundId));
+                paymentRefundService.getRefundById(refundId)
+        );
     }
 
+    // Lấy refund theo payment
     @GetMapping("/payment/{paymentId}")
     public ResponseEntity<PaymentRefund> getRefundByPaymentId(
             @PathVariable Long paymentId) {
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundByPaymentId(paymentId));
+                paymentRefundService.getRefundByPaymentId(paymentId)
+        );
     }
 
+    // Lấy refund theo booking
     @GetMapping("/booking/{bookingId}")
     public ResponseEntity<PaymentRefund> getRefundByBookingId(
             @PathVariable Long bookingId) {
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundByBookingId(bookingId));
+                paymentRefundService.getRefundByBookingId(bookingId)
+        );
     }
 
+    // Lấy refund theo khách hàng
     @GetMapping("/customer/{customerId}")
     public ResponseEntity<List<PaymentRefund>> getRefundsByCustomerId(
             @PathVariable Long customerId) {
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundsByCustomerId(customerId));
+                paymentRefundService.getRefundsByCustomerId(customerId)
+        );
     }
 
+    // Lấy refund theo trạng thái
     @GetMapping("/status/{status}")
     public ResponseEntity<List<PaymentRefund>> getRefundsByStatus(
             @PathVariable RefundStatus status) {
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundsByStatus(status));
+                paymentRefundService.getRefundsByStatus(status)
+        );
     }
 
+    // Đồng bộ tài khoản hoàn tiền của người đang đăng nhập
     @PutMapping("/my-refunds/refresh-bank-account")
-    public ResponseEntity<List<PaymentRefund>> refreshMyRefundBankAccounts(
-                Authentication authentication) {
+    public ResponseEntity<List<PaymentRefund>>
+            refreshMyRefundBankAccounts(
+                    Authentication authentication) {
 
-        JwtUser user = (JwtUser) authentication.getPrincipal();
+        JwtUser user =
+                (JwtUser) authentication.getPrincipal();
 
         List<PaymentRefund> refunds =
                 paymentRefundService.refreshMyRefundBankAccounts(
-                        user.authId());
+                        user.authId()
+                );
 
         return ResponseEntity.ok(refunds);
     }

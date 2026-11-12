@@ -39,6 +39,7 @@ import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
 
 
+/** Tra địa danh hành chính theo mã xã/phường từ Area API. */
 const getAddressByCommuneCode = async (communeCode) => {
     if (!communeCode) {
         return null;
@@ -51,6 +52,7 @@ const getAddressByCommuneCode = async (communeCode) => {
     return response.data || null;
 };
 
+/** Ghép xã/phường và tỉnh/thành thành chuỗi địa điểm. */
 const buildProviderAreaLocation = (address) => {
     const communeName =
         address?.commune?.name?.trim();
@@ -68,6 +70,7 @@ const buildProviderAreaLocation = (address) => {
     return location || "Đang cập nhật khu vực";
 };
 // Bộ dữ liệu chi tiết cho Dịch vụ Spa & Chăm sóc thú cưng (Đã thêm phản hồi từ Shop)
+/** Dữ liệu mẫu cũ được giữ để tương thích với các chỗ tham chiếu hiện tại; không dùng làm nguồn thống kê thực. */
 const MOCK_PET_SERVICE = {
     id: 4,
     title: "Spa & Chăm sóc thú cưng, tắm sấy cắt tỉa lông trọn gói chuyên nghiệp tại nhà",
@@ -109,11 +112,13 @@ const MOCK_PET_SERVICE = {
         { id: 6, user: "Lê Hoàng Nam", rating: 5, date: "3 tuần trước", variant: "Gói Thú Cưng Vừa (5kg - 12kg)", comment: "Groomer làm việc rất chuyên nghiệp, nhẹ nhàng với thú cưng.", images: [], reply: "" }
     ]
 };
+/** Che tên người dùng khi cần bảo vệ riêng tư. */
 const maskName = (name) => {
     if (!name) return "K******";
     return name.split(" ").map(w => w.length === 0 ? "" : w[0] + "*".repeat(w.length - 1)).join(" ");
 };
 
+/** Định dạng ngày đánh giá theo tiếng Việt. */
 const formatReviewDate = (date) => {
     if (!date) return "";
 
@@ -124,6 +129,7 @@ const formatReviewDate = (date) => {
     });
 };
 
+/** Rút gọn số lượt đặt hoặc đánh giá theo nghìn/triệu. */
 const formatCount = (value) => {
     const count = Number(value ?? 0);
 
@@ -141,6 +147,7 @@ const formatCount = (value) => {
 };
 
 
+/** Đọc thời điểm kết thúc ưu đãi từ dữ liệu gói. */
 const getDiscountEndAt = (pkg) => {
     const rawValue =
         pkg?.discountEndAt ??
@@ -161,6 +168,7 @@ const getDiscountEndAt = (pkg) => {
         : endAt;
 };
 
+/** Tính chuỗi đếm ngược đến thời điểm hết hạn khuyến mãi. */
 const formatDiscountRemainingTime = (
     endAt,
     currentTime
@@ -221,6 +229,7 @@ const formatDiscountRemainingTime = (
     )}`;
 };
 
+/** Chọn màu sao đầy/khuyết theo điểm trung bình. */
 const getStarClassName = (star, rating) => {
     if (rating >= star) {
         return "fill-amber-500 text-amber-500";
@@ -237,33 +246,50 @@ export default function ServiceDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
     const service = MOCK_PET_SERVICE;
+    // Chi tiết dịch vụ trả về từ backend.
     const [serviceDetail, setServiceDetail] = useState(null);
+    // Đường dẫn ảnh dịch vụ đang hiển thị chính.
     const [activeImg, setActiveImg] = useState("");
+    // Ghi chú khách muốn gửi khi đặt dịch vụ.
     const [note, setNote] = useState("");
+    // Trạng thái yêu thích của khách.
     const [isLiked, setIsLiked] = useState(false);
+    // Danh sách gói dịch vụ lấy từ API.
     const [packages, setPackages] = useState([]);
+    // ID gói dịch vụ đang chọn.
     const [selectedOpt, setSelectedOpt] = useState(null);
+    // Hồ sơ nhà cung cấp của dịch vụ.
     const [provider, setProvider] = useState(null);
+    // Trạng thái mở cửa thực tế của nhà cung cấp tổ chức.
     const [providerCurrentOpen, setProviderCurrentOpen] = useState(null);
 
+    // Kết quả khả dụng Đặt ngay đối với Provider cá nhân.
     const [instantAvailability, setInstantAvailability] = useState(null);
+    // Cờ đang gọi API kiểm tra Đặt ngay.
     const [instantAvailabilityLoading, setInstantAvailabilityLoading] = useState(false);
+    // Cờ chặn nhấn Đặt ngay nhiều lần.
     const [instantBookingSubmitting, setInstantBookingSubmitting] = useState(false);
 
+    // Khu vực hỗ trợ được hiển thị theo dữ liệu địa giới Provider.
     const [
         providerAreaLocation,
         setProviderAreaLocation
     ] = useState("Đang cập nhật khu vực");
+    // Danh sách đánh giá thật tải từ API.
     const [reviews, setReviews] = useState([]);
+    // Thời gian hiện tại để cập nhật đếm ngược ưu đãi.
+    // Thời điểm hiện tại, cập nhật để chạy đồng hồ đếm ngược ưu đãi.
     const [currentTime, setCurrentTime] = useState(
         () => new Date()
     );
     const { user, token } = useAuth();
 
+    // Effect: Cuộn lên đầu trang khi mở chi tiết.
     useEffect(() => {
         window.scrollTo(0, 0);
     }, []);
 
+    // Effect: Cập nhật đồng hồ phục vụ đếm ngược ưu đãi.
     useEffect(() => {
         const timerId = window.setInterval(() => {
             setCurrentTime(new Date());
@@ -275,7 +301,9 @@ export default function ServiceDetail() {
     }, []);
 
     // load dữ liệu theo id
+    // Effect: Nạp dữ liệu dịch vụ khi ID hoặc người dùng đổi.
     useEffect(() => {
+        /** Tải dữ liệu thật của dịch vụ, gói, Provider và ghi tín hiệu lượt xem. */
         const fetchService = async () => {
             try {
                 const data = await getServiceById(id);
@@ -401,6 +429,7 @@ export default function ServiceDetail() {
         }
     }, [id, user?.authId]);
 
+    // Effect: Kiểm tra trạng thái mở cửa của Provider tổ chức theo chu kỳ.
     useEffect(() => {
         if (
             provider?.providerType !== "ORGANIZATION" ||
@@ -412,15 +441,16 @@ export default function ServiceDetail() {
 
         let cancelled = false;
 
+        /** Tải trạng thái đang mở của Provider tổ chức. */
         const loadCurrentOpen = async () => {
             try {
                 const data =
                     await getProviderCurrentOpenStatus(
                         provider.userId
                     );
-                    console.log("PROVIDER OPEN API:", data);
-console.log("PROVIDER TYPE:", provider.providerType);
-console.log("PROVIDER USER ID:", provider.userId);
+                console.log("PROVIDER OPEN API:", data);
+                console.log("PROVIDER TYPE:", provider.providerType);
+                console.log("PROVIDER USER ID:", provider.userId);
                 if (!cancelled) {
                     setProviderCurrentOpen(
                         data === true || data === "true"
@@ -454,7 +484,7 @@ console.log("PROVIDER USER ID:", provider.userId);
         provider?.userId,
     ]);
 
-    
+
     // Thời lượng gói đang được khách chọn.
     // Dùng để kiểm tra lịch SCHEDULED trước khi Đặt ngay.
     const selectedInstantDuration = Number(
@@ -463,12 +493,13 @@ console.log("PROVIDER USER ID:", provider.userId);
                 Number(pkg.packageId) === Number(selectedOpt)
         )?.durationMinutes
     );
-    
+
     // =========================================================
     // KIỂM TRA PROVIDER CÁ NHÂN ĐANG BẬN
     // =========================================================
 
-    
+
+    // Effect: Theo dõi lịch bận Provider cá nhân và tự làm mới kết quả.
     useEffect(() => {
         const providerId = serviceDetail?.providerId;
 
@@ -495,6 +526,7 @@ console.log("PROVIDER USER ID:", provider.userId);
         let active = true;
         let requestVersion = 0;
 
+        /** Lấy tình trạng nhận đơn tức thời, chống phản hồi bất đồng bộ cũ. */
         const refreshAvailability = async () => {
             const currentRequest = ++requestVersion;
 
@@ -556,6 +588,7 @@ console.log("PROVIDER USER ID:", provider.userId);
         );
 
         // Kiểm tra khi quay lại tab trình duyệt.
+        /** Cập nhật lại lịch bận khi người dùng quay lại tab. */
         const handleFocus = () => {
             refreshAvailability();
         };
@@ -575,7 +608,9 @@ console.log("PROVIDER USER ID:", provider.userId);
         selectedInstantDuration,
     ]);
 
+    // Effect: Tải trạng thái yêu thích của dịch vụ.
     useEffect(() => {
+        /** Kiểm tra dịch vụ đã được khách lưu yêu thích hay chưa. */
         const loadFavoriteStatus = async () => {
             try {
                 const data = await getFavoriteServices();
@@ -596,7 +631,9 @@ console.log("PROVIDER USER ID:", provider.userId);
     }, [id]);
 
 
+    // Effect: Tải đánh giá và bình luận.
     useEffect(() => {
+        /** Tải đánh giá thật cho dịch vụ. */
         const loadReviews = async () => {
             try {
                 const token = localStorage.getItem("token");
@@ -616,10 +653,12 @@ console.log("PROVIDER USER ID:", provider.userId);
 
 
     // STATE ĐỂ PHÓNG TO HÌNH ẢNH ĐÁNH GIÁ (LIGHTBOX)
+    // Ảnh đánh giá đang được phóng to.
     const [previewImage, setPreviewImage] = useState(null);
 
     // QUẢN LÝ BỘ LỌC ĐÁNH GIÁ (NÂNG CẤP CHUẨN SHOPEE)
     // Các giá trị: all, 5star, 4star, 3star, 2star, 1star, hasImage, hasContent
+    // Bộ lọc đánh giá đang chọn.
     const [activeFilter, setActiveFilter] = useState("all");
 
     // Xử lý logic lọc dữ liệu đánh giá
@@ -669,6 +708,7 @@ console.log("PROVIDER USER ID:", provider.userId);
     ).length;
 
 
+    /** Bật/tắt đánh dấu đánh giá hữu ích. */
     const handleToggleReviewHelpful = async (review) => {
         try {
             const token = localStorage.getItem("token");
@@ -694,6 +734,7 @@ console.log("PROVIDER USER ID:", provider.userId);
     };
 
     // Xử lý phân trang cho danh sách đã lọc (3 đánh giá trên 1 trang)
+    // Trang đang hiển thị trong danh sách đánh giá.
     const [currentPage, setCurrentPage] = useState(1);
     const reviewsPerPage = 3;
     const indexOfLastReview = currentPage * reviewsPerPage;
@@ -702,6 +743,7 @@ console.log("PROVIDER USER ID:", provider.userId);
     const totalPages = Math.ceil(filteredReviews.length / reviewsPerPage) || 1;
 
     // Reset trang về 1 khi đổi bộ lọc
+    /** Đổi bộ lọc đánh giá và quay về trang đầu. */
     const handleFilterChange = (filterType) => {
         setActiveFilter(filterType);
         setCurrentPage(1);
@@ -761,6 +803,9 @@ console.log("PROVIDER USER ID:", provider.userId);
 
         providerId: serviceDetail?.providerId,
         providerName: provider?.shopName,
+        // Dữ liệu cần cho Customer kiểm tra lịch đặt trước.
+        providerType: provider?.providerType,
+        providerUserId: provider?.userId,
 
         providerStatus: provider?.status,
         isOpen: provider?.isOpen,
@@ -813,12 +858,12 @@ console.log("PROVIDER USER ID:", provider.userId);
             ? providerCurrentOpen === false
             : provider?.isOpen === false;
 
-    const isProviderUnavailable =
-        isProviderSuspended ||
-        isProviderClosed ||
-        isCheckingProviderAvailability;
+    // Chỉ dùng để khóa điều hướng vào BookingPage.
+    // Không khóa đặt lịch chỉ vì ngoài giờ mở cửa.
+    const isProviderUnavailable = isProviderSuspended;
 
-    
+
+
     // =========================================================
     // ĐIỀU KIỆN KHÓA NÚT ĐẶT NGAY
     // =========================================================
@@ -827,7 +872,7 @@ console.log("PROVIDER USER ID:", provider.userId);
         String(provider?.providerType || "").toUpperCase() ===
         "INDIVIDUAL";
 
-    
+
     const isInstantAvailabilityBlocked =
         isIndividualProvider &&
         (
@@ -850,6 +895,7 @@ console.log("PROVIDER USER ID:", provider.userId);
     // XỬ LÝ KHI KHÁCH NHẤN ĐẶT NGAY
     // =========================================================
 
+    /** Kiểm tra lại lịch bận trước khi mở trang đặt dịch vụ. */
     const handleBookInstant = async () => {
         if (isInstantBookingDisabled) {
             return;
@@ -886,7 +932,14 @@ console.log("PROVIDER USER ID:", provider.userId);
             navigate(
                 `/user/booking/${serviceDetail.serviceId}`,
                 {
-                    state: bookingData,
+                    // Cửa hàng tổ chức ngoài giờ: chuyển sang đặt lịch trước.
+                    // BookingPage và backend vẫn phải xác minh khả dụng.
+                    state: {
+                        ...bookingData,
+                        initialBookingType: isProviderClosed
+                            ? "SCHEDULED"
+                            : "INSTANT",
+                    },
                 }
             );
         } catch (error) {
@@ -907,6 +960,7 @@ console.log("PROVIDER USER ID:", provider.userId);
         }
     };
 
+    /** Thêm hoặc xóa dịch vụ trong danh sách yêu thích. */
     const handleToggleFavorite = async () => {
         try {
             if (isLiked) {
@@ -922,6 +976,7 @@ console.log("PROVIDER USER ID:", provider.userId);
     };
 
 
+    /** Tạo/mở phòng trò chuyện giữa khách và nhà cung cấp. */
     const handleChatNow = async () => {
         try {
             if (!user?.authId || !token) {
@@ -987,29 +1042,30 @@ console.log("PROVIDER USER ID:", provider.userId);
                                     {service.badge}
                                 </div>
                             </div>
+
                             {/* Hàng ảnh phụ */}
                             <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                                {(serviceDetail?.images || []).map((img) => (
-                                    <button
-                                        key={img.imageId}
-                                        onMouseEnter={() =>
-                                            setActiveImg(`http://localhost:8080${img.imageUrl}`)
-                                        }
-                                        onClick={() =>
-                                            setActiveImg(`http://localhost:8080${img.imageUrl}`)
-                                        }
-                                        className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${activeImg === `http://localhost:8080${img.imageUrl}`
-                                            ? "border-[#2F416D]"
-                                            : "border-transparent hover:border-[#587C8D]"
-                                            }`}
-                                    >
-                                        <img
-                                            src={`http://localhost:8080${img.imageUrl}`}
-                                            alt=""
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </button>
-                                ))}
+                                {(serviceDetail?.images || []).map((img) => {
+                                    const imageUrl = resolveApiUrl(img.imageUrl);
+
+                                    return (
+                                        <button
+                                            key={img.imageId}
+                                            onMouseEnter={() => setActiveImg(imageUrl)}
+                                            onClick={() => setActiveImg(imageUrl)}
+                                            className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${activeImg === imageUrl
+                                                ? "border-[#2F416D]"
+                                                : "border-transparent hover:border-[#587C8D]"
+                                                }`}
+                                        >
+                                            <img
+                                                src={imageUrl}
+                                                alt=""
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </button>
+                                    );
+                                })}
                             </div>
 
                         </div>
@@ -1210,7 +1266,7 @@ console.log("PROVIDER USER ID:", provider.userId);
 
                             </div>
 
-                            
+
                             {/* NÚT THAO TÁC MUA HÀNG */}
                             <div className="pt-4 border-t border-dashed border-[#CBD9E6] flex flex-wrap items-center justify-between gap-4">
 
@@ -1239,11 +1295,10 @@ console.log("PROVIDER USER ID:", provider.userId);
                                     {/* Nút yêu thích - giữ nguyên */}
                                     <button
                                         onClick={handleToggleFavorite}
-                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${
-                                            isLiked
-                                                ? "bg-red-50 border-red-300 text-red-500"
-                                                : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
-                                        }`}
+                                        className={`flex-1 sm:flex-none px-5 py-3 border font-bold text-xs rounded-md flex items-center justify-center gap-2 transition-all active:scale-98 ${isLiked
+                                            ? "bg-red-50 border-red-300 text-red-500"
+                                            : "bg-[#F5EFEB] hover:bg-[#CBD9E6] text-[#2F416D] border-black/30"
+                                            }`}
                                     >
                                         <Heart
                                             size={15}
@@ -1269,10 +1324,9 @@ console.log("PROVIDER USER ID:", provider.userId);
                                             rounded-md
                                             flex items-center justify-center gap-2
                                             transition-all shadow-xs
-                                            ${
-                                                isInstantBookingDisabled
-                                                    ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
-                                                    : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white active:scale-98"
+                                            ${isInstantBookingDisabled
+                                                ? "bg-gray-300 text-gray-500 cursor-not-allowed shadow-none"
+                                                : "bg-[#2F416D] hover:bg-[#2F416D]/90 text-white active:scale-98"
                                             }
                                         `}
                                     >

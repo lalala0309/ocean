@@ -109,8 +109,7 @@ public interface BookingRepository
             """)
     boolean existsActiveBookingForInstantAvailability(
             @Param("providerId") Long providerId,
-            @Param("statuses") List<BookingStatus> statuses
-    );
+            @Param("statuses") List<BookingStatus> statuses);
 
     // =========================================================
     // KHÓA BOOKING KHI XÁC NHẬN
@@ -143,8 +142,7 @@ public interface BookingRepository
             @Param("providerId") Long providerId,
             @Param("status") BookingStatus status,
             @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to
-    );
+            @Param("to") LocalDateTime to);
 
     @Query("""
             SELECT COALESCE(SUM(b.totalPrice), 0)
@@ -158,8 +156,7 @@ public interface BookingRepository
             @Param("providerId") Long providerId,
             @Param("status") BookingStatus status,
             @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to
-    );
+            @Param("to") LocalDateTime to);
 
     @Query("""
             SELECT b
@@ -174,50 +171,61 @@ public interface BookingRepository
             @Param("providerId") Long providerId,
             @Param("status") BookingStatus status,
             @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to
-    );
-
+            @Param("to") LocalDateTime to);
     // =========================================================
     // KIỂM TRA TRÙNG LỊCH SCHEDULED
-    // GIỮ NGUYÊN NGHIỆP VỤ CŨ
     // =========================================================
+
     @Query("""
-        SELECT COUNT(b)
-        FROM Booking b
-        WHERE b.providerId = :providerId
-          AND b.bookingId <> :bookingId
-          AND b.bookingType = com.booking_service.entity.BookingType.SCHEDULED
-          AND b.status IN :statuses
-          AND b.scheduledTime < :endTime
-          AND FUNCTION('TIMESTAMPADD', MINUTE, b.durationMinutes, b.scheduledTime) > :startTime
-        """)
+            SELECT COUNT(b)
+            FROM Booking b
+            WHERE b.providerId = :providerId
+              AND b.bookingId <> :bookingId
+              AND b.bookingType =
+                  com.booking_service.entity.BookingType.SCHEDULED
+              AND b.status IN :statuses
+              AND b.scheduledTime < :endTime
+              AND FUNCTION(
+                  'TIMESTAMPADD',
+                  MINUTE,
+                  b.durationMinutes,
+                  b.scheduledTime
+              ) > :startTime
+            """)
     Long countOverlappingScheduledBookings(
-        @Param("providerId") Long providerId,
-        @Param("bookingId") Long bookingId,
-        @Param("startTime") LocalDateTime startTime,
-        @Param("endTime") LocalDateTime endTime,
-        @Param("statuses") List<BookingStatus> statuses
-    );
+            @Param("providerId") Long providerId,
+            @Param("bookingId") Long bookingId,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime,
+            @Param("statuses") List<BookingStatus> statuses);
 
     // =========================================================
-    // KIỂM TRA LỊCH SCHEDULED SẮP TỚI CÓ TRÙNG ĐẶT NGAY
-    //
-    // Chỉ xét lịch SCHEDULED đã xác nhận.
-    // Thời gian kết thúc INSTANT dự kiến được tính ở Service.
+    // KIỂM TRA LỊCH HẸN TRÙNG VỚI ĐẶT NGAY
     // =========================================================
+
     @Query("""
-        SELECT CASE WHEN COUNT(b) > 0 THEN true ELSE false END
-        FROM Booking b
-        WHERE b.providerId = :providerId
-          AND b.bookingType = com.booking_service.entity.BookingType.SCHEDULED
-          AND b.status = com.booking_service.entity.BookingStatus.CONFIRMED
-          AND b.scheduledTime >= :startTime
-          AND b.scheduledTime < :endTime
-        """)
+            SELECT CASE WHEN COUNT(b) > 0
+                THEN true ELSE false END
+            FROM Booking b
+            WHERE b.providerId = :providerId
+              AND b.bookingType =
+                  com.booking_service.entity.BookingType.SCHEDULED
+              AND b.status =
+                  com.booking_service.entity.BookingStatus.CONFIRMED
+              AND b.scheduledTime >= :startTime
+              AND b.scheduledTime < :endTime
+            """)
     boolean existsConfirmedScheduledConflictWithInstant(
             @Param("providerId") Long providerId,
             @Param("startTime") LocalDateTime startTime,
-            @Param("endTime") LocalDateTime endTime
-    );
+            @Param("endTime") LocalDateTime endTime);
 
+    // =========================================================
+    // ĐẾM ĐƠN HOÀN THÀNH CỦA PROVIDER
+    // BỔ SUNG TỪ NHÁNH THAOVY
+    // =========================================================
+
+    long countByProviderIdAndStatus(
+            Long providerId,
+            BookingStatus status);
 }

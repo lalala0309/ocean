@@ -1,9 +1,12 @@
 server:
   port: 8096
+  error:
+    include-stacktrace: never
+    include-message: never
 
 jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
 spring:
   config:
@@ -20,8 +23,8 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: validate
-    show-sql: true
+      ddl-auto: update
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
@@ -36,10 +39,23 @@ eureka:
     instance-id: ${spring.application.name}:${server.port}
 
 payment:
+  test-mode: ${PAYMENT_TEST_MODE:true}
+  expiration:
+    check-delay-ms: ${PAYMENT_EXPIRATION_CHECK_DELAY_MS:60000}
+  booking-sync:
+    delay-ms: ${PAYMENT_BOOKING_SYNC_DELAY_MS:5000}
+    batch-size: ${PAYMENT_BOOKING_SYNC_BATCH_SIZE:100}
   bank:
-    code: VietinBank
-    account-number: 102876141603
-    account-name: HUYNH HOANG TRAM
+    code: ${PAYMENT_BANK_CODE}
+    account-number: ${PAYMENT_BANK_ACCOUNT_NUMBER}
+    account-name: ${PAYMENT_BANK_ACCOUNT_NAME}
+  refund:
+    enabled: ${SEPAY_REFUND_ENABLED:false}
+    mode: ${SEPAY_REFUND_MODE:SANDBOX}
+    base-url: ${SEPAY_REFUND_BASE_URL:https://userapi-sandbox.sepay.vn/v2}
+    api-token: ${SEPAY_REFUND_API_TOKEN:}
+    bank-account-xid: ${SEPAY_REFUND_BANK_ACCOUNT_XID:}
+    poll-ms: ${SEPAY_REFUND_POLL_MS:10000}
 
   oceanpay-topup:
     receiver-bank-code: ${OCEANPAY_TOPUP_RECEIVER_BANK_CODE:MBBank}
@@ -62,3 +78,11 @@ sepay:
 
   transaction-webhook:
     api-key: ${SEPAY_TRANSACTION_WEBHOOK_API_KEY:}
+
+notification:
+  outbox:
+    poll-interval-ms: ${PAYMENT_NOTIFICATION_OUTBOX_POLL_MS:5000}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}
+  booking-service-key: ${BOOKING_INTERNAL_SERVICE_KEY}

@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.provider_service.dto.ProviderWorkingHourResponseDTO;
 import com.provider_service.dto.UpdateWorkingHoursRequestDTO;
 import com.provider_service.service.ProviderWorkingHourService;
+import java.time.LocalDate;
+import com.provider_service.dto.AvailableSlotsResponseDTO;
 
 import lombok.RequiredArgsConstructor;
 
@@ -98,4 +100,25 @@ public class ProviderWorkingHourController {
                 )
         );
     }
+
+    
+        @GetMapping("/{userId}/available-slots")
+        public ResponseEntity<AvailableSlotsResponseDTO> getAvailableSlots(
+                @PathVariable Long userId,
+
+                @RequestParam
+                @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+                LocalDate date,
+
+                @RequestParam Integer durationMinutes
+        ) {
+        return ResponseEntity.ok(
+                providerWorkingHourService.getAvailableSlots(
+                        userId,
+                        date,
+                        durationMinutes
+                )
+        );
+        }
+
 }

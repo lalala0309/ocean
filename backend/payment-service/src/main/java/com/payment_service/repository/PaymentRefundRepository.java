@@ -1,10 +1,16 @@
+
 package com.payment_service.repository;
 
-import java.util.Optional;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+
+import jakarta.persistence.LockModeType;
 
 import com.payment_service.entity.PaymentRefund;
 import com.payment_service.enums.RefundStatus;
@@ -14,28 +20,50 @@ public interface PaymentRefundRepository
         extends JpaRepository<PaymentRefund, Long> {
 
     Optional<PaymentRefund> findByRefundCode(
-            String refundCode);
+            String refundCode
+    );
 
     Optional<PaymentRefund> findByPaymentId(
-            Long paymentId);
+            Long paymentId
+    );
 
     Optional<PaymentRefund> findByBookingId(
-            Long bookingId);
+            Long bookingId
+    );
 
     boolean existsByBankReferenceCode(
-            String bankReferenceCode);
+            String bankReferenceCode
+    );
 
     Optional<PaymentRefund> findByRefundCodeAndStatus(
             String refundCode,
-            RefundStatus status);
+            RefundStatus status
+    );
 
     List<PaymentRefund> findByCustomerId(
-            Long customerId);
+            Long customerId
+    );
 
     List<PaymentRefund> findByCustomerIdAndStatus(
             Long customerId,
-            RefundStatus status);
+            RefundStatus status
+    );
 
     List<PaymentRefund> findByStatus(
-            RefundStatus status);
+            RefundStatus status
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+        SELECT r
+        FROM PaymentRefund r
+        WHERE r.refundId = :refundId
+    """)
+    Optional<PaymentRefund> findByIdForUpdate(
+            @Param("refundId") Long refundId
+    );
+
+    List<PaymentRefund> findByStatusAndAutoRefundTrue(
+        RefundStatus status
+        );
 }

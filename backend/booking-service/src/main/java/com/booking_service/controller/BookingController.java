@@ -78,15 +78,34 @@ public class BookingController {
     /**
      * Khách hàng tạo booking.
      */
-    @PostMapping
-    public BookingResponseDTO createBooking(
-            @RequestBody CreateBookingRequestDTO request) {
-        Booking booking = bookingService.createBooking(request);
+
+        @PostMapping
+        public BookingResponseDTO createBooking(
+                @RequestBody CreateBookingRequestDTO request
+        ) {
+        Long currentUserId =
+                currentUserService.getCurrentUserId();
+
+        if (request == null
+                || request.getCustomerId() == null
+                || !currentUserId.equals(request.getCustomerId())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Bạn không được tạo đơn cho tài khoản khác."
+                );
+        }
+
+        Booking booking = bookingService.createBooking(
+                request
+        );
 
         return toResponse(
                 booking,
-                "Đặt lịch thành công");
-    }
+                "Đặt dịch vụ thành công"
+        );
+        }
+
 
     /**
      * Lấy chi tiết booking.
@@ -148,6 +167,33 @@ public class BookingController {
         return bookingService
                 .getCompletedBookingsForRecommendation(customerId);
     }
+
+    
+        /**
+         * API công khai: tổng số đơn đã hoàn thành
+         * của một nhà cung cấp dịch vụ.
+         *
+         * Chỉ trả về số lượng, không trả thông tin khách hàng.
+         */
+        @GetMapping("/public/providers/{providerId}/completed-count")
+        public java.util.Map<String, Long> getPublicCompletedBookingCount(
+                @PathVariable Long providerId
+        ) {
+        if (providerId == null || providerId <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Mã nhà cung cấp không hợp lệ."
+                );
+        }
+
+        long completedCount =
+                bookingService.getPublicCompletedBookingCount(providerId);
+
+        return java.util.Map.of(
+                "completedBookingCount",
+                completedCount
+        );
+        }
 
     /**
      * Lấy danh sách booking của nhà cung cấp
@@ -232,16 +278,24 @@ public class BookingController {
      * Khách hủy booking.
      * PENDING -> CANCELLED
      */
-    @PutMapping("/{bookingId}/cancel")
-    public BookingResponseDTO cancelBooking(
-            @PathVariable Long bookingId) {
+        @PutMapping("/{bookingId}/cancel")
+        public BookingResponseDTO cancelBooking(
+                @PathVariable Long bookingId
+        ) {
+
+        Long currentUserId =
+                currentUserService.getCurrentUserId();
+
         Booking booking = bookingService.cancelBooking(
-                bookingId);
+                bookingId,
+                currentUserId
+        );
 
         return toResponse(
                 booking,
-                "Hủy đơn thành công");
-    }
+                "Hủy đơn thành công"
+        );
+        }
 
     /**
      * Provider phân công nhân viên.
@@ -578,25 +632,32 @@ public class BookingController {
                 request.resolutionType());
     }
 
-    /**
-     * Khách chủ động hủy đơn trong thời gian chờ
-     * sau khi người thực hiện đã xác nhận đến nơi.
-     */
-    @PutMapping("/{bookingId}/arrival/customer-cancel")
-    public BookingResponseDTO customerCancelDuringWaiting(
-            @PathVariable Long bookingId) {
-        Long currentUserId = currentUserService
-                .getCurrentUserId();
+        // =========================================================
+        // API CŨ - KHÁCH HỦY SAU KHI NHÂN VIÊN BÁO ĐẾN
+        // =========================================================
+        //
+        // Chính sách mới:
+        // - PENDING: được hủy
+        // - CONFIRMED: được hủy
+        // - ON_THE_WAY: được hủy, trừ 5 điểm
+        // - ARRIVAL_CONFIRMING trở đi: không được hủy
+        //
+        // API này được giữ lại để frontend cũ nhận HTTP 409.
+        // Không gọi BookingArrivalService.
+        // Không thay đổi trạng thái Booking.
+        // Không trừ điểm uy tín.
+        // =========================================================
 
-        Booking booking = bookingArrivalService
-                .customerCancelDuringArrivalWaiting(
-                        bookingId,
-                        currentUserId);
+        @PutMapping("/{bookingId}/arrival/customer-cancel")
+        public BookingResponseDTO customerCancelDuringWaiting(
+                @PathVariable Long bookingId
+        ) {
 
-        return toResponse(
-                booking,
-                "Hủy đơn thành công. "
-                        + "Điểm uy tín của bạn đã bị trừ 5 điểm.");
-    }
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Khách hàng không thể tự hủy đơn sau khi "
+                        + "người thực hiện đã báo đến nơi."
+        );
+        }
 
 }

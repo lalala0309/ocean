@@ -22,7 +22,7 @@ import com.provider_service.entity.ProviderProfile;
 import com.provider_service.entity.ProviderWorkingHour;
 import com.provider_service.repository.ProviderProfileRepository;
 import com.provider_service.repository.ProviderWorkingHourRepository;
-
+import com.provider_service.dto.AvailableSlotsResponseDTO;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -298,6 +298,87 @@ public class ProviderWorkingHourService {
         return !start.isBefore(openTime)
                 && !end.isAfter(closeTime);
     }
+
+    
+        @Transactional
+        public AvailableSlotsResponseDTO getAvailableSlots(
+                Long userId,
+                LocalDate date,
+                Integer durationMinutes
+        ) {
+        if (date == null || durationMinutes == null || durationMinutes <= 0) {
+                throw new IllegalArgumentException(
+                        "Ngày hoặc thời lượng không hợp lệ"
+                );
+        }
+
+        ProviderProfile provider = getOrganizationProvider(userId);
+
+        List<String> availableSlots = new ArrayList<>();
+
+        LocalDateTime now = LocalDateTime.now(
+                ZoneId.of("Asia/Ho_Chi_Minh")
+        );
+
+        if (date.isBefore(now.toLocalDate())
+                || !"ACTIVE".equalsIgnoreCase(provider.getStatus())
+                || !Boolean.TRUE.equals(provider.getIsOpen())) {
+
+                return new AvailableSlotsResponseDTO(
+                        date, durationMinutes, availableSlots
+                );
+        }
+
+        ensureDefaultWorkingHours(provider);
+
+        ProviderWorkingHour workingHour =
+                providerWorkingHourRepository
+                        .findByProvider_ProfileIdAndDayOfWeek(
+                                provider.getProfileId(),
+                                date.getDayOfWeek().getValue()
+                        )
+                        .orElse(null);
+
+        if (workingHour == null
+                || Boolean.TRUE.equals(workingHour.getIsClosed())
+                || workingHour.getOpenTime() == null
+                || workingHour.getCloseTime() == null) {
+
+                return new AvailableSlotsResponseDTO(
+                        date, durationMinutes, availableSlots
+                );
+        }
+
+        LocalTime openTime = workingHour.getOpenTime();
+        LocalTime closeTime = workingHour.getCloseTime();
+
+        for (int minute = 8 * 60; minute <= 23 * 60; minute += 30) {
+
+                LocalTime startTime = LocalTime.of(
+                        minute / 60,
+                        minute % 60
+                );
+
+                LocalDateTime start = date.atTime(startTime);
+                LocalDateTime end = start.plusMinutes(durationMinutes);
+
+                if (!start.isAfter(now)
+                        || !end.toLocalDate().equals(date)
+                        || startTime.isBefore(openTime)
+                        || end.toLocalTime().isAfter(closeTime)) {
+                continue;
+                }
+
+                availableSlots.add(startTime.toString());
+        }
+
+        return new AvailableSlotsResponseDTO(
+                date,
+                durationMinutes,
+                availableSlots
+        );
+        }
+
 
     /**
      * Đảm bảo provider luôn có đủ lịch 7 ngày.

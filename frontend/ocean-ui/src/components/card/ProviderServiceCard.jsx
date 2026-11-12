@@ -1,210 +1,205 @@
-import {
-    CalendarCheck,
-    Heart,
-    Percent,
-    Star,
-} from "lucide-react";
+
+import { Star, Store } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-export default function ProviderServiceCard({
-    item,
-    isFavorite = false,
-    onToggleFavorite,
-}) {
+export default function ProviderServiceCard({ provider }) {
     const navigate = useNavigate();
-    const serviceId = item?.serviceId ?? item?.id;
+
+    const [imageFailed, setImageFailed] = useState(false);
+
+    // ==========================================
+    // THÔNG TIN NHÀ CUNG CẤP
+    // ==========================================
+    const profileId =
+        provider?.profileId ??
+        provider?.providerId;
+
+    const name =
+        provider?.shopName ||
+        provider?.name ||
+        "Nhà cung cấp";
+
+    const avatar =
+        provider?.avatarUrl ||
+        provider?.avatar ||
+        "";
+
+    const rating = Number(provider?.ratingAvg ?? 0);
+
+    const ratingCount = Number(
+        provider?.ratingCount ?? 0
+    );
+
+    const currentOpen =
+        provider?.currentOpen ??
+        provider?.isOpen;
 
     const isSuspended =
-        item?.providerAccountStatus === "SUSPENDED" ||
-        item?.providerStatus === "SUSPENDED" ||
-        item?.isOpen === false;
+        provider?.accountStatus === "SUSPENDED" ||
+        provider?.providerAccountStatus === "SUSPENDED";
 
-    const [liked, setLiked] = useState(isFavorite);
-    const [favoriteLoading, setFavoriteLoading] = useState(false);
-
+    // Reset avatar khi chuyển provider
     useEffect(() => {
-        setLiked(isFavorite);
-    }, [isFavorite]);
+        setImageFailed(false);
+    }, [avatar]);
 
-    const getServicePath = () => {
-        if (!serviceId || item?.isMock) {
-            return null;
-        }
+    // ==========================================
+    // ĐIỀU HƯỚNG CỬA HÀNG
+    // ==========================================
+    const handleOpenProvider = () => {
+        if (profileId == null) return;
 
-        if (item?.providerProfileId) {
-            return `/user/service/${serviceId}`;
-        }
-
-        return `/user/service/${serviceId}`;
+        navigate(
+            `/user/provider-store/${profileId}`
+        );
     };
 
-    const handleOpenService = () => {
-        const path = getServicePath();
-
-        if (path) {
-            navigate(path);
-        }
-    };
-
-    const handleFavorite = async (event) => {
-        event.stopPropagation();
-
-        if (!serviceId || item?.isMock || favoriteLoading) {
-            return;
-        }
-
-        const previousLiked = liked;
-        setLiked(!previousLiked);
-        setFavoriteLoading(true);
-
-        try {
-            await onToggleFavorite?.(serviceId, !previousLiked);
-        } catch (error) {
-            setLiked(previousLiked);
-            console.error("FAVORITE ERROR:", error);
-        } finally {
-            setFavoriteLoading(false);
-        }
-    };
-
-    const handleBookNow = (event) => {
-        event.stopPropagation();
-
-        if (isSuspended) {
-            return;
-        }
-
-        handleOpenService();
-    };
-
-    const formatDiscount = () => {
-        if (item?.discountType === "PERCENT") {
-            return `-${item?.discountPercent ?? 0}%`;
-        }
-
-        return `-${Number(item?.discountValue ?? 0).toLocaleString("vi-VN")}đ`;
-    };
-
+    // ==========================================
+    // GIAO DIỆN
+    // ==========================================
     return (
-        <article
-            onClick={handleOpenService}
-            className={`group relative flex w-full flex-col overflow-hidden rounded-md border border-sky/30 bg-white shadow-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-md ${item?.isMock ? "cursor-default" : "cursor-pointer"
-                }`}
+        <button
+            type="button"
+            onClick={handleOpenProvider}
+            disabled={profileId == null}
+            className="
+                group flex w-full min-w-0
+                items-center gap-3
+                rounded-xl
+                border border-[#DDE5EC]
+                bg-white
+                px-3.5 py-3
+                text-left shadow-sm
+                transition-all duration-300
+                hover:-translate-y-0.5
+                hover:border-[#587C8D]/40
+                hover:shadow-[0_6px_18px_rgba(47,65,109,0.10)]
+                disabled:cursor-default
+            "
         >
-            {item?.isDiscount && (
-                <div className="absolute right-0 top-0 z-10 flex items-center gap-0.5 rounded-bl-xl bg-red-500 px-2 py-1 text-[11px] font-bold text-white shadow-sm">
-                    <Percent size={10} />
-                    <span>{formatDiscount()}</span>
-                </div>
-            )}
-
-            <div className="relative h-32 w-full overflow-hidden bg-sky/20 sm:h-40">
-                <img
-                    src={item?.image || item?.imageUrl || "/images/default-service.png"}
-                    alt={item?.title || item?.name || "Dịch vụ"}
-                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                />
-
-                {(item?.categoryName || item?.badge) && (
-                    <div className="absolute bottom-2 left-2 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-1">
-                        {item?.categoryName && (
-                            <span
-                                className="max-w-full truncate rounded-md bg-white/90 px-2 py-0.5 text-[10px] font-bold text-navy shadow-sm backdrop-blur-sm"
-                                title={item.categoryName}
-                            >
-                                {item.categoryName}
-                            </span>
-                        )}
-
-                        {item?.badge && item.badge !== item.categoryName && (
-                            <span className="rounded-md bg-navy/85 px-2 py-0.5 text-[10px] font-semibold text-beige backdrop-blur-sm">
-                                {item.badge}
-                            </span>
-                        )}
-                    </div>
-                )}
-
-                {isSuspended && (
-                    <div className="absolute inset-0 z-[5] flex items-center justify-center bg-black/45">
-                        <span className="rounded-md bg-white/90 px-2 py-1 text-[11px] font-bold text-red-600">
-                            Tạm ngừng hoạt động
-                        </span>
-                    </div>
+            {/* ==================================
+                AVATAR NHÀ CUNG CẤP
+            ================================== */}
+            <div
+                className="
+                    flex h-[64px] w-[64px]
+                    shrink-0 items-center
+                    justify-center
+                    overflow-hidden
+                    rounded-full
+                    border border-[#DDE5EC]
+                    bg-[#E9F4F3]
+                    text-[#587C8D]
+                "
+            >
+                {avatar && !imageFailed ? (
+                    <img
+                        src={avatar}
+                        alt={name}
+                        loading="lazy"
+                        className="
+                            h-full w-full
+                            object-cover
+                        "
+                        onError={() => {
+                            setImageFailed(true);
+                        }}
+                    />
+                ) : (
+                    <Store
+                        size={27}
+                        strokeWidth={1.7}
+                    />
                 )}
             </div>
 
-            <div className="flex min-h-[150px] flex-1 flex-col justify-between p-3">
-                <div>
-                    <h3 className="min-h-[34px] line-clamp-2 text-[13px] font-bold leading-tight text-navy transition-colors group-hover:text-teal">
-                        {item?.title || item?.name || "Dịch vụ"}
-                    </h3>
+            {/* ==================================
+                THÔNG TIN
+            ================================== */}
+            <div className="flex min-w-0 flex-1 flex-col items-start">
 
-                    <div className="mt-2 flex flex-wrap items-end gap-x-2 gap-y-1">
+                {/* Tên nhà cung cấp */}
+                <h3
+                    title={name}
+                    className="
+                        w-full truncate
+                        text-[13px]
+                        font-bold
+                        leading-5
+                        text-[#2F416D]
+                        transition-colors
+                        group-hover:text-[#587C8D]
+                    "
+                >
+                    {name}
+                </h3>
+
+                {/* ĐÁNH GIÁ NHÀ CUNG CẤP */}
+                <div className="mt-1 flex items-center gap-1 text-[11px]">
+                    <Star
+                        size={13}
+                        className="shrink-0 fill-amber-400 text-amber-400"
+                    />
+
+                    <span className="font-bold text-[#2F416D]">
+                        {Number.isFinite(rating)
+                            ? rating.toFixed(1)
+                            : "0.0"}
+                    </span>
+
+                    <span className="text-gray-500">
+                        ({Number.isFinite(ratingCount) ? ratingCount : 0} đánh giá)
+                    </span>
+                </div>
+
+                {/* Trạng thái hoạt động */}
+                <div className="mt-1.5">
+                    {isSuspended ? (
                         <span
-                            className={`text-sm font-extrabold ${item?.isDiscount ? "text-red-500" : "text-teal"
-                                }`}
+                            className="
+                                inline-flex items-center
+                                gap-1.5 rounded-full
+                                bg-red-50
+                                px-2.5 py-1
+                                text-[10px]
+                                font-semibold text-red-600
+                            "
                         >
-                            {item?.price || "Liên hệ"}
+                            <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                            Tạm ngừng
                         </span>
-
-                        {item?.isDiscount && item?.oldPrice && (
-                            <span className="text-[11px] text-gray-400 line-through">
-                                {item.oldPrice}
-                            </span>
-                        )}
-                    </div>
-                </div>
-
-                <div className="">
-                    <div className="flex flex-wrap items-center gap-1 text-[11px] text-navy/70">
-                        <div className="flex items-center text-amber-500">
-                            <Star size={11} className="fill-amber-500 stroke-amber-500" />
-                            <span className="ml-0.5 font-bold">
-                                {Number(item?.rating ?? 0).toFixed(1)}
-                            </span>
-                        </div>
-
-                        <span>
-                            ({item?.reviewCount ?? item?.ratingCount ?? 0} đánh giá)
+                    ) : currentOpen === true ? (
+                        <span
+                            className="
+                                inline-flex items-center
+                                gap-1.5 rounded-full
+                                bg-emerald-50
+                                px-2.5 py-1
+                                text-[10px]
+                                font-semibold text-emerald-700
+                            "
+                        >
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Đang mở
                         </span>
-                        <span>•</span>
-                        <span>Đã đặt {item?.bookingCount ?? 0}</span>
-                    </div>
-
-                    <div className="flex items-center gap-2 border-t border-sky/10 pt-2">
-                        <button
-                            type="button"
-                            onClick={handleFavorite}
-                            disabled={item?.isMock || favoriteLoading}
-                            className="flex h-9 w-10 items-center justify-center rounded-lg border border-sky/30 bg-white transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
-                            title={liked ? "Bỏ yêu thích" : "Yêu thích"}
+                    ) : currentOpen === false ? (
+                        <span
+                            className="
+                                inline-flex items-center
+                                gap-1.5 rounded-full
+                                bg-gray-100
+                                px-2.5 py-1
+                                text-[10px]
+                                font-semibold text-gray-500
+                            "
                         >
-                            <Heart
-                                size={16}
-                                className={
-                                    liked
-                                        ? "fill-red-500 stroke-red-500 text-red-500"
-                                        : "text-gray-500 transition-colors hover:text-red-500"
-                                }
-                            />
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={handleBookNow}
-                            disabled={isSuspended || item?.isMock}
-                            className={`flex h-9 flex-1 items-center justify-center gap-1 rounded-lg px-3 text-[11px] font-bold text-white shadow-sm transition-all sm:text-xs ${isSuspended || item?.isMock
-                                ? "cursor-not-allowed bg-gray-400 opacity-70"
-                                : "bg-teal hover:bg-teal-hover hover:shadow"
-                                }`}
-                        >
-                            <CalendarCheck size={14} />
-                            <span>{isSuspended ? "Tạm ngừng" : "Đặt ngay"}</span>
-                        </button>
-                    </div>
+                            <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
+                            Đã đóng
+                        </span>
+                    ) : null}
                 </div>
             </div>
-        </article>
+        </button>
     );
 }

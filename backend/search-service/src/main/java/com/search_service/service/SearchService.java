@@ -1,17 +1,21 @@
 package com.search_service.service;
 
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.Comparator;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -19,7 +23,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
+import feign.FeignException;
 import com.search_service.client.ProviderClient;
 import com.search_service.client.RecommendationClient;
 import com.search_service.client.ServiceClient;
@@ -65,116 +72,211 @@ public class SearchService {
      */
     public Page<SearchResultDTO> searchFull(SearchRequestDTO request, Long userId) {
 
-        List<ServiceResponseDTO> services;
-        Map<Long, ProviderProfileResponseDTO> providerMap;
-        Map<Long, ProviderSearchItemDTO> providerSearchItemMap = Collections.emptyMap();
 
-        boolean hasKeyword = StringUtils.hasText(request.getKeyword());
-        boolean hasCategory = request.getAdminCategoryId() != null;
-        boolean hasProviders = request.getProviderIds() != null
+        List<ServiceResponseDTO> services;
+
+        Map<Long, ProviderProfileResponseDTO> providerMap;
+
+        Map<Long, ProviderSearchItemDTO> providerSearchItemMap =
+                Collections.emptyMap();
+
+        boolean hasKeyword =
+                StringUtils.hasText(request.getKeyword());
+
+        boolean hasCategory =
+                request.getAdminCategoryId() != null;
+
+        boolean hasProviders =
+                request.getProviderIds() != null
                 && !request.getProviderIds().isEmpty();
 
-        boolean hasLocation = StringUtils.hasText(request.getProvinceCode())
+        boolean hasLocation =
+                StringUtils.hasText(request.getProvinceCode())
                 || StringUtils.hasText(request.getCommuneCode());
 
-        List<Long> targetProviderIds = new ArrayList<>();
+        boolean hasProviderFilter =
+                hasCategory || hasProviders || hasLocation;
 
-        // 1. Lọc provider theo danh mục
+        // null: chưa có điều kiện lọc provider.
+        // Set rỗng: đã lọc nhưng không tìm thấy provider nào.
+        Set<Long> targetProviderIds = null;
+
+        // =====================================================
+        // 1. LỌC THEO DANH MỤC
+        // =====================================================
+
         if (hasCategory) {
-            List<ProviderProfileResponseDTO> categoryProviders = providerClient
-                    .getProvidersByCategory(request.getAdminCategoryId());
 
-            targetProviderIds = categoryProviders.stream()
-                    .map(ProviderProfileResponseDTO::getProfileId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .collect(Collectors.toList());
+        List<ProviderProfileResponseDTO> categoryProviders =
+                providerClient.getProvidersByCategory(
+                        request.getAdminCategoryId()
+                );
+
+        Set<Long> categoryProviderIds =
+                categoryProviders.stream()
+                        .map(ProviderProfileResponseDTO::getProfileId)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+
+        targetProviderIds = categoryProviderIds;
         }
 
-        // 2. Lọc provider theo providerIds từ request
+        // =====================================================
+        // 2. LỌC THEO PROVIDER IDS
+        // =====================================================
+
         if (hasProviders) {
-            List<Long> requestProviderIds = request.getProviderIds();
 
-            if (targetProviderIds.isEmpty()) {
-                targetProviderIds = new ArrayList<>(requestProviderIds);
-            } else {
-                targetProviderIds = targetProviderIds.stream()
-                        .filter(requestProviderIds::contains)
-                        .collect(Collectors.toList());
-            }
+        Set<Long> requestedProviderIds =
+                request.getProviderIds()
+                        .stream()
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+
+        if (targetProviderIds == null) {
+                targetProviderIds = requestedProviderIds;
+        } else {
+                targetProviderIds.retainAll(requestedProviderIds);
+        }
         }
 
-        // 3. Lọc provider theo địa chỉ
+
+        // =====================================================
+        // 3. LỌC THEO KHU VỰC HOẠT ĐỘNG CỦA PROVIDER
+        // =====================================================
+
         if (hasLocation) {
-            List<ProviderSearchItemDTO> locationProviders = providerClient.searchProvidersByLocation(
-                    request.getProvinceCode(),
-                    request.getCommuneCode());
 
-            List<Long> locationProviderIds = locationProviders.stream()
-                    .map(ProviderSearchItemDTO::getProfileId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .toList();
+        String provinceCode =
+                StringUtils.hasText(request.getProvinceCode())
+                        ? request.getProvinceCode().trim()
+                        : null;
 
-            if (targetProviderIds.isEmpty()) {
-                targetProviderIds = new ArrayList<>(locationProviderIds);
-            } else {
-                targetProviderIds = targetProviderIds.stream()
-                        .filter(locationProviderIds::contains)
-                        .collect(Collectors.toList());
-            }
+        String communeCode =
+                StringUtils.hasText(request.getCommuneCode())
+                        ? request.getCommuneCode().trim()
+                        : null;
+
+        // Không chấp nhận phường/xã khi chưa chọn tỉnh.
+        if (provinceCode == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Vui lòng chọn tỉnh/thành phố trước"
+                );
         }
 
-        // 4. Lấy services
-        if (!targetProviderIds.isEmpty()) {
+        List<Long> locationProviderIds;
 
-            List<ServiceCategoryProviderDTO> providerCategories = serviceClient.getCategoriesByProviderIds(
-                    targetProviderIds);
+        try {
+                locationProviderIds =
+                        providerClient.getProviderIdsByServiceArea(
+                                provinceCode,
+                                communeCode
+                        );
 
-            List<Long> categoryIds = providerCategories.stream()
-                    .map(ServiceCategoryProviderDTO::getCategoryId)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .collect(Collectors.toList());
+        } catch (FeignException.BadRequest e) {
 
-            if (categoryIds.isEmpty()) {
-                services = Collections.emptyList();
-            } else {
-                services = serviceClient.getServicesByCategoryIds(
-                        categoryIds);
-            }
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Khu vực tìm kiếm không hợp lệ"
+                );
 
-            if (hasKeyword) {
-                String key = request.getKeyword()
-                        .trim()
-                        .toLowerCase();
+        } catch (FeignException e) {
 
-                services = services.stream()
-                        .filter(service -> matchesKeyword(service, key))
-                        .collect(Collectors.toList());
-            }
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Không thể kiểm tra khu vực hoạt động của nhà cung cấp"
+                );
+        }
 
-        } else if (hasLocation || hasCategory || hasProviders) {
+        Set<Long> allowedLocationProviderIds =
+                locationProviderIds == null
+                        ? new java.util.HashSet<>()
+                        : locationProviderIds.stream()
+                                .filter(Objects::nonNull)
+                                .collect(Collectors.toSet());
 
-            /*
-             * Có filter nhưng không tìm thấy provider phù hợp.
-             */
-            services = Collections.emptyList();
+        // Kết hợp điều kiện khu vực với các điều kiện
+        // danh mục và providerIds đã được áp dụng trước đó.
+        if (targetProviderIds == null) {
+
+                targetProviderIds = allowedLocationProviderIds;
 
         } else {
 
-            /*
-             * Không có filter provider/location/category.
-             * Gọi service-service để lấy theo keyword
-             * hoặc lấy toàn bộ nếu keyword null.
-             */
-            services = serviceClient.searchServices(
-                    new ServiceClient.SearchKeywordRequest(
-                            hasKeyword
-                                    ? request.getKeyword()
-                                    : null,
-                            null));
+                targetProviderIds.retainAll(
+                        allowedLocationProviderIds
+                );
         }
+        }
+
+
+        // =====================================================
+        // 4. LẤY DANH SÁCH DỊCH VỤ
+        // =====================================================
+
+        if (hasProviderFilter) {
+
+        if (targetProviderIds == null
+                || targetProviderIds.isEmpty()) {
+
+                services = Collections.emptyList();
+
+        } else {
+
+                // Chỉ lấy danh mục của provider đã lọc.
+                List<ServiceCategoryProviderDTO> providerCategories =
+                        serviceClient.getCategoriesByProviderIds(
+                                new ArrayList<>(targetProviderIds)
+                        );
+
+                List<Long> categoryIds =
+                        providerCategories.stream()
+                                .map(ServiceCategoryProviderDTO::getCategoryId)
+                                .filter(Objects::nonNull)
+                                .distinct()
+                                .toList();
+
+                if (categoryIds.isEmpty()) {
+
+                services = Collections.emptyList();
+
+                } else {
+
+                List<ServiceResponseDTO> candidateServices =
+                        serviceClient.getServicesByCategoryIds(
+                                categoryIds
+                        );
+
+                // QUAN TRỌNG:
+                // Category có thể được nhiều provider sử dụng.
+                // Phải kiểm tra lại providerId của từng service.
+                Set<Long> allowedProviderIds = targetProviderIds;
+
+                services = candidateServices.stream()
+                        .filter(service ->
+                                service.getProviderId() != null
+                                && allowedProviderIds.contains(
+                                        service.getProviderId()
+                                )
+                        )
+                        .collect(Collectors.toList());
+
+                }
+        }
+
+        } else {
+
+
+                services = serviceClient.searchServices(
+                        new ServiceClient.SearchKeywordRequest(
+                                null,
+                                null
+                        )
+                );
+
+        }
+
 
         services = services.stream()
                 .filter(service -> Boolean.TRUE.equals(
@@ -243,6 +345,122 @@ public class SearchService {
 
                 .filter(Objects::nonNull)
                 .collect(Collectors.toList());
+                if (hasKeyword) {
+                results = results.stream()
+                        .filter(result ->
+                                matchesFullSearch(
+                                        result,
+                                        request.getKeyword()
+                                )
+                        )
+                        .collect(Collectors.toList());
+                }
+
+        
+        // =====================================================
+        // 8. LỌC THEO GIÁ VÀ ƯU ĐÃI
+        // =====================================================
+
+        BigDecimal requestedMinPrice = request.getMinPrice();
+        BigDecimal requestedMaxPrice = request.getMaxPrice();
+
+        if ((requestedMinPrice != null
+                && requestedMinPrice.signum() < 0)
+                || (requestedMaxPrice != null
+                && requestedMaxPrice.signum() < 0)
+                || (requestedMinPrice != null
+                && requestedMaxPrice != null
+                && requestedMinPrice.compareTo(requestedMaxPrice) > 0)) {
+
+        throw new org.springframework.web.server
+                .ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST,
+                        "Khoảng giá không hợp lệ"
+                );
+        }
+
+        // Lọc theo giá thực tế sau giảm
+        if (requestedMinPrice != null || requestedMaxPrice != null) {
+
+        results = results.stream()
+                .filter(result -> {
+
+                        BigDecimal price = getEffectiveSearchPrice(result);
+
+                        if (price == null) {
+                        return false;
+                        }
+
+                        if (requestedMinPrice != null
+                                && price.compareTo(requestedMinPrice) < 0) {
+                        return false;
+                        }
+
+                        if (requestedMaxPrice != null
+                                && price.compareTo(requestedMaxPrice) > 0) {
+                        return false;
+                        }
+
+                        return true;
+                })
+                .collect(Collectors.toList());
+        }
+
+        // Chỉ lấy dịch vụ đang có ưu đãi
+        if (Boolean.TRUE.equals(request.getHasDiscount())) {
+
+        results = results.stream()
+                .filter(result ->
+                        Boolean.TRUE.equals(result.getHasDiscount())
+                )
+                .collect(Collectors.toList());
+        }
+
+        // =====================================================
+        // 9. SẮP XẾP KẾT QUẢ
+        // =====================================================
+
+        String sortBy = request.getSortBy() == null
+                ? "RELEVANCE"
+                : request.getSortBy().trim().toUpperCase(Locale.ROOT);
+
+        switch (sortBy) {
+
+        case "POPULAR":
+                results.sort(
+                        Comparator.comparingLong(
+                                (SearchResultDTO result) ->
+                                        result.getBookingCount() != null
+                                                ? result.getBookingCount()
+                                                : 0L
+                        ).reversed()
+                );
+                break;
+
+        case "PRICE_ASC":
+                results.sort((a, b) ->
+                        compareSearchPrices(a, b, false)
+                );
+                break;
+
+        case "PRICE_DESC":
+                results.sort((a, b) ->
+                        compareSearchPrices(a, b, true)
+                );
+                break;
+
+        case "RELEVANCE":
+                // Giữ nguyên thứ tự tìm kiếm hiện tại.
+                break;
+
+        default:
+                throw new org.springframework.web.server
+                        .ResponseStatusException(
+                                org.springframework.http.HttpStatus.BAD_REQUEST,
+                                "Kiểu sắp xếp không hợp lệ"
+                        );
+        }
+
         boolean shouldSaveHistory = userId != null
                 && request.getPage() == 0
                 && (StringUtils.hasText(request.getKeyword())
@@ -272,6 +490,56 @@ public class SearchService {
 
         return new PageImpl<>(results.subList(fromIdx, toIdx), PageRequest.of(page, size), total);
     }
+
+    
+        // =====================================================
+        // GIÁ HIỂN THỊ DÙNG ĐỂ LỌC VÀ SẮP XẾP
+        // =====================================================
+        private BigDecimal getEffectiveSearchPrice(
+                SearchResultDTO result) {
+
+        if (Boolean.TRUE.equals(result.getHasDiscount())
+                && result.getDiscountedMinPrice() != null) {
+
+                return result.getDiscountedMinPrice();
+        }
+
+        if (result.getOriginalMinPrice() != null) {
+                return result.getOriginalMinPrice();
+        }
+
+        return result.getMinPrice();
+        }
+
+        // =====================================================
+        // SO SÁNH GIÁ
+        // Dịch vụ chưa có giá luôn nằm cuối danh sách.
+        // =====================================================
+        private int compareSearchPrices(
+                SearchResultDTO a,
+                SearchResultDTO b,
+                boolean descending) {
+
+        BigDecimal priceA = getEffectiveSearchPrice(a);
+        BigDecimal priceB = getEffectiveSearchPrice(b);
+
+        if (priceA == null && priceB == null) {
+                return 0;
+        }
+
+        if (priceA == null) {
+                return 1;
+        }
+
+        if (priceB == null) {
+                return -1;
+        }
+
+        return descending
+                ? priceB.compareTo(priceA)
+                : priceA.compareTo(priceB);
+        }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /**
@@ -287,12 +555,6 @@ public class SearchService {
                         .keyword(history.getKeyword())
                         .build())
                 .toList();
-    }
-
-    private boolean matchesKeyword(ServiceResponseDTO s, String key) {
-        return (s.getName() != null && s.getName().toLowerCase().contains(key))
-                || (s.getShortDescription() != null && s.getShortDescription().toLowerCase().contains(key))
-                || (s.getDescription() != null && s.getDescription().toLowerCase().contains(key));
     }
 
     /**
@@ -556,28 +818,64 @@ public class SearchService {
         }
     }
 
-    private boolean shouldSkipDuplicateHistory(Long userId, String fingerprint) {
-        if (userId == null || !StringUtils.hasText(fingerprint)) {
-            return false;
+
+        private boolean shouldSkipDuplicateHistory(
+                Long userId,
+                String fingerprint) {
+
+        if (userId == null
+                || !StringUtils.hasText(fingerprint)) {
+                return false;
         }
 
-        LocalDateTime cutoff = LocalDateTime.now().minusSeconds(20);
+        LocalDateTime cutoff =
+                LocalDateTime.now().minusSeconds(20);
 
         return searchHistoryRepository
                 .findTop20ByUserIdOrderBySearchedAtDesc(userId)
                 .stream()
-                .filter(history -> history.getSearchedAt() != null)
-                .filter(history -> !history.getSearchedAt().isBefore(cutoff))
-                .anyMatch(history -> Objects.equals(
-                        buildHistoryFingerprint(
-                                normalizeKeyword(history.getKeyword()),
-                                history.getCategory(),
-                                null,
-                                null,
-                                null,
-                                history.getRadiusKm()),
-                        fingerprint));
-    }
+                .filter(history ->
+                        history.getSearchedAt() != null
+                )
+                .filter(history ->
+                        !history.getSearchedAt()
+                                .isBefore(cutoff)
+                )
+                .anyMatch(history -> {
+
+                        List<SearchHistoryFilter> filters =
+                                searchHistoryFilterRepository
+                                        .findBySearchId(
+                                                history.getHistoryId()
+                                        );
+
+                        Map<String, String> filterMap =
+                                filters.stream()
+                                        .collect(Collectors.toMap(
+                                                SearchHistoryFilter::getFilterKey,
+                                                SearchHistoryFilter::getFilterValue,
+                                                (first, second) -> second
+                                        ));
+
+                        String savedFingerprint =
+                                buildHistoryFingerprint(
+                                        normalizeKeyword(
+                                                history.getKeyword()
+                                        ),
+                                        history.getCategory(),
+                                        filterMap.get("provinceCode"),
+                                        filterMap.get("communeCode"),
+                                        filterMap.get("priceRange"),
+                                        history.getRadiusKm()
+                                );
+
+                        return Objects.equals(
+                                savedFingerprint,
+                                fingerprint
+                        );
+                });
+        }
+
 
     private String buildHistoryFingerprint(
             String keyword,
@@ -759,4 +1057,237 @@ public class SearchService {
                     exception.getMessage());
         }
     }
+
+    
+public List<String> getSearchSuggestions(String keyword) {
+
+    String normalized = normalizeSearchText(keyword);
+
+    if (normalized.length() < 2) {
+        return Collections.emptyList();
+    }
+
+    // Gợi ý là thao tác đọc:
+    // không ghi lịch sử và không gửi interaction.
+    List<ServiceResponseDTO> services =
+            serviceClient.searchServices(
+                    new ServiceClient.SearchKeywordRequest(
+                            null,
+                            null
+                    )
+            );
+
+    if (services == null || services.isEmpty()) {
+        return Collections.emptyList();
+    }
+
+    services = services.stream()
+            .filter(service ->
+                    Boolean.TRUE.equals(service.getIsActive())
+            )
+            .toList();
+
+    // Lấy thông tin nhà cung cấp phục vụ gợi ý.
+    List<Long> providerIds = services.stream()
+            .map(ServiceResponseDTO::getProviderId)
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+
+    Map<Long, ProviderProfileResponseDTO> providers =
+            Collections.emptyMap();
+
+    if (!providerIds.isEmpty()) {
+        providers = providerClient
+                .getProvidersByIds(providerIds)
+                .stream()
+                .filter(provider ->
+                        provider.getProfileId() != null
+                )
+                .collect(Collectors.toMap(
+                        ProviderProfileResponseDTO::getProfileId,
+                        Function.identity(),
+                        (first, second) -> first
+                ));
+    }
+
+    // Key: tên đã chuẩn hóa.
+    // Value: gợi ý cùng điểm ưu tiên.
+    Map<String, SearchSuggestionItem> suggestions =
+            new LinkedHashMap<>();
+
+    for (ServiceResponseDTO service : services) {
+
+        // Ưu tiên tên dịch vụ.
+        addSearchSuggestion(
+                suggestions,
+                service.getName(),
+                normalized,
+                0
+        );
+
+        // Tiếp theo là danh mục dịch vụ.
+        addSearchSuggestion(
+                suggestions,
+                service.getCategoryName(),
+                normalized,
+                1
+        );
+
+        // Tiếp theo là tên nhà cung cấp.
+        ProviderProfileResponseDTO provider =
+                providers.get(service.getProviderId());
+
+        if (provider != null) {
+            addSearchSuggestion(
+                    suggestions,
+                    provider.getShopName(),
+                    normalized,
+                    2
+            );
+        }
+    }
+
+    return suggestions.values()
+            .stream()
+            .sorted(
+                    Comparator
+                            .comparingInt(
+                                    SearchSuggestionItem::score
+                            )
+                            .thenComparing(
+                                    SearchSuggestionItem::name,
+                                    String.CASE_INSENSITIVE_ORDER
+                            )
+            )
+            .limit(8)
+            .map(SearchSuggestionItem::name)
+            .toList();
+}
+
+        private record SearchSuggestionItem(
+                String name,
+                int score
+        ) {
+        }
+
+        private void addSearchSuggestion(
+                Map<String, SearchSuggestionItem> suggestions,
+                String value,
+                String keyword,
+                int sourcePriority
+        ) {
+
+        if (!StringUtils.hasText(value)) {
+                return;
+        }
+
+        String normalizedValue =
+                normalizeSearchText(value);
+
+        if (!matchesSearchTokens(normalizedValue, keyword)) {
+                return;
+        }
+
+        int matchPriority;
+
+        if (normalizedValue.equals(keyword)) {
+                matchPriority = 0;
+        } else if (normalizedValue.startsWith(keyword)) {
+                matchPriority = 1;
+        } else {
+                matchPriority = 2;
+        }
+
+        int score = sourcePriority * 10 + matchPriority;
+
+        SearchSuggestionItem existing =
+                suggestions.get(normalizedValue);
+
+        if (existing == null || score < existing.score()) {
+                suggestions.put(
+                        normalizedValue,
+                        new SearchSuggestionItem(
+                                value.trim(),
+                                score
+                        )
+                );
+        }
+        }
+
+        private String normalizeSearchText(String text) {
+
+        if (!StringUtils.hasText(text)) {
+                return "";
+        }
+
+        String normalized = Normalizer.normalize(
+                text.trim().toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD
+        );
+
+        return normalized
+                .replaceAll("\\p{M}+", "")
+                .replace('đ', 'd')
+                .replaceAll("\\s+", " ")
+                .trim();
+        }
+
+        private boolean matchesSearchTokens(
+                String normalizedText,
+                String normalizedKeyword
+        ) {
+
+        if (normalizedKeyword.isEmpty()) {
+                return true;
+        }
+
+        for (String token : normalizedKeyword.split(" ")) {
+                if (!normalizedText.contains(token)) {
+                return false;
+                }
+        }
+
+        return true;
+        }
+
+
+
+        private boolean matchesFullSearch(
+                SearchResultDTO result,
+                String keyword
+        ) {
+        String normalizedKeyword =
+                normalizeSearchText(keyword);
+
+        if (normalizedKeyword.isEmpty()) {
+                return true;
+        }
+
+        // Chỉ tìm theo 3 nhóm thông tin.
+        String serviceName =
+                normalizeSearchText(result.getServiceName());
+
+        String categoryName =
+                normalizeSearchText(result.getAdminCategoryName());
+
+        String providerName =
+                normalizeSearchText(result.getProviderName());
+
+        return matchesSearchTokens(
+                        serviceName,
+                        normalizedKeyword
+                )
+                || matchesSearchTokens(
+                        categoryName,
+                        normalizedKeyword
+                )
+                || matchesSearchTokens(
+                        providerName,
+                        normalizedKeyword
+                );
+        }
+
+
+
 }

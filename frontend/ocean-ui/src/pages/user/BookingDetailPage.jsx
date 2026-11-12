@@ -10,6 +10,7 @@ import {
     ChevronUp,
     Clock,
     CreditCard,
+    Copy,
     FileText,
     ImageOff,
     MapPin,
@@ -25,14 +26,17 @@ import {
 } from "lucide-react";
 
 import {
+    memo,
     useCallback,
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from "react";
-
+import { createPortal } from "react-dom";
 import {
     useNavigate,
+    useLocation,
     useParams,
     useSearchParams,
 } from "react-router-dom";
@@ -46,8 +50,8 @@ import {
 import "leaflet/dist/leaflet.css";
 
 import L from "leaflet";
-
 import {
+    cancelBooking,
     customerCancelDuringWaiting,
     customerConfirmComplete,
     customerConfirmMet,
@@ -70,6 +74,7 @@ import {
 import BookingCallButton from "../../components/call/BookingCallButton";
 import BookingCallHistory from "../../components/call/BookingCallHistory";
 import CustomerTrackingMap from "../../components/map/CustomerTrackingMap";
+import PaymentQrModal from "../../components/payment/PaymentQrModal";
 
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
@@ -77,6 +82,9 @@ import ComplaintModal from "../../components/complaint/ComplaintModal";
 import ComplaintDetailModal from "../../components/complaint/ComplaintDetailModal";
 
 import { API_BASE_URL } from "../../api/apiClient";
+import {
+    getCustomerBookingPaymentNotifications,
+} from "../../api/CustomerNotificationApi";
 // ============================================================
 // CONSTANTS
 // ============================================================
@@ -85,6 +93,7 @@ const CARD_CLASS =
     "min-w-0 overflow-hidden rounded-[17px] border border-[#DCE5F1] bg-white shadow-[0_4px_18px_rgba(47,65,109,0.045)]";
 
 const PROGRESS_STEPS = [
+    { key: "PENDING", label: "Chờ xác nhận" },
     { key: "CONFIRMED", label: "Xác nhận" },
     { key: "ON_THE_WAY", label: "Đang đến" },
     { key: "ARRIVED", label: "Đã đến" },
@@ -136,11 +145,20 @@ const PAYMENT_LABELS = {
 const PAYMENT_STATUS_LABELS = {
     UNPAID: "Chưa thanh toán",
     PENDING: "Chờ thanh toán",
+    PENDING_PAYMENT: "Chờ thanh toán",
+    EXPIRED: "Đã hết hạn thanh toán",
     PAID: "Đã thanh toán",
     SUCCESS: "Đã thanh toán",
     FAILED: "Thanh toán thất bại",
     REFUNDED: "Đã hoàn tiền",
+    REFUND_PENDING: "Đang hoàn tiền",
 };
+
+const CUSTOMER_CANCELLABLE_STATUSES = [
+    "PENDING",
+    "CONFIRMED",
+    "ON_THE_WAY",
+];
 
 const TERMINAL_STATUSES = [
     "CANCELLED",
@@ -149,6 +167,7 @@ const TERMINAL_STATUSES = [
 ];
 
 const STEP_EVENTS = {
+    PENDING: ["BOOKING_CREATED"],
     CONFIRMED: ["BOOKING_CONFIRMED"],
     ON_THE_WAY: ["BOOKING_ON_THE_WAY"],
     ARRIVED: [
@@ -236,6 +255,150 @@ const formatVND = (value) => {
     return `${amount.toLocaleString("vi-VN")}đ`;
 };
 
+function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
+    const status = String(
+        booking?.status || ""
+    ).toUpperCase();
+
+    const type = String(
+        booking?.bookingType || "INSTANT"
+    ).toUpperCase();
+
+    // PENDING: luôn miễn phạt
+    if (status === "PENDING") {
+        return {
+            penalized: false,
+            unknown: false,
+            message:
+                "Đơn đang chờ nhà cung cấp xác nhận. Hủy đơn không bị trừ điểm uy tín.",
+        };
+    }
+
+    // ON_THE_WAY: luôn trừ 5 điểm
+    if (status === "ON_THE_WAY") {
+        return {
+            penalized: true,
+            unknown: false,
+            message:
+                "Người thực hiện đang di chuyển. Hủy đơn sẽ bị trừ 5 điểm uy tín.",
+        };
+    }
+
+    // SCHEDULED + CONFIRMED:
+    // Kiểm tra thời gian còn lại trước giờ hẹn
+    if (
+        status === "CONFIRMED" &&
+        type === "SCHEDULED"
+    ) {
+        const appointment = parseDate(
+            booking?.scheduledTime
+        );
+
+        if (!appointment) {
+            return {
+                penalized: false,
+                unknown: true,
+                message:
+                    "Không xác định được thời gian hẹn. Vui lòng tải lại thông tin trước khi hủy.",
+            };
+        }
+
+        const remainingMs =
+            appointment.getTime() - nowMs;
+
+        const fourHoursMs =
+            4 * 60 * 60 * 1000;
+
+        if (remainingMs <= fourHoursMs) {
+            return {
+                penalized: true,
+                unknown: false,
+                message:
+                    "Lịch hẹn còn từ 4 giờ trở xuống (hoặc đã qua giờ hẹn). Hủy đơn sẽ bị trừ 5 điểm uy tín.",
+            };
+        }
+
+        return {
+            penalized: false,
+            unknown: false,
+            message:
+                "Lịch hẹn còn trên 4 giờ. Hủy đơn không bị trừ điểm uy tín.",
+        };
+    }
+
+    // INSTANT + CONFIRMED: miễn phạt
+    return {
+        penalized: false,
+        unknown: false,
+        message:
+            "Hủy đơn này không bị trừ điểm uy tín.",
+    };
+}
+
+
+// ============================================================
+// PAYMENT DETAIL: use the configured Gateway directly.
+// Do not depend on an undeclared `api` variable in BookingApi.
+// ============================================================
+async function fetchBookingPaymentDetail(bookingId, token) {
+    const baseUrl = String(API_BASE_URL || "").replace(/\/$/, "");
+    const response = await fetch(
+        `${baseUrl}/api/bookings/${encodeURIComponent(bookingId)}/payment`,
+        {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+        }
+    );
+
+    if (!response.ok) {
+        let message = "Không thể tải trạng thái thanh toán.";
+        try {
+            const data = await response.json();
+            message = data?.message || data?.error || message;
+        } catch {
+            // The response is not JSON; keep a safe message.
+        }
+        const error = new Error(message);
+        error.status = response.status;
+        throw error;
+    }
+
+    return response.json();
+}
+
+// Read-only customer refund detail. Never initiate a refund from the browser.
+async function fetchBookingRefundDetail(bookingId, token) {
+    const baseUrl = String(API_BASE_URL || "").replace(/\/$/, "");
+    const response = await fetch(
+        `${baseUrl}/api/payment-refunds/booking/${encodeURIComponent(bookingId)}`,
+        {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
+        }
+    );
+    if (response.status === 404 || response.status === 204) return null;
+    if (!response.ok) {
+        throw new Error(`Không thể lấy thông tin hoàn tiền (HTTP ${response.status}).`);
+    }
+    const data = await response.json();
+    return data?.data ?? data;
+}
+
+const REFUND_STATUS_LABELS = {
+    PENDING: "Chờ hoàn tiền",
+    PROCESSING: "Đang hoàn tiền",
+    COMPLETED: "Hoàn tiền thành công",
+    REVIEW_REQUIRED: "Cần kiểm tra hoàn tiền",
+    FAILED: "Hoàn tiền chưa thành công",
+    WAITING_BANK_INFO: "Chờ thông tin nhận tiền",
+};
+
 // ============================================================
 // STATUS HISTORY HELPERS
 // ============================================================
@@ -307,24 +470,27 @@ const getBookingCreatedAt = (booking) => {
 
 const getProgressIndex = (status) => {
     switch (String(status || "").toUpperCase()) {
-        case "CONFIRMED":
-        case "ASSIGNED":
+        case "PENDING":
             return 0;
 
-        case "ON_THE_WAY":
+        case "CONFIRMED":
+        case "ASSIGNED":
             return 1;
+
+        case "ON_THE_WAY":
+            return 2;
 
         case "ARRIVAL_CONFIRMING":
         case "ARRIVED":
         case "START_WORK_CONFIRMING":
-            return 2;
+            return 3;
 
         case "IN_PROGRESS":
         case "COMPLETION_CONFIRMING":
-            return 3;
+            return 4;
 
         case "COMPLETED":
-            return 4;
+            return 5;
 
         default:
             return -1;
@@ -370,7 +536,7 @@ const getPaymentColor = (status) => {
         return "bg-emerald-50 text-emerald-700";
     }
 
-    if (status === "FAILED") {
+    if (["FAILED", "EXPIRED"].includes(status)) {
         return "bg-rose-50 text-rose-600";
     }
 
@@ -596,9 +762,9 @@ function BookingProgressTracker({
         <section className={`${CARD_CLASS} p-3.5`}>
             <div className="w-full">
                 <div className="relative min-w-0 pb-1 pt-1">
-                    <div className="absolute left-[10%] right-[10%] top-[17px] h-[2px] bg-[#DCE5F1]" />
+                    <div className="absolute left-[8.333%] right-[8.333%] top-[17px] h-[2px] bg-[#DCE5F1]" />
 
-                    <div className="relative z-10 grid grid-cols-5">
+                    <div className="relative z-10 grid grid-cols-6">
                         {PROGRESS_STEPS.map((step, index) => {
                             const reached = reachedSteps[index];
 
@@ -732,13 +898,6 @@ function BookingProgressTracker({
                     )}
                 </div>
             )}
-
-            {status === "PENDING" && (
-                <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2.5 text-center text-[10px] font-medium text-amber-700">
-                    Đơn đang chờ nhà cung cấp xác nhận.
-                </p>
-            )}
-
             {isTerminal && (
                 <div className="mt-4 flex items-start gap-2 rounded-lg border border-rose-100 bg-rose-50 p-3 text-[10px] leading-5 text-rose-700">
                     <AlertTriangle
@@ -762,46 +921,99 @@ function BookingProgressTracker({
 // ============================================================
 
 
+// ============================================================
+// UNIFIED TIMELINE: BOOKING STATUS + PAYMENT/REFUND NOTIFICATIONS
+// ============================================================
+
+const PAYMENT_EVENT_TITLES = {
+    PAYMENT_PENDING: "Chờ thanh toán",
+    PAYMENT_SUCCESS: "Thanh toán thành công",
+    PAYMENT_EXPIRED: "Hết hạn thanh toán",
+    REFUND_PENDING: "Đang xử lý hoàn tiền",
+    REFUND_COMPLETED: "Hoàn tiền thành công",
+    REFUND_FAILED: "Hoàn tiền không thành công",
+};
+
+function buildBookingTimelineEvents(history, paymentNotifications) {
+    const statusEvents = sortHistory(history).map((event, index) => ({
+        id: `booking-${event.id ?? event.logId ?? index}`,
+        source: "BOOKING",
+        title:
+            HISTORY_TITLES[event.eventType] ||
+            STATUS_LABELS[event.newStatus] ||
+            event.newStatus ||
+            "Cập nhật trạng thái đơn",
+        time: getHistoryChangedAt(event),
+        status: String(event.newStatus || "").toUpperCase(),
+        description: null,
+        notificationId: null,
+    }));
+
+    const paymentEvents = (Array.isArray(paymentNotifications)
+        ? paymentNotifications
+        : []
+    ).map((event, index) => {
+        const type = String(event.type || "").toUpperCase();
+        const metadata = event.metadata && typeof event.metadata === "object"
+            ? event.metadata
+            : {};
+        const amount = metadata.amount == null ? null : Number(metadata.amount);
+        const description = Number.isFinite(amount)
+            ? `${formatVND(amount)}${metadata.paymentMethod ? ` · ${metadata.paymentMethod}` : ""}`
+            : (event.content || null);
+
+        return {
+            id: `payment-${event.notificationId ?? index}`,
+            source: "PAYMENT",
+            type,
+            title: PAYMENT_EVENT_TITLES[type] || event.title || "Cập nhật thanh toán",
+            time: event.eventOccurredAt || event.createdAt,
+            status: type,
+            description,
+            notificationId: event.notificationId ?? null,
+        };
+    });
+
+    return [...statusEvents, ...paymentEvents].sort((a, b) => {
+        const ta = parseDate(a.time)?.getTime() ?? 0;
+        const tb = parseDate(b.time)?.getTime() ?? 0;
+        return tb - ta || String(b.id).localeCompare(String(a.id));
+    });
+}
+
 function BookingMovementHistory({
     history,
     bookingStatus,
+    paymentNotifications = [],
+    paymentLoading = false,
+    paymentError = "",
+    focusNotificationId = null,
     onOpenDetail,
+    onRetryPayment,
     showAll = false,
 }) {
-    const events = sortHistory(history);
-
-    const visibleEvents = showAll
-        ? events
-        : events.slice(0, 2);
-
-    const status = String(
-        bookingStatus || ""
-    ).toUpperCase();
+    const events = useMemo(
+        () => buildBookingTimelineEvents(history, paymentNotifications),
+        [history, paymentNotifications]
+    );
+    const visibleEvents = showAll ? events : events.slice(0, 2);
+    const status = String(bookingStatus || "").toUpperCase();
 
     return (
         <div className="w-full min-w-0">
-            {/* =====================================
-                HEADER
-            ===================================== */}
-
             <div className="mb-3.5 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                     <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#2F416D]">
                         <MapPinned size={15} />
                     </div>
-
                     <h3 className="text-[13px] font-extrabold leading-5 text-[#23365C]">
-                        {showAll
-                            ? "Lịch sử trạng thái"
-                            : "Thông tin di chuyển"}
+                        {showAll ? "Lịch sử đơn hàng" : "Hoạt động gần đây"}
                     </h3>
                 </div>
-
                 {!showAll && (
                     <button
                         type="button"
                         onClick={onOpenDetail}
-                        aria-label="Xem lịch sử trạng thái chi tiết"
                         className="inline-flex h-7 shrink-0 items-center justify-center rounded-lg px-2 text-[10px] font-semibold text-blue-600 transition hover:bg-blue-50"
                     >
                         Chi tiết
@@ -809,9 +1021,21 @@ function BookingMovementHistory({
                 )}
             </div>
 
-            {/* =====================================
-                TIMELINE
-            ===================================== */}
+            {paymentLoading && (
+                <p className="mb-2 text-[10px] text-[#8292AB]">
+                    Đang cập nhật lịch sử thanh toán...
+                </p>
+            )}
+            {paymentError && (
+                <div className="mb-3 text-[10px] text-rose-600">
+                    {paymentError}{" "}
+                    {onRetryPayment && (
+                        <button type="button" onClick={onRetryPayment} className="font-bold underline">
+                            Thử lại
+                        </button>
+                    )}
+                </div>
+            )}
 
             <div className="relative">
                 {visibleEvents.length === 0 ? (
@@ -821,117 +1045,61 @@ function BookingMovementHistory({
                 ) : (
                     visibleEvents.map((event, index) => {
                         const latest = index === 0;
-
-                        const eventStatus = String(
-                            event.newStatus || ""
-                        ).toUpperCase();
-
-                        const terminal =
-                            TERMINAL_STATUSES.includes(
-                                eventStatus
-                            );
-
-                        const completed =
-                            eventStatus === "COMPLETED";
-
-                        const changedAt =
-                            getHistoryChangedAt(event);
-
-                        const title =
-                            HISTORY_TITLES[event.eventType] ||
-                            STATUS_LABELS[event.newStatus] ||
-                            event.newStatus ||
-                            "Cập nhật trạng thái";
-
-                        const isLast =
-                            index === visibleEvents.length - 1;
+                        const terminal = TERMINAL_STATUSES.includes(event.status)
+                            || ["PAYMENT_EXPIRED", "REFUND_FAILED"].includes(event.status);
+                        const completed = [
+                            "COMPLETED", "PAYMENT_SUCCESS", "REFUND_COMPLETED"
+                        ].includes(event.status);
+                        const pending = [
+                            "PAYMENT_PENDING", "REFUND_PENDING"
+                        ].includes(event.status);
+                        const isLast = index === visibleEvents.length - 1;
+                        const focused = event.source === "PAYMENT" &&
+                            focusNotificationId != null &&
+                            String(event.notificationId) === String(focusNotificationId);
 
                         return (
                             <div
-                                key={
-                                    event.id ??
-                                    event.logId ??
-                                    index
-                                }
-                                className={`relative pl-7 ${
-                                    isLast
-                                        ? "pb-0"
-                                        : showAll
-                                          ? "pb-5"
-                                          : "pb-3.5"
-                                }`}
+                                key={event.id}
+                                data-payment-notification-id={event.notificationId ?? undefined}
+                                className={`relative scroll-mt-28 rounded-md pl-7 ${
+                                    isLast ? "pb-0" : showAll ? "pb-5" : "pb-3.5"
+                                } ${focused ? "bg-emerald-50/70 ring-1 ring-emerald-200" : ""}`}
                             >
-                                {/* ĐƯỜNG NỐI GIỮA CÁC MỐC (không kéo thừa ở mốc cuối) */}
-
                                 {!isLast && (
                                     <span className="absolute left-[7px] top-[16px] -bottom-[1px] w-[2px] bg-[#DFE7F2]" />
                                 )}
-
-                                {/* =================================
-                                    CHẤM TRẠNG THÁI
-                                ================================= */}
-
                                 <span
                                     className={`absolute left-0 top-[1px] z-10 flex h-[16px] w-[16px] items-center justify-center rounded-full border-2 border-white ${
-                                        terminal
-                                            ? "bg-rose-500"
-                                            : completed
-                                              ? "bg-emerald-500"
-                                              : latest
-                                                ? "bg-teal-500"
-                                                : "bg-[#2F416D]"
+                                        terminal ? "bg-rose-500" :
+                                        completed ? "bg-emerald-500" :
+                                        pending ? "bg-amber-500" :
+                                        event.source === "PAYMENT" ? "bg-sky-500" :
+                                        latest ? "bg-teal-500" : "bg-[#2F416D]"
                                     }`}
                                 >
-                                    {!latest && (
-                                        <Check
-                                            size={9}
-                                            strokeWidth={3}
-                                            className="text-white"
-                                        />
-                                    )}
+                                    {!latest && <Check size={9} strokeWidth={3} className="text-white" />}
                                 </span>
-
-                                {/* =================================
-                                    NỘI DUNG TRẠNG THÁI
-                                ================================= */}
-
                                 <div className="min-w-0">
-                                    {/* TÊN TRẠNG THÁI */}
-
                                     <p className="break-words text-[12px] font-bold leading-[18px] text-[#23365C]">
-                                        {title}
+                                        {event.title}
                                     </p>
-
-                                    {/* THỜI GIAN */}
-
-                                    <div
-                                        className={`mt-0.5 flex items-center gap-1.5 text-[10px] font-medium leading-[16px] ${
-                                            parseDate(changedAt)
-                                                ? "text-[#7185A0]"
-                                                : "text-amber-600"
-                                        }`}
-                                    >
-                                        <Clock
-                                            size={11}
-                                            className="shrink-0"
-                                        />
-
-                                        <span>
-                                            {formatHistoryDateTime(
-                                                changedAt
-                                            )}
-                                        </span>
+                                    {event.description && (
+                                        <p className="mt-0.5 break-words text-[10px] leading-4 text-[#7185A0]">
+                                            {event.description}
+                                        </p>
+                                    )}
+                                    <div className={`mt-0.5 flex items-center gap-1.5 text-[10px] font-medium leading-[16px] ${
+                                        parseDate(event.time) ? "text-[#7185A0]" : "text-amber-600"
+                                    }`}>
+                                        <Clock size={11} className="shrink-0" />
+                                        <span>{formatHistoryDateTime(event.time)}</span>
                                     </div>
-
-                                    {/* CHỜ XÁC NHẬN */}
-
-                                    {latest &&
-                                        status ===
-                                            "ARRIVAL_CONFIRMING" && (
-                                            <span className="mt-1.5 inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-700">
-                                                Chờ bạn xác nhận
-                                            </span>
-                                        )}
+                                    {latest && event.source === "BOOKING" && status === "ARRIVAL_CONFIRMING" && (
+                                        <span className="mt-1.5 inline-flex rounded-md bg-amber-50 px-2 py-0.5 text-[9px] font-semibold text-amber-700">
+                                            Chờ bạn xác nhận
+                                        </span>
+                                    )}
                                 </div>
                             </div>
                         );
@@ -972,7 +1140,7 @@ const destinationIcon = L.divIcon({
     iconAnchor: [15, 15],
 });
 
-function BookingLocationPreview({
+const BookingLocationPreview = memo(function BookingLocationPreview({
     booking,
     onOpenMap,
     canTrack,
@@ -1015,7 +1183,7 @@ function BookingLocationPreview({
                 )}
             </div>
 
-            <div className="relative h-[235px] overflow-hidden rounded-xl border border-[#E0E8F3] bg-[#F1F5F9]">
+            <div className="relative isolate h-[235px] overflow-hidden rounded-xl border border-[#E0E8F3] bg-[#F1F5F9]">
                 {hasCoordinates ? (
                     <MapContainer
                         key={`${latitude}-${longitude}`}
@@ -1062,7 +1230,7 @@ function BookingLocationPreview({
                     type="button"
                     onClick={onOpenMap}
                     aria-label="Mở bản đồ và lịch sử trạng thái"
-                    className="absolute inset-0 z-[500] cursor-pointer bg-transparent"
+                    className="absolute inset-0 z-10 cursor-pointer bg-transparent"
                 />
 
             </div>
@@ -1083,19 +1251,15 @@ function BookingLocationPreview({
                     </p>
                 </div>
             </div>
-
-            {canTrack && (
-                <button
-                    type="button"
-                    onClick={onOpenMap}
-                    className="mt-3 w-full rounded-lg border border-[#DCE5F1] bg-[#F8FAFE] px-3 py-2 text-[10px] font-semibold text-[#2F416D] hover:bg-[#EEF4FF]"
-                >
-                    Theo dõi GPS nhân viên trực tiếp
-                </button>
-            )}
         </div>
     );
-}
+}, (prev, next) => (
+    prev.booking?.customerLatitude === next.booking?.customerLatitude &&
+    prev.booking?.customerLongitude === next.booking?.customerLongitude &&
+    prev.booking?.serviceAddress === next.booking?.serviceAddress &&
+    prev.canTrack === next.canTrack &&
+    prev.onOpenMap === next.onOpenMap
+));
 
 // ============================================================
 // SERVICE INFORMATION AND PAYMENT
@@ -1111,10 +1275,28 @@ function BookingServiceAndPayment({
     discountAmount,
     hasDiscount,
     paymentMethod,
+    canOpenPayment,
+    onOpenPayment,
+    paymentAvailabilityMessage,
+    paymentChecking,
+    onRetryPaymentDetail,
+    paymentSectionRef,
+    refundDetail,
+    refundError,
+    isPaymentHighlighted = false,
 }) {
     const paymentStatus = String(
         booking.paymentStatus || "UNPAID"
     ).toUpperCase();
+
+    const refundStatus = String(refundDetail?.status || "").toUpperCase();
+    const showsRefund = paymentMethod === "SEPAY" && (
+        Boolean(refundDetail) ||
+        ["REFUND_PENDING", "REFUNDED"].includes(paymentStatus)
+    );
+    const refundCompleted = refundStatus === "COMPLETED" ||
+        (!refundDetail && paymentStatus === "REFUNDED");
+    const refundCode = refundDetail?.sepayRefundId || null;
 
     const providerInitial =
         booking.providerName?.charAt(0)?.toUpperCase() || "N";
@@ -1257,93 +1439,161 @@ function BookingServiceAndPayment({
                     </div>
                 )}
 
-                {/* PAYMENT */}
+                {/* PAYMENT + REFUND: compact, one unified section */}
+                <div
+                    ref={paymentSectionRef}
+                    id="booking-payment-details"
+                    className={`mt-4 scroll-mt-28 rounded-xl border px-3 py-3 transition-all duration-500 ${
+                        isPaymentHighlighted
+                            ? "border-blue-400 bg-blue-50 ring-2 ring-blue-200"
+                            : "border-transparent border-t-[#E8EEF6]"
+                    }`}
+                >
+                    <SectionTitle icon={CreditCard} title="Thanh toán" />
 
-                <div className="mt-4 border-t border-[#E8EEF6] pt-4">
-                    <SectionTitle
-                        icon={CreditCard}
-                        title="Thanh toán"
-                    />
-
-                    <div className="mt-3 space-y-2.5">
-                        <div className="flex items-start justify-between gap-3 text-[10px]">
-                            <span className="text-[#7485A2]">
-                                Phương thức
-                            </span>
-
-                            <span className="max-w-[60%] text-right font-semibold text-[#2F416D]">
-                                {PAYMENT_LABELS[paymentMethod] ||
-                                    paymentMethod}
+                    <div className="mt-3 space-y-3 border-t border-[#E8EEF6] pt-3">
+                        <div className="flex items-start justify-between gap-3 text-[11px]">
+                            <span className="shrink-0 text-[#7485A2]">Phương thức</span>
+                            <span className="max-w-[65%] text-right font-semibold text-[#2F416D]">
+                                {PAYMENT_LABELS[paymentMethod] || paymentMethod}
                             </span>
                         </div>
-
-                        <div className="flex justify-between gap-3 text-[10px]">
-                            <span className="text-[#7485A2]">
-                                Trạng thái
-                            </span>
-
-                            <span className="font-semibold text-[#2F416D]">
-                                {PAYMENT_STATUS_LABELS[paymentStatus] ||
-                                    paymentStatus}
+                        <div className="flex items-center justify-between gap-3 text-[11px]">
+                            <span className="text-[#7485A2]">Trạng thái</span>
+                            <span className={`text-right font-bold ${
+                                ["PAID", "SUCCESS", "REFUNDED"].includes(paymentStatus)
+                                    ? "text-emerald-600"
+                                    : ["EXPIRED", "FAILED"].includes(paymentStatus)
+                                      ? "text-rose-600"
+                                      : paymentStatus === "REFUND_PENDING"
+                                        ? "text-amber-700"
+                                        : "text-[#2F416D]"
+                            }`}>
+                                {PAYMENT_STATUS_LABELS[paymentStatus] || paymentStatus}
                             </span>
                         </div>
 
                         {hasDiscount && (
-                            <>
-                                <div className="flex justify-between gap-3 text-[10px]">
-                                    <span className="text-[#7485A2]">
-                                        Giá gốc
-                                    </span>
-
-                                    <span className="text-[#7485A2] line-through">
-                                        {formatVND(originalPrice)}
-                                    </span>
+                            <div className="space-y-2 border-t border-dashed border-[#E8EEF6] pt-2 text-[10px]">
+                                <div className="flex justify-between gap-3">
+                                    <span className="text-[#7485A2]">Giá gốc</span>
+                                    <span className="text-[#7485A2] line-through">{formatVND(originalPrice)}</span>
                                 </div>
-
-                                <div className="flex justify-between gap-3 text-[10px]">
-                                    <span className="text-[#7485A2]">
-                                        Giảm giá
-                                    </span>
-
-                                    <span className="font-semibold text-rose-600">
-                                        -{formatVND(discountAmount)}
-                                    </span>
+                                <div className="flex justify-between gap-3">
+                                    <span className="text-[#7485A2]">Giảm giá</span>
+                                    <span className="font-semibold text-rose-600">-{formatVND(discountAmount)}</span>
                                 </div>
-
-                                <div className="flex justify-between gap-3 text-[10px]">
-                                    <span className="text-[#7485A2]">
-                                        Giá sau ưu đãi
-                                    </span>
-
-                                    <span className="font-semibold text-[#2F416D]">
-                                        {formatVND(finalPrice)}
-                                    </span>
+                                <div className="flex justify-between gap-3">
+                                    <span className="text-[#7485A2]">Giá sau ưu đãi</span>
+                                    <span className="font-semibold text-[#2F416D]">{formatVND(finalPrice)}</span>
                                 </div>
-                            </>
-                        )}
-
-                        {extraFee > 0 && (
-                            <div className="flex justify-between gap-3 text-[10px]">
-                                <span className="text-[#7485A2]">
-                                    Phí phát sinh
-                                </span>
-
-                                <span className="font-semibold text-[#2F416D]">
-                                    {formatVND(extraFee)}
-                                </span>
                             </div>
                         )}
-
-                        <div className="flex items-center justify-between gap-3 border-t border-dashed border-[#DCE5F1] pt-3">
-                            <span className="text-[11px] font-extrabold text-[#2F416D]">
-                                Tổng tiền
-                            </span>
-
-                            <span className="text-[19px] font-black text-[#EF4935]">
+                        {extraFee > 0 && (
+                            <div className="flex justify-between gap-3 text-[10px]">
+                                <span className="text-[#7485A2]">Phí phát sinh</span>
+                                <span className="font-semibold text-[#2F416D]">{formatVND(extraFee)}</span>
+                            </div>
+                        )}
+                        <div className="flex items-center justify-between gap-3 pt-1">
+                            <span className="text-[11px] font-semibold text-[#2F416D]">Tổng thanh toán</span>
+                            <strong className="text-[14px] font-semibold text-[#EF4935] tabular-nums">
                                 {formatVND(totalPrice)}
-                            </span>
+                            </strong>
                         </div>
                     </div>
+
+                    {showsRefund && (
+                        <div className="mt-3 space-y-3 border-t border-[#DCE5F1] pt-3">
+                            <div className="flex items-center gap-2 text-[11px] font-extrabold text-[#2F416D]">
+                                {refundCompleted ? (
+                                    <CheckCircle2 size={15} className="text-emerald-600" />
+                                ) : (
+                                    <Clock size={15} className="text-amber-600" />
+                                )}
+                                <span>Hoàn tiền</span>
+                            </div>
+
+                            {refundCode && (
+                                <div className="flex items-center justify-between gap-3 text-[11px]">
+                                    <span className="shrink-0 text-[#7485A2]">Mã hoàn tiền SePay</span>
+                                    <div className="flex min-w-0 items-center gap-2">
+                                        <span className="break-all text-right font-semibold text-[#2F416D]">
+                                            {refundCode}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            aria-label="Sao chép mã hoàn tiền SePay"
+                                            onClick={() => navigator.clipboard?.writeText(refundCode)}
+                                            className="shrink-0 text-[#64748B] hover:text-[#2F416D]"
+                                        >
+                                            <Copy size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="flex items-center justify-between gap-3 text-[11px]">
+                                <span className="text-[#7485A2]">Trạng thái</span>
+                                <span className={`text-right font-bold ${
+                                    refundCompleted
+                                        ? "text-emerald-600"
+                                        : ["REVIEW_REQUIRED", "FAILED"].includes(refundStatus)
+                                          ? "text-rose-600"
+                                          : "text-amber-700"
+                                }`}>
+                                    {refundStatus
+                                        ? REFUND_STATUS_LABELS[refundStatus] || refundStatus
+                                        : paymentStatus === "REFUNDED"
+                                          ? "Hoàn tiền thành công"
+                                          : "Đang xử lý hoàn tiền"}
+                                </span>
+                            </div>
+                            {refundDetail?.amount != null && (
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="text-[11px] font-semibold text-[#2F416D]">
+                                        Số tiền hoàn
+                                    </span>
+                                    <strong className="text-[14px] font-semibold text-emerald-700 tabular-nums">
+                                        {formatVND(refundDetail.amount)}
+                                    </strong>
+                                </div>
+                            )}
+                            {refundError && !refundDetail && (
+                                <p className="text-[10px] text-amber-700">
+                                    Chưa tải được chi tiết hoàn tiền. Trạng thái thanh toán vẫn được cập nhật.
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {paymentMethod === "SEPAY" && !showsRefund && (
+                        <div className="mt-3">
+                            {canOpenPayment ? (
+                                <button
+                                    type="button"
+                                    onClick={onOpenPayment}
+                                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2F416D] px-4 py-3 text-[11px] font-bold text-white hover:bg-[#24365C]"
+                                >
+                                    <CreditCard size={16} />
+                                    Thanh toán ngay · Xem mã QR
+                                </button>
+                            ) : paymentAvailabilityMessage && !["PAID", "SUCCESS"].includes(paymentStatus) ? (
+                                <div className={`rounded-xl border px-3 py-2.5 text-[10px] leading-5 ${
+                                    paymentStatus === "EXPIRED"
+                                        ? "border-rose-200 bg-rose-50 text-rose-700"
+                                        : "border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]"
+                                }`}>
+                                    {paymentChecking ? "Đang kiểm tra thanh toán..." : paymentAvailabilityMessage}
+                                    {onRetryPaymentDetail && !paymentChecking && paymentStatus !== "EXPIRED" && (
+                                        <button type="button" onClick={onRetryPaymentDetail} className="ml-2 font-bold underline">
+                                            Kiểm tra lại
+                                        </button>
+                                    )}
+                                </div>
+                            ) : null}
+                        </div>
+                    )}
                 </div>
             </div>
         </section>
@@ -1778,12 +2028,31 @@ export default function BookingDetailPage() {
     const { bookingId } = useParams();
 
     const navigate = useNavigate();
+    const location = useLocation();
+    const timelineSectionRef = useRef(null);
+    const paymentSectionRef = useRef(null);
+    const arrivalConfirmSectionRef = useRef(null);
+    const completionConfirmSectionRef = useRef(null);
+    const focusHandledRef = useRef(null);
+    const paymentHighlightTimerRef = useRef(null);
+    const [isPaymentHighlighted, setIsPaymentHighlighted] = useState(false);
 
     const [searchParams] = useSearchParams();
 
     const { user, token } = useAuth();
 
     const [booking, setBooking] = useState(null);
+    const [paymentDetail, setPaymentDetail] = useState(null);
+    const [refundDetail, setRefundDetail] = useState(null);
+    const [refundError, setRefundError] = useState("");
+    const [paymentDetailError, setPaymentDetailError] = useState("");
+    const [paymentChecking, setPaymentChecking] = useState(true);
+    const [paymentClock, setPaymentClock] = useState(() => Date.now());
+    const [paymentQrOpen, setPaymentQrOpen] = useState(false);
+    const [paymentNotifications, setPaymentNotifications] = useState([]);
+    const [paymentNotificationsLoading, setPaymentNotificationsLoading] = useState(false);
+    const [paymentNotificationsError, setPaymentNotificationsError] = useState("");
+    const [showFullHistoryInline, setShowFullHistoryInline] = useState(false);
     const [staffProfile, setStaffProfile] = useState(null);
 
     const [loading, setLoading] = useState(true);
@@ -1797,6 +2066,15 @@ export default function BookingDetailPage() {
 
     const [showCancelWaitingModal, setShowCancelWaitingModal] =
         useState(false);
+
+    const [showCancelModal, setShowCancelModal] =
+    useState(false);
+
+    const [cancellingBooking, setCancellingBooking] =
+        useState(false);
+
+    const [cancelBookingError, setCancelBookingError] =
+        useState("");
 
     const [previewImage, setPreviewImage] =
         useState(null);
@@ -1871,7 +2149,12 @@ export default function BookingDetailPage() {
                 const data =
                     await getBookingDetail(bookingId);
 
-                setBooking(data);
+                setBooking((previous) => {
+                    if (previous && JSON.stringify(previous) === JSON.stringify(data)) {
+                        return previous;
+                    }
+                    return data;
+                });
 
                 return data;
             } catch (err) {
@@ -1901,6 +2184,217 @@ export default function BookingDetailPage() {
             showLoading: true,
         });
     }, [loadBookingDetail]);
+
+    // Payment-Service là nguồn xác thực trạng thái thanh toán thực tế.
+    const refreshPaymentDetail = useCallback(async () => {
+        if (!bookingId) return;
+        try {
+            const detail = await fetchBookingPaymentDetail(bookingId, token);
+            setPaymentDetail((previous) =>
+                previous && JSON.stringify(previous) === JSON.stringify(detail)
+                    ? previous : detail
+            );
+            setPaymentDetailError("");
+        } catch (err) {
+            console.warn("LOAD PAYMENT DETAIL ERROR:", err);
+            // Do not mistake a temporary API failure for an expired payment.
+            setPaymentDetailError(
+                err?.message || "Không thể kiểm tra trạng thái thanh toán."
+            );
+        } finally {
+            setPaymentChecking(false);
+        }
+    }, [bookingId, token]);
+
+    useEffect(() => {
+        setPaymentDetail(null);
+        setPaymentDetailError("");
+        setPaymentChecking(true);
+        void refreshPaymentDetail();
+        const timer = window.setInterval(refreshPaymentDetail, 4000);
+        return () => window.clearInterval(timer);
+    }, [refreshPaymentDetail]);
+
+    // Keep refund details read-only. Payment Service remains the source of truth.
+    const refreshRefundDetail = useCallback(async () => {
+        if (!bookingId || !token) return;
+        try {
+            const data = await fetchBookingRefundDetail(bookingId, token);
+            setRefundDetail((previous) =>
+                JSON.stringify(previous) === JSON.stringify(data) ? previous : data
+            );
+            setRefundError("");
+        } catch (err) {
+            console.warn("LOAD REFUND DETAIL ERROR:", err);
+            setRefundError(err?.message || "Không tải được hoàn tiền.");
+        }
+    }, [bookingId, token]);
+
+    useEffect(() => {
+        setRefundDetail(null);
+        setRefundError("");
+        void refreshRefundDetail();
+    }, [refreshRefundDetail]);
+
+    // Cập nhật điều kiện hết hạn mà không phải reload Booking.
+    useEffect(() => {
+        const timer = window.setInterval(() => setPaymentClock(Date.now()), 1000);
+        return () => window.clearInterval(timer);
+    }, []);
+
+    // Refresh Booking without reloading the page, including Provider updates.
+    // Pause while the tab is hidden and prevent overlapping requests.
+    useEffect(() => {
+        if (!bookingId) return undefined;
+        let disposed = false;
+        let busy = false;
+        const sync = async () => {
+            if (disposed || busy || document.visibilityState !== "visible") return;
+            busy = true;
+            try {
+                await loadBookingDetail();
+            } finally {
+                busy = false;
+            }
+        };
+        const timer = window.setInterval(sync, 5000);
+        const onVisible = () => {
+            if (document.visibilityState === "visible") void sync();
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        return () => {
+            disposed = true;
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", onVisible);
+        };
+    }, [bookingId, loadBookingDetail]);
+
+    // ========================================================
+    // LOAD PAYMENT NOTIFICATIONS FOR THE CURRENT BOOKING
+    // ========================================================
+
+    const loadPaymentNotifications = useCallback(async ({ silent = false } = {}) => {
+        if (!bookingId) return;
+        // Silent polling avoids inserting/removing a loading line above the map.
+        if (!silent) setPaymentNotificationsLoading(true);
+        try {
+            const events = await getCustomerBookingPaymentNotifications(bookingId);
+            const nextEvents = Array.isArray(events) ? events : [];
+            setPaymentNotifications((previous) =>
+                JSON.stringify(previous) === JSON.stringify(nextEvents)
+                    ? previous : nextEvents
+            );
+            setPaymentNotificationsError("");
+        } catch (err) {
+            console.error("LOAD PAYMENT NOTIFICATION HISTORY ERROR", err);
+            // Keep existing data and avoid changing the layout on transient polling errors.
+            if (!silent) {
+                setPaymentNotificationsError(
+                    err?.message || "Không thể tải lịch sử thanh toán."
+                );
+            }
+        } finally {
+            if (!silent) setPaymentNotificationsLoading(false);
+        }
+    }, [bookingId]);
+
+    useEffect(() => {
+        loadPaymentNotifications();
+    }, [loadPaymentNotifications]);
+
+    useEffect(() => {
+        if (!bookingId) return undefined;
+        let busy = false;
+        const refresh = async () => {
+            if (busy || document.visibilityState !== "visible") return;
+            busy = true;
+            try {
+                await Promise.allSettled([
+                    refreshRefundDetail(),
+                    loadPaymentNotifications({ silent: true }),
+                ]);
+            } finally {
+                busy = false;
+            }
+        };
+        const timer = window.setInterval(refresh, 8000);
+        return () => window.clearInterval(timer);
+    }, [bookingId, refreshRefundDetail, loadPaymentNotifications]);
+
+    // From payment notification: scroll to the payment block only.
+    // Keep the legacy timeline focus for other existing callers.
+    useEffect(() => {
+        const focusSection = String(location.state?.focusSection || "").toUpperCase();
+        if (!booking || !bookingId) return;
+
+        if (["ARRIVAL_CONFIRMATION", "COMPLETION_CONFIRMATION"].includes(focusSection)) {
+            const expectedStatus = focusSection === "ARRIVAL_CONFIRMATION"
+                ? "ARRIVAL_CONFIRMING" : "COMPLETION_CONFIRMING";
+            if (String(booking.status || "").toUpperCase() !== expectedStatus) return;
+            const target = focusSection === "ARRIVAL_CONFIRMATION"
+                ? arrivalConfirmSectionRef.current : completionConfirmSectionRef.current;
+            if (!target) return;
+            const key = `${focusSection}:${bookingId}:${location.key}`;
+            if (focusHandledRef.current === key) return;
+            const frame = window.requestAnimationFrame(() => {
+                target.scrollIntoView({ behavior: "smooth", block: "center" });
+                focusHandledRef.current = key;
+            });
+            return () => window.cancelAnimationFrame(frame);
+        }
+
+        if (focusSection === "PAYMENT") {
+            const key = `PAYMENT:${bookingId}:${location.key}`;
+            if (focusHandledRef.current === key) return;
+            if (!paymentSectionRef.current) return;
+
+            const frame = window.requestAnimationFrame(() => {
+                const target = paymentSectionRef.current;
+                if (!target) return;
+                target.scrollIntoView({ behavior: "smooth", block: "center" });
+                focusHandledRef.current = key;
+                setIsPaymentHighlighted(true);
+                if (paymentHighlightTimerRef.current) {
+                    window.clearTimeout(paymentHighlightTimerRef.current);
+                }
+                paymentHighlightTimerRef.current = window.setTimeout(() => {
+                    setIsPaymentHighlighted(false);
+                    paymentHighlightTimerRef.current = null;
+                }, 4000);
+            });
+            return () => window.cancelAnimationFrame(frame);
+        }
+
+        if (focusSection !== "PAYMENT_REFUND" || paymentNotificationsLoading) return;
+        const focusId = location.state?.focusNotificationId ?? "latest";
+        const key = `TIMELINE:${bookingId}:${focusId}:${location.key}`;
+        if (focusHandledRef.current === key) return;
+        focusHandledRef.current = key;
+        setShowFullHistoryInline(true);
+        let secondFrame;
+        const firstFrame = window.requestAnimationFrame(() => {
+            secondFrame = window.requestAnimationFrame(() => {
+                const target = focusId !== "latest"
+                    ? [...(timelineSectionRef.current?.querySelectorAll("[data-payment-notification-id]") || [])]
+                        .find(node => node.getAttribute("data-payment-notification-id") === String(focusId))
+                    : null;
+                (target || timelineSectionRef.current)?.scrollIntoView({
+                    behavior: "smooth", block: "center",
+                });
+            });
+        });
+        return () => {
+            window.cancelAnimationFrame(firstFrame);
+            if (secondFrame != null) window.cancelAnimationFrame(secondFrame);
+        };
+    }, [location.key, location.state, booking, bookingId, paymentNotificationsLoading]);
+
+    // Clear the highlight timer when leaving Booking Detail.
+    useEffect(() => () => {
+        if (paymentHighlightTimerRef.current) {
+            window.clearTimeout(paymentHighlightTimerRef.current);
+        }
+    }, []);
 
     // ========================================================
     // LOAD STAFF PROFILE
@@ -2111,33 +2605,6 @@ export default function BookingDetailPage() {
         await loadComplaint();
     };
 
-    // ========================================================
-    // POLLING ARRIVAL
-    // ========================================================
-
-    useEffect(() => {
-        if (
-            !booking?.bookingId ||
-            booking.status !== "ARRIVAL_CONFIRMING"
-        ) {
-            return undefined;
-        }
-
-        const interval = window.setInterval(() => {
-            loadBookingDetail({
-                showLoading: false,
-            });
-        }, 5000);
-
-        return () => {
-            window.clearInterval(interval);
-        };
-    }, [
-        booking?.bookingId,
-        booking?.status,
-        loadBookingDetail,
-    ]);
-
     useEffect(() => {
         if (
             booking?.status !== "ARRIVAL_CONFIRMING"
@@ -2311,6 +2778,72 @@ export default function BookingDetailPage() {
             await loadBookingDetail();
         } finally {
             setConfirmingMet(false);
+        }
+    };
+
+    
+    // ========================================================
+    // CUSTOMER CANCEL BOOKING
+    // ========================================================
+
+    const handleCancelBooking = async () => {
+        if (!booking?.bookingId || cancellingBooking) {
+            return;
+        }
+
+        const status = String(
+            booking.status || ""
+        ).toUpperCase();
+
+        if (!CUSTOMER_CANCELLABLE_STATUSES.includes(status)) {
+            setCancelBookingError(
+                "Đơn hàng không còn đủ điều kiện hủy."
+            );
+            return;
+        }
+
+        try {
+            setCancellingBooking(true);
+            setCancelBookingError("");
+
+            const response = await cancelBooking(
+                booking.bookingId
+            );
+
+            setBooking((previous) => ({
+                ...previous,
+                status:
+                    response?.status ||
+                    response?.bookingStatus ||
+                    "CANCELLED",
+            }));
+
+            setShowCancelModal(false);
+
+            await Promise.allSettled([
+                loadBookingDetail(),
+                refreshPaymentDetail(),
+                refreshRefundDetail(),
+                loadPaymentNotifications(),
+            ]);
+
+        } catch (err) {
+            console.error(
+                "CANCEL BOOKING ERROR:",
+                err
+            );
+
+            setCancelBookingError(
+                err?.response?.data?.message ||
+                err?.response?.data?.error ||
+                err?.message ||
+                "Không thể hủy đơn hàng."
+            );
+
+            await loadBookingDetail();
+
+        } finally {
+            setCancellingBooking(false);
         }
     };
 
@@ -2491,6 +3024,11 @@ export default function BookingDetailPage() {
         }
     };
 
+    // Avoid recreating the map callback on every payment/booking refresh.
+    const handleOpenTrackingMap = useCallback(() => {
+        setShowTrackingMap(true);
+    }, []);
+
     // ========================================================
     // LOADING
     // ========================================================
@@ -2527,6 +3065,18 @@ export default function BookingDetailPage() {
         booking.status || ""
     ).toUpperCase();
 
+    // ========================================================
+    // ĐIỀU KIỆN HỦY ĐƠN CỦA KHÁCH HÀNG
+    // ========================================================
+
+    const canCancelBooking =
+        CUSTOMER_CANCELLABLE_STATUSES.includes(currentStatus);
+    
+    const cancelPenaltyInfo =
+        getCustomerCancelPenaltyInfo(
+            booking,
+            paymentClock
+        );
     const paymentMethod = String(
         booking.paymentMethod || "CASH"
     )
@@ -2575,6 +3125,57 @@ export default function BookingDetailPage() {
     const isTerminal =
         TERMINAL_STATUSES.includes(currentStatus);
 
+    const effectivePaymentStatus = String(
+        paymentDetail?.status || booking.paymentStatus || ""
+    ).toUpperCase();
+
+    const paymentExpiration = parseDate(paymentDetail?.expiredAt)?.getTime();
+    const isSepay = paymentMethod === "SEPAY";
+    const paymentConfirmedPending =
+        String(paymentDetail?.status || "").toUpperCase() === "PENDING";
+    const hasValidExpiration = Number.isFinite(paymentExpiration);
+    const isPaymentWithinDeadline =
+        hasValidExpiration && paymentExpiration > paymentClock;
+    const canOpenPayment = Boolean(
+        isSepay &&
+        !isTerminal &&
+        !paymentChecking &&
+        !paymentDetailError &&
+        paymentConfirmedPending &&
+        String(paymentDetail?.paymentMethod || "").toUpperCase() === "SEPAY" &&
+        isPaymentWithinDeadline
+    );
+
+    let paymentAvailabilityMessage = "";
+    if (isSepay && !canOpenPayment) {
+        if (paymentChecking) {
+            paymentAvailabilityMessage = "Đang kiểm tra thông tin giao dịch.";
+        } else if (effectivePaymentStatus === "EXPIRED") {
+            paymentAvailabilityMessage = isTerminal
+                ? "Đơn đã tự động hủy vì hết thời hạn thanh toán SePay."
+                : "Đã hết thời hạn thanh toán SePay. Hệ thống đang cập nhật trạng thái đơn.";
+        } else if (["REFUNDED", "REFUND_PENDING"].includes(effectivePaymentStatus)) {
+            paymentAvailabilityMessage = "";
+        } else if (isTerminal) {
+            paymentAvailabilityMessage = "Đơn đã kết thúc, không thể thanh toán bằng QR.";
+        } else if (["PAID", "SUCCESS"].includes(effectivePaymentStatus)) {
+            // Đã thanh toán: chỉ hiển thị trạng thái, không còn nút.
+            paymentAvailabilityMessage = "";
+        } else if (effectivePaymentStatus === "FAILED") {
+            paymentAvailabilityMessage = "Giao dịch thanh toán thất bại, không thể sử dụng mã QR cũ.";
+        } else if (paymentDetailError) {
+            paymentAvailabilityMessage = `Không thể kiểm tra thanh toán: ${paymentDetailError}`;
+        } else if (!paymentDetail) {
+            paymentAvailabilityMessage = "Chưa lấy được giao dịch SePay. Vui lòng kiểm tra lại.";
+        } else if (!hasValidExpiration) {
+            paymentAvailabilityMessage = "Chưa xác định được thời hạn QR từ Payment Service.";
+        } else if (!isPaymentWithinDeadline) {
+            paymentAvailabilityMessage = "QR đã hết thời hạn thanh toán. Vui lòng không chuyển khoản.";
+        } else {
+            paymentAvailabilityMessage = "Giao dịch hiện không ở trạng thái có thể thanh toán.";
+        }
+    }
+
     const canTrack = [
         "ON_THE_WAY",
         "ARRIVAL_CONFIRMING",
@@ -2585,6 +3186,15 @@ export default function BookingDetailPage() {
         booking,
         staffProfile
     );
+
+    // Kiểm tra đơn đã kết thúc trước khi có người thực hiện.
+    const hideWorkerSection =
+        currentStatus === "PENDING" ||
+        currentStatus === "REJECTED" ||
+        (
+            currentStatus === "CANCELLED" &&
+            !workerInfo.hasPerformer
+        );
 
     const createdAt = getBookingCreatedAt(booking);
 
@@ -2620,6 +3230,7 @@ export default function BookingDetailPage() {
                     {/* LEFT COLUMN */}
 
                     <div className="min-w-0 space-y-1">
+                        <div ref={arrivalConfirmSectionRef} className="scroll-mt-28">
                         <BookingProgressTracker
                             booking={booking}
                             onConfirmMet={handleConfirmMet}
@@ -2636,6 +3247,7 @@ export default function BookingDetailPage() {
                                 cancellingDuringWaiting
                             }
                         />
+                        </div>
 
                         {/* ORDER INFORMATION */}
 
@@ -2714,8 +3326,9 @@ export default function BookingDetailPage() {
 
                         {/* SERVICE + PAYMENT */}
 
+                        <div>
                         <BookingServiceAndPayment
-                            booking={booking}
+                            booking={{ ...booking, paymentStatus: effectivePaymentStatus || booking.paymentStatus }}
                             totalPrice={totalPrice}
                             originalPrice={originalPrice}
                             finalPrice={finalPrice}
@@ -2723,9 +3336,24 @@ export default function BookingDetailPage() {
                             discountAmount={discountAmount}
                             hasDiscount={hasDiscount}
                             paymentMethod={paymentMethod}
+                            canOpenPayment={canOpenPayment}
+                            onOpenPayment={() => setPaymentQrOpen(true)}
+                            paymentAvailabilityMessage={paymentAvailabilityMessage}
+                            paymentChecking={paymentChecking}
+                            paymentSectionRef={paymentSectionRef}
+                            refundDetail={refundDetail}
+                            refundError={refundError}
+                            isPaymentHighlighted={isPaymentHighlighted}
+                            onRetryPaymentDetail={
+                                !isTerminal && effectivePaymentStatus !== "EXPIRED" && paymentDetailError
+                                    ? refreshPaymentDetail
+                                    : null
+                            }
                         />
+                        </div>
 
                         {/* COMPLETION PROOFS */}
+                        <div ref={completionConfirmSectionRef} className="scroll-mt-28 space-y-1">
 
                         {currentStatus === "COMPLETION_CONFIRMING" && proofImages.length > 0 && (
                             <section className={`${CARD_CLASS} p-3.5`}>
@@ -2792,44 +3420,55 @@ export default function BookingDetailPage() {
                                 Xác nhận hoàn thành dịch vụ
                             </button>
                         )}
-
+                        </div>
 
                     </div>
 
                     {/* RIGHT COLUMN */}
 
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-1 lg:sticky lg:top-24 lg:self-start">
                         {/* MOVEMENT HISTORY + MAP */}
-                        <section className={`${CARD_CLASS} p-3.5`}>
-                            {/* 2 SỰ KIỆN MỚI NHẤT */}
-
+                        <section ref={timelineSectionRef} id="booking-order-timeline" className={`${CARD_CLASS} scroll-mt-24 p-3.5`}>
                             <BookingMovementHistory
                                 history={booking.statusHistory || []}
                                 bookingStatus={currentStatus}
-                                onOpenDetail={() => {
-                                    setShowTrackingMap(true);
-                                }}
+                                paymentNotifications={paymentNotifications}
+                                paymentLoading={paymentNotificationsLoading}
+                                paymentError={paymentNotificationsError}
+                                onRetryPayment={loadPaymentNotifications}
+                                focusNotificationId={
+                                    String(location.state?.focusSection || "").toUpperCase() === "PAYMENT_REFUND"
+                                        ? location.state?.focusNotificationId
+                                        : null
+                                }
+                                showAll={showFullHistoryInline}
+                                onOpenDetail={() => setShowTrackingMap(true)}
                             />
+                            {showFullHistoryInline && (
+                                <button type="button" onClick={() => setShowFullHistoryInline(false)}
+                                    className="mt-3 text-[10px] font-semibold text-blue-600 hover:underline">
+                                    Thu gọn lịch sử
+                                </button>
+                            )}
 
                             {/* BẢN ĐỒ CŨ - KHÔNG THAY ĐỔI */}
 
                             <BookingLocationPreview
                                 booking={booking}
                                 canTrack={canTrack}
-                                onOpenMap={() => {
-                                    setShowTrackingMap(true);
-                                }}
+                                onOpenMap={handleOpenTrackingMap}
                             />
                         </section>
+                        {/* NGƯỜI THỰC HIỆN */}
 
-                        {/* NEW WORKER CARD */}
-
-                        <BookingWorkerCard
-                            booking={booking}
-                            workerInfo={workerInfo}
-                            currentStatus={currentStatus}
-                            onOpenChat={handleOpenBookingChat}
-                        />
+                        {!hideWorkerSection && (
+                            <BookingWorkerCard
+                                booking={booking}
+                                workerInfo={workerInfo}
+                                currentStatus={currentStatus}
+                                onOpenChat={handleOpenBookingChat}
+                            />
+                        )}
 
                         {currentStatus === "ARRIVAL_CONFIRMING" && (
                             <section className={`${CARD_CLASS} p-3`}>
@@ -3119,6 +3758,41 @@ export default function BookingDetailPage() {
                         }
                     />
                 )}
+                
+
+                {/* ==================================================
+                    CUSTOMER CANCEL BOOKING - BOTTOM ACTION
+                ================================================== */}
+
+                {canCancelBooking && (
+                    <div className="mt-4 w-full pb-3">
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setCancelBookingError("");
+                                setShowCancelModal(true);
+                            }}
+                            disabled={cancellingBooking}
+                            className="
+                                flex min-h-11 w-full
+                                items-center justify-center gap-2
+                                rounded-xl
+                                bg-rose-600 px-4 py-3
+                                text-[12px] font-bold text-white
+                                shadow-sm
+                                transition-all duration-200
+                                hover:bg-rose-700
+                                active:scale-[0.995]
+                                disabled:cursor-not-allowed
+                                disabled:opacity-50
+                            "
+                        >
+                            {cancellingBooking
+                                ? "Đang hủy đơn..."
+                                : "Hủy đơn hàng"}
+                        </button>
+                    </div>
+                )}
 
             </main>
             {/* ==================================================
@@ -3148,7 +3822,100 @@ export default function BookingDetailPage() {
                     />
                 )}
 
-            {/* CANCEL MODAL */}
+            <PaymentQrModal
+                open={paymentQrOpen}
+                bookingId={booking.bookingId}
+                onClose={() => setPaymentQrOpen(false)}
+                onPaid={async () => {
+                    await Promise.allSettled([
+                        refreshPaymentDetail(),
+                        refreshRefundDetail(),
+                        loadBookingDetail(),
+                        loadPaymentNotifications(),
+                    ]);
+                }}
+            />
+
+            {/* CUSTOMER CANCEL MODAL - normal cancellation */}
+            {showCancelModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
+                    <div role="dialog" aria-modal="true" aria-labelledby="cancel-booking-title"
+                        className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-2xl">
+                        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+                            <AlertTriangle size={23} />
+                        </div>
+                        <h3 id="cancel-booking-title" className="mt-3 text-center text-[15px] font-extrabold text-[#2F416D]">
+                            Xác nhận hủy đơn?
+                        </h3>
+                        <p className="mt-2 text-center text-[11px] leading-5 text-[#71829E]">
+                            Bạn có chắc chắn muốn hủy đơn dịch vụ này? Thao tác không thể hoàn tác.
+                        </p>
+                        
+                        <div
+                            role={
+                                cancelPenaltyInfo.penalized ||
+                                cancelPenaltyInfo.unknown
+                                    ? "alert"
+                                    : "status"
+                            }
+                            className={`mt-3 rounded-lg border px-3 py-2.5 text-[11px] leading-5 ${
+                                cancelPenaltyInfo.penalized ||
+                                cancelPenaltyInfo.unknown
+                                    ? "border-amber-200 bg-amber-50 text-amber-800"
+                                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                            }`}
+                        >
+                            {cancelPenaltyInfo.message}
+                        </div>
+
+                        <div className="mt-4 space-y-2 rounded-xl bg-[#F7F9FC] p-3 text-[11px]">
+                            <div className="flex justify-between gap-3">
+                                <span className="text-[#71829E]">Mã đơn</span>
+                                <span className="font-bold text-[#2F416D]">#{booking.bookingId}</span>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-[#71829E]">Tổng thanh toán</span>
+                                <span className="font-bold text-[#2F416D]">{formatVND(totalPrice)}</span>
+                            </div>
+                            <div className="flex justify-between gap-3">
+                                <span className="text-[#71829E]">Phương thức</span>
+                                <span className="text-right font-bold text-[#2F416D]">
+                                    {PAYMENT_LABELS[paymentMethod] || paymentMethod}
+                                </span>
+                            </div>
+                        </div>
+                        {paymentMethod === "SEPAY" && ["PAID", "SUCCESS"].includes(effectivePaymentStatus) && (
+                            <p className="mt-3 rounded-lg bg-[#EFF4F9] p-3 text-[10px] leading-5 text-[#587C8D]">
+                                Hệ thống sẽ xử lý hoàn tiền sau khi hủy thành công
+                            </p>
+                        )}
+                        {cancelBookingError && (
+                            <p role="alert" className="mt-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-[11px] text-rose-700">
+                                {cancelBookingError}
+                            </p>
+                        )}
+                        <div className="mt-5 grid grid-cols-2 gap-2">
+                            <button type="button" disabled={cancellingBooking}
+                                onClick={() => { setShowCancelModal(false); setCancelBookingError(""); }}
+                                className="rounded-lg border border-[#DCE5F1] py-2.5 text-[11px] font-semibold text-[#71829E] disabled:opacity-50">
+                                Quay lại
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleCancelBooking}
+                                disabled={
+                                    cancellingBooking ||
+                                    cancelPenaltyInfo.unknown
+                                }
+                                className="rounded-lg bg-rose-600 py-2.5 text-[11px] font-bold text-white disabled:opacity-50">
+                                {cancellingBooking ? "Đang hủy..." : "Xác nhận hủy"}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* CANCEL MODAL - arrival waiting */}
 
             {showCancelWaitingModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
@@ -3298,24 +4065,36 @@ export default function BookingDetailPage() {
                 </div>
             )}
 
-            {/* LIVE TRACKING MODAL */}
 
-            {showTrackingMap && (
-                <CustomerTrackingMap
-                    booking={booking}
-                    bookingId={booking.bookingId}
-                    onClose={() => {
-                        setShowTrackingMap(false);
-                    }}
-                    timelineContent={
-                        <BookingMovementHistory
-                            history={booking.statusHistory || []}
-                            bookingStatus={currentStatus}
-                            showAll
+            {/* ==================================================
+                LIVE TRACKING MODAL
+            ================================================== */}
+
+            {showTrackingMap &&
+                createPortal(
+                    <div className="relative z-[9999]">
+                        <CustomerTrackingMap
+                            booking={booking}
+                            bookingId={booking.bookingId}
+                            onClose={() => {
+                                setShowTrackingMap(false);
+                            }}
+                            timelineContent={
+                                <BookingMovementHistory
+                                    history={booking.statusHistory || []}
+                                    bookingStatus={currentStatus}
+                                    paymentNotifications={paymentNotifications}
+                                    paymentLoading={paymentNotificationsLoading}
+                                    paymentError={paymentNotificationsError}
+                                    onRetryPayment={loadPaymentNotifications}
+                                    showAll
+                                />
+                            }
                         />
-                    }
-                />
-            )}
+                    </div>,
+                    document.body
+                )}
+
         </div>
     );
 }

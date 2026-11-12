@@ -9,6 +9,7 @@ import {
     UserRound,
 } from "lucide-react";
 
+import { API_BASE_URL } from "../../../api/apiClient";
 import { getMyChatRooms } from "../../../api/ChatApi";
 import { getProviderProfile } from "../../../api/ProviderApi";
 import { useAuth } from "../../../context/AuthContext";
@@ -38,11 +39,16 @@ export default function ProviderTopbar() {
     const getImageUrl = (url) => {
         if (!url) return null;
 
-        if (url.startsWith("http")) {
+        if (
+            url.startsWith("http://") ||
+            url.startsWith("https://") ||
+            url.startsWith("blob:") ||
+            url.startsWith("data:")
+        ) {
             return url;
         }
 
-        return `http://localhost:8083${url}`;
+        return `${API_BASE_URL}${url}`;
     };
 
     // =========================
@@ -65,7 +71,10 @@ export default function ProviderTopbar() {
 
                 setProviderType(data.providerType);
             } catch (error) {
-                console.error("Lỗi tải thông tin topbar:", error);
+                console.error(
+                    "Lỗi tải thông tin topbar:",
+                    error
+                );
             }
         };
 
@@ -91,12 +100,26 @@ export default function ProviderTopbar() {
             }
         };
 
-        document.addEventListener("mousedown", handleClickOutside);
-        document.addEventListener("keydown", handleEscape);
+        document.addEventListener(
+            "mousedown",
+            handleClickOutside
+        );
+
+        document.addEventListener(
+            "keydown",
+            handleEscape
+        );
 
         return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-            document.removeEventListener("keydown", handleEscape);
+            document.removeEventListener(
+                "mousedown",
+                handleClickOutside
+            );
+
+            document.removeEventListener(
+                "keydown",
+                handleEscape
+            );
         };
     }, []);
 
@@ -104,68 +127,83 @@ export default function ProviderTopbar() {
     // CHAT WEBSOCKET
     // =========================
     useEffect(() => {
-        const authId = localStorage.getItem("authId");
+        const authId =
+            localStorage.getItem("authId");
 
         if (!authId) return;
 
         loadUnreadChatCount();
 
-        const client = createChatClient(authId);
+        const client =
+            createChatClient(authId);
 
         client.onConnect = () => {
             client.subscribe(
                 `/topic/chat/users/${authId}/rooms`,
                 async (frame) => {
-                    const event = JSON.parse(frame.body);
+                    const event =
+                        JSON.parse(frame.body);
 
-                    if (String(event.senderId) === String(authId)) {
+                    if (
+                        String(event.senderId) ===
+                        String(authId)
+                    ) {
                         await loadUnreadChatCount();
                         return;
                     }
 
-                    const rooms = await loadUnreadChatCount();
+                    const rooms =
+                        await loadUnreadChatCount();
 
-                    const room = rooms.find(
-                        (r) =>
-                            String(r.roomId) ===
-                            String(event.roomId)
-                    );
+                    const room =
+                        rooms.find(
+                            (r) =>
+                                String(
+                                    r.roomId
+                                ) ===
+                                String(
+                                    event.roomId
+                                )
+                        );
 
                     window.dispatchEvent(
-                        new CustomEvent("ocean-chat-toast", {
-                            detail: {
-                                ...room,
-                                ...event,
+                        new CustomEvent(
+                            "ocean-chat-toast",
+                            {
+                                detail: {
+                                    ...room,
+                                    ...event,
 
-                                roomId:
-                                    event.roomId ||
-                                    room?.roomId,
+                                    roomId:
+                                        event.roomId ||
+                                        room?.roomId,
 
-                                roomType:
-                                    room?.roomType,
+                                    roomType:
+                                        room?.roomType,
 
-                                lastMessage:
-                                    event.lastMessage ||
-                                    room?.lastMessage,
+                                    lastMessage:
+                                        event.lastMessage ||
+                                        room?.lastMessage,
 
-                                lastMessageAt:
-                                    event.lastMessageAt ||
-                                    room?.lastMessageAt,
+                                    lastMessageAt:
+                                        event.lastMessageAt ||
+                                        room?.lastMessageAt,
 
-                                senderName:
-                                    event.senderName ||
-                                    room?.targetDisplayName ||
-                                    room?.providerName ||
-                                    room?.roomName,
+                                    senderName:
+                                        event.senderName ||
+                                        room?.targetDisplayName ||
+                                        room?.providerName ||
+                                        room?.roomName,
 
-                                senderAvatar:
-                                    event.senderAvatar ||
-                                    room?.targetAvatarUrl ||
-                                    room?.providerAvatarUrl ||
-                                    room?.roomAvatar ||
-                                    room?.avatarUrl,
-                            },
-                        })
+                                    senderAvatar:
+                                        event.senderAvatar ||
+                                        room?.targetAvatarUrl ||
+                                        room?.providerAvatarUrl ||
+                                        room?.roomAvatar ||
+                                        room?.avatarUrl,
+                                },
+                            }
+                        )
                     );
                 }
             );
@@ -181,8 +219,13 @@ export default function ProviderTopbar() {
     }, []);
 
     const handleOpenMessages = () => {
-        if (user?.role === "SERVICE_PROVIDER_INDIVIDUAL") {
-            navigate("/provider/messages-individual");
+        if (
+            user?.role ===
+            "SERVICE_PROVIDER_INDIVIDUAL"
+        ) {
+            navigate(
+                "/provider/messages-individual"
+            );
             return;
         }
 
@@ -191,27 +234,36 @@ export default function ProviderTopbar() {
 
     const loadUnreadChatCount = async () => {
         try {
-            const token = localStorage.getItem("token");
-            const authId = localStorage.getItem("authId");
+            const token =
+                localStorage.getItem("token");
+
+            const authId =
+                localStorage.getItem("authId");
 
             if (!token || !authId) {
                 return [];
             }
 
-            const res = await getMyChatRooms(
-                token,
-                authId
+            const res =
+                await getMyChatRooms(
+                    token,
+                    authId
+                );
+
+            const rooms =
+                res.data || [];
+
+            const totalUnread =
+                rooms.reduce(
+                    (sum, room) =>
+                        sum +
+                        (room.unreadCount || 0),
+                    0
+                );
+
+            setUnreadChatCount(
+                totalUnread
             );
-
-            const rooms = res.data || [];
-
-            const totalUnread = rooms.reduce(
-                (sum, room) =>
-                    sum + (room.unreadCount || 0),
-                0
-            );
-
-            setUnreadChatCount(totalUnread);
 
             return rooms;
         } catch (error) {
@@ -259,7 +311,9 @@ export default function ProviderTopbar() {
                 {/* CHAT */}
                 <button
                     type="button"
-                    onClick={handleOpenMessages}
+                    onClick={
+                        handleOpenMessages
+                    }
                     className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
                 >
                     <MessageCircle
@@ -269,7 +323,8 @@ export default function ProviderTopbar() {
 
                     {unreadChatCount > 0 && (
                         <span className="absolute top-[6px] right-[6px] min-w-[16px] h-[16px] px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
-                            {unreadChatCount > 99
+                            {unreadChatCount >
+                                99
                                 ? "99+"
                                 : unreadChatCount}
                         </span>
@@ -291,37 +346,45 @@ export default function ProviderTopbar() {
 
                 {/* ACCOUNT */}
                 <div
-                    ref={accountMenuRef}
+                    ref={
+                        accountMenuRef
+                    }
                     className="relative ml-1"
                 >
                     <button
                         type="button"
                         onClick={() =>
                             setAccountMenuOpen(
-                                (prev) => !prev
+                                (prev) =>
+                                    !prev
                             )
                         }
-                        aria-expanded={accountMenuOpen}
+                        aria-expanded={
+                            accountMenuOpen
+                        }
                         className={`
                             flex items-center gap-3 px-3 py-2 rounded-xl
                             transition-all cursor-pointer
-                            ${
-                                accountMenuOpen
-                                    ? "bg-white shadow-sm"
-                                    : "hover:bg-white hover:shadow-sm"
+                            ${accountMenuOpen
+                                ? "bg-white shadow-sm"
+                                : "hover:bg-white hover:shadow-sm"
                             }
                         `}
                     >
                         <div className="w-10 h-10 rounded-full bg-[#C8D9E6] flex items-center justify-center shrink-0 overflow-hidden">
                             {avatarUrl ? (
                                 <img
-                                    src={avatarUrl}
+                                    src={
+                                        avatarUrl
+                                    }
                                     alt="Avatar"
                                     className="w-full h-full object-cover"
                                 />
                             ) : (
                                 <UserRound
-                                    size={20}
+                                    size={
+                                        20
+                                    }
                                     className="text-[#2F4156]"
                                 />
                             )}
@@ -329,7 +392,9 @@ export default function ProviderTopbar() {
 
                         <div className="text-left hidden sm:block min-w-[115px]">
                             <div className="text-[14px] font-bold text-[#2F4156] truncate">
-                                {userName}
+                                {
+                                    userName
+                                }
                             </div>
 
                             <div className="text-[11px] text-[#567C8D]">
@@ -342,10 +407,9 @@ export default function ProviderTopbar() {
                             className={`
                                 text-[#567C8D] hidden sm:block
                                 transition-transform duration-200
-                                ${
-                                    accountMenuOpen
-                                        ? "rotate-180"
-                                        : ""
+                                ${accountMenuOpen
+                                    ? "rotate-180"
+                                    : ""
                                 }
                             `}
                         />
@@ -354,18 +418,21 @@ export default function ProviderTopbar() {
                     {/* DROPDOWN */}
                     {accountMenuOpen && (
                         <div className="absolute right-0 top-[calc(100%+6px)] w-full bg-[#FBFDFE] rounded-xl border border-[#D7E4EA] shadow-[0_10px_24px_rgba(47,65,86,0.14)] p-1.5 z-50">
-
                             {/* HỒ SƠ */}
                             <button
                                 type="button"
                                 onClick={() =>
-                                    handleNavigateAccount("/provider/profile")
+                                    handleNavigateAccount(
+                                        "/provider/profile"
+                                    )
                                 }
                                 className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-[#EEF5F7] transition"
                             >
                                 <div className="w-7 h-7 rounded-lg bg-[#E6F0F4] flex items-center justify-center shrink-0">
                                     <UserRound
-                                        size={15}
+                                        size={
+                                            15
+                                        }
                                         className="text-[#4F7A8C]"
                                     />
                                 </div>
@@ -375,33 +442,36 @@ export default function ProviderTopbar() {
                                 </span>
                             </button>
 
-                            {providerType === "ORGANIZATION" && (
-                                <>
-                                    <div className="h-px bg-[#E8EFF2] mx-2" />
+                            {providerType ===
+                                "ORGANIZATION" && (
+                                    <>
+                                        <div className="h-px bg-[#E8EFF2] mx-2" />
 
-                                    {/* LỊCH HOẠT ĐỘNG */}
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            handleNavigateAccount(
-                                                "/provider/working-hours"
-                                            )
-                                        }
-                                        className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-[#EEF5F7] transition"
-                                    >
-                                        <div className="w-7 h-7 rounded-lg bg-[#E6F0F4] flex items-center justify-center shrink-0">
-                                            <CalendarClock
-                                                size={15}
-                                                className="text-[#4F7A8C]"
-                                            />
-                                        </div>
+                                        {/* LỊCH HOẠT ĐỘNG */}
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                handleNavigateAccount(
+                                                    "/provider/working-hours"
+                                                )
+                                            }
+                                            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left hover:bg-[#EEF5F7] transition"
+                                        >
+                                            <div className="w-7 h-7 rounded-lg bg-[#E6F0F4] flex items-center justify-center shrink-0">
+                                                <CalendarClock
+                                                    size={
+                                                        15
+                                                    }
+                                                    className="text-[#4F7A8C]"
+                                                />
+                                            </div>
 
-                                        <span className="text-[12px] font-semibold text-[#2F4156]">
-                                            Lịch hoạt động
-                                        </span>
-                                    </button>
-                                </>
-                            )}
+                                            <span className="text-[12px] font-semibold text-[#2F4156]">
+                                                Lịch hoạt động
+                                            </span>
+                                        </button>
+                                    </>
+                                )}
                         </div>
                     )}
                 </div>

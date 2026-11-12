@@ -6,10 +6,7 @@ import com.booking_service.dto.payment.PaymentDetailResponseDTO;
 import com.booking_service.dto.payment.PaymentQrResponseDTO;
 
 import org.springframework.cloud.openfeign.FeignClient;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.*;
 
 @FeignClient(name = "PAYMENT-SERVICE")
 public interface PaymentServiceClient {
@@ -29,8 +26,17 @@ public interface PaymentServiceClient {
             @PathVariable("bookingId") Long bookingId
     );
 
+    // API cũ: giữ lại để không làm lỗi code đang sử dụng.
     @PostMapping("/internal/payment-refunds/payment/{paymentId}")
     void createRefund(
-                @PathVariable("paymentId") Long paymentId
+            @PathVariable("paymentId") Long paymentId
+    );
+
+    // API mới: worker gọi theo Booking và nguyên nhân.
+    @PostMapping("/internal/payment-refunds/booking/{bookingId}")
+    void createRefundForBooking(
+            @PathVariable("bookingId") Long bookingId,
+            @RequestParam("reason") String reason,
+            @RequestHeader("X-Internal-Service-Key") String internalKey
     );
 }

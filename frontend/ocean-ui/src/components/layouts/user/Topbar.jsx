@@ -37,10 +37,13 @@ import {
     getMyChatRooms,
 } from "../../../api/ChatApi";
 
+import { API_BASE_URL } from "../../../api/apiClient";
+
 import {
     clearSearchHistory,
     deleteSearchHistory,
     getMySearchHistory,
+    getServiceSearchSuggestions,
 } from "../../../api/SearchApi";
 
 import Logo from "../../../assets/images/logo.png";
@@ -64,13 +67,15 @@ function getAvatarUrl(url) {
     if (!url) return DEFAULT_AVATAR;
 
     if (
-        url.startsWith("http") ||
-        url.startsWith("blob:")
+        url.startsWith("http://") ||
+        url.startsWith("https://") ||
+        url.startsWith("blob:") ||
+        url.startsWith("data:")
     ) {
         return url;
     }
 
-    return `http://localhost:8081${url}`;
+    return `${API_BASE_URL}${url}`;
 }
 
 function dedupeHistoryItems(items = []) {
@@ -119,6 +124,12 @@ export default function Topbar() {
 
     const [searchQuery, setSearchQuery] = useState("");
 
+    // Goi y tim kiem: ten dich vu, danh muc va nha cung cap.
+    const [searchSuggestions, setSearchSuggestions] = useState([]);
+    const [loadingSuggestions, setLoadingSuggestions] = useState(false);
+    const [suggestionsError, setSuggestionsError] = useState(false);
+    const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1);
+
     const [searchHistory, setSearchHistory] = useState([]);
     const [showSearchHistory, setShowSearchHistory] = useState(false);
     const [loadingSearchHistory, setLoadingSearchHistory] = useState(false);
@@ -149,6 +160,8 @@ export default function Topbar() {
     const [provinces, setProvinces] = useState([]);
     const [communes, setCommunes] = useState([]);
 
+    const [loadingCommunes, setLoadingCommunes] = useState(false);
+    const [communesError, setCommunesError] = useState("");
     const [activeDropdown, setActiveDropdown] =
         useState("");
 
@@ -228,6 +241,42 @@ export default function Topbar() {
         location.pathname === "/user/booking-map" ||
         location.pathname === "/user/profile" ||
         isChatPage;
+
+
+    // =====================================================
+    // ĐỒNG BỘ SEARCH BAR VỚI URL TRANG KẾT QUẢ
+    // =====================================================
+
+    useEffect(() => {
+        // Chỉ đồng bộ khi đang ở trang kết quả.
+        // Không xóa lựa chọn khi khách chuyển sang trang khác.
+        if (location.pathname !== "/user/search-result") {
+            return;
+        }
+
+        const params = new URLSearchParams(location.search);
+
+        const keyword = params.get("q") || "";
+        const provinceCode = params.get("province") || "";
+        const communeCode = provinceCode
+            ? params.get("ward") || ""
+            : "";
+
+        setSearchQuery(keyword);
+        setSelectedProvince(provinceCode);
+        setSelectedWard(communeCode);
+
+        // Đóng popup/gợi ý cũ sau khi điều hướng.
+        setShowSearchHistory(false);
+        setActiveSuggestionIndex(-1);
+        setIsOpenLocationPopup(false);
+        setIsMobileFilterOpen(false);
+        setActiveDropdown("");
+
+        setSearchProvinceKeyword("");
+        setSearchWardKeyword("");
+
+    }, [location.pathname, location.search]);
 
     // =====================================================
     // LOAD CHAT UNREAD COUNT
@@ -329,19 +378,19 @@ export default function Topbar() {
 
                                         senderName:
                                             room?.roomType ===
-                                            "BOOKING_STAFF_CUSTOMER"
+                                                "BOOKING_STAFF_CUSTOMER"
                                                 ? room?.targetDisplayName
                                                 : room?.providerName ||
-                                                  room?.targetDisplayName,
+                                                room?.targetDisplayName,
 
                                         senderAvatar:
                                             room?.roomType ===
-                                            "BOOKING_STAFF_CUSTOMER"
+                                                "BOOKING_STAFF_CUSTOMER"
                                                 ? room?.targetAvatarUrl
                                                 : room?.providerAvatarUrl ||
-                                                  room?.targetAvatarUrl ||
-                                                  room?.roomAvatar ||
-                                                  room?.avatarUrl,
+                                                room?.targetAvatarUrl ||
+                                                room?.roomAvatar ||
+                                                room?.avatarUrl,
                                     },
                                 }
                             )
@@ -369,6 +418,44 @@ export default function Topbar() {
             }
         };
     }, [loadUnreadChatCount]);
+
+    // Goi API sau 300ms; bo qua ket qua cu khi nguoi dung go tiep.
+    useEffect(() => {
+        const keyword = searchQuery.trim();
+        let active = true;
+
+        setSearchSuggestions([]);
+        setActiveSuggestionIndex(-1);
+        setSuggestionsError(false);
+
+        if (keyword.length < 2) {
+            setLoadingSuggestions(false);
+            return () => { active = false; };
+        }
+
+        setLoadingSuggestions(true);
+        const timeoutId = setTimeout(async () => {
+            try {
+                const result = await getServiceSearchSuggestions(keyword);
+                if (active) {
+                    setSearchSuggestions(Array.isArray(result) ? result.slice(0, 8) : []);
+                }
+            } catch (error) {
+                if (active) {
+                    console.error("SEARCH SUGGESTIONS ERROR:", error);
+                    setSuggestionsError(true);
+                    setSearchSuggestions([]);
+                }
+            } finally {
+                if (active) setLoadingSuggestions(false);
+            }
+        }, 300);
+
+        return () => {
+            active = false;
+            clearTimeout(timeoutId);
+        };
+    }, [searchQuery]);
 
     // =====================================================
     // SEARCH HISTORY
@@ -481,7 +568,7 @@ export default function Topbar() {
 
         const nearBottom =
             element.scrollTop +
-                element.clientHeight >=
+            element.clientHeight >=
             element.scrollHeight - 24;
 
         if (
@@ -690,38 +777,81 @@ export default function Topbar() {
         );
     }, [communes, searchWardKeyword]);
 
-    const handleSelectProvince = async (
-        provinceCode
-    ) => {
-        setSelectedProvince(provinceCode);
+    const handleSelectProvince = (provinceCode) => {
+        // Đổi tỉnh thì bỏ phường/xã đã chọn trước đó.
+        setSelectedProvince(String(provinceCode || ""));
         setSelectedWard("");
 
+        setSearchProvinceKeyword("");
         setSearchWardKeyword("");
-        setActiveDropdown("");
 
-        if (!provinceCode) {
-            setCommunes([]);
-            return;
+        setCommunesError("");
+        setActiveDropdown("");
+    };
+
+
+    // =====================================================
+    // TẢI PHƯỜNG/XÃ THEO TỈNH ĐANG CHỌN
+    // Hỗ trợ chọn trực tiếp và khôi phục từ URL
+    // =====================================================
+
+    useEffect(() => {
+        let active = true;
+
+        setCommunes([]);
+        setCommunesError("");
+
+        if (!selectedProvince) {
+            setLoadingCommunes(false);
+
+            return () => {
+                active = false;
+            };
         }
 
-        try {
-            const data =
-                await getCommunesByProvince(
-                    provinceCode
+        const loadCommunes = async () => {
+            setLoadingCommunes(true);
+
+            try {
+                const data = await getCommunesByProvince(
+                    selectedProvince
                 );
 
-            setCommunes(
-                Array.isArray(data) ? data : []
-            );
-        } catch (error) {
-            console.error(
-                "LOAD COMMUNES ERROR:",
-                error
-            );
+                if (!active) return;
 
-            setCommunes([]);
-        }
-    };
+                setCommunes(
+                    Array.isArray(data) ? data : []
+                );
+
+            } catch (error) {
+                if (!active) return;
+
+                console.error(
+                    "LOAD COMMUNES ERROR:",
+                    error
+                );
+
+                setCommunes([]);
+
+                setCommunesError(
+                    "Không thể tải danh sách phường/xã. Vui lòng thử lại."
+                );
+
+            } finally {
+                if (active) {
+                    setLoadingCommunes(false);
+                }
+            }
+        };
+
+        void loadCommunes();
+
+        return () => {
+            active = false;
+        };
+
+    }, [selectedProvince]);
+
 
     const handleSelectWard = (communeCode) => {
         setSelectedWard(communeCode);
@@ -784,38 +914,79 @@ export default function Topbar() {
     // =====================================================
     // EXECUTE SEARCH
     // =====================================================
+    const executeSearch = (keywordOverride = null) => {
+        // Không gửi tìm kiếm khi dữ liệu khu vực
+        // đang tải hoặc gặp lỗi.
+        if (loadingCommunes || communesError) {
+            return;
+        }
 
-    const executeSearch = () => {
         const params = new URLSearchParams();
 
-        if (searchQuery.trim()) {
-            params.append("q", searchQuery.trim());
+        const keyword =
+            typeof keywordOverride === "string"
+                ? keywordOverride.trim()
+                : searchQuery.trim();
+
+        if (keyword) {
+            params.set("q", keyword);
         }
 
         if (selectedProvince) {
-            params.append(
-                "province",
-                selectedProvince
-            );
+            params.set("province", selectedProvince);
         }
 
-        if (selectedWard) {
-            params.append("ward", selectedWard);
+        // Chỉ gửi phường/xã khi có tỉnh.
+        if (selectedProvince && selectedWard) {
+            params.set("ward", selectedWard);
         }
 
         setShowSearchHistory(false);
+        setActiveSuggestionIndex(-1);
+        setIsOpenLocationPopup(false);
+        setIsMobileFilterOpen(false);
+        setActiveDropdown("");
 
         navigate(
-            `/user/search-result?${params.toString()}`
+            `/user/search-result?${params.toString()}`,
+            {
+                state: {
+                    searchRequestId: crypto.randomUUID(),
+                },
+            }
         );
     };
 
+
+    const handleSelectSuggestion = (suggestion) => {
+        setSearchQuery(suggestion);
+        setShowSearchHistory(false);
+        executeSearch(suggestion);
+    };
+
     const handleSearch = (event) => {
-        if (
-            event.key === "Enter" &&
-            searchQuery.trim()
-        ) {
-            executeSearch();
+        if (event.key === "Escape") {
+            setShowSearchHistory(false);
+            return;
+        }
+        if (event.key === "ArrowDown" && searchQuery.trim().length >= 2 && searchSuggestions.length) {
+            event.preventDefault();
+            setShowSearchHistory(true);
+            setActiveSuggestionIndex((index) => Math.min(index + 1, searchSuggestions.length - 1));
+            return;
+        }
+        if (event.key === "ArrowUp" && searchQuery.trim().length >= 2 && searchSuggestions.length) {
+            event.preventDefault();
+            setActiveSuggestionIndex((index) => Math.max(index - 1, -1));
+            return;
+        }
+        if (event.key === "Enter") {
+            event.preventDefault();
+            const selected = showSearchHistory && activeSuggestionIndex >= 0
+                ? searchSuggestions[activeSuggestionIndex]
+                : null;
+            if (selected) handleSelectSuggestion(selected);
+            else executeSearch();
         }
     };
 
@@ -824,69 +995,107 @@ export default function Topbar() {
     // CUSTOMER NOTIFICATION - ACTIONS
     // =====================================================
 
-    
-const handleCustomerNotificationClick = async (
-    notification
-) => {
-    if (!notification) {
-        return;
-    }
 
-    const bookingId =
-        notification.referenceType === "BOOKING"
-            ? (
-                notification.referenceId ??
-                notification.bookingId
-            )
-            : notification.bookingId;
+    const handleCustomerNotificationClick = (notification) => {
+        if (!notification) return;
 
-    // Danh sách ID chưa đọc của nhóm Booking.
-    // Với thông báo không gộp, chỉ có ID của nó.
-    const unreadIds = Array.isArray(
-        notification.groupUnreadNotificationIds
-    )
-        ? notification.groupUnreadNotificationIds
-        : (
-            notification.isRead === false &&
-            notification.notificationId != null
-                ? [notification.notificationId]
-                : []
-        );
+        const type = String(notification.type || "")
+            .trim()
+            .toUpperCase();
 
-    // Đóng sidebar trước để khách không phải chờ API.
-    setIsOpenNotification(false);
+        const category = String(notification.category || "")
+            .trim()
+            .toUpperCase();
 
-    // Đánh dấu tất cả sự kiện chưa đọc
-    // của Booking đang được đại diện.
-    if (unreadIds.length > 0) {
-        const results = await Promise.allSettled(
-            unreadIds.map((id) =>
-                markNotificationAsRead(id)
-            )
-        );
+        const referenceType = String(notification.referenceType || "")
+            .trim()
+            .toUpperCase();
 
-        const failures = results.filter(
-            (result) => result.status === "rejected"
-        );
+        // Thanh toán / hoàn tiền được ưu tiên xử lý trước Booking.
+        // referenceType của thông báo thanh toán cũng là BOOKING.
+        const isPaymentRefund =
+            category === "PAYMENT_REFUND" ||
+            type.startsWith("PAYMENT_") ||
+            type.startsWith("REFUND_");
 
-        if (failures.length > 0) {
-            console.error(
-                "MARK GROUP NOTIFICATIONS READ ERROR:",
-                failures
-            );
+        const rawMetadata = notification.metadata ?? notification.data ?? {};
+        let metadata = {};
+
+        if (rawMetadata && typeof rawMetadata === "object" && !Array.isArray(rawMetadata)) {
+            metadata = rawMetadata;
+        } else if (typeof rawMetadata === "string") {
+            try {
+                const parsed = JSON.parse(rawMetadata);
+                if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+                    metadata = parsed;
+                }
+            } catch {
+                metadata = {};
+            }
         }
-    }
 
-    // Giữ nguyên logic chuyển sang chi tiết Booking.
-    if (
-        notification.referenceType === "BOOKING" &&
-        bookingId != null
-    ) {
-        navigate(
-            `/user/booking-detail/${bookingId}`
-        );
-    }
-};
+        const rawBookingId =
+            notification.bookingId ??
+            (referenceType === "BOOKING" ? notification.referenceId : null) ??
+            metadata.bookingId;
+
+        const bookingId = Number(rawBookingId);
+        const validBookingId =
+            rawBookingId != null &&
+            String(rawBookingId).trim() !== "" &&
+            Number.isSafeInteger(bookingId) &&
+            bookingId > 0;
+
+        if (isPaymentRefund && !validBookingId) {
+            console.error("PAYMENT NOTIFICATION MISSING BOOKING ID:", notification);
+            return;
+        }
+
+        const unreadIds = Array.isArray(notification.groupUnreadNotificationIds)
+            ? notification.groupUnreadNotificationIds
+            : notification.isRead === false && notification.notificationId != null
+                ? [notification.notificationId]
+                : [];
+
+        // Đóng và điều hướng ngay; không chờ request đánh dấu đã đọc.
+        setIsOpenNotification(false);
+
+        if (isPaymentRefund) {
+            navigate(`/user/booking-detail/${bookingId}`, {
+                state: {
+                    focusSection: "PAYMENT",
+                    highlightPayment: true,
+                    focusNotificationId: notification.notificationId ?? null,
+                    notificationType: type,
+                    fromNotification: true,
+                },
+            });
+
+            // Sidebar đã đánh dấu riêng thông báo vừa được chọn.
+            return;
+        }
+
+        // Booking và các loại thông báo khác giữ cơ chế đánh dấu đã đọc cũ.
+        if (unreadIds.length > 0) {
+            void Promise.allSettled(
+                [...new Set(unreadIds)].map((id) => markNotificationAsRead(id))
+            ).then((results) => {
+                const failures = results.filter((result) => result.status === "rejected");
+                if (failures.length > 0) {
+                    console.error("MARK GROUP NOTIFICATIONS READ ERROR:", failures);
+                }
+            });
+        }
+
+        if (referenceType === "BOOKING" && validBookingId) {
+            const focusSection = String(notification.focusSection || "").toUpperCase();
+            navigate(`/user/booking-detail/${bookingId}`, {
+                state: ["ARRIVAL_CONFIRMATION", "COMPLETION_CONFIRMATION"].includes(focusSection)
+                    ? { focusSection, fromNotification: true, notificationType: type }
+                    : undefined,
+            });
+        }
+    };
 
 
     // =====================================================
@@ -1185,10 +1394,9 @@ const handleCustomerNotificationClick = async (
         px-3.5 py-1.5 rounded-xl
         font-semibold text-sm
         transition-all duration-300
-        ${
-            isActive
-                ? "bg-white/15 text-beige shadow-md scale-105"
-                : "text-white hover:bg-white/10 hover:text-beige"
+        ${isActive
+            ? "bg-white/15 text-beige shadow-md scale-105"
+            : "text-white hover:bg-white/10 hover:text-beige"
         }
     `;
 
@@ -1196,10 +1404,9 @@ const handleCustomerNotificationClick = async (
         flex flex-col items-center justify-center
         p-2.5 rounded-xl
         transition-all duration-300
-        ${
-            isActive
-                ? "bg-white/15 text-beige"
-                : "text-white/80 hover:bg-white/10 hover:text-white"
+        ${isActive
+            ? "bg-white/15 text-beige"
+            : "text-white/80 hover:bg-white/10 hover:text-white"
         }
     `;
 
@@ -1292,7 +1499,7 @@ const handleCustomerNotificationClick = async (
 
                 <button
                     type="button"
-                    disabled={!selectedProvince}
+                    disabled={!selectedProvince || loadingCommunes}
                     onClick={() =>
                         setActiveDropdown(
                             activeDropdown === "ward"
@@ -1302,19 +1509,31 @@ const handleCustomerNotificationClick = async (
                     }
                     className="flex w-full items-center justify-between rounded-lg border border-teal/20 bg-white px-3 py-2 text-left text-[11px] font-semibold text-navy disabled:cursor-not-allowed disabled:opacity-40"
                 >
+
                     <span className="truncate">
-                        {communes.find(
-                            (item) =>
-                                String(item.code) ===
-                                String(selectedWard)
-                        )?.name ||
-                            (selectedProvince
-                                ? "Tất cả"
-                                : "Chọn tỉnh trước")}
+                        {loadingCommunes
+                            ? "Đang tải phường/xã..."
+                            : selectedWard
+                                ? (
+                                    communes.find(
+                                        (item) =>
+                                            String(item.code) ===
+                                            String(selectedWard)
+                                    )?.name || selectedWard
+                                )
+                                : selectedProvince
+                                    ? "Tất cả phường/xã"
+                                    : "Chọn tỉnh trước"}
                     </span>
 
                     <ChevronDown size={12} />
                 </button>
+
+                {communesError && (
+                    <p className="mt-1 text-[10px] text-red-500">
+                        {communesError}
+                    </p>
+                )}
 
                 {selectedProvince &&
                     activeDropdown === "ward" && (
@@ -1379,8 +1598,13 @@ const handleCustomerNotificationClick = async (
                     Xóa lọc
                 </button>
 
+
                 <button
                     type="button"
+                    disabled={
+                        loadingCommunes ||
+                        Boolean(communesError)
+                    }
                     onClick={() => {
                         setActiveDropdown("");
                         setIsOpenLocationPopup(false);
@@ -1390,10 +1614,17 @@ const handleCustomerNotificationClick = async (
                             executeSearch();
                         }
                     }}
-                    className="flex-1 rounded-lg bg-teal py-2 text-[11px] font-bold text-white"
+                    className="
+                        flex-1 rounded-lg bg-teal
+                        py-2 text-[11px] font-bold text-white
+                        transition-colors hover:bg-teal/90
+                        disabled:cursor-not-allowed
+                        disabled:opacity-50
+                    "
                 >
                     {mobile ? "Áp dụng" : "Xác nhận"}
                 </button>
+
             </div>
         </div>
     );
@@ -1403,7 +1634,7 @@ const handleCustomerNotificationClick = async (
     // =====================================================
 
     return (
-        <header className="sticky top-0 z-50 w-full select-none border-b border-sky/20 shadow-lg">
+        <header className="sticky top-0 z-[2000] w-full select-none border-b border-sky/20 shadow-lg">
             {/* =================================================
                 MAIN TOPBAR
             ================================================= */}
@@ -1497,18 +1728,16 @@ const handleCustomerNotificationClick = async (
                                     relative group rounded-xl
                                     p-2 transition-all duration-300
                                     sm:p-2.5
-                                    ${
-                                        favoritePulse === "add"
-                                            ? "scale-110 bg-white/10"
-                                            : favoritePulse === "remove"
-                                              ? "scale-95"
-                                              : ""
+                                    ${favoritePulse === "add"
+                                        ? "scale-110 bg-white/10"
+                                        : favoritePulse === "remove"
+                                            ? "scale-95"
+                                            : ""
                                     }
-                                    ${
-                                        location.pathname ===
+                                    ${location.pathname ===
                                         "/user/favorites"
-                                            ? "bg-white/10"
-                                            : "hover:bg-white/10"
+                                        ? "bg-white/10"
+                                        : "hover:bg-white/10"
                                     }
                                 `}
                                 title="Danh mục yêu thích"
@@ -1521,12 +1750,11 @@ const handleCustomerNotificationClick = async (
                                     size={18}
                                     className={`
                                         relative z-10 transition-all
-                                        ${
-                                            favoritePulse === "add"
-                                                ? "scale-125 -rotate-6 fill-red-400 text-red-400"
-                                                : favoritePulse === "remove"
-                                                  ? "scale-90"
-                                                  : location.pathname ===
+                                        ${favoritePulse === "add"
+                                            ? "scale-125 -rotate-6 fill-red-400 text-red-400"
+                                            : favoritePulse === "remove"
+                                                ? "scale-90"
+                                                : location.pathname ===
                                                     "/user/favorites"
                                                     ? "fill-red-400 text-red-400"
                                                     : "text-white group-hover:fill-red-400 group-hover:text-red-400"
@@ -1547,10 +1775,9 @@ const handleCustomerNotificationClick = async (
                                 className={`
                                     group relative rounded-xl
                                     p-2 transition-all sm:p-2.5
-                                    ${
-                                        isChatPage
-                                            ? "bg-white/15"
-                                            : "hover:bg-white/10"
+                                    ${isChatPage
+                                        ? "bg-white/15"
+                                        : "hover:bg-white/10"
                                     }
                                 `}
                                 title="Tin nhắn trò chuyện"
@@ -1586,10 +1813,9 @@ const handleCustomerNotificationClick = async (
                                 className={`
                                     group relative rounded-xl
                                     p-2 transition-all sm:p-2.5
-                                    ${
-                                        isOpenNotification
-                                            ? "bg-white/15"
-                                            : "hover:bg-white/10"
+                                    ${isOpenNotification
+                                        ? "bg-white/15"
+                                        : "hover:bg-white/10"
                                     }
                                 `}
                                 title="Thông báo"
@@ -1606,10 +1832,9 @@ const handleCustomerNotificationClick = async (
                                     size={18}
                                     className={`
                                         transition-colors
-                                        ${
-                                            isOpenNotification
-                                                ? "fill-amber-400 text-amber-400"
-                                                : "text-white group-hover:text-sky"
+                                        ${isOpenNotification
+                                            ? "fill-amber-400 text-amber-400"
+                                            : "text-white group-hover:text-sky"
                                         }
                                     `}
                                 />
@@ -1638,6 +1863,7 @@ const handleCustomerNotificationClick = async (
                                 onMarkAllRead={handleMarkAllNotificationsRead}
                                 onNotificationClick={handleCustomerNotificationClick}
                                 onLoadMore={loadMoreNotifications}
+                                onRefresh={refreshNotifications}
                             />
                         </div>
 
@@ -1704,17 +1930,19 @@ const handleCustomerNotificationClick = async (
                                             event.target.value
                                         );
 
+                                        setActiveSuggestionIndex(-1);
                                         setShowSearchHistory(true);
                                     }}
                                     onFocus={() => {
                                         setShowSearchHistory(true);
-                                        setSearchHistoryPage(0);
-                                        setHasMoreSearchHistory(true);
-
-                                        void loadSearchHistory({
-                                            page: 0,
-                                            reset: true,
-                                        });
+                                        if (!searchQuery.trim()) {
+                                            setSearchHistoryPage(0);
+                                            setHasMoreSearchHistory(true);
+                                            void loadSearchHistory({
+                                                page: 0,
+                                                reset: true,
+                                            });
+                                        }
                                     }}
                                     onKeyDown={handleSearch}
                                     className="w-full bg-transparent py-1 pl-3 pr-8 text-sm text-white outline-none placeholder:text-white/50"
@@ -1738,116 +1966,159 @@ const handleCustomerNotificationClick = async (
                                         ref={searchHistoryRef}
                                         className="absolute left-0 right-0 top-full z-50 mt-3 overflow-hidden rounded-xl border border-sky/20 bg-white shadow-2xl"
                                     >
-                                        <div className="flex items-center justify-between border-b border-sky/10 px-4 py-3">
-                                            <span className="text-xs font-bold text-navy">
-                                                Lịch sử tìm kiếm
-                                            </span>
-
-                                            {searchHistory.length > 0 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={
-                                                        handleClearSearchHistory
-                                                    }
-                                                    className="text-[11px] font-semibold text-red-500 hover:underline"
-                                                >
-                                                    Xóa tất cả
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        {loadingSearchHistory &&
-                                        searchHistory.length === 0 ? (
-                                            <div className="px-4 py-4 text-xs text-gray-400">
-                                                Đang tải lịch sử...
-                                            </div>
-                                        ) : searchHistory.length === 0 ? (
-                                            <div className="px-4 py-4 text-xs text-gray-400">
-                                                Chưa có lịch sử tìm kiếm.
-                                            </div>
-                                        ) : (
-                                            <div
-                                                ref={
-                                                    searchHistoryContainerRef
-                                                }
-                                                onScroll={
-                                                    handleSearchHistoryScroll
-                                                }
-                                                className="custom-scrollbar max-h-72 overflow-y-auto"
-                                            >
-                                                {searchHistory.map(
-                                                    (item) => (
-                                                        <div
-                                                            key={
-                                                                item.historyId
-                                                            }
-                                                            className="flex items-center gap-2 border-b border-gray-100 px-3 py-2 last:border-0 hover:bg-gray-50"
-                                                        >
+                                        {searchQuery.trim().length > 0 ? (
+                                            <>
+                                                <div className="border-b border-sky/10 px-4 py-3 text-xs font-bold text-navy">
+                                                    Gợi ý tìm kiếm
+                                                </div>
+                                                {searchQuery.trim().length < 2 ? (
+                                                    <div className="px-4 py-4 text-xs text-gray-400">
+                                                        Nhập ít nhất 2 ký tự để xem gợi ý.
+                                                    </div>
+                                                ) : loadingSuggestions ? (
+                                                    <div className="px-4 py-4 text-xs text-gray-400">
+                                                        Đang tìm gợi ý...
+                                                    </div>
+                                                ) : suggestionsError ? (
+                                                    <div className="px-4 py-4 text-xs text-gray-400">
+                                                        Không tải được gợi ý. Bạn vẫn có thể nhấn Tìm kiếm.
+                                                    </div>
+                                                ) : searchSuggestions.length === 0 ? (
+                                                    <div className="px-4 py-4 text-xs text-gray-400">
+                                                        Không tìm thấy gợi ý phù hợp.
+                                                    </div>
+                                                ) : (
+                                                    <div className="max-h-72 overflow-y-auto py-1">
+                                                        {searchSuggestions.map((suggestion, index) => (
                                                             <button
+                                                                key={`${suggestion}-${index}`}
                                                                 type="button"
-                                                                onClick={() =>
-                                                                    handleSelectSearchHistory(
-                                                                        item
-                                                                    )
-                                                                }
-                                                                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                                                onMouseDown={(event) => event.preventDefault()}
+                                                                onMouseEnter={() => setActiveSuggestionIndex(index)}
+                                                                onClick={() => handleSelectSuggestion(suggestion)}
+                                                                className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-xs font-semibold text-navy transition-colors ${activeSuggestionIndex === index ? "bg-teal/10" : "hover:bg-teal/5"}`}
                                                             >
-                                                                <Search
-                                                                    size={13}
-                                                                    className="shrink-0 text-teal"
-                                                                />
-
-                                                                <div className="min-w-0">
-                                                                    <p className="truncate text-xs font-semibold text-navy">
-                                                                        {item.keyword ||
-                                                                            "Tìm kiếm theo bộ lọc"}
-                                                                    </p>
-
-                                                                    <p className="text-[10px] text-gray-400">
-                                                                        {item.resultCount ??
-                                                                            0}{" "}
-                                                                        kết quả
-                                                                    </p>
-                                                                </div>
+                                                                <Search size={14} className="shrink-0 text-teal" />
+                                                                <span className="min-w-0 truncate">{suggestion}</span>
                                                             </button>
-
-                                                            <button
-                                                                type="button"
-                                                                onClick={(
-                                                                    event
-                                                                ) => {
-                                                                    event.stopPropagation();
-
-                                                                    void handleDeleteSearchHistory(
-                                                                        item.historyId
-                                                                    );
-                                                                }}
-                                                                className="rounded-full p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                                                                title="Xóa lịch sử"
-                                                            >
-                                                                <X
-                                                                    size={13}
-                                                                />
-                                                            </button>
-                                                        </div>
-                                                    )
-                                                )}
-
-                                                {loadingSearchHistory && (
-                                                    <div className="px-4 py-3 text-center text-[11px] text-gray-400">
-                                                        Đang tải thêm...
+                                                        ))}
                                                     </div>
                                                 )}
+                                            </>
+                                        ) : (
+                                            <>
+                                                <div className="flex items-center justify-between border-b border-sky/10 px-4 py-3">
+                                                    <span className="text-xs font-bold text-navy">
+                                                        Lịch sử tìm kiếm
+                                                    </span>
 
-                                                {!hasMoreSearchHistory &&
-                                                    searchHistory.length >
-                                                        0 && (
-                                                        <div className="px-4 py-2 text-center text-[10px] text-gray-300">
-                                                            Đã hiển thị toàn
-                                                            bộ lịch sử
-                                                        </div>
+                                                    {searchHistory.length > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={
+                                                                handleClearSearchHistory
+                                                            }
+                                                            className="text-[11px] font-semibold text-red-500 hover:underline"
+                                                        >
+                                                            Xóa tất cả
+                                                        </button>
                                                     )}
-                                            </div>
+                                                </div>
+
+                                                {loadingSearchHistory &&
+                                                    searchHistory.length === 0 ? (
+                                                    <div className="px-4 py-4 text-xs text-gray-400">
+                                                        Đang tải lịch sử...
+                                                    </div>
+                                                ) : searchHistory.length === 0 ? (
+                                                    <div className="px-4 py-4 text-xs text-gray-400">
+                                                        Chưa có lịch sử tìm kiếm.
+                                                    </div>
+                                                ) : (
+                                                    <div
+                                                        ref={
+                                                            searchHistoryContainerRef
+                                                        }
+                                                        onScroll={
+                                                            handleSearchHistoryScroll
+                                                        }
+                                                        className="custom-scrollbar max-h-72 overflow-y-auto"
+                                                    >
+                                                        {searchHistory.map(
+                                                            (item) => (
+                                                                <div
+                                                                    key={
+                                                                        item.historyId
+                                                                    }
+                                                                    className="flex items-center gap-2 border-b border-gray-100 px-3 py-2 last:border-0 hover:bg-gray-50"
+                                                                >
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() =>
+                                                                            handleSelectSearchHistory(
+                                                                                item
+                                                                            )
+                                                                        }
+                                                                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                                                    >
+                                                                        <Search
+                                                                            size={13}
+                                                                            className="shrink-0 text-teal"
+                                                                        />
+
+                                                                        <div className="min-w-0">
+                                                                            <p className="truncate text-xs font-semibold text-navy">
+                                                                                {item.keyword ||
+                                                                                    "Tìm kiếm theo bộ lọc"}
+                                                                            </p>
+
+                                                                            <p className="text-[10px] text-gray-400">
+                                                                                {item.resultCount ??
+                                                                                    0}{" "}
+                                                                                kết quả
+                                                                            </p>
+                                                                        </div>
+                                                                    </button>
+
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(
+                                                                            event
+                                                                        ) => {
+                                                                            event.stopPropagation();
+
+                                                                            void handleDeleteSearchHistory(
+                                                                                item.historyId
+                                                                            );
+                                                                        }}
+                                                                        className="rounded-full p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                                                                        title="Xóa lịch sử"
+                                                                    >
+                                                                        <X
+                                                                            size={13}
+                                                                        />
+                                                                    </button>
+                                                                </div>
+                                                            )
+                                                        )}
+
+                                                        {loadingSearchHistory && (
+                                                            <div className="px-4 py-3 text-center text-[11px] text-gray-400">
+                                                                Đang tải thêm...
+                                                            </div>
+                                                        )}
+
+                                                        {!hasMoreSearchHistory &&
+                                                            searchHistory.length >
+                                                            0 && (
+                                                                <div className="px-4 py-2 text-center text-[10px] text-gray-300">
+                                                                    Đã hiển thị toàn
+                                                                    bộ lịch sử
+                                                                </div>
+                                                            )}
+                                                    </div>
+                                                )}
+                                            </>
                                         )}
                                     </div>
                                 )}
@@ -1896,16 +2167,16 @@ const handleCustomerNotificationClick = async (
 
                                             {(selectedProvince ||
                                                 selectedWard) && (
-                                                <button
-                                                    type="button"
-                                                    onClick={
-                                                        handleClearLocation
-                                                    }
-                                                    className="text-[11px] font-semibold text-red-500"
-                                                >
-                                                    Xóa lọc
-                                                </button>
-                                            )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={
+                                                            handleClearLocation
+                                                        }
+                                                        className="text-[11px] font-semibold text-red-500"
+                                                    >
+                                                        Xóa lọc
+                                                    </button>
+                                                )}
                                         </div>
 
                                         {renderLocationFields(false)}
@@ -1916,11 +2187,7 @@ const handleCustomerNotificationClick = async (
                             {/* SEARCH BUTTON */}
                             <button
                                 type="button"
-                                onClick={() => {
-                                    if (searchQuery.trim()) {
-                                        executeSearch();
-                                    }
-                                }}
+                                onClick={() => executeSearch()}
                                 className="flex shrink-0 items-center gap-1 rounded-lg bg-sky px-4 py-1.5 text-[11px] font-bold text-navy transition-colors hover:bg-sky/90"
                             >
                                 <Search size={12} />
@@ -1968,11 +2235,10 @@ const handleCustomerNotificationClick = async (
                                         flex items-center gap-1 rounded-xl
                                         border px-2.5 py-1.5
                                         text-[11px] font-bold
-                                        ${
-                                            isMobileFilterOpen ||
+                                        ${isMobileFilterOpen ||
                                             selectedProvince
-                                                ? "border-white/40 bg-white/20 text-white"
-                                                : "border-white/20 bg-navy/25 text-white/80"
+                                            ? "border-white/40 bg-white/20 text-white"
+                                            : "border-white/20 bg-navy/25 text-white/80"
                                         }
                                     `}
                                 >

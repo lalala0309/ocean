@@ -1,27 +1,21 @@
-import {
-    ChevronDown
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useState } from "react";
 
-import {
-    useEffect,
-    useState
-} from "react";
-
-import {
-    getSimilarServices
-} from "../../api/RecommendationApi";
+import { getSimilarServices } from "../../api/RecommendationApi";
 
 import {
     getAllProvinces,
     getCommunesByProvince,
 } from "../../api/AreaApi";
 
+import { API_BASE_URL } from "../../api/apiClient";
+
 import ServiceCard from "../card/ServiceCard";
 
 const PAGE_SIZE = 6;
 
 export default function SimilarServices({
-    serviceId
+    serviceId,
 }) {
     const [services, setServices] =
         useState([]);
@@ -68,33 +62,45 @@ export default function SimilarServices({
 
         loadProvinces();
     }, []);
-    
+
     useEffect(() => {
         const loadCommunes = async () => {
             const provinceCodes = [
                 ...new Set(
                     services
-                        .map((service) => service.provinceCode)
+                        .map(
+                            (service) =>
+                                service.provinceCode
+                        )
                         .filter(Boolean)
                 ),
             ];
 
-            if (provinceCodes.length === 0) {
+            if (
+                provinceCodes.length === 0
+            ) {
                 return;
             }
 
             try {
-                const communeResults = await Promise.all(
-                    provinceCodes.map((code) =>
-                        getCommunesByProvince(code)
-                    )
-                );
+                const communeResults =
+                    await Promise.all(
+                        provinceCodes.map(
+                            (code) =>
+                                getCommunesByProvince(
+                                    code
+                                )
+                        )
+                    );
 
                 const map = {};
 
-                communeResults.flat().forEach((commune) => {
-                    map[commune.code] = commune.name;
-                });
+                communeResults
+                    .flat()
+                    .forEach((commune) => {
+                        map[commune.code] =
+                            commune.name;
+                    });
 
                 setCommuneMap(map);
             } catch (error) {
@@ -111,10 +117,6 @@ export default function SimilarServices({
     const mapServicesToCardItems = (
         data
     ) => {
-        const API_BASE_URL =
-            import.meta.env.VITE_API_BASE_URL ||
-            "http://localhost:8080";
-
         return (data || []).map(
             (service) => ({
                 // Giữ nguyên dữ liệu backend
@@ -122,6 +124,7 @@ export default function SimilarServices({
 
                 // Mapping cho ServiceCard
                 id: service.serviceId,
+
                 serviceId:
                     service.serviceId,
 
@@ -131,19 +134,20 @@ export default function SimilarServices({
                 image:
                     service.imageUrl
                         ? service.imageUrl.startsWith(
-                              "http"
-                          )
+                            "http"
+                        )
                             ? service.imageUrl
                             : `${API_BASE_URL}${service.imageUrl}`
                         : "/default-service.png",
 
                 price:
-                    service.lowestPrice != null
+                    service.lowestPrice !=
+                        null
                         ? `${Number(
-                              service.lowestPrice
-                          ).toLocaleString(
-                              "vi-VN"
-                          )}đ`
+                            service.lowestPrice
+                        ).toLocaleString(
+                            "vi-VN"
+                        )}đ`
                         : "Liên hệ",
 
                 providerStatus:
@@ -163,8 +167,8 @@ export default function SimilarServices({
                     avatar:
                         service.providerAvatarUrl
                             ? service.providerAvatarUrl.startsWith(
-                                  "http"
-                              )
+                                "http"
+                            )
                                 ? service.providerAvatarUrl
                                 : `${API_BASE_URL}${service.providerAvatarUrl}`
                             : "/avata-provider/avt.jpg",
@@ -179,10 +183,11 @@ export default function SimilarServices({
                 location:
                     [
                         communeMap[
-                            service.communeCode
+                        service.communeCode
                         ],
+
                         provinceMap[
-                            service.provinceCode
+                        service.provinceCode
                         ],
                     ]
                         .filter(Boolean)
@@ -191,7 +196,8 @@ export default function SimilarServices({
                     "Đang cập nhật vị trí",
 
                 rating: Number(
-                    service.averageRating ?? 0
+                    service.averageRating ??
+                    0
                 ),
 
                 reviewCount: Number(
@@ -199,7 +205,8 @@ export default function SimilarServices({
                 ),
 
                 bookingCount: Number(
-                    service.bookingCount ?? 0
+                    service.bookingCount ??
+                    0
                 ),
             })
         );
@@ -236,33 +243,43 @@ export default function SimilarServices({
             );
 
             const cardItems =
-                mapServicesToCardItems(data);
+                mapServicesToCardItems(
+                    data
+                );
 
             if (append) {
-                setServices((previous) => {
-                    const existingIds =
-                        new Set(
-                            previous.map(
-                                (item) =>
-                                    item.serviceId
-                            )
-                        );
-
-                    const newItems =
-                        cardItems.filter(
-                            (item) =>
-                                !existingIds.has(
-                                    item.serviceId
+                setServices(
+                    (previous) => {
+                        const existingIds =
+                            new Set(
+                                previous.map(
+                                    (
+                                        item
+                                    ) =>
+                                        item.serviceId
                                 )
-                        );
+                            );
 
-                    return [
-                        ...previous,
-                        ...newItems,
-                    ];
-                });
+                        const newItems =
+                            cardItems.filter(
+                                (
+                                    item
+                                ) =>
+                                    !existingIds.has(
+                                        item.serviceId
+                                    )
+                            );
+
+                        return [
+                            ...previous,
+                            ...newItems,
+                        ];
+                    }
+                );
             } else {
-                setServices(cardItems);
+                setServices(
+                    cardItems
+                );
             }
 
             setPage(targetPage);
@@ -273,7 +290,8 @@ export default function SimilarServices({
              * - dưới 6 item: đây là trang cuối
              */
             setHasMore(
-                cardItems.length === PAGE_SIZE
+                cardItems.length ===
+                PAGE_SIZE
             );
         } catch (error) {
             console.error(
@@ -328,19 +346,27 @@ export default function SimilarServices({
         );
     };
 
-    const displayServices = services.map((service) => ({
-        ...service,
+    const displayServices =
+        services.map(
+            (service) => ({
+                ...service,
 
-        location:
-            [
-                communeMap[service.communeCode],
-                provinceMap[service.provinceCode],
-            ]
-                .filter(Boolean)
-                .join(", ") ||
-            service.addressText ||
-            "Đang cập nhật vị trí",
-    }));
+                location:
+                    [
+                        communeMap[
+                        service.communeCode
+                        ],
+
+                        provinceMap[
+                        service.provinceCode
+                        ],
+                    ]
+                        .filter(Boolean)
+                        .join(", ") ||
+                    service.addressText ||
+                    "Đang cập nhật vị trí",
+            })
+        );
 
     return (
         <div className="bg-white rounded-md border border-[#CBD9E6] p-6">
@@ -367,8 +393,12 @@ export default function SimilarServices({
                         {displayServices.map(
                             (item) => (
                                 <ServiceCard
-                                    key={item.serviceId}
-                                    item={item}
+                                    key={
+                                        item.serviceId
+                                    }
+                                    item={
+                                        item
+                                    }
                                 />
                             )
                         )}
@@ -392,7 +422,9 @@ export default function SimilarServices({
 
                                 {!loadingMore && (
                                     <ChevronDown
-                                        size={16}
+                                        size={
+                                            16
+                                        }
                                         className="animate-bounce"
                                     />
                                 )}

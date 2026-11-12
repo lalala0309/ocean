@@ -21,6 +21,14 @@ import {
     getMapSearchCategories,
     searchMapCategories,
     searchProvidersForMap,
+    getRecentMapServiceHistory,
+    saveMapServiceHistory,
+    deleteMapServiceHistory,
+    clearMapServiceHistory,
+    getRecentMapAddressHistory,
+    saveMapAddressHistory,
+    deleteMapAddressHistory,
+    clearMapAddressHistory,
 } from "../../api/searchApi";
 
 import {
@@ -66,91 +74,144 @@ const FilterSelect = ({
     options,
     className = "",
 }) => {
+    const [isOpen, setIsOpen] = useState(false);
+    const dropdownRef = useRef(null);
+
+    const selectedOption =
+        options.find((option) => option.value === value) ||
+        options[0];
+
+    // Đóng dropdown khi bấm ra ngoài
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (
+                dropdownRef.current &&
+                !dropdownRef.current.contains(event.target)
+            ) {
+                setIsOpen(false);
+            }
+        };
+
+        document.addEventListener("mousedown", handleClickOutside);
+
+        return () => {
+            document.removeEventListener(
+                "mousedown",
+                handleClickOutside
+            );
+        };
+    }, []);
+
+    const handleSelect = (optionValue) => {
+        onChange(optionValue);
+        setIsOpen(false);
+    };
+
     return (
         <div
-            className={`min-w-0 ${className}`}
+            ref={dropdownRef}
+            className={`relative min-w-0 ${
+                isOpen ? "z-[100]" : "z-auto"
+            } ${className}`}
+            onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                    setIsOpen(false);
+                }
+            }}
         >
-            <label
-                className="
-                    mb-1
-                    block
-                    text-[10px]
-                    font-extrabold
-                    uppercase
-                    tracking-[0.08em]
-                    text-[#587C8D]
-                "
-            >
+            <label className="mb-0.5 block text-[12px] font-bold uppercase tracking-[0.04em] leading-5 text-[#587C8D]">
                 {label}
             </label>
 
-            <div className="relative">
-                <select
-                    value={value}
-                    onChange={(e) =>
-                        onChange(
-                            e.target.value
-                        )
+            {/* Ô chọn mức giá */}
+            <button
+                type="button"
+                onClick={() => setIsOpen((prev) => !prev)}
+                aria-haspopup="listbox"
+                aria-expanded={isOpen}
+                className={`
+                    flex h-9 w-full items-center justify-between
+                    gap-2 rounded-xl border bg-white
+                    px-3 text-left text-[12px] font-medium
+                    text-[#2F416D] shadow-sm outline-none
+                    transition-all duration-200
+                    hover:border-[#AFC2CC]
+                    focus-visible:ring-2 focus-visible:ring-[#587C8D]/20
+                    ${
+                        isOpen
+                            ? "border-[#587C8D] ring-2 ring-[#587C8D]/10"
+                            : "border-[#D9E2E8]"
                     }
-                    className="
-                        w-full
-                        h-11
-                        appearance-none
-                        bg-white
-                        border
-                        border-[#D9E2E8]
-                        rounded-xl
-                        pl-3
-                        pr-9
-                        text-xs
-                        font-bold
-                        text-[#2F416D]
-                        outline-none
-                        cursor-pointer
-                        shadow-sm
-                        transition-all
-                        hover:border-[#AFC2CC]
-                        focus:border-[#587C8D]
-                        focus:ring-2
-                        focus:ring-[#587C8D]/10
-                    "
-                >
-                    {options.map(
-                        ({
-                            value:
-                                optionValue,
-
-                            label:
-                                optionLabel,
-                        }) => (
-                            <option
-                                key={
-                                    optionValue
-                                }
-                                value={
-                                    optionValue
-                                }
-                            >
-                                {
-                                    optionLabel
-                                }
-                            </option>
-                        )
-                    )}
-                </select>
+                `}
+            >
+                <span className="truncate">
+                    {selectedOption?.label || "Mọi mức giá"}
+                </span>
 
                 <ChevronDown
                     size={14}
-                    className="
-                        absolute
-                        right-3
-                        top-1/2
-                        -translate-y-1/2
-                        text-[#587C8D]
-                        pointer-events-none
-                    "
+                    className={`
+                        shrink-0 text-[#587C8D]
+                        transition-transform duration-200
+                        ${isOpen ? "rotate-180" : ""}
+                    `}
                 />
-            </div>
+            </button>
+
+            {/* Danh sách mức giá */}
+            {isOpen && (
+                <div
+                    role="listbox"
+                    aria-label={label}
+                    className="
+                        absolute left-0 right-0 top-full
+                        z-[10001]
+                        mt-1.5
+                        overflow-hidden
+                        rounded-xl
+                        border border-[#DDE5EC]
+                        bg-white
+                        p-1
+                        shadow-[0_12px_32px_rgba(47,65,109,0.16)]
+                    "
+                >
+                    {options.map((option) => {
+                        const isSelected = value === option.value;
+
+                        return (
+                            <button
+                                key={option.value}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onClick={() => handleSelect(option.value)}
+                                className={`
+                                    flex w-full items-center justify-between
+                                    gap-2 rounded-lg px-3 py-2.5
+                                    text-left text-[12px]
+                                    transition-colors
+                                    ${
+                                        isSelected
+                                            ? "bg-[#EEF3FA] font-semibold text-[#2F416D]"
+                                            : "font-medium text-[#425777] hover:bg-[#F5F7FA]"
+                                    }
+                                `}
+                            >
+                                <span className="whitespace-nowrap">
+                                    {option.label}
+                                </span>
+
+                                {isSelected && (
+                                    <Check
+                                        size={14}
+                                        className="shrink-0 text-[#2F416D]"
+                                    />
+                                )}
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
         </div>
     );
 };
@@ -192,15 +253,18 @@ const RadiusSlider = ({
                     flex
                     items-center
                     justify-between
-                    gap-2
+                    gap-3
                 "
             >
                 <label
                     className="
-                        text-[10px]
-                        font-extrabold
+                        mb-0.5
+                        block
+                        text-[12px]
+                        font-bold
                         uppercase
-                        tracking-[0.08em]
+                        tracking-[0.04em]
+                        leading-5
                         text-[#587C8D]
                     "
                 >
@@ -209,9 +273,11 @@ const RadiusSlider = ({
 
                 <span
                     className="
-                        text-[10px]
-                        font-extrabold
-                        text-[#2F416D]
+                        inline-flex shrink-0 items-center
+                        rounded-md bg-[#EAF2FF]
+                        px-2 py-0.5
+                        text-[11px] font-bold
+                        tabular-nums text-[#2563EB]
                     "
                 >
                     {numericValue} km
@@ -220,7 +286,7 @@ const RadiusSlider = ({
 
             <div
                 className="
-                    h-11
+                    h-9
                     rounded-xl
                     border
                     border-[#D9E2E8]
@@ -605,55 +671,40 @@ const getCurrentBrowserLocation =
 // PRICE FILTER
 // =========================================================
 
-const getPriceFilter = (
-    priceRange
-) => {
-    if (
-        priceRange ===
-        "low"
-    ) {
-        return {
-            minPrice:
-                null,
 
-            maxPrice:
-                150000,
-        };
+const getPriceFilter = (priceRange) => {
+    switch (priceRange) {
+        case "under_200k":
+            return {
+                minPrice: null,
+                maxPrice: 199999,
+            };
+
+        case "200k_500k":
+            return {
+                minPrice: 200000,
+                maxPrice: 499999,
+            };
+
+        case "500k_1m":
+            return {
+                minPrice: 500000,
+                maxPrice: 999999,
+            };
+
+        case "from_1m":
+            return {
+                minPrice: 1000000,
+                maxPrice: null,
+            };
+
+        case "all":
+        default:
+            return {
+                minPrice: null,
+                maxPrice: null,
+            };
     }
-
-    if (
-        priceRange ===
-        "mid"
-    ) {
-        return {
-            minPrice:
-                150000,
-
-            maxPrice:
-                300000,
-        };
-    }
-
-    if (
-        priceRange ===
-        "high"
-    ) {
-        return {
-            minPrice:
-                300000,
-
-            maxPrice:
-                null,
-        };
-    }
-
-    return {
-        minPrice:
-            null,
-
-        maxPrice:
-            null,
-    };
 };
 
 // =========================================================
@@ -790,9 +841,12 @@ const normalizeServicePackage = (
                 pkg.ratingAvg ??
                     provider.ratingAvg ??
                     0
-            ).toFixed(
-                1
-            ),
+            ).toFixed(1),
+        bookingCount:
+            pkg.bookingCount != null &&
+            Number.isFinite(Number(pkg.bookingCount))
+                ? Number(pkg.bookingCount)
+                : null,
 
         reviewCount:
             provider.ratingCount ||
@@ -920,7 +974,33 @@ const groupServicesByLowestPrice =
 // MAIN COMPONENT
 // =========================================================
 
+const MAP_SEARCH_STORAGE_KEY = "ocean_map_search_session";
+
+const getSavedMapSearch = () => {
+    try {
+        const raw = sessionStorage.getItem(MAP_SEARCH_STORAGE_KEY);
+        if (!raw) return null;
+
+        const data = JSON.parse(raw);
+
+        if (
+            !data ||
+            data.hasSearched !== true ||
+            !Array.isArray(data.filteredProviders) ||
+            !Array.isArray(data.filteredServices)
+        ) {
+            return null;
+        }
+
+        return data;
+    } catch (error) {
+        console.warn("Không đọc được kết quả tìm kiếm đã lưu:", error);
+        return null;
+    }
+};
+
 export default function ServiceBookingMap() {
+    const savedMapSearch = useMemo(() => getSavedMapSearch(), []);
     const mapInstanceRef =
         useRef(null);
 
@@ -930,12 +1010,17 @@ export default function ServiceBookingMap() {
     const searchInputRef =
         useRef(null);
 
+        // Tránh kết quả gợi ý cũ ghi đè gợi ý mới
+    const categoryRequestIdRef = useRef(0);
+
+    // Không tải gợi ý lại khi khách vừa chọn danh mục
+    const skipNextCategorySuggestionRef = useRef(false);
     const addressInputRef =
         useRef(null);
 
-    const addressAbortRef =
-        useRef(null);
-
+    const addressAbortRef = useRef(null);
+    // Đánh dấu phiên gợi ý địa chỉ hiện tại
+    const addressSuggestionRequestIdRef = useRef(0);
     const mapReverseAbortRef =
         useRef(null);
 
@@ -958,17 +1043,90 @@ export default function ServiceBookingMap() {
     // FILTER
     // =====================================================
 
-    const [
-        serviceType,
-        setServiceType,
-    ] =
-        useState("");
+    // Lịch sử chỉ giữ ở state, dữ liệu gốc thuộc SEARCH-SERVICE.
+    const [recentServiceHistory, setRecentServiceHistory] = useState([]);
+    const [recentAddressHistory, setRecentAddressHistory] = useState([]);
+    const [loadingServiceHistory, setLoadingServiceHistory] = useState(false);
+    const [loadingAddressHistory, setLoadingAddressHistory] = useState(false);
+    const serviceHistoryRequestRef = useRef(0);
+    const addressHistoryRequestRef = useRef(0);
+    const historyTokenRef = useRef(null);
 
-    const [
-        serviceKeyword,
-        setServiceKeyword,
-    ] =
-        useState("");
+    const getHistoryToken = () => localStorage.getItem("token") || null;
+
+    const loadServiceHistory = async () => {
+        const token = getHistoryToken();
+        const requestId = ++serviceHistoryRequestRef.current;
+        if (!token) {
+            setRecentServiceHistory([]);
+            setLoadingServiceHistory(false);
+            return;
+        }
+        setLoadingServiceHistory(true);
+        try {
+            const records = await getRecentMapServiceHistory();
+            if (requestId === serviceHistoryRequestRef.current &&
+                token === getHistoryToken()) {
+                setRecentServiceHistory(Array.isArray(records) ? records : []);
+            }
+        } catch (error) {
+            if (requestId === serviceHistoryRequestRef.current) {
+                setRecentServiceHistory([]);
+            }
+            console.warn("Không tải được lịch sử dịch vụ:", error);
+        } finally {
+            if (requestId === serviceHistoryRequestRef.current) {
+                setLoadingServiceHistory(false);
+            }
+        }
+    };
+
+    const loadAddressHistory = async () => {
+        const token = getHistoryToken();
+        const requestId = ++addressHistoryRequestRef.current;
+        if (!token) {
+            setRecentAddressHistory([]);
+            setLoadingAddressHistory(false);
+            return;
+        }
+        setLoadingAddressHistory(true);
+        try {
+            const records = await getRecentMapAddressHistory();
+            if (requestId === addressHistoryRequestRef.current &&
+                token === getHistoryToken()) {
+                setRecentAddressHistory(Array.isArray(records) ? records : []);
+            }
+        } catch (error) {
+            if (requestId === addressHistoryRequestRef.current) {
+                setRecentAddressHistory([]);
+            }
+            console.warn("Không tải được lịch sử địa chỉ:", error);
+        } finally {
+            if (requestId === addressHistoryRequestRef.current) {
+                setLoadingAddressHistory(false);
+            }
+        }
+    };
+
+    // Mỗi lần mở dropdown, không dùng dữ liệu cache của tài khoản khác.
+    const syncHistoryAccount = () => {
+        const token = getHistoryToken();
+        if (historyTokenRef.current !== token) {
+            historyTokenRef.current = token;
+            serviceHistoryRequestRef.current += 1;
+            addressHistoryRequestRef.current += 1;
+            setRecentServiceHistory([]);
+            setRecentAddressHistory([]);
+        }
+    };
+
+    const [serviceType, setServiceType] = useState(
+        () => savedMapSearch?.serviceType ?? ""
+    );
+
+    const [serviceKeyword, setServiceKeyword] = useState(
+        () => savedMapSearch?.serviceKeyword ?? ""
+    );
 
     const [
         categorySuggestions,
@@ -1006,29 +1164,22 @@ export default function ServiceBookingMap() {
     // RADIUS
     // =====================================================
 
-    const [
-        radius,
-        setRadius,
-    ] =
-        useState("3");
+    const [radius, setRadius] = useState(
+        () => savedMapSearch?.radius ?? "3"
+    );
 
-    const [
-        priceRange,
-        setPriceRange,
-    ] =
-        useState(
-            "all"
-        );
+    const [priceRange, setPriceRange] = useState(
+        () => savedMapSearch?.priceRange ?? "all"
+    );
+
 
     // =====================================================
     // STATUS
     // =====================================================
 
-    const [
-        hasSearched,
-        setHasSearched,
-    ] =
-        useState(false);
+    const [hasSearched, setHasSearched] = useState(
+        () => savedMapSearch?.hasSearched ?? false
+    );
 
     const [
         isSearching,
@@ -1045,18 +1196,13 @@ export default function ServiceBookingMap() {
     // =====================================================
     // RESULTS
     // =====================================================
+    const [filteredProviders, setFilteredProviders] = useState(
+        () => savedMapSearch?.filteredProviders ?? []
+    );
 
-    const [
-        filteredProviders,
-        setFilteredProviders,
-    ] =
-        useState([]);
-
-    const [
-        filteredServices,
-        setFilteredServices,
-    ] =
-        useState([]);
+    const [filteredServices, setFilteredServices] = useState(
+        () => savedMapSearch?.filteredServices ?? []
+    );
 
     const [
         selectedItem,
@@ -1097,18 +1243,13 @@ export default function ServiceBookingMap() {
     // =====================================================
     // ADDRESS / SEARCH LOCATION
     // =====================================================
+    const [currentAddress, setCurrentAddress] = useState(
+        () => savedMapSearch?.currentAddress ?? ""
+    );
 
-    const [
-        currentAddress,
-        setCurrentAddress,
-    ] =
-        useState("");
-
-    const [
-        addressKeyword,
-        setAddressKeyword,
-    ] =
-        useState("");
+    const [addressKeyword, setAddressKeyword] = useState(
+        () => savedMapSearch?.addressKeyword ?? ""
+    );
 
     const [
         addressSuggestions,
@@ -1154,11 +1295,9 @@ export default function ServiceBookingMap() {
         useState(null);
 
     // Vị trí đã xác nhận và sẽ dùng để search provider.
-    const [
-        confirmedSearchLocation,
-        setConfirmedSearchLocation,
-    ] =
-        useState(null);
+    const [confirmedSearchLocation, setConfirmedSearchLocation] = useState(
+        () => savedMapSearch?.confirmedSearchLocation ?? null
+    );
 
     // =====================================================
     // CATEGORY MAP
@@ -1169,6 +1308,50 @@ export default function ServiceBookingMap() {
         setCategoryMap,
     ] =
         useState({});
+
+    
+    useEffect(() => {
+        try {
+            if (isSearching) return;
+
+            if (!hasSearched) {
+                sessionStorage.removeItem(MAP_SEARCH_STORAGE_KEY);
+                return;
+            }
+
+            const snapshot = {
+                hasSearched,
+                serviceType,
+                serviceKeyword,
+                radius,
+                priceRange,
+                filteredProviders,
+                filteredServices,
+                currentAddress,
+                addressKeyword,
+                confirmedSearchLocation,
+            };
+
+            sessionStorage.setItem(
+                MAP_SEARCH_STORAGE_KEY,
+                JSON.stringify(snapshot)
+            );
+        } catch (error) {
+            console.warn("Không lưu được phiên tìm kiếm:", error);
+        }
+    }, [
+        isSearching,
+        hasSearched,
+        serviceType,
+        serviceKeyword,
+        radius,
+        priceRange,
+        filteredProviders,
+        filteredServices,
+        currentAddress,
+        addressKeyword,
+        confirmedSearchLocation,
+    ]);
 
     // =====================================================
     // SYNC LOCATION REF
@@ -1440,6 +1623,46 @@ export default function ServiceBookingMap() {
             }
         };
 
+    // Địa chỉ từ lịch sử vẫn phải qua bước "Chọn vị trí này".
+    const handleSelectAddressHistory = (item) => {
+        if (!item) return;
+        const latitude = Number(item.latitude);
+        const longitude = Number(item.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+            latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+            setAddressError("Tọa độ địa chỉ trong lịch sử không hợp lệ.");
+            return;
+        }
+        addressSuggestionRequestIdRef.current += 1;
+        addressAbortRef.current?.abort();
+        applyDraftSearchLocation({
+            latitude,
+            longitude,
+            formattedAddress: item.formattedAddress,
+            placeId: item.placeId || null,
+        }, item.formattedAddress);
+    };
+
+    const handleDeleteAddressHistory = async (historyId) => {
+        try {
+            await deleteMapAddressHistory(historyId);
+            await loadAddressHistory();
+        } catch (error) {
+            console.error("Không thể xóa lịch sử địa chỉ:", error);
+            setAddressError("Không thể xóa lịch sử địa chỉ. Vui lòng thử lại.");
+        }
+    };
+
+    const handleClearAddressHistory = async () => {
+        try {
+            await clearMapAddressHistory();
+            await loadAddressHistory();
+        } catch (error) {
+            console.error("Không thể xóa lịch sử địa chỉ:", error);
+            setAddressError("Không thể xóa lịch sử địa chỉ. Vui lòng thử lại.");
+        }
+    };
+
     // =====================================================
     // ADDRESS AUTOCOMPLETE
     // =====================================================
@@ -1481,11 +1704,9 @@ export default function ServiceBookingMap() {
                     addressAbortRef.current
                         ?.abort();
 
-                    const controller =
-                        new AbortController();
-
-                    addressAbortRef.current =
-                        controller;
+                    const controller = new AbortController();
+                    addressAbortRef.current = controller;
+                    const requestId = ++addressSuggestionRequestIdRef.current;
 
                     try {
                         setIsLoadingAddressSuggestions(
@@ -1516,31 +1737,26 @@ export default function ServiceBookingMap() {
                                       0
                                   ]
                                 : null;
+                        const data = await autocompleteAddress({
+                            input: keyword,
+                            latitude,
+                            longitude,
+                            signal: controller.signal,
+                        });
 
-                        const data =
-                            await autocompleteAddress({
-                                input:
-                                    keyword,
-
-                                latitude,
-
-                                longitude,
-
-                                signal:
-                                    controller.signal,
-                            });
+                        // Nếu khách đã bấm tìm hoặc có request mới,
+                        // không cho response cũ mở lại dropdown.
+                        if (
+                            controller.signal.aborted ||
+                            requestId !== addressSuggestionRequestIdRef.current
+                        ) {
+                            return;
+                        }
 
                         setAddressSuggestions(
-                            Array.isArray(
-                                data
-                            )
-                                ? data
-                                : []
+                            Array.isArray(data) ? data : []
                         );
 
-                        setShowAddressSuggestions(
-                            true
-                        );
                     } catch (
                         error
                     ) {
@@ -1605,9 +1821,11 @@ export default function ServiceBookingMap() {
     useEffect(() => {
         loadCategories();
 
-        const savedLocation =
-            getSavedUserLocation();
+        if (savedMapSearch?.hasSearched) {
+            return;
+        }
 
+        const savedLocation = getSavedUserLocation();
         if (
             savedLocation
         ) {
@@ -1805,195 +2023,192 @@ export default function ServiceBookingMap() {
     // SEARCH CATEGORY SUGGESTIONS
     // =====================================================
 
-    const handleCategoryInput =
-        async (
-            value
-        ) => {
-            setServiceKeyword(
-                value
-            );
+    const handleCategoryInput = (value) => {
+        // Mỗi lần nhập, hủy hiệu lực kết quả gợi ý cũ
+        categoryRequestIdRef.current += 1;
 
-            if (
-                !value.trim()
-            ) {
-                setServiceType(
-                    ""
-                );
+        setServiceKeyword(value);
 
-                setCategorySuggestions(
-                    []
-                );
+        // Khách nhập lại chữ -> không dùng danh mục đã chọn trước đó
+        setServiceType("");
 
-                setShowSuggestions(
-                    false
-                );
+        setErrorMessage("");
+        setCategorySuggestions([]);
+        setIsLoadingSuggestions(false);
 
-                return;
-            }
+        // Chỉ hiển thị dropdown khi có nội dung
+        setShowSuggestions(true);
+    };
 
-            setServiceType(
-                ""
-            );
+    
+    useEffect(() => {
+        if (skipNextCategorySuggestionRef.current) {
+            skipNextCategorySuggestionRef.current = false;
+            return;
+        }
 
+        const keyword = serviceKeyword.trim();
+
+        // Đã chọn danh mục hoặc không nhập gì
+        if (serviceType || !keyword) {
+            setCategorySuggestions([]);
+            setIsLoadingSuggestions(false);
+            return;
+        }
+
+        const requestId = ++categoryRequestIdRef.current;
+        let cancelled = false;
+
+        setIsLoadingSuggestions(true);
+
+        const timer = setTimeout(async () => {
             try {
-                setIsLoadingSuggestions(
-                    true
-                );
+                const data = await searchMapCategories(keyword);
 
-                const data =
-                    await searchMapCategories(
-                        value
-                    );
-
-                const suggestions =
-                    Array.isArray(
-                        data
-                    )
-                        ? data
-                        : [];
+                // Bỏ phản hồi của yêu cầu cũ
+                if (
+                    cancelled ||
+                    requestId !== categoryRequestIdRef.current
+                ) {
+                    return;
+                }
 
                 setCategorySuggestions(
-                    suggestions
+                    Array.isArray(data) ? data : []
                 );
+            } catch (error) {
+                if (
+                    cancelled ||
+                    requestId !== categoryRequestIdRef.current
+                ) {
+                    return;
+                }
 
-                setShowSuggestions(
-                    true
-                );
-            } catch (
-                error
-            ) {
                 console.error(
-                    "Lỗi tìm gợi ý danh mục:",
+                    "Lỗi tải gợi ý danh mục:",
                     error
                 );
 
-                setCategorySuggestions(
-                    []
-                );
-
-                setShowSuggestions(
-                    true
-                );
+                setCategorySuggestions([]);
             } finally {
-                setIsLoadingSuggestions(
-                    false
-                );
+                if (
+                    !cancelled &&
+                    requestId === categoryRequestIdRef.current
+                ) {
+                    setIsLoadingSuggestions(false);
+                }
             }
+        }, 300);
+
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
         };
+    }, [serviceKeyword, serviceType]);
+
+
 
     // =====================================================
     // SELECT CATEGORY
     // =====================================================
 
-    const handleSelectCategory =
-        (
-            category
-        ) => {
-            if (
-                !category
-            ) {
-                return;
-            }
 
-            const categoryId =
-                category.categoryId;
+    const handleSelectCategory = (category) => {
+        if (!category || category.categoryId == null) {
+            return;
+        }
 
-            const categoryName =
-                category.name;
+        categoryRequestIdRef.current += 1;
+        skipNextCategorySuggestionRef.current = true;
 
-            setServiceType(
-                categoryId !=
-                    null
-                    ? String(
-                          categoryId
-                      )
-                    : ""
-            );
+        setServiceType(String(category.categoryId));
+        setServiceKeyword(category.name || "");
 
-            setServiceKeyword(
-                categoryName ||
-                    ""
-            );
+        setCategorySuggestions([]);
+        setShowSuggestions(false);
+        setIsLoadingSuggestions(false);
+        setErrorMessage("");
+    };
 
-            setCategorySuggestions(
-                []
-            );
 
-            setShowSuggestions(
-                false
-            );
+    // Khôi phục lịch sử dịch vụ, không tự phát lệnh tìm kiếm.
+    const handleSelectServiceHistory = (item) => {
+        if (!item) return;
+        categoryRequestIdRef.current += 1;
+        skipNextCategorySuggestionRef.current = true;
+        setServiceType(item.categoryId != null ? String(item.categoryId) : "");
+        setServiceKeyword(item.categoryName || item.keyword || "");
+        setCategorySuggestions([]);
+        setIsLoadingSuggestions(false);
+        setShowSuggestions(false);
+        setErrorMessage("");
+    };
 
-            setErrorMessage(
-                ""
-            );
-        };
+    const handleDeleteServiceHistory = async (historyId) => {
+        try {
+            await deleteMapServiceHistory(historyId);
+            await loadServiceHistory();
+        } catch (error) {
+            console.error("Không thể xóa lịch sử dịch vụ:", error);
+            setErrorMessage("Không thể xóa lịch sử dịch vụ. Vui lòng thử lại.");
+        }
+    };
+
+    const handleClearServiceHistory = async () => {
+        try {
+            await clearMapServiceHistory();
+            await loadServiceHistory();
+        } catch (error) {
+            console.error("Không thể xóa lịch sử dịch vụ:", error);
+            setErrorMessage("Không thể xóa lịch sử dịch vụ. Vui lòng thử lại.");
+        }
+    };
 
     // =====================================================
     // CLEAR CATEGORY
     // =====================================================
 
-    const handleClearCategory =
-        () => {
-            setServiceType(
-                ""
-            );
 
-            setServiceKeyword(
-                ""
-            );
+    const handleClearCategory = () => {
+        categoryRequestIdRef.current += 1;
 
-            setCategorySuggestions(
-                []
-            );
+        setServiceType("");
+        setServiceKeyword("");
+        setCategorySuggestions([]);
+        setShowSuggestions(false);
+        setIsLoadingSuggestions(false);
+        setErrorMessage("");
 
-            setShowSuggestions(
-                false
-            );
+        searchInputRef.current
+            ?.querySelector("input")
+            ?.focus();
+    };
 
-            searchInputRef.current
-                ?.querySelector(
-                    "input"
-                )
-                ?.focus();
-        };
 
     // =====================================================
     // KEYBOARD CATEGORY
     // =====================================================
 
-    const handleCategoryKeyDown =
-        (
-            event
-        ) => {
-            if (
-                event.key ===
-                "Enter"
-            ) {
-                event.preventDefault();
 
-                if (
-                    categorySuggestions.length >
-                    0
-                ) {
-                    handleSelectCategory(
-                        categorySuggestions[
-                            0
-                        ]
-                    );
-                }
-
+    const handleCategoryKeyDown = (event) => {
+        if (event.key === "Enter") {
+            if (event.nativeEvent?.isComposing) {
                 return;
             }
 
-            if (
-                event.key ===
-                "Escape"
-            ) {
-                setShowSuggestions(
-                    false
-                );
-            }
-        };
+            event.preventDefault();
+            setShowSuggestions(false);
+
+            // Enter tương đương nhấn nút tìm kiếm
+            handleSearch();
+            return;
+        }
+
+        if (event.key === "Escape") {
+            setShowSuggestions(false);
+        }
+    };
+
 
     // =====================================================
     // REQUEST CURRENT LOCATION
@@ -2216,6 +2431,8 @@ export default function ServiceBookingMap() {
         (
             value
         ) => {
+            addressSuggestionRequestIdRef.current += 1;
+            addressAbortRef.current?.abort();
             setAddressKeyword(
                 value
             );
@@ -2377,7 +2594,7 @@ export default function ServiceBookingMap() {
                     );
 
                 applyDraftSearchLocation(
-                    location,
+                    { ...location, placeId: location?.placeId || suggestion.placeId },
                     suggestion.description
                 );
             } catch (
@@ -2559,34 +2776,36 @@ export default function ServiceBookingMap() {
     // CONFIRM SEARCH LOCATION
     // =====================================================
 
-    const handleConfirmSearchLocation =
-        () => {
-            if (
-                !draftSearchLocation
-            ) {
-                return;
-            }
+    const handleConfirmSearchLocation = () => {
+        const location = draftSearchLocation;
+        if (!location) return;
 
-            setConfirmedSearchLocation(
-                draftSearchLocation
-            );
+        // Giữ nguyên luồng xác nhận vị trí đã hoạt động.
+        setConfirmedSearchLocation(location);
+        setDraftSearchLocation(null);
+        setIsAddressDirty(false);
+        setAddressError("");
+        setErrorMessage("");
 
-            setDraftSearchLocation(
-                null
-            );
+        // Lưu lịch sử chỉ khi khách chủ động xác nhận, không lưu khi gõ/GPS tự cập nhật.
+        const tokenAtConfirmation = getHistoryToken();
+        const formattedAddress = getLocationDisplayText(location);
+        const latitude = Number(location.latitude);
+        const longitude = Number(location.longitude);
+        if (!tokenAtConfirmation || !formattedAddress ||
+            !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
 
-            setIsAddressDirty(
-                false
-            );
-
-            setAddressError(
-                ""
-            );
-
-            setErrorMessage(
-                ""
-            );
-        };
+        saveMapAddressHistory({
+            formattedAddress,
+            placeId: location.placeId || null,
+            latitude,
+            longitude,
+        }).then(() => {
+            if (tokenAtConfirmation === getHistoryToken()) return loadAddressHistory();
+        }).catch((error) => {
+            console.warn("Không thể lưu lịch sử địa chỉ:", error);
+        });
+    };
 
     // =====================================================
     // CANCEL DRAFT SEARCH LOCATION
@@ -2842,9 +3061,60 @@ export default function ServiceBookingMap() {
     // SEARCH PROVIDERS
     // =====================================================
 
-    const handleSearch =
-        async () => {
-            try {
+
+    const handleSearch = async () => {
+        // Chỉ lưu vào đúng tài khoản đã khởi tạo lượt tìm kiếm.
+        const historyTokenForSearch = getHistoryToken();
+        try {
+            // =========================================
+            // ĐÓNG CẢ HAI DANH SÁCH GỢI Ý
+            // =========================================
+
+            // Hủy hiệu lực gợi ý dịch vụ cũ
+            categoryRequestIdRef.current += 1;
+
+            setShowSuggestions(false);
+            setCategorySuggestions([]);
+            setIsLoadingSuggestions(false);
+
+            // Hủy hiệu lực gợi ý địa chỉ cũ
+            addressSuggestionRequestIdRef.current += 1;
+            addressAbortRef.current?.abort();
+
+            setShowAddressSuggestions(false);
+            setAddressSuggestions([]);
+            setIsLoadingAddressSuggestions(false);
+
+            // Bỏ focus khỏi hai ô nhập
+            searchInputRef.current
+                ?.querySelector("input")
+                ?.blur();
+
+            addressInputRef.current
+                ?.querySelector("input")
+                ?.blur();
+
+            // =========================================
+            // KIỂM TRA TỪ KHÓA
+            // =========================================
+            const keyword = serviceKeyword.trim();
+
+            if (!keyword && !serviceType) {
+                setErrorMessage(
+                    "Vui lòng nhập tên hoặc loại dịch vụ cần tìm."
+                );
+
+                searchInputRef.current
+                    ?.querySelector("input")
+                    ?.focus();
+
+                return;
+            }
+
+            // Giữ nguyên phần còn lại của handleSearch
+            // bắt đầu từ setRadarCenterOverride(null)
+
+
                 setRadarCenterOverride(
                     null
                 );
@@ -2971,54 +3241,30 @@ export default function ServiceBookingMap() {
                 // PAYLOAD
                 // =================================================
 
-                const payload =
-                    {
-                        longitude,
+                const payload = {
+                    longitude,
+                    latitude,
 
-                        latitude,
+                    serviceCategoryId: serviceType
+                        ? Number(serviceType)
+                        : null,
 
-                        serviceCategoryId:
-                            serviceType
-                                ? Number(
-                                      serviceType
-                                  )
-                                : null,
+                    keyword: serviceType
+                        ? null
+                        : serviceKeyword.trim() || null,
 
-                        radiusKm:
-                            Number(
-                                radius
-                            ),
+                    radiusKm: Number(radius),
 
-                        minPrice,
+                    minPrice,
+                    maxPrice,
 
-                        maxPrice,
-                    };
-
-                console.log(
-                    "================================"
-                );
-
-                console.log(
-                    "MAP SEARCH PAYLOAD"
-                );
-
-                console.log(
-                    payload
-                );
-
-                console.log(
-                    "================================"
-                );
-
+                    // Ưu tiên kết quả phù hợp nhất
+                    sort: "BEST_MATCH",
+                };
                 const result =
                     await searchProvidersForMap(
                         payload
                     );
-
-                console.log(
-                    "===== MAP PROVIDERS RESULT =====",
-                    result
-                );
 
                 const resultList =
                     Array.isArray(
@@ -3102,7 +3348,7 @@ export default function ServiceBookingMap() {
 
                                     userId:
                                         item.userId,
-
+                                    providerType: item.providerType ?? null,
                                     name:
                                         item.shopName ||
                                         "Nhà cung cấp",
@@ -3238,6 +3484,25 @@ export default function ServiceBookingMap() {
                     setErrorMessage(
                         "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
                     );
+                }
+
+                // Tìm kiếm thành công (kể cả 0 kết quả): lưu lịch sử riêng.
+                // Lỗi API lịch sử không làm ảnh hưởng kết quả tìm kiếm bản đồ.
+                const tokenAtSearch = historyTokenForSearch;
+                if (tokenAtSearch && tokenAtSearch === getHistoryToken()) {
+                    const selectedCategoryId = serviceType ? Number(serviceType) : null;
+                    saveMapServiceHistory({
+                        keyword: selectedCategoryId ? null : serviceKeyword.trim(),
+                        categoryId: selectedCategoryId,
+                        categoryName: selectedCategoryId
+                            ? (categoryMap[selectedCategoryId] || serviceKeyword.trim())
+                            : null,
+                        resultCount: groupedServices.length,
+                    }).then(() => {
+                        if (tokenAtSearch === getHistoryToken()) return loadServiceHistory();
+                    }).catch((error) => {
+                        console.warn("Không thể lưu lịch sử dịch vụ:", error);
+                    });
                 }
             } catch (
                 error
@@ -3553,7 +3818,7 @@ export default function ServiceBookingMap() {
                 ref={headerRef}
                 className="
                     relative
-                    z-10
+                    z-[100]
                     shrink-0
                     border-b
                     border-[#CBD9E6]
@@ -3584,10 +3849,10 @@ export default function ServiceBookingMap() {
                         <div>
                             <h1
                                 className="
-                                    text-[15px]
-                                    font-extrabold
-                                    text-[#2F416D]
+                                    text-[18px]
+                                    font-bold
                                     tracking-tight
+                                    text-[#2F416D]
                                 "
                             >
                                 Tìm dịch vụ quanh bạn
@@ -3615,14 +3880,16 @@ export default function ServiceBookingMap() {
                             grid
                             grid-cols-1
                             sm:grid-cols-2
-                            xl:grid-cols-[minmax(300px,1.7fr)_minmax(210px,1.1fr)_minmax(190px,1fr)_140px_auto]
+                            xl:grid-cols-[minmax(300px,1.7fr)_minmax(210px,1.1fr)_minmax(190px,1fr)_175px_auto]
                             items-end
-                            gap-2
+                            gap-x-2
+                            gap-y-1
                             rounded-2xl
                             border
                             border-[#E1E8EC]
                             bg-[#F8FAFB]
-                            p-2.5
+                            px-2.5
+                            py-1.5
                         "
                     >
                         {/* ADDRESS SEARCH */}
@@ -3638,12 +3905,13 @@ export default function ServiceBookingMap() {
                         >
                             <label
                                 className="
-                                    mb-1
+                                    mb-0.5
                                     block
-                                    text-[10px]
-                                    font-extrabold
+                                    text-[12px]
+                                    font-bold
                                     uppercase
-                                    tracking-[0.08em]
+                                    tracking-[0.04em]
+                                    leading-5
                                     text-[#587C8D]
                                 "
                             >
@@ -3677,11 +3945,11 @@ export default function ServiceBookingMap() {
                                                 .value
                                         )
                                     }
-                                    onFocus={() =>
-                                        setShowAddressSuggestions(
-                                            true
-                                        )
-                                    }
+                                    onFocus={() => {
+                                        syncHistoryAccount();
+                                        setShowAddressSuggestions(true);
+                                        loadAddressHistory();
+                                    }}
                                     onKeyDown={
                                         handleAddressKeyDown
                                     }
@@ -3689,7 +3957,7 @@ export default function ServiceBookingMap() {
                                     autoComplete="off"
                                     className="
                                         w-full
-                                        h-11
+                                        h-9
                                         bg-white
                                         border
                                         border-[#D9E2E8]
@@ -3779,7 +4047,7 @@ export default function ServiceBookingMap() {
                                 </button>
                             </div>
 
-                            {showAddressSuggestions && (
+                            {showAddressSuggestions && !isSearching && (
                                 <div
                                     className="
                                         absolute
@@ -3870,7 +4138,44 @@ export default function ServiceBookingMap() {
                                         </div>
                                     </button>
 
-                                    {isLoadingAddressSuggestions && (
+                                    {/* Địa chỉ gần đây: không trộn với Goong khi khách đang gõ. */}
+                                    {!isAddressDirty && getHistoryToken() && (
+                                        <div className="border-b border-[#E8EDF1]">
+                                            <div className="flex items-center justify-between px-3 py-2">
+                                                <span className="text-[11px] font-bold text-[#587C8D]">Địa chỉ gần đây</span>
+                                                {recentAddressHistory.length > 0 && (
+                                                    <button type="button" onClick={handleClearAddressHistory}
+                                                        className="text-[10px] font-semibold text-[#587C8D] hover:text-red-500">
+                                                        Xóa tất cả
+                                                    </button>
+                                                )}
+                                            </div>
+                                            {loadingAddressHistory ? (
+                                                <p className="px-3 pb-3 text-xs text-[#587C8D]">Đang tải lịch sử...</p>
+                                            ) : recentAddressHistory.length === 0 ? (
+                                                <p className="px-3 pb-3 text-xs text-[#8FA2AD]">Chưa có địa chỉ gần đây</p>
+                                            ) : (
+                                                <div className="max-h-52 overflow-y-auto">
+                                                    {recentAddressHistory.map((item) => (
+                                                        <div key={item.historyId} className="flex items-center gap-1 border-t border-gray-100 px-2 py-1 hover:bg-[#F5EFEB]">
+                                                            <button type="button" onClick={() => handleSelectAddressHistory(item)}
+                                                                className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-2 py-2 text-left">
+                                                                <MapPin size={14} className="mt-0.5 shrink-0 text-[#587C8D]" />
+                                                                <span className="line-clamp-2 text-xs font-medium text-[#2F416D]">{item.formattedAddress}</span>
+                                                            </button>
+                                                            <button type="button" onClick={() => handleDeleteAddressHistory(item.historyId)}
+                                                                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8FA2AD] hover:bg-red-50 hover:text-red-500"
+                                                                title="Xóa khỏi lịch sử" aria-label="Xóa địa chỉ khỏi lịch sử">
+                                                                <X size={13} />
+                                                            </button>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {isAddressDirty && isLoadingAddressSuggestions && (
                                         <div
                                             className="
                                                 px-3
@@ -3884,7 +4189,7 @@ export default function ServiceBookingMap() {
                                         </div>
                                     )}
 
-                                    {!isLoadingAddressSuggestions &&
+                                    {isAddressDirty && !isLoadingAddressSuggestions &&
                                         addressSuggestions.length >
                                             0 && (
                                             <div
@@ -3994,7 +4299,7 @@ export default function ServiceBookingMap() {
                                             </div>
                                         )}
 
-                                    {!isLoadingAddressSuggestions &&
+                                    {isAddressDirty && !isLoadingAddressSuggestions &&
                                         addressKeyword.trim()
                                             .length >=
                                             3 &&
@@ -4046,12 +4351,13 @@ export default function ServiceBookingMap() {
                         >
                             <label
                                 className="
-                                    mb-1
+                                    mb-0.5
                                     block
-                                    text-[10px]
-                                    font-extrabold
+                                    text-[12px]
+                                    font-bold
                                     uppercase
-                                    tracking-[0.08em]
+                                    tracking-[0.04em]
+                                    leading-5
                                     text-[#587C8D]
                                 "
                             >
@@ -4084,13 +4390,9 @@ export default function ServiceBookingMap() {
                                         )
                                     }
                                     onFocus={() => {
-                                        if (
-                                            serviceKeyword.trim()
-                                        ) {
-                                            setShowSuggestions(
-                                                true
-                                            );
-                                        }
+                                        syncHistoryAccount();
+                                        if (!serviceType) setShowSuggestions(true);
+                                        loadServiceHistory();
                                     }}
                                     onKeyDown={
                                         handleCategoryKeyDown
@@ -4099,7 +4401,7 @@ export default function ServiceBookingMap() {
                                     autoComplete="off"
                                     className="
                                         w-full
-                                        h-11
+                                        h-9
                                         bg-white
                                         border
                                         border-[#D9E2E8]
@@ -4153,7 +4455,7 @@ export default function ServiceBookingMap() {
 
                             {/* SUGGESTIONS */}
 
-                            {showSuggestions && (
+                            {showSuggestions && !isSearching && (
                                 <div
                                     className="
                                         absolute
@@ -4170,6 +4472,46 @@ export default function ServiceBookingMap() {
                                         z-[9999]
                                     "
                                 >
+                                    {!serviceKeyword.trim() && !serviceType ? (
+                                        <div className="max-h-64 overflow-y-auto">
+                                            {getHistoryToken() ? (
+                                                <>
+                                                    <div className="flex items-center justify-between border-b border-[#E8EDF1] px-3 py-2">
+                                                        <span className="text-[11px] font-bold text-[#587C8D]">Tìm kiếm gần đây</span>
+                                                        {recentServiceHistory.length > 0 && (
+                                                            <button type="button" onClick={handleClearServiceHistory}
+                                                                className="text-[10px] font-semibold text-[#587C8D] hover:text-red-500">
+                                                                Xóa tất cả
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                    {loadingServiceHistory ? (
+                                                        <p className="px-3 py-3 text-xs text-[#587C8D]">Đang tải lịch sử...</p>
+                                                    ) : recentServiceHistory.length === 0 ? (
+                                                        <p className="px-3 py-3 text-xs text-[#8FA2AD]">Chưa có tìm kiếm gần đây</p>
+                                                    ) : (
+                                                        recentServiceHistory.map((item) => (
+                                                            <div key={item.historyId} className="flex items-center gap-1 border-b border-gray-100 px-2 py-1 last:border-b-0 hover:bg-[#F5EFEB]">
+                                                                <button type="button" onClick={() => handleSelectServiceHistory(item)}
+                                                                    className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-2 text-left">
+                                                                    <Search size={14} className="shrink-0 text-[#587C8D]" />
+                                                                    <span className="truncate text-xs font-medium text-[#2F416D]">{item.categoryName || item.keyword}</span>
+                                                                </button>
+                                                                <button type="button" onClick={() => handleDeleteServiceHistory(item.historyId)}
+                                                                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[#8FA2AD] hover:bg-red-50 hover:text-red-500"
+                                                                    title="Xóa khỏi lịch sử" aria-label="Xóa dịch vụ khỏi lịch sử">
+                                                                    <X size={13} />
+                                                                </button>
+                                                            </div>
+                                                        ))
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <p className="px-3 py-3 text-xs text-[#8FA2AD]">Đăng nhập để xem tìm kiếm gần đây</p>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <>
                                     {isLoadingSuggestions ? (
                                         <div
                                             className="
@@ -4292,6 +4634,8 @@ export default function ServiceBookingMap() {
                                             dịch vụ phù hợp
                                         </div>
                                     )}
+                                        </>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -4308,40 +4652,31 @@ export default function ServiceBookingMap() {
                         />
 
                         {/* PRICE */}
-
                         <FilterSelect
                             className="min-w-0"
                             label="Mức giá"
-                            value={
-                                priceRange
-                            }
-                            onChange={
-                                setPriceRange
-                            }
+                            value={priceRange}
+                            onChange={setPriceRange}
                             options={[
                                 {
-                                    value:
-                                        "all",
-                                    label:
-                                        "Mọi giá",
+                                    value: "all",
+                                    label: "Mọi mức giá",
                                 },
                                 {
-                                    value:
-                                        "low",
-                                    label:
-                                        "< 150k",
+                                    value: "under_200k",
+                                    label: "Dưới 200.000đ",
                                 },
                                 {
-                                    value:
-                                        "mid",
-                                    label:
-                                        "150–300k",
+                                    value: "200k_500k",
+                                    label: "200.000đ – 500.000đ",
                                 },
                                 {
-                                    value:
-                                        "high",
-                                    label:
-                                        "> 300k",
+                                    value: "500k_1m",
+                                    label: "500.000đ – 1 triệu",
+                                },
+                                {
+                                    value: "from_1m",
+                                    label: "Từ 1 triệu",
                                 },
                             ]}
                         />
@@ -4369,11 +4704,11 @@ export default function ServiceBookingMap() {
                                 aria-label="Tìm nhà cung cấp"
                                 title="Tìm nhà cung cấp"
                                 className="
-                                    h-11
-                                    w-full
-                                    xl:w-auto
-                                    min-w-[104px]
-                                    px-4
+                                    h-9
+                                    w-10
+                                    w-10
+                                    min-w-10
+                                    px-0
                                     bg-[#2F416D]
                                     hover:bg-[#3E557F]
                                     disabled:opacity-50
@@ -4383,27 +4718,18 @@ export default function ServiceBookingMap() {
                                     items-center
                                     justify-center
                                     gap-2
-                                    text-xs
-                                    font-extrabold
+                                    text-[12px]
+                                    font-semibold
                                     transition-all
                                     shadow-sm
                                     active:scale-[0.98]
                                 "
                             >
                                 <Search
-                                    size={15}
-                                    className={
-                                        isSearching
-                                            ? "animate-pulse"
-                                            : ""
-                                    }
+                                    size={18}
+                                    strokeWidth={2}
+                                    className={isSearching ? "animate-pulse" : ""}
                                 />
-
-                                <span>
-                                    {isSearching
-                                        ? "Đang tìm"
-                                        : "Tìm kiếm"}
-                                </span>
                             </button>
                         </div>
                     </div>

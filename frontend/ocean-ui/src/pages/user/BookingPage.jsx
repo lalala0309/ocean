@@ -3,23 +3,43 @@ import {
     ArrowLeft,
     Check,
     Clock,
+    CheckCircle2,
+    AlertCircle,
+    ArrowRight,
+    ReceiptText,
     CreditCard,
     MapPin,
     PenLine,
     ShieldCheck,
     Wallet,
+    CalendarDays,
+    ChevronLeft,
+    ChevronRight,
+    UserRound,
+    Mail,
+    Phone,
+    Zap,
+    Store,
+    Info,
+    MapPinned,
 } from "lucide-react";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { MapContainer, Marker, TileLayer } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import apiClient from "../../api/apiClient";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import {
     createBooking,
+    getPaymentByBookingId,
     getCustomerReputation,
+    getProviderAvailableSlots,
 } from "../../api/BookingApi";
 
 import { getCurrentBookingTerms } from "../../api/BookingTermsApi";
-
+import { reverseGeocode } from "../../api/GeocodingApi";
 import BookingLocationModal from "../../components/booking/BookingLocationModal";
 import BookingTermsModal from "../../components/booking/BookingTermsModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
@@ -52,6 +72,7 @@ const PAYMENT_METHODS = [
 const formatMoney = (value) =>
     `${Number(value || 0).toLocaleString("vi-VN")}đ`;
 
+
 const parsePrice = (value) => {
     if (value == null || value === "") return 0;
 
@@ -59,10 +80,25 @@ const parsePrice = (value) => {
         return Number.isFinite(value) ? value : 0;
     }
 
-    const parsed = Number(String(value).replace(/\D/g, ""));
+    const text = String(value).trim();
+
+    // Ưu tiên định dạng số chuẩn JSON: 200000.00
+    if (/^-?\d+(\.\d+)?$/.test(text)) {
+        return Number(text);
+    }
+
+    // Hỗ trợ định dạng hiển thị Việt Nam:
+    // 200.000đ hoặc 200.000,50đ
+    const normalized = text
+        .replace(/[^\d,.-]/g, "")
+        .replace(/\./g, "")
+        .replace(",", ".");
+
+    const parsed = Number(normalized);
 
     return Number.isFinite(parsed) ? parsed : 0;
 };
+
 
 // =====================================================
 // KIỂM TRA ĐỊA CHỈ HỢP LỆ
@@ -127,6 +163,220 @@ const removeSessionItem = (key) => {
 };
 
 // =====================================================
+// CALENDAR / MAP - CUSTOMER BOOKING
+// =====================================================
+const pad2 = (value) => String(value).padStart(2, "0");
+const localDateKey = (date) =>
+    `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
+const dateFromKey = (key) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(key || ""))) return null;
+    const [year, month, day] = key.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
+    return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
+        ? date : null;
+};
+const formatBookingDate = (key) => {
+    const date = dateFromKey(key);
+    return date ? new Intl.DateTimeFormat("vi-VN", {
+        weekday: "long", day: "2-digit", month: "2-digit", year: "numeric",
+    }).format(date) : "Chưa chọn ngày";
+};
+const minutesToClock = (minutes) => `${pad2(Math.floor(minutes / 60) % 24)}:${pad2(minutes % 60)}`;
+const addMinutesToTime = (time, minutes) => {
+    if (!time) return "--:--";
+    const [hour, minute] = time.split(":").map(Number);
+    const total = hour * 60 + minute + Number(minutes || 0);
+    return total >= 1440 ? "Ngày hôm sau" : minutesToClock(total);
+};
+const BOOKING_TIME_SLOTS = Array.from({ length: 31 }, (_, index) =>
+    minutesToClock(8 * 60 + index * 30)
+);
+const previewPinIcon = L.divIcon({
+    className: "",
+    html: '<span style="display:block;width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#2563eb;border:3px solid white;box-shadow:0 2px 9px #2563eb55"><span style="display:block;width:7px;height:7px;background:white;border-radius:50%;margin:6px"></span></span>',
+    iconSize: [28, 28],
+    iconAnchor: [13, 24],
+});
+
+// GPS gan nhat chi dung de xem truoc; chi GPS moi duoc xac minh dia chi moi duoc tu chon.
+const readLastKnownGps = () => {
+    try {
+        const saved = JSON.parse(localStorage.getItem("userLocation") || "null");
+        if (!saved || saved.latitude == null || saved.longitude == null) return null;
+        const latitude = Number(saved.latitude);
+        const longitude = Number(saved.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+            Math.abs(latitude) > 90 || Math.abs(longitude) > 180 ||
+            (latitude === 0 && longitude === 0)) return null;
+        return { latitude, longitude };
+    } catch {
+        return null;
+    }
+};
+
+function BookingMapPreview({ location, onSelect, onCurrentLocationResolved, disabled }) {
+    const confirmed = isValidBookingLocation(location);
+    const [gpsPoint, setGpsPoint] = useState(readLastKnownGps);
+    const [gpsAddress, setGpsAddress] = useState("");
+    const [gpsLoading, setGpsLoading] = useState(!confirmed);
+    const [gpsMessage, setGpsMessage] = useState("");
+
+    // Chỉ định vị lúc chưa có địa chỉ đã xác nhận.
+    useEffect(() => {
+        if (confirmed) return undefined;
+        let active = true;
+        let controller = null;
+        if (!navigator.geolocation) {
+            setGpsLoading(false);
+            setGpsMessage("Trình duyệt không hỗ trợ GPS. Hãy chọn địa chỉ.");
+            return undefined;
+        }
+
+        const resolvePoint = async (point, allowAutoSelect = false) => {
+            controller?.abort();
+            controller = new AbortController();
+            setGpsPoint(point);
+            setGpsAddress("");
+            setGpsLoading(false);
+            try {
+                const result = await reverseGeocode({
+                    latitude: point.latitude,
+                    longitude: point.longitude,
+                    signal: controller.signal,
+                });
+                if (!active || controller.signal.aborted) return;
+                const address = result?.formattedAddress || result?.address ||
+                    result?.description || result?.name || "";
+                const formattedAddress = String(address).trim();
+                setGpsAddress(formattedAddress);
+
+                // Chi tu chon GPS vua lay thanh cong, KHONG lay vi tri cache.
+                const candidate = {
+                    latitude: point.latitude,
+                    longitude: point.longitude,
+                    serviceAddress: formattedAddress,
+                    addressNote: "",
+                };
+                if (isValidBookingLocation(candidate) && allowAutoSelect) {
+                    onCurrentLocationResolved(candidate);
+                } else if (!formattedAddress) {
+                    setGpsMessage("Chưa xác định được tên địa chỉ. Hãy chọn địa chỉ trên bản đồ.");
+                }
+            } catch {
+                if (active && !controller.signal.aborted) {
+                    setGpsMessage("Chưa lấy được tên đường. Bạn có thể chọn địa chỉ.");
+                }
+            }
+        };
+
+        setGpsLoading(true);
+        navigator.geolocation.getCurrentPosition(
+            ({ coords }) => {
+                if (!active) return;
+                const point = {
+                    latitude: coords.latitude,
+                    longitude: coords.longitude,
+                };
+                // Luu toa do cho tinh nang dinh vi; booking chi tu nhan
+                // khi reverse geocode tra duoc ten dia chi hop le.
+                try { localStorage.setItem("userLocation", JSON.stringify(point)); } catch { /* optional */ }
+                setGpsMessage("");
+                void resolvePoint(point, true);
+            },
+            () => {
+                if (!active) return;
+                const cached = readLastKnownGps();
+                setGpsLoading(false);
+                if (cached) {
+                    setGpsMessage("Vị trí gần nhất (GPS chưa cập nhật).");
+                    void resolvePoint(cached, false);
+                } else {
+                    setGpsMessage("Chưa có quyền định vị. Nhấn chọn địa chỉ để tiếp tục.");
+                }
+            },
+            { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
+        );
+        return () => { active = false; controller?.abort(); };
+    }, [confirmed]);
+
+    const point = confirmed ? location : gpsPoint;
+    const hasPoint = point && Number.isFinite(Number(point.latitude)) &&
+        Number.isFinite(Number(point.longitude));
+    const center = hasPoint
+        ? [Number(point.latitude), Number(point.longitude)]
+        : [16.05, 108.20];
+    const address = confirmed ? location.serviceAddress : gpsAddress;
+
+    return (
+        <div className="overflow-hidden rounded-xl border border-[#DCE5F1] bg-white">
+            <div className="relative h-[160px] overflow-hidden bg-[#F3F7FB] sm:h-[180px]">
+                <MapContainer
+                    key={hasPoint ? `${center[0]}-${center[1]}` : "overview"}
+                    center={center}
+                    zoom={hasPoint ? 17 : 5}
+                    zoomControl={false}
+                    attributionControl={false}
+                    scrollWheelZoom={false}
+                    dragging={false}
+                    doubleClickZoom={false}
+                    touchZoom={false}
+                    boxZoom={false}
+                    keyboard={false}
+                    style={{ height: "100%", width: "100%", zIndex: 0 }}
+                >
+                    <TileLayer
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
+                    {hasPoint && <Marker position={center} icon={previewPinIcon} />}
+                </MapContainer>
+                {!hasPoint && gpsLoading && (
+                    <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-white/40 text-[11px] font-semibold text-[#587C8D]">
+                        Đang xác định vị trí của bạn...
+                    </div>
+                )}
+            </div>
+
+            <div className="flex flex-col gap-2.5 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex min-w-0 flex-1 items-start gap-2">
+                    <MapPin size={16} className="mt-0.5 shrink-0 text-[#2F416D]" />
+                    <div className="min-w-0">
+                        <p className="text-[11px] font-bold text-[#203257]">
+                            {confirmed ? "Địa điểm thực hiện" : "Vị trí hiện tại · Chưa xác nhận"}
+                        </p>
+                        <p className="mt-0.5 break-words text-[11px] leading-5 text-[#587C8D]">
+                            {address || (gpsLoading ? "Đang lấy địa chỉ..." :
+                                gpsMessage || "Chưa xác định được địa chỉ hiện tại.")}
+                        </p>
+                        {!confirmed && hasPoint && gpsMessage && gpsAddress && (
+                            <p className="mt-0.5 text-[10px] text-amber-700">{gpsMessage}</p>
+                        )}
+                    </div>
+                </div>
+                <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={onSelect}
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-[#A7C3E4] bg-[#F5F9FF] px-3 py-2 text-[11px] font-bold text-[#2F416D] transition hover:bg-[#EAF3FF] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <MapPin size={14} />
+                    {confirmed ? "Thay đổi địa chỉ" : "Chọn địa chỉ"}
+                </button>
+            </div>
+        </div>
+    );
+}
+
+function BookingSectionTitle({ icon: Icon, children }) {
+    return (
+        <div className="mb-3 flex items-center gap-2">
+            <Icon size={17} strokeWidth={2} className="shrink-0 text-[#2F416D]" />
+            <h2 className="text-[13px] font-extrabold leading-5 text-[#203257]">{children}</h2>
+        </div>
+    );
+}
+
+// =====================================================
 // TRANG XÁC NHẬN ĐẶT DỊCH VỤ
 // =====================================================
 
@@ -153,6 +403,8 @@ export default function BookingPage() {
         serviceCategoryName,
         durationMinutes,
         note,
+        providerType,
+        providerUserId,
     } = state || {};
 
     // =====================================================
@@ -165,6 +417,30 @@ export default function BookingPage() {
 
     const [payMethod, setPayMethod] = useState("CASH");
     const [petNote, setPetNote] = useState(note || "");
+    
+    const [bookingType, setBookingType] = useState(() =>
+        state?.initialBookingType === "SCHEDULED"
+            ? "SCHEDULED"
+            : "INSTANT"
+    );
+
+    const [selectedDate, setSelectedDate] = useState("");
+    const [selectedTime, setSelectedTime] = useState("");
+    const [calendarMonth, setCalendarMonth] = useState(() => {
+        const now = new Date();
+        return new Date(now.getFullYear(), now.getMonth(), 1);
+    });
+    const [scheduleChecking, setScheduleChecking] = useState(false);
+    const [scheduleValid, setScheduleValid] = useState(false);
+    const [scheduleMessage, setScheduleMessage] = useState("");
+
+    // CUSTOMER ONLY: ket qua kiem tra tung o gio bang API Provider HIEN CO.
+    // Khong thay doi logic Provider va khong cho khach doi durationMinutes.
+    const [slotCheck, setSlotCheck] = useState({
+        key: "",
+        loading: false,
+        values: {},
+    });
 
     // =====================================================
     // ĐIỀU KHOẢN ĐẶT DỊCH VỤ
@@ -192,6 +468,54 @@ export default function BookingPage() {
     const [submitted, setSubmitted] = useState(false);
     const [bookingResult, setBookingResult] = useState(null);
     const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+    const [paymentStatus, setPaymentStatus] = useState("UNPAID");
+    const [paymentStatusReady, setPaymentStatusReady] = useState(false);
+    const [bookingLiveStatus, setBookingLiveStatus] = useState("PENDING");
+
+    // =====================================================
+    // ĐỒNG BỘ TRẠNG THÁI THANH TOÁN TỪ BACKEND
+    // =====================================================
+
+    useEffect(() => {
+        if (!submitted || payMethod !== "SEPAY" || !bookingResult?.bookingId) {
+            return;
+        }
+
+        let disposed = false;
+        let activeRequest = false;
+
+        const syncPayment = async () => {
+            if (activeRequest || disposed) return;
+            activeRequest = true;
+            try {
+                const payment = await getPaymentByBookingId(
+                    bookingResult.bookingId
+                );
+                if (disposed) return;
+                const status = String(payment?.status || "").toUpperCase();
+                if (status) {
+                    setPaymentStatus(status);
+                    setPaymentStatusReady(true);
+                }
+            } catch (error) {
+                // Không cho phép thanh toán lại khi chưa xác minh được trạng thái.
+                console.error("GET PAYMENT STATUS ERROR:", error);
+            } finally {
+                activeRequest = false;
+            }
+        };
+
+        syncPayment();
+        const intervalId = window.setInterval(syncPayment, 4000);
+        const onFocus = () => syncPayment();
+        window.addEventListener("focus", onFocus);
+
+        return () => {
+            disposed = true;
+            window.clearInterval(intervalId);
+            window.removeEventListener("focus", onFocus);
+        };
+    }, [submitted, payMethod, bookingResult?.bookingId, paymentModalOpen]);
 
     // =====================================================
     // ĐỊA CHỈ THỰC HIỆN DỊCH VỤ
@@ -200,6 +524,9 @@ export default function BookingPage() {
     const [locationModalOpen, setLocationModalOpen] = useState(false);
     const [selectedLocation, setSelectedLocation] = useState(null);
     const [locationRestored, setLocationRestored] = useState(false);
+    // GPS moi duoc xac minh ten dia chi; khong dung GPS cache de tao booking.
+    const [gpsLocationCandidate, setGpsLocationCandidate] = useState(null);
+
 
     // =====================================================
     // KHÓA LƯU ĐỊA CHỈ
@@ -288,6 +615,28 @@ export default function BookingPage() {
             setLocationRestored(true);
         }
     }, [locationStorageKey]);
+
+    // =====================================================
+    // TU CHON DIA CHI HIEN TAI KHI KHACH CHUA CHON DIA CHI KHAC
+    // Chi tu chon khi GPS moi + reverse geocode thanh cong.
+    // Dia chi da chon/khôi phuc tu session duoc uu tien.
+    // =====================================================
+    useEffect(() => {
+        if (!locationRestored || selectedLocation ||
+            !isValidBookingLocation(gpsLocationCandidate) || !locationStorageKey) {
+            return;
+        }
+
+        const locationData = {
+            latitude: Number(gpsLocationCandidate.latitude),
+            longitude: Number(gpsLocationCandidate.longitude),
+            serviceAddress: gpsLocationCandidate.serviceAddress.trim(),
+            addressNote: "",
+        };
+
+        setSelectedLocation(locationData);
+        saveSessionJson(locationStorageKey, locationData);
+    }, [locationRestored, selectedLocation, gpsLocationCandidate, locationStorageKey]);
 
     // =====================================================
     // LƯU ĐỊA CHỈ KHÁCH XÁC NHẬN
@@ -474,6 +823,7 @@ export default function BookingPage() {
     // =====================================================
 
     const originalPrice = parsePrice(packagePrice);
+
     const discountedPrice = parsePrice(finalPrice);
 
     const hasDiscount =
@@ -481,13 +831,15 @@ export default function BookingPage() {
         originalPrice > discountedPrice &&
         discountedPrice >= 0;
 
-    const totalFinal = hasDiscount
+    const discountAmount = hasDiscount
+        ? originalPrice - discountedPrice
+        : 0;
+
+    const serviceFinal = hasDiscount
         ? discountedPrice
         : originalPrice;
 
-    const discountAmount = hasDiscount
-        ? originalPrice - totalFinal
-        : 0;
+    const totalFinal = serviceFinal;
 
     // =====================================================
     // ĐIỀU KIỆN ĐẶT DỊCH VỤ
@@ -515,6 +867,220 @@ export default function BookingPage() {
         !termsLoading &&
         !termsError;
 
+    const scheduledTime = bookingType === "SCHEDULED" && selectedDate && selectedTime
+        ? `${selectedDate}T${selectedTime}:00` : null;
+    const hasValidSchedule = bookingType === "INSTANT" ||
+        (Boolean(scheduledTime) && scheduleValid && !scheduleChecking);
+    const normalizedProviderType = String(providerType || "").toUpperCase();
+    const scheduleProviderId = Number(providerUserId);
+
+    const isValidSlotLocally = (dateKey, time) => {
+        if (!dateKey || !Number.isFinite(Number(durationMinutes)) ||
+            Number(durationMinutes) <= 0) return false;
+        const start = new Date(`${dateKey}T${time}:00`);
+        if (Number.isNaN(start.getTime()) || start <= new Date()) return false;
+        const [hour, minute] = time.split(":").map(Number);
+        return hour * 60 + minute + Number(durationMinutes) <= 1440;
+    };
+
+    // Key kem provider/ngay/thoi luong: khong dung ket qua cu khi doi goi/ngay.
+    const slotCheckKey = [
+        scheduleProviderId, selectedDate, Number(durationMinutes), normalizedProviderType,
+    ].join("|");
+
+    // =====================================================
+    // CUSTOMER - DANH SACH GIO KHA DUNG CUA TO CHUC
+    // Mot request/ngay/goi; giu nguyen luong Provider ca nhan.
+    // =====================================================
+    useEffect(() => {
+        if (
+            bookingType !== "SCHEDULED" ||
+            !selectedDate ||
+            normalizedProviderType !== "ORGANIZATION" ||
+            !Number.isInteger(scheduleProviderId) ||
+            scheduleProviderId <= 0 ||
+            !Number.isFinite(Number(durationMinutes)) ||
+            Number(durationMinutes) <= 0
+        ) {
+            setSlotCheck({ key: "", loading: false, values: {} });
+            return;
+        }
+
+        const controller = new AbortController();
+        let disposed = false;
+
+        setSlotCheck({ key: slotCheckKey, loading: true, values: {} });
+
+        const loadAvailableSlots = async () => {
+            try {
+                const data = await getProviderAvailableSlots({
+                    providerUserId: scheduleProviderId,
+                    date: selectedDate,
+                    durationMinutes: Number(durationMinutes),
+                    signal: controller.signal,
+                });
+
+                if (disposed) return;
+
+                if (!Array.isArray(data?.availableSlots)) {
+                    throw new Error("Du lieu available-slots khong hop le");
+                }
+
+                const availableSet = new Set(data.availableSlots);
+                const values = {};
+                BOOKING_TIME_SLOTS.forEach((time) => {
+                    values[time] = availableSet.has(time)
+                        ? "available"
+                        : "unavailable";
+                });
+
+                setSlotCheck({ key: slotCheckKey, loading: false, values });
+            } catch (error) {
+                if (disposed || controller.signal.aborted) return;
+                console.error("GET AVAILABLE SLOTS ERROR:", error);
+                const values = {};
+                BOOKING_TIME_SLOTS.forEach((time) => {
+                    values[time] = "error";
+                });
+                setSlotCheck({ key: slotCheckKey, loading: false, values });
+            }
+        };
+
+        void loadAvailableSlots();
+        return () => {
+            disposed = true;
+            controller.abort();
+        };
+    }, [
+        bookingType,
+        selectedDate,
+        durationMinutes,
+        normalizedProviderType,
+        scheduleProviderId,
+        slotCheckKey,
+    ]);
+
+
+    // Khi lich Provider tra ve khong kha dung, bo chon o gio cu neu co.
+    useEffect(() => {
+        if (bookingType !== "SCHEDULED" || !selectedTime) return;
+        if (!isValidSlotLocally(selectedDate, selectedTime)) {
+            setSelectedTime("");
+            return;
+        }
+        if (normalizedProviderType === "ORGANIZATION" &&
+            slotCheck.key === slotCheckKey && !slotCheck.loading &&
+            slotCheck.values[selectedTime] !== "available") {
+            setSelectedTime("");
+        }
+    }, [bookingType, selectedDate, selectedTime, durationMinutes, normalizedProviderType,
+        slotCheck.key, slotCheck.loading, slotCheck.values, slotCheckKey]);
+
+    // Trả lại ngày giờ không hợp lệ khi đổi lịch. Kiểm tra bằng backend cho ORGANIZATION.
+    useEffect(() => {
+        if (bookingType !== "SCHEDULED") {
+            setScheduleValid(false);
+            setScheduleMessage("");
+            setScheduleChecking(false);
+            return;
+        }
+        if (!scheduledTime) {
+            setScheduleValid(false);
+            setScheduleMessage("Hãy chọn ngày và giờ bắt đầu.");
+            return;
+        }
+        const selected = new Date(scheduledTime);
+        if (Number.isNaN(selected.getTime()) || selected <= new Date()) {
+            setScheduleValid(false);
+            setScheduleMessage("Vui lòng chọn thời gian trong tương lai.");
+            return;
+        }
+        if (!Number.isFinite(Number(durationMinutes)) || Number(durationMinutes) <= 0) {
+            setScheduleValid(false);
+            setScheduleMessage("Gói dịch vụ chưa có thời lượng hợp lệ.");
+            return;
+        }
+        if (selected.getHours() * 60 + selected.getMinutes() + Number(durationMinutes) > 1440) {
+            setScheduleValid(false);
+            setScheduleMessage("Dịch vụ phải hoàn thành trong cùng ngày.");
+            return;
+        }
+        if (normalizedProviderType !== "ORGANIZATION" && normalizedProviderType !== "INDIVIDUAL") {
+            setScheduleValid(false);
+            setScheduleMessage("Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
+            return;
+        }
+        if (normalizedProviderType === "INDIVIDUAL") {
+            setScheduleValid(true);
+            setScheduleMessage("Đã chọn thời gian yêu cầu. Nhà cung cấp sẽ xác nhận lịch sau.");
+            return;
+        }
+        if (!Number.isInteger(scheduleProviderId) || scheduleProviderId <= 0) {
+            setScheduleValid(false);
+            setScheduleMessage("Thiếu mã tài khoản nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
+            return;
+        }
+        let disposed = false;
+        setScheduleChecking(true);
+        setScheduleValid(false);
+        setScheduleMessage("Đang kiểm tra giờ hoạt động...");
+        (async () => {
+            try {
+                const response = await apiClient.get(
+                    `/api/providers/working-hours/${scheduleProviderId}/scheduled-availability`,
+                    {
+                        params: {
+                            scheduledTime,
+                            durationMinutes: Number(durationMinutes),
+                        },
+                    }
+                );
+
+                if (disposed) return;
+
+                const available =
+                    response.data === true ||
+                    response.data === "true";
+
+                setScheduleValid(available);
+                setScheduleMessage(
+                    available
+                        ? ""
+                        : `Khung giờ ${selectedTime}–${addMinutesToTime(
+                            selectedTime,
+                            durationMinutes
+                        )} không khả dụng theo lịch làm việc của nhà cung cấp. `
+                        + `Dịch vụ cần ${Number(durationMinutes)} phút để hoàn thành. `
+                        + "Vui lòng chọn giờ bắt đầu sớm hơn hoặc một ngày khác."
+                );
+            } catch (error) {
+                if (disposed) return;
+
+                console.error("CHECK SCHEDULE ERROR:", error);
+
+                setScheduleValid(false);
+                setScheduleMessage(
+                    "Không kiểm tra được lịch làm việc. Vui lòng thử lại."
+                );
+
+            } finally {
+                if (!disposed) {
+                    setScheduleChecking(false);
+                }
+            }
+        })();
+        return () => { disposed = true; };
+    }, [bookingType, scheduledTime, durationMinutes, normalizedProviderType, scheduleProviderId]);
+
+    const calendarDays = useMemo(() => {
+        const year = calendarMonth.getFullYear();
+        const month = calendarMonth.getMonth();
+        const firstOffset = (new Date(year, month, 1).getDay() + 6) % 7;
+        const count = new Date(year, month + 1, 0).getDate();
+        return [...Array(firstOffset).fill(null), ...Array.from({ length: count }, (_, i) => i + 1)];
+    }, [calendarMonth]);
+    const todayKey = localDateKey(new Date());
+
     const canSubmit =
         Boolean(name.trim()) &&
         Boolean(phone.trim()) &&
@@ -522,6 +1088,10 @@ export default function BookingPage() {
         hasValidBookingData &&
         hasValidLocation &&
         hasAcceptedTerms &&
+        hasValidSchedule &&
+        (bookingType !== "SCHEDULED" || normalizedProviderType !== "ORGANIZATION" ||
+            (slotCheck.key === slotCheckKey && !slotCheck.loading &&
+                slotCheck.values[selectedTime] === "available")) &&
         reputation !== null &&
         !reputationLoading &&
         !isBookingBlocked &&
@@ -585,7 +1155,7 @@ export default function BookingPage() {
 
         if (!hasValidLocation) {
             alert(
-                "Vui lòng xác nhận địa chỉ thực hiện dịch vụ trên bản đồ."
+                "Chưa có địa chỉ thực hiện hợp lệ. Vui lòng chọn địa chỉ trên bản đồ."
             );
             setLocationModalOpen(true);
             return;
@@ -609,6 +1179,11 @@ export default function BookingPage() {
                 "Điểm uy tín dưới 70. " +
                 "Vui lòng chọn thanh toán trước bằng chuyển khoản."
             );
+            return;
+        }
+
+        if (!hasValidSchedule) {
+            alert(scheduleMessage || "Vui lòng chọn thời gian đặt lịch hợp lệ.");
             return;
         }
 
@@ -638,18 +1213,15 @@ export default function BookingPage() {
                 providerId,
                 serviceId,
                 packageId,
-
-                serviceName,
-                packageName,
                 serviceCategoryName,
-                durationMinutes,
 
                 // =================================
                 // THỜI GIAN
                 // =================================
 
                 // Giữ nguyên nghiệp vụ hiện tại
-                scheduledTime: new Date().toISOString(),
+                bookingType,
+                scheduledTime,
 
                 // =================================
                 // ĐỊA CHỈ THỰC HIỆN
@@ -674,21 +1246,32 @@ export default function BookingPage() {
                 // GIÁ VÀ KHUYẾN MÃI
                 // =================================
 
+                serviceName,
+                packageName,
+                durationMinutes,
+
                 basePrice: originalPrice,
 
                 hasDiscount,
 
-                discountScope: discountScope ?? null,
-                discountType: discountType ?? null,
+                discountScope: hasDiscount
+                    ? discountScope ?? null
+                    : null,
 
-                discountValue: Number(
-                    discountValue ?? 0
-                ),
+                discountType: hasDiscount
+                    ? discountType ?? null
+                    : null,
+
+                discountValue: hasDiscount
+                    ? parsePrice(discountValue)
+                    : 0,
 
                 discountAmount,
 
-                finalPrice: totalFinal,
+                finalPrice: serviceFinal,
+
                 extraFee: 0,
+
                 totalPrice: totalFinal,
 
                 // =================================
@@ -714,16 +1297,16 @@ export default function BookingPage() {
             }
 
             setBookingResult(result);
+            setBookingLiveStatus(String(result.status || "PENDING").toUpperCase());
+            setPaymentStatus("UNPAID");
+            setPaymentStatusReady(payMethod !== "SEPAY");
             setSubmitted(true);
 
             // Xóa dữ liệu tạm sau khi tạo đơn thành công
             clearSavedLocation();
             clearSavedTerms();
         } catch (error) {
-            console.error(
-                "CREATE BOOKING ERROR:",
-                error
-            );
+            console.error("CREATE BOOKING ERROR:", error);
 
             const message =
                 error?.response?.data?.message ||
@@ -733,739 +1316,672 @@ export default function BookingPage() {
                 "Không thể tạo đơn dịch vụ.";
 
             alert(message);
+
         } finally {
             setSubmitting(false);
         }
     };
 
     // =====================================================
-    // MÀN HÌNH CHỜ NHÀ CUNG CẤP XÁC NHẬN
+    // TRANG KẾT QUẢ ĐẶT DỊCH VỤ
     // =====================================================
 
     if (submitted) {
-        const details = [
+        const isSepay = payMethod === "SEPAY";
+        const isPaid = isSepay && paymentStatus === "PAID";
+        const isExpired = isSepay && paymentStatus === "EXPIRED";
+        const isClosed = ["CANCELLED", "REJECTED", "BOOM"].includes(bookingLiveStatus);
+        // Nút vẫn xuất hiện khi API trạng thái đang lỗi/tải chậm.
+        // PaymentQrModal sẽ kiểm tra Payment thật trước khi cho xem QR.
+        const showPayButton = isSepay && !isPaid && !isExpired && !isClosed &&
+            ["PENDING", "UNPAID", "PENDING_PAYMENT"].includes(paymentStatus);
+
+        const statusTitle = isPaid
+            ? "Thanh toán thành công"
+            : isExpired || isClosed
+              ? "Đơn đặt đã hết hiệu lực"
+              : isSepay
+                ? "Đơn đã được tạo"
+                : "Đặt dịch vụ thành công";
+
+        const summary = [
             ["Khách hàng", name],
             ["Số điện thoại", phone],
             ["Email", email],
             ["Gói dịch vụ", packageName],
-
-            [
-                "Địa chỉ thực hiện",
-                selectedLocation?.serviceAddress || "",
-            ],
-
+            ["Hình thức đặt", bookingType === "SCHEDULED" ? "Đặt lịch trước" : "Đặt ngay"],
+            bookingType === "SCHEDULED" ? ["Thời gian thực hiện", `${formatBookingDate(selectedDate)} · ${selectedTime}`] : null,
+            ["Địa chỉ thực hiện", selectedLocation?.serviceAddress || ""],
             selectedLocation?.addressNote
-                ? [
-                      "Hướng dẫn tìm nhà",
-                      selectedLocation.addressNote,
-                  ]
+                ? ["Hướng dẫn tìm nhà", selectedLocation.addressNote]
                 : null,
-
             petNote ? ["Ghi chú", petNote] : null,
-
-            ["Tổng tiền", formatMoney(totalFinal)],
-
-            [
-                "Trạng thái",
-                "Chờ nhà cung cấp dịch vụ xác nhận",
-            ],
         ].filter(Boolean);
 
         return (
-            <div className="flex min-h-screen flex-col bg-[#F5EFEB]">
-                {/* HEADER */}
-
-                <div className="flex h-12 items-center border-b border-[#CBD9E6] bg-white px-4 sm:px-8">
-                    <span className="text-xl font-black tracking-wider text-[#2F416D]">
-                        Ocean
-                    </span>
-
-                    <span className="mx-2 text-[#CBD9E6]">
-                        |
-                    </span>
-
-                    <span className="text-sm font-semibold text-[#587C8D]">
-                        Đặt dịch vụ
-                    </span>
-                </div>
-
-                {/* NỘI DUNG */}
-
-                <div className="flex flex-1 justify-center px-4 pb-24 pt-6">
-                    <div className="h-fit w-full max-w-lg space-y-4 rounded-xl border border-[#CBD9E6] bg-white p-5 text-center shadow-sm sm:p-8">
-                        {/* ICON CHỜ */}
-
-                        <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border-2 border-blue-400 bg-blue-50">
-                            <Clock
-                                size={36}
-                                strokeWidth={2}
-                                className="text-blue-400"
-                            />
+            <div className="min-h-screen bg-[#F5EFEB] text-[#2F416D]">
+                <header className="border-b border-[#CBD9E6] bg-white">
+                    <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4 sm:px-8">
+                        <div className="flex items-center gap-3">
+                            <span className="text-2xl font-black tracking-wide">Ocean</span>
+                            <span className="h-5 w-px bg-[#CBD9E6]" />
+                            <span className="text-xs font-semibold text-[#587C8D] sm:text-sm">
+                                Kết quả đặt dịch vụ
+                            </span>
                         </div>
+                        <span className="rounded-full border border-[#CBD9E6] bg-[#F5EFEB] px-3 py-1 text-[11px] font-bold">
+                            Đơn #{bookingResult.bookingId}
+                        </span>
+                    </div>
+                </header>
 
-                        {/* TIÊU ĐỀ */}
+                <main className="mx-auto w-full max-w-[500px] px-3 pb-4 pt-2 sm:px-4 sm:pt-3">
+                    <div
+                        className="
+                            overflow-hidden
+                            rounded-[20px]
+                            border border-[#DFE7EF]
+                            bg-white
+                            shadow-[0_8px_30px_rgba(47,65,109,0.07)]
+                        "
+                    >
+                        {/* =========================================
+                            KẾT QUẢ ĐẶT DỊCH VỤ
+                        ========================================= */}
 
-                        <div>
-                            <h2 className="text-xl font-black text-[#2F416D]">
-                                Đang chờ xác nhận
-                            </h2>
+                        <div className="border-b border-[#EDF1F5] px-4 pb-2 pt-3 text-center sm:px-5">
+                            {/* ICON TRẠNG THÁI */}
 
-                            <p className="mt-2 text-xs leading-relaxed text-[#587C8D]">
-                                Yêu cầu của bạn đã được gửi đến nhà cung cấp.
-                                Họ sẽ xác nhận và liên hệ trong vòng{" "}
-                                <strong>15 phút</strong>.
+                            <div
+                                className={`
+                                    mx-auto
+                                    flex h-11 w-11
+                                    items-center justify-center
+                                    rounded-full border-[1.5px]
+                                    ${
+                                        isPaid
+                                            ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                                            : isExpired || isClosed
+                                            ? "border-red-200 bg-red-50 text-red-500"
+                                            : "border-blue-200 bg-[#EEF5FF] text-[#438DEB]"
+                                    }
+                                `}
+                            >
+                                {isPaid ? (
+                                    <CheckCircle2 size={29} strokeWidth={1.9} />
+                                ) : isExpired || isClosed ? (
+                                    <AlertCircle size={29} strokeWidth={1.9} />
+                                ) : (
+                                    <Clock size={29} strokeWidth={1.9} />
+                                )}
+                            </div>
+
+                            {/* TIÊU ĐỀ */}
+
+                            <h1 className="mt-2 text-[18px] font-extrabold tracking-tight text-[#2F416D]">
+                                {statusTitle}
+                            </h1>
+
+                            {/* MÔ TẢ */}
+
+                            <p className="mx-auto mt-1.5 max-w-[490px] text-[11px] leading-[19px] text-[#587C8D] sm:text-[12px]">
+                                {isPaid
+                                    ? "Ocean đã ghi nhận thanh toán của bạn. Đơn dịch vụ đang chờ nhà cung cấp xác nhận."
+                                    : isExpired
+                                    ? "Thời hạn thanh toán đã kết thúc. Hệ thống đang xử lý hủy đơn tự động; bạn có thể xem trạng thái mới nhất ở trang chi tiết."
+                                    : isClosed
+                                        ? "Đơn này không còn khả dụng để thanh toán. Vui lòng xem chi tiết để biết thêm thông tin."
+                                        : isSepay
+                                        ? "Yêu cầu đặt dịch vụ đã được tạo. Vui lòng thanh toán trong 15 phút kể từ lúc tạo đơn để tránh bị hủy tự động."
+                                        : "Yêu cầu của bạn đã được ghi nhận và gửi đến nhà cung cấp. Hãy theo dõi trạng thái xác nhận của đơn."}
                             </p>
+
+                            {isSepay && !paymentStatusReady && (
+                                <p className="mt-1.5 text-[10px] text-[#6C8295]">
+                                    Đang kiểm tra trạng thái thanh toán…
+                                </p>
+                            )}
                         </div>
 
-                        {/* CHI TIẾT ĐƠN */}
+                        {/* =========================================
+                            NỘI DUNG KẾT QUẢ
+                        ========================================= */}
 
-                        <div className="space-y-2 rounded-lg border border-[#CBD9E6] bg-[#F5EFEB] p-4 text-left text-xs">
-                            {details.map(([label, value]) => (
-                                <div
-                                    key={label}
-                                    className="flex justify-between gap-4"
-                                >
-                                    <span className="shrink-0 text-[#587C8D]">
-                                        {label}
-                                    </span>
+                        <div className="space-y-2 px-3 py-2.5 sm:px-4">
+                            {/* TRẠNG THÁI THANH TOÁN VÀ ĐƠN */}
 
-                                    <span className="break-words text-right font-semibold text-[#2F416D]">
-                                        {value}
-                                    </span>
+                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                                {/* TRẠNG THÁI THANH TOÁN */}
+
+                                <div className="rounded-[11px] border border-[#DFE7EF] bg-[#F8FAFC] px-3 py-1.5">
+                                    <p className="text-[10px] font-medium text-[#7890A0]">
+                                        Trạng thái thanh toán
+                                    </p>
+
+                                    <p
+                                        className={`
+                                            mt-1 text-[12px] font-extrabold leading-[18px]
+                                            ${
+                                                isPaid
+                                                    ? "text-emerald-600"
+                                                    : isExpired
+                                                    ? "text-red-600"
+                                                    : "text-[#2F416D]"
+                                            }
+                                        `}
+                                    >
+                                        {isSepay
+                                            ? isPaid
+                                                ? "Đã thanh toán"
+                                                : isExpired
+                                                ? "Đã hết hạn"
+                                                : paymentStatusReady
+                                                    ? "Chờ thanh toán"
+                                                    : "Đang kiểm tra…"
+                                            : "Thanh toán khi hoàn thành"}
+                                    </p>
                                 </div>
-                            ))}
-                        </div>
 
-                        <p className="text-[10px] text-[#587C8D]">
-                            Người thực hiện sẽ được hướng dẫn đến đúng vị trí
-                            bạn đã xác nhận khi đặt dịch vụ.
-                        </p>
+                                {/* TÌNH TRẠNG ĐƠN */}
 
-                        {/* NÚT THAO TÁC */}
+                                <div className="rounded-[11px] border border-[#DFE7EF] bg-[#F8FAFC] px-3.5 py-2.5">
+                                    <p className="text-[10px] font-medium text-[#7890A0]">
+                                        Tình trạng đơn
+                                    </p>
 
-                        <div className="space-y-2">
-                            {payMethod === "SEPAY" && (
+                                    <p className="mt-1 text-[12px] font-extrabold leading-[18px] text-[#2F416D]">
+                                        {isExpired || isClosed
+                                            ? "Kiểm tra chi tiết đơn"
+                                            : "Chờ nhà cung cấp xác nhận"}
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* =========================================
+                                THÔNG TIN ĐƠN DỊCH VỤ
+                            ========================================= */}
+
+                            <section className="overflow-hidden rounded-[11px] border border-[#DFE7EF]">
+                                {/* HEADER */}
+
+                                <div className="flex items-center gap-2 border-b border-[#DFE7EF] bg-[#F8FAFC] px-3.5 py-2.5">
+                                    <ReceiptText
+                                        size={15}
+                                        className="shrink-0 text-[#587C8D]"
+                                    />
+
+                                    <h2 className="text-[12px] font-extrabold text-[#2F416D]">
+                                        Thông tin đơn dịch vụ
+                                    </h2>
+                                </div>
+
+                                {/* DANH SÁCH THÔNG TIN */}
+
+                                <div className="px-3 py-2">
+                                    <div className="space-y-1.5">
+                                        {summary.map(([label, value]) => (
+                                            <div
+                                                key={label}
+                                                className="
+                                                    grid grid-cols-1 gap-0.5
+                                                    text-[11px] leading-[17px]
+                                                    sm:grid-cols-[145px_minmax(0,1fr)]
+                                                    sm:items-start sm:gap-3
+                                                "
+                                            >
+                                                <span className="text-[#6B8798]">
+                                                    {label}
+                                                </span>
+
+                                                <span
+                                                    className="
+                                                        min-w-0
+                                                        break-words
+                                                        font-semibold
+                                                        text-[#2F416D]
+                                                        sm:text-right
+                                                    "
+                                                >
+                                                    {value}
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                    
+                                    {/* TỔNG THANH TOÁN */}
+
+                                    <div className="mt-2 flex items-center justify-between gap-3 border-t border-[#E6EDF3] pt-2">
+                                        <span className="text-[11px] font-bold text-[#2F416D]">
+                                            Tổng thanh toán
+                                        </span>
+
+                                        <strong className="whitespace-nowrap text-[18px] font-black text-[#EB3B48]">
+                                            {formatMoney(totalFinal)}
+                                        </strong>
+                                    </div>
+                                </div>
+                            </section>
+
+                            {/* =========================================
+                                NHẮC NHỞ THANH TOÁN
+                            ========================================= */}
+
+                            {showPayButton && (
+                                <div className="rounded-[11px] border border-[#F8D8D9] bg-[#FFF8F8] px-3.5 py-2.5">
+                                    <p className="text-[11px] font-bold text-[#AE3340]">
+                                        Quét mã QR để hoàn tất đơn đặt dịch vụ
+                                    </p>
+                                </div>
+                            )}
+
+
+                            {/* =========================================
+                                NÚT THAO TÁC
+                            ========================================= */}
+
+                            <div className="space-y-2">
+                                {showPayButton && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setPaymentModalOpen(true)}
+                                        className="
+                                            flex w-full items-center justify-center gap-2
+                                            rounded-[10px] bg-[#F43F4C]
+                                            px-4 py-2.5
+                                            text-[12px] font-extrabold text-white
+                                            transition hover:bg-[#E52F3C]
+                                        "
+                                    >
+                                        <CreditCard size={15} />
+
+                                        Thanh toán ngay
+
+                                        <ArrowRight size={14} />
+                                    </button>
+                                )}
+
                                 <button
                                     type="button"
                                     onClick={() =>
-                                        setPaymentModalOpen(true)
+                                        navigate(
+                                            `/user/booking-detail/${bookingResult.bookingId}`
+                                        )
                                     }
-                                    className="w-full rounded-lg bg-red-500 py-3 text-sm font-bold text-white hover:bg-red-600"
+                                    className="
+                                        flex w-full items-center justify-center gap-2
+                                        rounded-[10px] bg-[#2F416D]
+                                        px-4 py-2.5
+                                        text-[12px] font-extrabold text-white
+                                        transition hover:bg-[#26375D]
+                                    "
                                 >
-                                    Thanh toán ngay
-                                </button>
-                            )}
+                                    Xem chi tiết đơn đặt
 
-                            <button
-                                type="button"
-                                onClick={() =>
-                                    navigate(
-                                        `/user/booking-detail/${bookingResult.bookingId}`
-                                    )
-                                }
-                                className="w-full rounded-lg bg-[#2F416D] py-3 text-sm font-bold text-white hover:opacity-90"
-                            >
-                                Xem chi tiết đơn đặt
-                            </button>
+                                    <ArrowRight size={14} />
+                                </button>
+                            </div>
                         </div>
                     </div>
-                </div>
-
-                {/* MODAL THANH TOÁN */}
+                </main>
 
                 <PaymentQrModal
                     open={paymentModalOpen}
                     bookingId={bookingResult?.bookingId}
-                    onClose={() =>
-                        setPaymentModalOpen(false)
-                    }
+                    onClose={() => setPaymentModalOpen(false)}
+                    onPaid={async () => {
+                        setPaymentStatus("PAID");
+                        setPaymentStatusReady(true);
+                    }}
                 />
             </div>
         );
     }
 
     // =====================================================
-    // GIAO DIỆN XÁC NHẬN ĐẶT DỊCH VỤ
+    // GIAO DIỆN ĐẶT DỊCH VỤ - ĐỒNG BỘ BOOKING DETAIL
     // =====================================================
-
     return (
-        <div className="min-h-screen select-none bg-[#F5EFEB] pb-16 text-[#2F416D]">
-            {/* =========================================
-                HEADER
-            ========================================= */}
-
-            <div className="sticky top-0 z-30 border-b border-[#CBD9E6] bg-white shadow-sm">
-                <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4">
-                    <div className="flex items-center gap-3">
-                        <button
-                            type="button"
-                            onClick={() => navigate(-1)}
-                            className="rounded-full p-1.5 text-[#587C8D] hover:bg-[#F5EFEB]"
-                        >
-                            <ArrowLeft size={20} />
-                        </button>
-
-                        <span className="text-xl font-black tracking-wider text-[#2F416D]">
-                            Ocean
-                        </span>
-
-                        <span className="text-[#CBD9E6]">
-                            |
-                        </span>
-
-                        <span className="text-sm font-semibold text-[#587C8D]">
-                            Xác nhận đặt dịch vụ
-                        </span>
-                    </div>
-
-                    {/* CÁC BƯỚC ĐẶT DỊCH VỤ */}
-
-                    <div className="hidden items-center text-[11px] font-semibold sm:flex">
-                        {[
-                            "Chọn dịch vụ",
-                            "Xác nhận",
-                            "Chờ duyệt",
-                        ].map((step, index) => (
-                            <div
-                                key={step}
-                                className="flex items-center"
-                            >
-                                <div className="flex items-center gap-1.5">
-                                    <div
-                                        className={`flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-black ${
-                                            index === 0
-                                                ? "bg-[#587C8D] text-white"
-                                                : index === 1
-                                                  ? "bg-[#2F416D] text-white"
-                                                  : "border border-[#CBD9E6] text-[#CBD9E6]"
-                                        }`}
-                                    >
-                                        {index === 0
-                                            ? <Check size={10} />
-                                            : index + 1}
-                                    </div>
-
-                                    <span
-                                        className={
-                                            index === 1
-                                                ? "text-[#2F416D]"
-                                                : "text-[#587C8D]"
-                                        }
-                                    >
-                                        {step}
-                                    </span>
-                                </div>
-
-                                {index < 2 && (
-                                    <div className="mx-2 h-px w-12 bg-[#CBD9E6]" />
-                                )}
-                            </div>
-                        ))}
+        <div className="min-h-screen bg-[#F5F8FC] pb-10 text-[#2F416D]">
+            <main className="mx-auto max-w-[1300px] px-3 py-3 sm:px-4">
+                <div className="mb-3 flex items-center gap-3">
+                    <button type="button" onClick={() => navigate(-1)}
+                        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#E0E8F3] bg-white text-[#2F416D] shadow-sm hover:bg-[#EDF3FB]"
+                        aria-label="Quay lại">
+                        <ArrowLeft size={17} />
+                    </button>
+                    <div>
+                        <h1 className="text-[18px] font-bold tracking-tight text-[#203257]">Đặt dịch vụ</h1>
                     </div>
                 </div>
-            </div>
 
-            <main className="mx-auto max-w-6xl space-y-2 px-4 pt-3">
-                {/* =========================================
-                    THÔNG TIN DỊCH VỤ
-                ========================================= */}
-
-                <section className="border border-[#CBD9E6] bg-white shadow-sm">
-                    <div className="grid grid-cols-12 border-b border-[#F5EFEB] px-4 py-3 text-[11px] font-bold uppercase text-[#587C8D] sm:px-6">
-                        <div className="col-span-8">
-                            Dịch vụ
-                        </div>
-
-                        <div className="col-span-2 text-center">
-                            Gói chọn
-                        </div>
-
-                        <div className="col-span-2 text-right">
-                            Thành tiền
-                        </div>
-                    </div>
-
-                    <div className="px-4 py-4 sm:px-6">
-                        {/* NHÀ CUNG CẤP */}
-
-                        <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-[#587C8D]">
-                            <ShieldCheck
-                                size={14}
-                                className="text-[#2F416D]"
-                            />
-
-                            <span>{providerName}</span>
-
-                            {hasDiscount && (
-                                <span className="rounded bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-600">
-                                    Đang giảm giá
-                                </span>
-                            )}
-                        </div>
-
-                        {/* GÓI DỊCH VỤ */}
-
-                        <div className="grid grid-cols-12 items-start gap-3 border-t border-[#F5EFEB] py-3">
-                            <div className="col-span-8 flex items-start gap-3">
-                                <img
-                                    src={serviceImage}
-                                    alt={serviceName || "Dịch vụ"}
-                                    className="h-16 w-16 shrink-0 rounded border border-[#CBD9E6] object-cover"
-                                />
-
-                                <div className="min-w-0">
-                                    <p className="line-clamp-3 text-xs font-semibold leading-snug text-[#2F416D]">
-                                        {serviceName}
-                                    </p>
-
-                                    <p className="mt-1 text-[10px] text-[#587C8D]">
-                                        Phân loại: {packageName}
-                                    </p>
-                                </div>
+                <div className="grid grid-cols-1 items-start gap-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+                    {/* CỘT TRÁI */}
+                    <div className="min-w-0 space-y-1 rounded-[17px] border border-[#DCE5F1] bg-white p-3.5 shadow-[0_4px_18px_rgba(47,65,109,0.045)] sm:p-4">
+                        <div className="flex min-w-0 items-center gap-3 border-b border-[#EDF1F6] pb-4">
+                            <div className="h-[76px] w-[90px] shrink-0 overflow-hidden rounded-xl bg-[#F1F5F9] sm:h-[86px] sm:w-[110px]">
+                                {serviceImage ? <img src={serviceImage} alt={serviceName || "Dịch vụ"} className="h-full w-full object-cover" />
+                                    : <div className="flex h-full items-center justify-center text-[#8799AF]"><Store size={23} /></div>}
                             </div>
+                            <div className="min-w-0 flex-1">
+                                <p className="line-clamp-2 text-[13px] font-extrabold leading-5 text-[#203257]">{serviceName || "Dịch vụ"}</p>
+                                <p className="mt-1 truncate text-[11px] font-semibold text-[#587C8D]">{providerName || "Nhà cung cấp"}</p>
+                                <p className="mt-1 text-[10px] text-[#71829E]">{packageName || "Gói dịch vụ"} · {durationMinutes || "--"} phút</p>
+                            </div>
+                            <div className="shrink-0 text-right">
+                                {hasDiscount && <p className="text-[10px] text-[#97A5B8] line-through">{formatMoney(originalPrice)}</p>}
+                                <strong className="text-[14px] font-extrabold text-[#2F416D] sm:text-[16px]">{formatMoney(serviceFinal)}</strong>
+                            </div>
+                        </div>
 
-                            <div className="col-span-2 text-center">
-                                <div className="rounded border border-[#CBD9E6] bg-[#F5EFEB] px-1 py-1 text-[10px] leading-relaxed">
-                                    <strong>
-                                        {packageName}
-                                    </strong>
-
-                                    {packageDescription && (
-                                        <span className="text-[#587C8D]">
-                                            {" - "}
-                                            {packageDescription}
+                        {/* HÌNH THỨC VÀ LỊCH */}
+                        <section>
+                            <BookingSectionTitle icon={CalendarDays}>Hình thức đặt dịch vụ</BookingSectionTitle>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                {[
+                                    { value: "INSTANT", title: "Đặt ngay", desc: "Yêu cầu thực hiện sớm nhất", icon: Zap },
+                                    { value: "SCHEDULED", title: "Đặt lịch trước", desc: "Chọn ngày và giờ phù hợp", icon: CalendarDays },
+                                ].map(({ value, title, desc, icon: Icon }) => (
+                                    <button key={value} type="button" onClick={() => setBookingType(value)}
+                                        className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${bookingType === value
+                                            ? "border-[#3B82F6] bg-[#F0F6FF] ring-1 ring-[#BFDBFE]"
+                                            : "border-[#DFE7F1] hover:bg-[#F8FAFD]"}`}>
+                                        <Icon size={19} className={bookingType === value ? "text-[#2563EB]" : "text-[#71829E]"} />
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-[12px] font-bold text-[#203257]">{title}</span>
+                                            <span className="mt-0.5 block text-[10px] text-[#71829E]">{desc}</span>
                                         </span>
+                                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${bookingType === value ? "border-[#2563EB]" : "border-[#CBD5E1]"}`}>
+                                            {bookingType === value && <span className="h-2 w-2 rounded-full bg-[#2563EB]" />}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                            {bookingType === "SCHEDULED" && (
+                                <div className="mt-3 rounded-xl border border-[#E3EAF4] bg-[#FAFCFF] p-3">
+                                    <BookingSectionTitle icon={CalendarDays}>Chọn thời gian thực hiện</BookingSectionTitle>
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+                                        <div className="rounded-lg border border-[#E1E8F2] bg-white p-2.5">
+                                            <div className="mb-2 flex items-center justify-between">
+                                                <button type="button" aria-label="Tháng trước"
+                                                    disabled={calendarMonth.getFullYear() === new Date().getFullYear() && calendarMonth.getMonth() === new Date().getMonth()}
+                                                    onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() - 1, 1))}
+                                                    className="rounded-md p-1 hover:bg-[#EDF3FB] disabled:opacity-25"><ChevronLeft size={16} /></button>
+                                                <strong className="text-[11px]">Tháng {calendarMonth.getMonth() + 1}, {calendarMonth.getFullYear()}</strong>
+                                                <button type="button" aria-label="Tháng tiếp theo" onClick={() => setCalendarMonth(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + 1, 1))}
+                                                    className="rounded-md p-1 hover:bg-[#EDF3FB]"><ChevronRight size={16} /></button>
+                                            </div>
+                                            <div className="grid grid-cols-7 gap-1 text-center">
+                                                {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map(day => <span key={day} className="py-1 text-[9px] font-semibold text-[#8696AF]">{day}</span>)}
+                                                {calendarDays.map((day, index) => {
+                                                    if (!day) return <span key={`blank-${index}`} />;
+                                                    const key = localDateKey(new Date(calendarMonth.getFullYear(), calendarMonth.getMonth(), day));
+                                                    const disabled = key < todayKey;
+                                                    const selected = selectedDate === key;
+                                                    return (
+                                                        <button key={key} type="button" disabled={disabled}
+                                                            onClick={() => { setSelectedDate(key); setSelectedTime(""); }}
+                                                            className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full text-[10px] font-semibold transition ${selected ? "bg-[#2563EB] text-white shadow-sm" : disabled ? "cursor-not-allowed text-[#CBD5E1]" : "hover:bg-[#EDF3FB]"}`}>
+                                                            {day}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                        <div className="rounded-lg border border-[#E1E8F2] bg-white p-2.5">
+                                            <h3 className="mb-2 flex items-center gap-1.5 text-[11px] font-bold"><Clock size={14} /> Giờ bắt đầu</h3>
+                                            <div className="grid max-h-[220px] grid-cols-3 gap-1.5 overflow-y-auto pr-1 sm:grid-cols-4 md:grid-cols-3">
+                                                {BOOKING_TIME_SLOTS.map(time => {
+                                                    const isPast = selectedDate === todayKey && new Date(`${selectedDate}T${time}:00`) <= new Date();
+                                                    const [hour, minute] = time.split(":").map(Number);
+                                                    const endsNextDay = hour * 60 + minute + Number(durationMinutes || 0) > 1440;
+                                                    const localBlocked = !selectedDate || isPast || endsNextDay ||
+                                                        !Number.isFinite(Number(durationMinutes)) || Number(durationMinutes) <= 0;
+                                                    const providerMustCheck = normalizedProviderType === "ORGANIZATION";
+                                                    const checked = slotCheck.key === slotCheckKey && !slotCheck.loading;
+                                                    const availability = checked ? slotCheck.values[time] : undefined;
+                                                    const disabled = localBlocked ||
+                                                        (providerMustCheck && availability !== "available");
+                                                    const reason = localBlocked
+                                                        ? "Giờ này đã qua hoặc thời lượng dịch vụ vượt sang ngày hôm sau"
+                                                        : providerMustCheck && !checked
+                                                            ? "Đang kiểm tra lịch nhà cung cấp"
+                                                            : availability === "unavailable"
+                                                                ? "Khung giờ không khả dụng theo lịch nhà cung cấp"
+                                                                : availability === "error"
+                                                                    ? "Không kiểm tra được khung giờ, vui lòng thử lại"
+                                                                    : "Có thể chọn giờ này";
+                                                    return (
+                                                        <button type="button" key={time} disabled={disabled}
+                                                            title={reason}
+                                                            onClick={() => setSelectedTime(time)}
+                                                            className={`rounded-lg border px-1 py-2 text-[10px] font-semibold transition ${!disabled && selectedTime === time
+                                                                ? "border-[#2563EB] bg-[#2563EB] text-white"
+                                                                : disabled ? "cursor-not-allowed border-[#EDF1F6] bg-[#F8FAFC] text-[#CBD5E1]" : "border-[#DFE7F1] hover:border-[#93C5FD] hover:bg-[#F0F6FF]"}`}>
+                                                            {time}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                                {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
+                                                    slotCheck.key === slotCheckKey && slotCheck.loading && (
+                                                        <p className="mt-2 text-[10px] text-[#587C8D]">
+                                                            Đang kiểm tra các giờ trống theo lịch nhà cung cấp...
+                                                        </p>
+                                                    )}
+                                                {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
+                                                    slotCheck.key === slotCheckKey && !slotCheck.loading &&
+                                                    Object.values(slotCheck.values).includes("error") && (
+                                                        <p className="mt-2 text-[10px] text-amber-700">
+                                                            Một số khung giờ chưa kiểm tra được. Vui lòng chọn lại ngày để tải lại lịch.
+                                                        </p>
+                                                    )}
+                                        </div>
+                                    </div>
+                                    {scheduledTime && (
+                                        <div className="mt-2 rounded-lg bg-[#EDF5FF] px-3 py-2 text-[11px] font-semibold text-[#203257]">
+                                            <CalendarDays
+                                                size={13}
+                                                className="mr-1 inline text-[#2563EB]"
+                                            />
+                                            {formatBookingDate(selectedDate)}
+                                            {" · "}
+                                            {selectedTime}
+                                            {" – "}
+                                            {addMinutesToTime(selectedTime, durationMinutes)}
+
+                                            <p className="mt-1 text-[10px] font-normal text-[#587C8D]">
+                                                Bắt đầu {selectedTime}
+                                                {" · "}
+                                                Dự kiến kết thúc{" "}
+                                                {addMinutesToTime(selectedTime, durationMinutes)}
+                                                {" · "}
+                                                Thời lượng {durationMinutes} phút
+                                            </p>
+                                        </div>
                                     )}
+                                    {scheduleMessage && <p role="status" className={`mt-2 text-[10px] leading-4 ${scheduleValid ? "text-[#28724B]" : "text-[#BD5A31]"}`}>{scheduleMessage}</p>}
                                 </div>
-                            </div>
-
-                            <div className="col-span-2 text-right">
-                                {hasDiscount && (
-                                    <p className="text-[10px] text-gray-400 line-through">
-                                        {formatMoney(originalPrice)}
-                                    </p>
-                                )}
-
-                                <strong className="text-sm text-red-500">
-                                    {formatMoney(totalFinal)}
-                                </strong>
-                            </div>
-                        </div>
-
-                        {/* LỜI NHẮN */}
-
-                        <div className="flex items-center justify-end gap-2 border-t border-[#F5EFEB] pt-4">
-                            <PenLine
-                                size={13}
-                                className="text-[#587C8D]"
-                            />
-
-                            <span className="text-[11px] text-[#587C8D]">
-                                Lời nhắn:
-                            </span>
-
-                            <input
-                                type="text"
-                                value={petNote}
-                                onChange={(event) =>
-                                    setPetNote(event.target.value)
-                                }
-                                placeholder="Nhắn gửi cho nhà cung cấp (không bắt buộc)"
-                                className="max-w-xs flex-1 rounded border border-[#CBD9E6] px-2.5 py-1.5 text-xs text-[#2F416D] outline-none focus:border-[#2F416D]"
-                            />
-                        </div>
-                    </div>
-                </section>
-
-                {/* =========================================
-                    THÔNG TIN LIÊN HỆ
-                ========================================= */}
-
-                <section className="border border-[#CBD9E6] bg-white shadow-sm">
-                    <div className="border-b border-[#F5EFEB] px-6 py-4">
-                        <h3 className="text-sm font-bold text-[#2F416D]">
-                            Thông tin liên hệ
-                        </h3>
-
-                        <p className="mt-0.5 text-[10px] text-[#587C8D]">
-                            Thông tin tài khoản được điền tự động từ hệ thống.
-                        </p>
-                    </div>
-
-                    <div className="space-y-2.5 px-6 py-4 text-xs">
-                        {[
-                            ["Họ và tên:", name],
-                            ["Số điện thoại:", phone],
-                            ["Email:", email],
-                        ].map(([label, value]) => (
-                            <div
-                                key={label}
-                                className="flex items-center gap-2"
-                            >
-                                <span className="w-28 shrink-0 font-medium text-[#587C8D]">
-                                    {label}
-                                </span>
-
-                                <span className="break-all font-semibold text-[#2F416D]">
-                                    {value}
-                                </span>
-                            </div>
-                        ))}
-                    </div>
-
-                    <div className="px-6 pb-4">
-                        <p className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-700">
-                            Vui lòng xác nhận chính xác địa chỉ thực hiện dịch vụ.
-                            Người thực hiện sẽ đến vị trí bạn đã chọn trên bản đồ.
-                        </p>
-                    </div>
-                </section>
-
-                {/* =========================================
-                    ĐỊA CHỈ THỰC HIỆN DỊCH VỤ
-                ========================================= */}
-
-                <section className="border border-[#CBD9E6] bg-white shadow-sm">
-                    <div className="flex items-center justify-between border-b border-[#F5EFEB] px-6 py-4">
-                        <div className="flex items-center gap-2">
-                            <MapPin
-                                size={17}
-                                className="text-[#2F416D]"
-                            />
-
-                            <h3 className="text-sm font-bold text-[#2F416D]">
-                                Địa chỉ thực hiện dịch vụ
-                            </h3>
-                        </div>
-
-                        {hasValidLocation && (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                                <Check size={13} />
-                                Đã xác nhận
-                            </span>
-                        )}
-                    </div>
-
-                    <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0 flex-1">
-                            {hasValidLocation ? (
-                                <>
-                                    <p className="text-xs font-semibold leading-relaxed text-[#2F416D]">
-                                        {selectedLocation.serviceAddress}
-                                    </p>
-
-                                    {selectedLocation.addressNote && (
-                                        <p className="mt-1 text-[11px] text-[#587C8D]">
-                                            Hướng dẫn:{" "}
-                                            {selectedLocation.addressNote}
-                                        </p>
-                                    )}
-                                </>
-                            ) : (
-                                <>
-                                    <p className="text-xs font-semibold text-[#2F416D]">
-                                        {locationRestored
-                                            ? "Chưa xác nhận địa chỉ"
-                                            : "Đang kiểm tra địa chỉ đã lưu..."}
-                                    </p>
-
-                                    <p className="mt-1 text-[11px] text-[#587C8D]">
-                                        Bản đồ sẽ ưu tiên vị trí GPS hiện tại.
-                                        Bạn có thể chọn địa chỉ khác.
-                                    </p>
-                                </>
                             )}
-                        </div>
+                        </section>
 
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setLocationModalOpen(true)
-                            }
-                            disabled={!locationRestored}
-                            className="shrink-0 rounded-lg border border-[#2F416D] px-4 py-2.5 text-xs font-bold text-[#2F416D] transition hover:bg-[#F5EFEB] disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                            <MapPin
-                                size={14}
-                                className="mr-1 inline"
+                        <section className="border-t border-[#EDF1F6] pt-3">
+                            <BookingSectionTitle icon={UserRound}>Thông tin liên hệ</BookingSectionTitle>
+                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                {[
+                                    { label: "Họ và tên", value: name, set: setName, icon: UserRound, required: true },
+                                    { label: "Số điện thoại", value: phone, set: setPhone, icon: Phone, required: true },
+                                    { label: "Email", value: email, set: setEmail, icon: Mail },
+                                ].map(({ label, value, set, icon: Icon, required }) => (
+                                    <label key={label} className="block min-w-0 text-[10px] font-medium text-[#647894]">
+                                        {label} {required && <span className="text-rose-500">*</span>}
+                                        <span className="mt-1 flex items-center gap-2 rounded-lg border border-[#DCE5F1] px-2.5 py-2 focus-within:border-[#3B82F6]">
+                                            <Icon size={13} className="shrink-0 text-[#8292AB]" />
+                                            <input value={value} onChange={e => set(e.target.value)} type={label === "Email" ? "email" : "text"}
+                                                className="w-full min-w-0 bg-transparent text-[11px] font-semibold text-[#203257] outline-none" />
+                                        </span>
+                                    </label>
+                                ))}
+                            </div>
+                        </section>
+
+                        <section className="border-t border-[#EDF1F6] pt-3">
+                            <BookingSectionTitle icon={MapPin}>Địa điểm thực hiện</BookingSectionTitle>
+                            <BookingMapPreview
+                                location={selectedLocation}
+                                disabled={!locationRestored}
+                                onSelect={() => setLocationModalOpen(true)}
+                                onCurrentLocationResolved={setGpsLocationCandidate}
                             />
+                            {!hasValidLocation && <p className="mt-2 text-[10px] text-[#BD5A31]">Nếu không tự xác định được địa chỉ hiện tại, vui lòng chọn địa chỉ trên bản đồ.</p>}
+                            {hasValidLocation && selectedLocation.addressNote && <p className="mt-2 text-[10px] text-[#71829E]">Hướng dẫn địa chỉ: {selectedLocation.addressNote}</p>}
+                        </section>
 
-                            {hasValidLocation
-                                ? "Thay đổi địa chỉ"
-                                : "Chọn trên bản đồ"}
+                        <section>
+                            <label className="mb-1.5 flex items-center gap-2 text-[11px] font-semibold text-[#203257]">
+                                <PenLine size={15} className="text-[#2F416D]" /> Ghi chú <span className="font-normal text-[#8292AB]">(không bắt buộc)</span>
+                            </label>
+                            <textarea value={petNote} maxLength={300} rows={2} onChange={e => setPetNote(e.target.value)}
+                                placeholder="Ví dụ: lưu ý về thú cưng, cách liên hệ khi đến..."
+                                className="w-full resize-none rounded-lg border border-[#DCE5F1] px-3 py-2 text-[11px] leading-5 outline-none focus:border-[#3B82F6]" />
+                            <p className="-mt-1 text-right text-[9px] text-[#8B9CB2]">{petNote.length}/300</p>
+                        </section>
+
+                        <button type="button" onClick={() => setTermsModalOpen(true)}
+                            className="flex w-full items-start gap-2 text-left text-[11px] leading-5 text-[#647894]">
+                            <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${agreed ? "border-[#2563EB] bg-[#2563EB] text-white" : "border-[#94A3B8]"}`}>
+                                {agreed && <Check size={12} strokeWidth={3} />}
+                            </span>
+                            <span>Tôi đã đọc và đồng ý với <span className="font-semibold text-[#2563EB] underline">Điều khoản đặt dịch vụ</span> của Ocean.</span>
                         </button>
                     </div>
-                </section>
 
-                {/* =========================================
-                    THÔNG BÁO LỖI
-                ========================================= */}
+                    {/* CỘT PHẢI */}
+                    <aside className="min-w-0 space-y-1 lg:sticky lg:top-3">
+                        <section className="rounded-[17px] border border-[#DCE5F1] bg-white p-3.5 shadow-[0_4px_18px_rgba(47,65,109,0.045)]">
+                            <BookingSectionTitle icon={ReceiptText}>Tóm tắt đơn đặt</BookingSectionTitle>
+                            <div className="space-y-2.5 border-t border-[#EDF1F6] pt-3 text-[11px]">
+                                {[
+                                    ["Dịch vụ", serviceName], ["Gói dịch vụ", packageName],
+                                    ["Thời lượng", `${durationMinutes || "--"} phút`],
+                                    ["Hình thức", bookingType === "SCHEDULED" ? "Đặt lịch trước" : "Đặt ngay"],
+                                    ...(bookingType === "SCHEDULED" ? [["Thời gian", scheduledTime ? `${selectedTime} · ${formatBookingDate(selectedDate)}` : "Chưa chọn"]] : []),
+                                    ["Địa điểm", selectedLocation?.serviceAddress || "Chưa chọn vị trí"],
+                                ].map(([label, value]) => (
+                                    <div key={label} className="flex items-start justify-between gap-3 border-b border-[#F0F3F8] pb-2">
+                                        <span className="w-[88px] shrink-0 text-[#71829E]">{label}</span>
+                                        <span className="min-w-0 break-words text-right font-semibold text-[#203257]">{value || "—"}</span>
+                                    </div>
+                                ))}
+                            </div>
 
-                {bookingError && (
-                    <div className="border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
-                        {bookingError}
-                    </div>
-                )}
+                            {/* ========================================
+                                CHI TIẾT THANH TOÁN
+                            ======================================== */}
 
-                {reputationLoading && (
-                    <div className="border border-blue-200 bg-blue-50 px-4 py-3 text-xs font-semibold text-blue-700">
-                        Đang kiểm tra điểm uy tín...
-                    </div>
-                )}
+                            <div className="mt-3 border-t border-[#E8EEF6] pt-3">
 
-                {/* =========================================
-                    PHƯƠNG THỨC THANH TOÁN
-                ========================================= */}
+                                <h3 className="mb-3 text-[12px] font-bold text-[#203257]">
+                                    Chi tiết thanh toán
+                                </h3>
 
-                <section className="border border-[#CBD9E6] bg-white shadow-sm">
-                    <div className="border-b border-[#F5EFEB] px-6 py-4">
-                        <h3 className="text-sm font-bold text-[#2F416D]">
-                            Phương thức thanh toán
-                        </h3>
-                    </div>
+                                <div className="space-y-2.5">
 
-                    <div className="flex flex-wrap gap-2 px-6 py-4">
-                        {PAYMENT_METHODS.map((method) => {
-                            const Icon = method.icon;
-
-                            const disabled =
-                                method.id === "CASH" &&
-                                !isCodAllowed;
-
-                            const selected =
-                                payMethod === method.id &&
-                                !disabled;
-
-                            return (
-                                <button
-                                    key={method.id}
-                                    type="button"
-                                    title={method.desc}
-                                    disabled={disabled}
-                                    onClick={() => {
-                                        if (!disabled) {
-                                            setPayMethod(method.id);
-                                        }
-                                    }}
-                                    className={`flex items-center gap-2 rounded border px-4 py-2.5 text-xs font-semibold transition-all ${
-                                        disabled
-                                            ? "cursor-not-allowed border-gray-200 bg-gray-100 text-gray-400 opacity-40"
-                                            : selected
-                                              ? "border-red-500 bg-red-50 text-red-500"
-                                              : "border-[#CBD9E6] text-[#587C8D] hover:border-[#587C8D]"
-                                    }`}
-                                >
-                                    <Icon size={14} />
-
-                                    {method.label}
-
-                                    {selected && (
-                                        <Check
-                                            size={11}
-                                            className="text-red-500"
-                                        />
-                                    )}
-                                </button>
-                            );
-                        })}
-
-                        {!isCodAllowed && (
-                            <p className="w-full rounded border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-700">
-                                Điểm uy tín hiện tại của bạn là{" "}
-                                <strong>
-                                    {reputation?.reputationScore ?? "--"}/100
-                                </strong>
-                                . Bạn cần ít nhất 70 điểm để sử dụng thanh toán
-                                khi hoàn thành.
-                            </p>
-                        )}
-                    </div>
-                </section>
-
-                {/* =========================================
-                    KHÓA TẠO ĐƠN
-                ========================================= */}
-
-                {isBookingBlocked && (
-                    <div className="border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
-                        <p className="font-bold">
-                            Tài khoản đang bị tạm khóa tạo đơn
-                        </p>
-
-                        <p className="mt-1">
-                            Bạn có thể tạo đơn trở lại sau:{" "}
-                            <strong>
-                                {reputation?.bookingBlockedUntil
-                                    ? new Date(
-                                          reputation.bookingBlockedUntil
-                                      ).toLocaleString("vi-VN")
-                                    : "Chưa xác định"}
-                            </strong>
-                        </p>
-
-                        <p className="mt-1">
-                            Điểm uy tín hiện tại:{" "}
-                            <strong>
-                                {reputation?.reputationScore ?? "--"}/100
-                            </strong>
-                        </p>
-                    </div>
-                )}
-
-                {/* =========================================
-                    TỔNG KẾT VÀ XÁC NHẬN
-                ========================================= */}
-
-                <section className="border border-[#CBD9E6] bg-white shadow-sm">
-                    <div className="space-y-3 px-6 py-5">
-                        {/* ĐIỀU KHOẢN ĐẶT DỊCH VỤ */}
-
-                        <button
-                            type="button"
-                            onClick={() =>
-                                setTermsModalOpen(true)
-                            }
-                            className="flex w-full items-start gap-2.5 rounded-lg p-2 text-left transition hover:bg-[#F5EFEB]"
-                            aria-label="Đọc và đồng ý với điều khoản đặt dịch vụ"
-                        >
-                            {/* DẤU TICK */}
-
-                            <span
-                                className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border transition ${
-                                    agreed
-                                        ? "border-[#2F416D] bg-[#2F416D] text-white"
-                                        : "border-[#9CAFC1] bg-white"
-                                }`}
-                            >
-                                {agreed && (
-                                    <Check
-                                        size={12}
-                                        strokeWidth={3}
-                                    />
-                                )}
-                            </span>
-
-                            {/* NỘI DUNG */}
-
-                            <span className="text-[11px] leading-relaxed text-[#587C8D]">
-                                {agreed
-                                    ? "Đã đồng ý với "
-                                    : "Tôi đã đọc và đồng ý với "}
-
-                                <span className="font-semibold text-[#2F416D] underline underline-offset-2">
-                                    Điều khoản đặt dịch vụ
-                                </span>{" "}
-                                của Ocean.
-
-                                {!agreed && (
-                                    <span className="mt-0.5 block text-[10px] text-[#8A98A9]">
-                                        Nhấn để xem nội dung và xác nhận sau khi đọc hết.
-                                    </span>
-                                )}
-                            </span>
-                        </button>
-
-                        {termsError && (
-                            <p className="text-[11px] text-red-600">
-                                {termsError}
-                            </p>
-                        )}
-
-                        {/* TỔNG TIỀN VÀ NÚT GỬI YÊU CẦU */}
-
-                        <div className="flex flex-col items-start justify-between gap-4 border-t border-[#F5EFEB] pt-3 sm:flex-row sm:items-center">
-                            <div className="space-y-2 text-xs text-[#587C8D]">
-                                <div className="flex justify-between gap-8">
-                                    <span>
-                                        Giá dịch vụ:
-                                    </span>
-
-                                    <strong className="text-[#2F416D]">
-                                        {formatMoney(originalPrice)}
-                                    </strong>
-                                </div>
-
-                                {hasDiscount && (
-                                    <div className="flex justify-between gap-8 font-medium text-red-500">
-                                        <span>
-                                            Ưu đãi từ nhà cung cấp:
+                                    {/* GIÁ GỐC */}
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-[11px] text-[#71829E]">
+                                            Giá gốc
                                         </span>
 
-                                        <span>
-                                            -{formatMoney(discountAmount)}
+                                        <span className="text-[11px] font-semibold tabular-nums text-[#203257]">
+                                            {formatMoney(originalPrice)}
                                         </span>
                                     </div>
-                                )}
 
-                                <div className="flex items-baseline justify-between gap-8">
-                                    <span>
-                                        Tổng thanh toán:
+                                    {/* KHUYẾN MÃI */}
+                                    <div className="flex items-center justify-between gap-3">
+                                        <span className="text-[11px] text-[#71829E]">
+                                            Khuyến mãi
+                                        </span>
+
+                                        <span
+                                            className={`text-[11px] font-semibold tabular-nums ${
+                                                hasDiscount
+                                                    ? "text-emerald-600"
+                                                    : "text-[#8292AB]"
+                                            }`}
+                                        >
+                                            {hasDiscount
+                                                ? `-${formatMoney(discountAmount)}`
+                                                : formatMoney(0)}
+                                        </span>
+                                    </div>
+
+                                </div>
+
+                                {/* TỔNG THANH TOÁN */}
+                                <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-[#EDF4FF] px-3 py-3">
+
+                                    <span className="text-[11px] font-bold text-[#203257]">
+                                        Tổng thanh toán
                                     </span>
 
-                                    <strong className="text-2xl font-black text-red-500">
+                                    <strong className="text-[16px] font-extrabold tabular-nums text-[#2F416D]">
                                         {formatMoney(totalFinal)}
                                     </strong>
+
                                 </div>
+
                             </div>
 
-                            <button
-                                type="button"
-                                onClick={handleSubmit}
-                                disabled={!canSubmit}
-                                className="whitespace-nowrap rounded bg-red-500 px-8 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-red-600 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 sm:px-12"
-                            >
-                                {submitting
-                                    ? "Đang gửi yêu cầu..."
-                                    : `Gửi yêu cầu (${formatMoney(totalFinal)})`}
+                        </section>
+
+                        <section className="rounded-[17px] border border-[#DCE5F1] bg-white p-3.5 shadow-[0_4px_18px_rgba(47,65,109,0.045)]">
+                            <BookingSectionTitle icon={CreditCard}>Phương thức thanh toán</BookingSectionTitle>
+                            <div className="space-y-2">
+                                {PAYMENT_METHODS.map(method => {
+                                    const Icon = method.icon;
+                                    const disabled = method.id === "CASH" && !isCodAllowed;
+                                    const selected = payMethod === method.id && !disabled;
+                                    return (
+                                        <button key={method.id} type="button" disabled={disabled} onClick={() => setPayMethod(method.id)}
+                                            className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-3 text-left transition ${disabled ? "cursor-not-allowed bg-[#F7F8FA] opacity-45" : selected ? "border-[#3B82F6] bg-[#F0F6FF]" : "border-[#DFE7F1] hover:bg-[#F8FAFD]"}`}>
+                                            <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected ? "border-[#2563EB]" : "border-[#CBD5E1]"}`}>
+                                                {selected && <span className="h-2 w-2 rounded-full bg-[#2563EB]" />}
+                                            </span>
+                                            <Icon size={18} className="shrink-0 text-[#2F416D]" />
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-[11px] font-bold text-[#203257]">{method.label}</span>
+                                                <span className="mt-0.5 block text-[10px] leading-4 text-[#71829E]">{method.desc}</span>
+                                            </span>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                            {!isCodAllowed && reputation && <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-[10px] text-amber-700">Điểm uy tín {reputation.reputationScore ?? "--"}/100. Bạn cần ít nhất 70 điểm để thanh toán tiền mặt.</p>}
+                            {bookingError && <p role="alert" className="mt-2 rounded-lg bg-rose-50 p-2 text-[10px] text-rose-600">{bookingError}</p>}
+                            {isBookingBlocked && <p role="alert" className="mt-2 rounded-lg bg-rose-50 p-2 text-[10px] text-rose-600">Tài khoản đang bị tạm khóa đặt dịch vụ.</p>}
+                            {termsError && <p role="alert" className="mt-2 text-[10px] text-rose-600">{termsError}</p>}
+                            {reputationLoading && <p className="mt-2 text-[10px] text-[#71829E]">Đang kiểm tra điểm uy tín...</p>}
+                            <div className="mt-3 flex items-center gap-2 rounded-lg bg-[#EFF9F2] px-3 py-2.5 text-[#28724B]">
+                                <ShieldCheck size={17} className="shrink-0" />
+                                <p className="text-[10px] leading-4">Thông tin của bạn được Ocean bảo vệ.</p>
+                            </div>
+                            <button type="button" disabled={!canSubmit} onClick={handleSubmit}
+                                className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#2F416D] px-3 py-3 text-[12px] font-bold text-white transition hover:bg-[#24365C] disabled:cursor-not-allowed disabled:opacity-40">
+                                <CheckCircle2 size={17} /> {submitting ? "Đang gửi yêu cầu..." : "Xác nhận đặt dịch vụ"}
                             </button>
-                        </div>
-
-                        {!hasValidLocation && locationRestored && (
-                            <p className="text-right text-[11px] text-amber-700">
-                                Bạn cần xác nhận địa chỉ trên bản đồ trước khi đặt.
-                            </p>
-                        )}
-
-                        {/* THÔNG TIN BẢO MẬT */}
-
-                        <div className="flex items-center justify-end gap-1.5 text-[10px] text-[#587C8D]">
-                            <ShieldCheck size={11} />
-
-                            <span>
-                                Thông tin được bảo vệ bởi Ocean
-                            </span>
-                        </div>
-                    </div>
-                </section>
+                            {!agreed && <p className="mt-2 text-center text-[10px] text-[#8292AB]">Vui lòng đọc và xác nhận điều khoản trước khi đặt.</p>}
+                        </section>
+                    </aside>
+                </div>
             </main>
-
-            {/* =========================================
-                MODAL ĐIỀU KHOẢN
-            ========================================= */}
-
             <BookingTermsModal
-                open={termsModalOpen}
-                terms={terms}
-                loading={termsLoading}
-                error={termsError}
-                accepted={agreed}
-                onClose={() =>
-                    setTermsModalOpen(false)
-                }
-                onAgree={handleAgreeTerms}
+                open={termsModalOpen} terms={terms} loading={termsLoading} error={termsError} accepted={agreed}
+                onClose={() => setTermsModalOpen(false)} onAgree={handleAgreeTerms}
             />
-
-            {/* =========================================
-                MODAL BẢN ĐỒ
-            ========================================= */}
-
             <BookingLocationModal
-                open={locationModalOpen}
-                initialLocation={selectedLocation}
-                onClose={() =>
-                    setLocationModalOpen(false)
-                }
-                onConfirm={handleConfirmLocation}
+                open={locationModalOpen} initialLocation={selectedLocation}
+                onClose={() => setLocationModalOpen(false)} onConfirm={handleConfirmLocation}
             />
         </div>
     );

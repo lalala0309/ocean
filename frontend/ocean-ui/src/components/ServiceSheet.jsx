@@ -1,6 +1,6 @@
 import {
+    ArrowRight,
     Briefcase,
-    CheckCircle2,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -17,7 +17,7 @@ import {
     useState,
 } from "react";
 
-import ServiceCard from "./card/ServiceCard";
+import { useNavigate } from "react-router-dom";
 
 const DEFAULT_AVATAR =
     "https://cdn-icons-png.flaticon.com/512/149/149071.png";
@@ -25,6 +25,8 @@ const DEFAULT_AVATAR =
 const DESKTOP_BREAKPOINT = 1024;
 const DESKTOP_COLLAPSED_WIDTH = 58;
 const DESKTOP_EXPANDED_WIDTH = 390;
+const DESKTOP_MIN_WIDTH = 310;
+const DESKTOP_MAP_MIN_WIDTH = 340;
 const MOBILE_COLLAPSED_HEIGHT = 82;
 
 export default function ServiceSheet({
@@ -38,11 +40,42 @@ export default function ServiceSheet({
     onSelectCard,
     headerHeight = 72,
 }) {
-    const [
-        activeTab,
-        setActiveTab,
-    ] =
-        useState("providers");
+    const navigate = useNavigate();
+    const panelRef = useRef(null);
+    const dragRightRef = useRef(0);
+    const [desktopWidth, setDesktopWidth] = useState(DESKTOP_EXPANDED_WIDTH);
+    const [isDragging, setIsDragging] = useState(false);
+
+    const openProviderStore = (provider) => {
+        const id = provider?.providerId ?? provider?.id;
+        if (id == null) return;
+        navigate(`/user/provider-store/${id}`);
+    };
+
+    const openServiceDetail = (service) => {
+        if (service?.serviceId == null) return;
+        navigate(`/user/service/${service.serviceId}`);
+    };
+
+    const [activeTab, setActiveTab] = useState(() => {
+        try {
+            return sessionStorage.getItem("ocean_map_results_tab") === "services"
+                ? "services"
+                : "providers";
+        } catch {
+            return "providers";
+        }
+    });
+
+    const restoredTabRef = useRef(true);
+
+    useEffect(() => {
+        try {
+            sessionStorage.setItem("ocean_map_results_tab", activeTab);
+        } catch {
+            // Không ảnh hưởng đến việc hiển thị kết quả.
+        }
+    }, [activeTab]);
 
     const [
         isOpen,
@@ -127,9 +160,8 @@ export default function ServiceSheet({
         if (isSearching) {
             setIsOpen(false);
 
-            autoOpenedForSearchRef.current =
-                false;
-
+            autoOpenedForSearchRef.current = false;
+            restoredTabRef.current = false;
             return;
         }
 
@@ -140,20 +172,12 @@ export default function ServiceSheet({
         ) {
             setIsOpen(true);
 
-            autoOpenedForSearchRef.current =
-                true;
-
-            if (
-                providers.length > 0
-            ) {
-                setActiveTab(
-                    "providers"
-                );
-            } else {
-                setActiveTab(
-                    "services"
-                );
+            autoOpenedForSearchRef.current = true;
+            if (!restoredTabRef.current) {
+                setActiveTab(providers.length > 0 ? "providers" : "services");
             }
+
+            restoredTabRef.current = false;
         }
     }, [
         hasSearched,
@@ -181,10 +205,55 @@ export default function ServiceSheet({
         hasResults,
     ]);
 
+    // Desktop: kéo mép trái của drawer để thay đổi chiều rộng.
+    useEffect(() => {
+        if (!isDragging) return undefined;
+
+        const handleMove = (event) => {
+            const maxWidth = Math.max(
+                DESKTOP_MIN_WIDTH,
+                window.innerWidth - DESKTOP_MAP_MIN_WIDTH
+            );
+            const nextWidth = Math.max(
+                DESKTOP_MIN_WIDTH,
+                Math.min(maxWidth, dragRightRef.current - event.clientX)
+            );
+            setDesktopWidth(nextWidth);
+        };
+
+        const handleStop = () => setIsDragging(false);
+        window.addEventListener("pointermove", handleMove);
+        window.addEventListener("pointerup", handleStop);
+        window.addEventListener("pointercancel", handleStop);
+        window.addEventListener("blur", handleStop);
+        const previousCursor = document.body.style.cursor;
+        const previousSelection = document.body.style.userSelect;
+        document.body.style.cursor = "col-resize";
+        document.body.style.userSelect = "none";
+
+        return () => {
+            window.removeEventListener("pointermove", handleMove);
+            window.removeEventListener("pointerup", handleStop);
+            window.removeEventListener("pointercancel", handleStop);
+            window.removeEventListener("blur", handleStop);
+            document.body.style.cursor = previousCursor;
+            document.body.style.userSelect = previousSelection;
+        };
+    }, [isDragging]);
+
+    const startResize = (event) => {
+        if (!isDesktop || !isOpen) return;
+        event.preventDefault();
+        event.stopPropagation();
+        dragRightRef.current = panelRef.current?.getBoundingClientRect().right
+            ?? window.innerWidth;
+        setIsDragging(true);
+    };
+
     const currentSize =
         isDesktop
             ? isOpen
-                ? DESKTOP_EXPANDED_WIDTH
+                ? desktopWidth
                 : DESKTOP_COLLAPSED_WIDTH
             : isOpen
               ? Math.min(
@@ -201,11 +270,13 @@ export default function ServiceSheet({
 
     return (
         <aside
+            ref={panelRef}
             style={
                 isDesktop
                     ? {
                           width:
                               currentSize,
+                          maxWidth: isOpen ? `calc(100vw - ${DESKTOP_MAP_MIN_WIDTH}px)` : undefined,
                       }
                     : {
                           height:
@@ -215,6 +286,8 @@ export default function ServiceSheet({
             className={`
                 bg-white
                 overflow-hidden
+                font-sans
+                text-[#2F416D]
 
                 ${
                     isDesktop
@@ -227,8 +300,7 @@ export default function ServiceSheet({
                             border-l
                             border-[#D8E2E8]
                             shadow-[-12px_0_30px_rgba(47,65,109,0.08)]
-                            transition-[width]
-                            duration-500
+                            ${isDragging ? "" : "transition-[width] duration-500"}
                             ease-[cubic-bezier(0.22,1,0.36,1)]
                         `
                         : `
@@ -248,6 +320,19 @@ export default function ServiceSheet({
                 }
             `}
         >
+            {isDesktop && isOpen && (
+                <div
+                    role="separator"
+                    aria-label="Kéo để thay đổi chiều rộng kết quả"
+                    aria-orientation="vertical"
+                    title="Kéo ngang để thay đổi chiều rộng"
+                    onPointerDown={startResize}
+                    className="absolute bottom-0 left-0 top-0 z-50 flex w-[9px] cursor-col-resize items-center justify-center bg-transparent hover:bg-[#E1EAF7]/80"
+                    style={{ touchAction: "none" }}
+                >
+                    <div className="h-14 w-[4px] rounded-full bg-[#B4C6DD] shadow-sm hover:bg-[#2F416D]" />
+                </div>
+            )}
             {isDesktop ? (
                 isOpen ? (
                     <DesktopExpandedPanel
@@ -284,6 +369,8 @@ export default function ServiceSheet({
                         onSelectCard={
                             onSelectCard
                         }
+                        onOpenProvider={openProviderStore}
+                        onOpenService={openServiceDetail}
                         isServiceSectionOpen={
                             isServiceSectionOpen
                         }
@@ -360,6 +447,8 @@ export default function ServiceSheet({
                     onSelectCard={
                         onSelectCard
                     }
+                        onOpenProvider={openProviderStore}
+                        onOpenService={openServiceDetail}
                     isServiceSectionOpen={
                         isServiceSectionOpen
                     }
@@ -608,6 +697,8 @@ const DesktopExpandedPanel = ({
     radiusKm,
     priceLabel,
     onSelectCard,
+    onOpenProvider,
+    onOpenService,
     isServiceSectionOpen,
     setIsServiceSectionOpen,
 }) => (
@@ -661,14 +752,7 @@ const DesktopExpandedPanel = ({
                                 }
                             `}
                         />
-
-                        <h2
-                            className="
-                                text-[13px]
-                                font-extrabold
-                                text-[#2F416D]
-                            "
-                        >
+                        <h2 className="text-[14px] font-bold tracking-tight text-[#2F416D]">
                             Kết quả quanh bạn
                         </h2>
                     </div>
@@ -771,27 +855,38 @@ const DesktopExpandedPanel = ({
                     />
                 </div>
 
+
                 <span
                     className="
-                        shrink-0
-                        rounded-lg
-                        border
-                        border-[#DCE5EA]
-                        bg-[#F8FAFB]
-                        px-2
-                        py-1
-                        text-[9px]
-                        font-extrabold
-                        text-[#587C8D]
+                        inline-flex shrink-0 items-center gap-1
+                        whitespace-nowrap
+                        rounded-md
+                        border border-[#E8DCD3]
+                        bg-[#F5EFEB]
+                        px-2 py-1
+                        text-[10px]
+                        transition-colors duration-200
                     "
                 >
-                    {radiusKm}km ·{" "}
-                    {priceLabel}
+                    <span className="font-semibold text-[#2F416D]">
+                        {radiusKm} km
+                    </span>
+
+                    <span className="text-[#C3B1A5]">
+                        ·
+                    </span>
+
+                    <span className="font-medium text-[#806C60]">
+                        {priceLabel}
+                    </span>
                 </span>
+
             </div>
         </div>
 
         <ResultBody
+            onOpenProvider={onOpenProvider}
+            onOpenService={onOpenService}
             hasSearched={
                 hasSearched
             }
@@ -841,6 +936,8 @@ const MobileDrawer = ({
     radiusKm,
     priceLabel,
     onSelectCard,
+    onOpenProvider,
+    onOpenService,
     isServiceSectionOpen,
     setIsServiceSectionOpen,
 }) => {
@@ -1002,13 +1099,7 @@ const MobileDrawer = ({
                     "
                 >
                     <div>
-                        <p
-                            className="
-                                text-[11px]
-                                font-extrabold
-                                text-[#2F416D]
-                            "
-                        >
+                        <p className="text-[13px] font-bold text-[#2F416D]">
                             Kết quả quanh bạn
                         </p>
 
@@ -1097,6 +1188,8 @@ const MobileDrawer = ({
             </div>
 
             <ResultBody
+                onOpenProvider={onOpenProvider}
+                onOpenService={onOpenService}
                 hasSearched={
                     hasSearched
                 }
@@ -1141,6 +1234,8 @@ const ResultBody = ({
     services,
     selectedItem,
     onSelectCard,
+    onOpenProvider,
+    onOpenService,
     isServiceSectionOpen,
     setIsServiceSectionOpen,
 }) => (
@@ -1166,11 +1261,7 @@ const ResultBody = ({
                 <EmptyState />
             ) : (
                 <div
-                    className="
-                        grid
-                        grid-cols-1
-                        gap-2.5
-                    "
+                    className="grid min-w-0 grid-cols-2 gap-2"
                 >
                     {providers.map(
                         (provider) => (
@@ -1188,9 +1279,7 @@ const ResultBody = ({
                                     selectedItem?.providerId ===
                                         provider.providerId
                                 }
-                                onSelect={
-                                    onSelectCard
-                                }
+                                onSelect={onOpenProvider}
                             />
                         )
                     )}
@@ -1201,6 +1290,8 @@ const ResultBody = ({
             <EmptyState message="Chưa có dịch vụ phù hợp với bộ lọc." />
         ) : (
             <ServiceSection
+                onOpenService={onOpenService}
+                onOpenProvider={onOpenProvider}
                 services={
                     services
                 }
@@ -1237,8 +1328,8 @@ const TabButton = ({
             rounded-xl
             px-2.5
             py-2
-            text-[10px]
-            font-extrabold
+            text-[11px]
+            font-semibold
             flex
             items-center
             gap-1.5
@@ -1267,6 +1358,7 @@ const TabButton = ({
                 px-1.5
                 py-0.5
                 text-[9px]
+                leading-none
 
                 ${
                     active
@@ -1284,269 +1376,353 @@ const TabButton = ({
 // PROVIDER CARD
 // =========================================================
 
+
 const ProviderCard = ({
     provider,
     isSelected,
     onSelect,
 }) => {
-    const priceMin =
-        Number(
-            provider.priceMin ??
-                provider.minPrice ??
-                0
-        );
+    const priceMin = Number(
+        provider.priceMin ?? provider.minPrice ?? 0
+    );
 
-    const rating =
-        Number(
-            provider.rating ??
-                provider.ratingAvg ??
-                0
-        );
+    const rating = Number(
+        provider.rating ?? provider.ratingAvg ?? 0
+    );
 
-    const distance =
-        Number(
-            provider.distance ??
-                provider.distanceKm ??
-                0
-        );
+    const distance = Number(
+        provider.distance ?? provider.distanceKm ?? 0
+    );
+
+    const providerName =
+        provider.name ||
+        provider.shopName ||
+        "Nhà cung cấp";
+
+    const providerType = String(
+        provider.providerType ?? ""
+    ).toUpperCase();
+
+    const providerTypeLabel =
+        providerType === "INDIVIDUAL"
+            ? "Nhà cung cấp cá nhân"
+            : providerType === "ORGANIZATION"
+            ? "Nhà cung cấp tập thể"
+            : "Nhà cung cấp";
+
+    const serviceCount = Number(
+        provider.serviceCount ??
+        provider.services?.length ??
+        0
+    );
 
     return (
         <button
             type="button"
-            onClick={() =>
-                onSelect?.(
-                    provider
-                )
-            }
+            onClick={() => onSelect?.(provider)}
             className={`
-                w-full
-                text-left
-                rounded-2xl
-                border
-                bg-white
-                p-3
-                transition-all
-                duration-200
-
+                group flex aspect-square w-full min-w-0
+                flex-col overflow-hidden rounded-[14px]
+                border bg-white p-1.5 text-left
+                transition-all duration-200
+                hover:-translate-y-0.5
+                hover:border-[#AFC2D9]
+                hover:shadow-[0_8px_20px_rgba(47,65,109,0.10)]
                 ${
                     isSelected
-                        ? "border-[#2F416D] ring-2 ring-[#2F416D]/10 shadow-[0_8px_22px_rgba(47,65,109,0.10)]"
-                        : "border-[#E1E8EC] hover:border-[#AFC2CC] hover:shadow-sm"
+                        ? "border-[#2F416D] ring-1 ring-[#2F416D]/10"
+                        : "border-[#E3E8ED]"
                 }
             `}
         >
-            <div
-                className="
-                    flex
-                    gap-3
-                "
-            >
-                <div className="relative shrink-0">
-                    <img
-                        src={
-                            provider.avatar ||
-                            provider.avatarUrl ||
-                            DEFAULT_AVATAR
-                        }
-                        alt={
-                            provider.name ||
-                            provider.shopName ||
-                            "Nhà cung cấp"
-                        }
-                        className="
-                            h-12
-                            w-12
-                            rounded-2xl
-                            object-cover
-                            border
-                            border-[#DCE5EA]
-                        "
-                        onError={(
-                            event
-                        ) => {
-                            event.currentTarget.src =
-                                DEFAULT_AVATAR;
-                        }}
-                    />
-
-                    <span
-                        className={`
-                            absolute
-                            -right-1
-                            -bottom-1
-                            h-3
-                            w-3
-                            rounded-full
-                            border-2
-                            border-white
-
-                            ${
-                                provider.isOpen
-                                    ? "bg-[#22C55E]"
-                                    : "bg-[#94A3B8]"
-                            }
-                        `}
-                    />
-                </div>
-
-                <div
+            {/* ẢNH ĐẠI DIỆN */}
+            <div className="relative h-[40%] w-full shrink-0 overflow-hidden rounded-[9px] bg-[#F5EFEB]">
+                <img
+                    src={
+                        provider.avatar ||
+                        provider.avatarUrl ||
+                        DEFAULT_AVATAR
+                    }
+                    alt={providerName}
                     className="
-                        min-w-0
-                        flex-1
+                        h-full w-full object-cover
+                        transition-transform duration-300
+                        group-hover:scale-105
                     "
-                >
-                    <div
-                        className="
-                            flex
-                            items-center
-                            gap-1.5
-                        "
-                    >
+                    onError={(e) => {
+                        e.currentTarget.onerror = null;
+                        e.currentTarget.src = DEFAULT_AVATAR;
+                    }}
+                />
+            </div>
+
+            {/* THÔNG TIN */}
+            <div className="flex min-h-0 flex-1 flex-col px-1.5 pt-2 pb-1">
+
+                {/* TÊN VÀ LOẠI NHÀ CUNG CẤP */}
+                <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-1">
                         <h4
                             className="
-                                truncate
-                                text-[12px]
-                                font-extrabold
+                                min-w-0 truncate
+                                text-[13px] font-bold
+                                leading-[18px] tracking-[-0.1px]
                                 text-[#2F416D]
                             "
+                            title={providerName}
                         >
-                            {provider.name ||
-                                provider.shopName ||
-                                "Nhà cung cấp"}
+                            {providerName}
                         </h4>
-
-                        {provider.verified && (
-                            <CheckCircle2
-                                size={12}
-                                className="
-                                    shrink-0
-                                    text-emerald-500
-                                "
-                            />
-                        )}
+                        <span
+                            title={provider.isOpen ? "Đang hoạt động" : "Đóng cửa"}
+                            aria-label={provider.isOpen ? "Đang hoạt động" : "Đóng cửa"}
+                            className={`
+                                inline-block shrink-0 rounded-full
+                                h-1.5 w-1.5
+                                ring-2 ring-white
+                                ${provider.isOpen ? "bg-emerald-500" : "bg-slate-400"}
+                            `}
+                        />
                     </div>
 
                     <p
                         className="
-                            mt-1
-                            flex
-                            items-center
-                            gap-1
-                            truncate
-                            text-[10px]
-                            font-medium
-                            text-[#7B909C]
+                            mt-0.5 truncate
+                            text-[10px] font-normal
+                            leading-[15px] text-[#8A929E]
                         "
                     >
-                        <MapPin
-                            size={10}
-                            className="shrink-0"
-                        />
-
-                        {provider.address ||
-                            "Nhà cung cấp dịch vụ"}
+                        {providerTypeLabel}
                     </p>
+                </div>
 
-                    <div
+
+                {/* ĐÁNH GIÁ - KHOẢNG CÁCH */}
+                <div
+                    className="
+                        mt-1 flex min-w-0 items-center
+                        gap-2 text-[10px]
+                        leading-4
+                    "
+                >
+                    <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-[#2F416D]">
+                        <Star
+                            size={11}
+                            className="fill-[#F5B301] text-[#F5B301]"
+                        />
+                        {rating.toFixed(1)}
+                    </span>
+
+                    <span className="inline-flex min-w-0 items-center gap-0.5 text-[#71829E]">
+                        <MapPin size={10} className="shrink-0" />
+                        <span className="truncate">
+                            {distance.toFixed(2)} km
+                        </span>
+                    </span>
+                </div>
+
+                {/* DÒNG CUỐI */}
+                <div
+                    className="
+                        mt-auto flex min-w-0 items-center
+                        justify-between gap-1
+                        border-t border-[#EDF0F2]
+                        pt-1.5
+                    "
+                >
+                    <span className="shrink-0 text-[9px] font-medium text-[#8492A3]">
+                        {serviceCount} dịch vụ
+                    </span>
+
+                    <span
                         className="
-                            mt-2
-                            flex
-                            flex-wrap
-                            items-center
-                            gap-x-2
-                            gap-y-1
-                            text-[10px]
-                            font-bold
-                            text-[#587C8D]
+                            min-w-0 truncate text-right
+                            text-[12px] font-bold
+                            text-[#E12D43]
                         "
+                        title={
+                            priceMin > 0
+                                ? `Từ ${priceMin.toLocaleString("vi-VN")}đ`
+                                : "Liên hệ"
+                        }
                     >
-                        <span>
-                            {distance.toFixed(
-                                2
-                            )}{" "}
-                            km
-                        </span>
-
-                        <span>•</span>
-
-                        <span
-                            className="
-                                flex
-                                items-center
-                                gap-0.5
-                                text-amber-500
-                            "
-                        >
-                            <Star
-                                size={10}
-                                className="fill-current"
-                            />
-
-                            {rating.toFixed(
-                                1
-                            )}
-                        </span>
-
-                        <span>•</span>
-
-                        <span
-                            className={
-                                provider.isOpen
-                                    ? "text-emerald-600"
-                                    : "text-slate-500"
-                            }
-                        >
-                            {provider.isOpen
-                                ? "Đang hoạt động"
-                                : "Đóng cửa"}
-                        </span>
-                    </div>
+                        {priceMin > 0
+                            ? `Từ ${priceMin.toLocaleString("vi-VN")}đ`
+                            : "Liên hệ"}
+                    </span>
                 </div>
             </div>
-
-            <div
-                className="
-                    mt-2.5
-                    flex
-                    items-center
-                    justify-between
-                    gap-3
-                    border-t
-                    border-slate-100
-                    pt-2.5
-                "
-            >
-                <span
-                    className="
-                        text-[9px]
-                        font-semibold
-                        text-[#94A3B8]
-                    "
-                >
-                    {Number(
-                        provider.serviceCount ||
-                            provider.services
-                                ?.length ||
-                            0
-                    )}{" "}
-                    dịch vụ
-                </span>
-
-                <span
-                    className="
-                        text-[11px]
-                        font-extrabold
-                        text-[#2F416D]
-                    "
-                >
-                    {priceMin > 0
-                        ? `Từ ${priceMin.toLocaleString(
-                              "vi-VN"
-                          )}đ`
-                        : "Liên hệ"}
-                </span>
-            </div>
         </button>
+    );
+};
+
+
+// =========================================================
+// CARD DỊCH VỤ - KIỂU CARD ƯU ĐÃI PROVIDERSTORE
+// =========================================================
+const SearchServiceCard = ({ service, onOpen, onOpenProvider, }) => {
+    const price = Number(service?.basePrice ?? 0);
+    const rawRating = service?.rating;
+    const rating = rawRating == null || rawRating === "" ? null : Number(rawRating);
+    const rawDistance = service?.distanceKm ?? service?.distance;
+    const distance = rawDistance == null || rawDistance === "" ? null : Number(rawDistance);
+    const duration = Number(service?.durationMinutes);
+    const hasDuration = service?.durationMinutes != null && Number.isFinite(duration) && duration > 0;
+    const img = service?.image;
+    const name = service?.serviceName || service?.name || "Chưa có tên dịch vụ";
+    const rawBookingCount =
+        service?.bookingCount ??
+        service?.booked ??
+        null;
+
+    const bookingCount =
+        rawBookingCount !== null &&
+        rawBookingCount !== "" &&
+        Number.isFinite(Number(rawBookingCount)) &&
+        Number(rawBookingCount) >= 0
+            ? Number(rawBookingCount)
+            : null;
+    return (
+        <div
+            onClick={onOpen}
+            onKeyDown={(e) => {
+                if (e.target !== e.currentTarget) return;
+
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onOpen?.();
+                }
+            }}
+            role="link"
+            tabIndex={0}
+            aria-label={`Xem chi tiết ${name}`}
+            className="group flex w-full min-w-0 cursor-pointer items-stretch gap-3 rounded-[15px] border border-[#DFE6F0] bg-white p-2.5 text-left shadow-[0_4px_14px_rgba(47,65,109,0.07)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#AFC2D9] hover:shadow-[0_10px_22px_rgba(47,65,109,0.12)]"
+        >
+            {/* Anh vuong ben trai, giong card uu dai ProviderStore */}
+            <div className="h-[96px] w-[96px] shrink-0 self-start overflow-hidden rounded-[11px] bg-[#F5EFEB] max-[380px]:h-[82px] max-[380px]:w-[82px]">
+                {img ? (
+                    <img
+                        src={img}
+                        alt={name}
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                ) : (
+                    <div className="flex h-full items-center justify-center bg-[#EDF3FB] text-[11px] font-medium text-[#8B9BAB]">
+                        Chưa có ảnh
+                    </div>
+                )}
+            </div>
+
+            {/* Thong tin chinh */}
+            <div className="flex min-w-0 flex-1 flex-col justify-between gap-1.5 py-0">
+                <div className="min-w-0">
+                    <h4 className="line-clamp-2 text-[14px] font-bold leading-[19px] tracking-[-0.2px] text-[#2F416D]">
+                        {name}
+                    </h4>
+                    {service?.providerName && (
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                onOpenProvider?.(service);
+                            }}
+                            className="
+                                group/provider mt-1.5 flex min-w-0 max-w-full
+                                items-center gap-1.5 rounded-full
+                                text-left text-[11px] font-medium
+                                text-[#587C8D]
+                                transition-all duration-200
+                                hover:text-[#2F416D]
+                                focus-visible:outline-none
+                                focus-visible:ring-2
+                                focus-visible:ring-[#587C8D]/30
+                            "
+                            title={`Xem cửa hàng ${service.providerName}`}
+                        >
+                            <img
+                                src={
+                                    service.provider?.avatar ||
+                                    service.providerAvatar ||
+                                    DEFAULT_AVATAR
+                                }
+                                alt=""
+                                className="
+                                    h-5 w-5 shrink-0 rounded-full
+                                    border border-[#DCE5EA] object-cover
+                                    transition-all duration-200
+                                    group-hover/provider:scale-110
+                                    group-hover/provider:border-[#587C8D]
+                                    group-hover/provider:shadow-[0_0_0_3px_rgba(88,124,141,0.12)]
+                                "
+                                onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = DEFAULT_AVATAR;
+                                }}
+                            />
+
+                            <span
+                                className="
+                                    min-w-0 truncate
+                                    transition-all duration-200
+                                    group-hover/provider:underline
+                                    group-hover/provider:underline-offset-2
+                                "
+                            >
+                                {service.providerName}
+                            </span>
+
+                            <ChevronRight
+                                size={12}
+                                className="
+                                    shrink-0 opacity-0
+                                    -translate-x-1
+                                    transition-all duration-200
+                                    group-hover/provider:translate-x-0
+                                    group-hover/provider:opacity-100
+                                "
+                            />
+                        </button>
+                    )}
+                </div>
+
+                {/* Chi hien thong tin co du lieu. Khong hien categoryName = Dich vu. */}
+                {(Number.isFinite(rating) || Number.isFinite(distance) || hasDuration|| bookingCount !== null) && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-medium leading-4 text-[#587C8D]">
+                        {Number.isFinite(rating) && (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#2F416D]">
+                                <Star size={12} className="fill-[#F5B301] text-[#F5B301]" />
+                                {rating.toFixed(1)}
+                            </span>
+                        )}
+                        {Number.isFinite(distance) && (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                <MapPin size={12} className="shrink-0 text-[#587C8D]" />
+                                {distance.toFixed(2)} km
+                            </span>
+                        )}
+                        {hasDuration && (
+                            <span className="whitespace-nowrap">{duration} phút</span>
+                        )}
+                        {bookingCount !== null && (
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                                <Briefcase size={12} className="text-[#587C8D]" />
+                                {bookingCount.toLocaleString("vi-VN")} lượt đặt
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                <div className="flex min-w-0 items-center justify-between gap-2 border-t border-[#EDF1F6] pt-2">
+                    <span className="min-w-0 text-[14px] font-bold tabular-nums leading-5 text-[#E12D43]">
+                        {price > 0 ? `${price.toLocaleString("vi-VN")}đ` : "Liên hệ báo giá"}
+                    </span>
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#DCE4EF] bg-[#F8FAFD] text-[#2F416D] transition-all group-hover:translate-x-0.5 group-hover:bg-[#E8EFF8]">
+                        <ArrowRight size={15} />
+                    </span>
+                </div>
+            </div>
+        </div>
     );
 };
 
@@ -1554,173 +1730,26 @@ const ProviderCard = ({
 // SERVICE SECTION - CÓ NÚT MŨI TÊN THU GỌN
 // =========================================================
 
-const ServiceSection = ({
-    services,
-    isOpen,
-    onToggle,
-}) => (
-    <section
-        className="
-            w-full
-            overflow-hidden
-            rounded-2xl
-            border
-            border-[#E1E8EC]
-            bg-white
-            shadow-sm
-        "
+const ServiceSection = ({ services, onOpenService, onOpenProvider, }) => (
+    <div
+        className="grid min-w-0 gap-2.5"
+        style={{
+            gridTemplateColumns:
+                "repeat(auto-fill, minmax(min(100%, 290px), 380px))"
+        }}
     >
-        <button
-            type="button"
-            onClick={onToggle}
-            className="
-                w-full
-                flex
-                items-center
-                justify-between
-                gap-3
-                px-3
-                py-3
-                text-left
-                transition
-                hover:bg-[#F8FAFB]
-            "
-            aria-expanded={
-                isOpen
-            }
-        >
-            <div
-                className="
-                    flex
-                    items-center
-                    gap-2.5
-                    min-w-0
-                "
-            >
-                <div
-                    className="
-                        flex
-                        h-8
-                        w-8
-                        shrink-0
-                        items-center
-                        justify-center
-                        rounded-xl
-                        bg-[#EEF3F5]
-                        text-[#2F416D]
-                    "
-                >
-                    <Briefcase
-                        size={14}
-                    />
-                </div>
-
-                <div className="min-w-0">
-                    <h3
-                        className="
-                            text-[12px]
-                            font-extrabold
-                            text-[#2F416D]
-                        "
-                    >
-                        Dịch vụ gần bạn
-                    </h3>
-
-                    <p
-                        className="
-                            mt-0.5
-                            text-[9px]
-                            font-semibold
-                            text-[#7B909C]
-                        "
-                    >
-                        {services.length} dịch vụ phù hợp
-                    </p>
-                </div>
-            </div>
-
-            <div
-                className="
-                    flex
-                    h-8
-                    w-8
-                    shrink-0
-                    items-center
-                    justify-center
-                    rounded-xl
-                    border
-                    border-[#DCE5EA]
-                    bg-[#F8FAFB]
-                    text-[#587C8D]
-                "
-            >
-                {isOpen ? (
-                    <ChevronUp
-                        size={15}
-                    />
-                ) : (
-                    <ChevronDown
-                        size={15}
-                    />
-                )}
-            </div>
-        </button>
-
-        <div
-            className={`
-                grid
-                transition-all
-                duration-300
-                ease-out
-
-                ${
-                    isOpen
-                        ? "grid-rows-[1fr] opacity-100"
-                        : "grid-rows-[0fr] opacity-0"
-                }
-            `}
-        >
-            <div
-                className="
-                    min-h-0
-                    overflow-hidden
-                "
-            >
-                <div
-                    className="
-                        border-t
-                        border-[#EEF2F4]
-                        bg-[#F8FAFB]
-                        p-2.5
-                    "
-                >
-                    <div
-                        className="
-                            grid
-                            grid-cols-1
-                            gap-2
-                        "
-                    >
-                        {services.map(
-                            (
-                                service,
-                                index
-                            ) => (
-                                <ServiceCard
-                                    key={`${service.providerId || "provider"}-${service.serviceId || "service"}-${service.packageId || "package"}-${index}`}
-                                    item={
-                                        service
-                                    }
-                                />
-                            )
-                        )}
-                    </div>
-                </div>
-            </div>
-        </div>
-    </section>
+        {services.map((service, index) => (
+            <SearchServiceCard
+                key={`${service.providerId || "provider"}-${service.serviceId || "service"}-${service.packageId || "package"}-${index}`}
+                service={service}
+                onOpen={() => onOpenService?.(service)}
+                onOpenProvider={onOpenProvider}
+            />
+        ))}
+    </div>
 );
 
+// =========================================================
 // =========================================================
 // STATES
 // =========================================================

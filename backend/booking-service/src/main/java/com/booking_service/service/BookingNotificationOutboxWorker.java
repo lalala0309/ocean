@@ -623,20 +623,24 @@ public class BookingNotificationOutboxWorker {
     // IS REMINDER
     // =========================================================
 
-    private boolean isReminder(
-            BookingNotificationOutbox event
-    ) {
 
-        return "BOOKING_REMINDER_TOMORROW"
-                .equals(
-                        event.getEventType()
-                )
-                ||
-                "BOOKING_REMINDER_SOON"
-                        .equals(
-                                event.getEventType()
-                        );
-    }
+        private boolean isReminder(
+                BookingNotificationOutbox event
+        ) {
+        if (event == null || event.getEventType() == null) {
+                return false;
+        }
+
+        String eventType = event.getEventType();
+
+        return "BOOKING_REMINDER_12H".equals(eventType)
+                || "BOOKING_REMINDER_4H".equals(eventType)
+                || "BOOKING_REMINDER_SOON".equals(eventType)
+
+                // Tương thích các bản ghi cũ chưa xử lý.
+                || "BOOKING_REMINDER_TOMORROW".equals(eventType);
+        }
+
 
 
     // =========================================================
@@ -754,14 +758,33 @@ public class BookingNotificationOutboxWorker {
         }
 
 
-        /*
-         * Không gửi reminder khi
-         * thời gian thực hiện đã qua.
-         */
-        return LocalDateTime.now()
-                .isBefore(
-                        booking.getScheduledTime()
-                );
+        LocalDateTime now = LocalDateTime.now();
+
+        // Không gửi khi lịch hẹn đã bắt đầu hoặc đã qua.
+        if (!now.isBefore(booking.getScheduledTime())) {
+                return false;
+        }
+
+        // Không gửi lời nhắc quá muộn.
+        //
+        // Cho phép Worker trễ tối đa 10 phút do:
+        // - Service khởi động lại.
+        // - Lỗi mạng tạm thời.
+        // - Outbox retry.
+        //
+        // Quá 10 phút thì hủy lời nhắc cũ,
+        // tránh thông báo "còn 24 giờ" khi chỉ
+        // còn vài phút đến lịch hẹn.
+        LocalDateTime reminderTime = event.getAvailableAt();
+
+        if (reminderTime == null) {
+                return false;
+        }
+
+        LocalDateTime latestAllowedTime =
+                reminderTime.plusMinutes(10);
+
+        return !now.isAfter(latestAllowedTime);
     }
 
 

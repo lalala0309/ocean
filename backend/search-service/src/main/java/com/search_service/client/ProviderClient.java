@@ -41,4 +41,24 @@ public interface ProviderClient {
             @RequestParam(value = "provinceCode", required = false) String provinceCode,
             @RequestParam(value = "communeCode", required = false) String communeCode);
 
+
+        /**
+         * Tìm provider theo khu vực phục vụ đã đăng ký.
+         *
+         * Dữ liệu lấy từ provider_service_area.
+         * Không sử dụng địa chỉ cơ sở hoặc vị trí GPS.
+         *
+         * Trả về danh sách profileId.
+         */
+        @GetMapping("/api/providers/service-areas/search")
+        List<Long> getProviderIdsByServiceArea(
+                @RequestParam("provinceCode")
+                String provinceCode,
+
+                @RequestParam(
+                        value = "communeCode",
+                        required = false)
+                String communeCode
+        );
+
 }

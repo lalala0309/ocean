@@ -1,17 +1,27 @@
 import {
     AlertCircle,
+    ArrowLeft,
+    CalendarDays,
+    Clock3,
+    Layers3,
+    MapPin,
+    Zap,
+    WalletCards,
     CheckCircle2,
+    ChevronDown,
     ChevronRight,
     CreditCard,
     FileText,
     MessageSquare,
     RefreshCw,
     Search,
+    SlidersHorizontal,
     Star,
     Trash2,
     X,
+    Check ,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useRef} from "react";
 import { useNavigate } from "react-router-dom";
 import {
     cancelBooking,
@@ -72,49 +82,49 @@ const getStatusConfig = (status) => {
         case "pending":
             return {
                 label: "Chờ xác nhận",
-                bg: "bg-amber-50 text-amber-600 border-amber-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-amber-500",
             };
 
         case "arriving":
             return {
                 label: "Đang đến",
-                bg: "bg-sky-50 text-sky-700 border-sky-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-sky-500",
             };
 
         case "inprogress":
             return {
                 label: "Đang thực hiện",
-                bg: "bg-indigo-50 text-indigo-600 border-indigo-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-indigo-500",
             };
 
         case "waiting_confirmation":
             return {
                 label: "Đang thực hiện",
-                bg: "bg-indigo-50 text-indigo-600 border-indigo-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-indigo-500",
             };
 
         case "completed":
             return {
                 label: "Đã hoàn thành",
-                bg: "bg-emerald-50 text-emerald-600 border-emerald-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-emerald-500",
             };
 
         case "cancelled":
             return {
                 label: "Đã hủy",
-                bg: "bg-rose-50 text-rose-600 border-rose-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-rose-500",
             };
 
         case "boom":
             return {
                 label: "Khách không tiếp nhận",
-                bg: "bg-rose-50 text-rose-700 border-rose-200",
+                bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-rose-600",
             };
 
@@ -284,42 +294,86 @@ const canComplain = (booking) => {
     return Date.now() <= deadline;
 };
 
-const TABS = [
-    { id: "all", label: "Tất cả" },
-    { id: "pending", label: "Chờ xác nhận" },
-    { id: "arriving", label: "Đang đến" },
-    { id: "inprogress", label: "Đang thực hiện" },
-    { id: "completed", label: "Đã hoàn thành" },
-    { id: "cancelled", label: "Đã hủy" },
-    { id: "boom", label: "Khách không tiếp nhận" },
-];
+// =========================================================
+// SKELETON LOADING - SHIMMER
+// Giữ tỷ lệ của card thật để tránh giật bố cục khi tải xong.
+// =========================================================
+
+function SkeletonLine({ className = "" }) {
+    return (
+        <div
+            aria-hidden="true"
+            className={`booking-history-shimmer rounded-md bg-[#E9EEF5] ${className}`}
+        />
+    );
+}
 
 function BookingCardSkeleton() {
     return (
-        <div className="bg-white border border-sky rounded-xl p-3 lg:p-2.5 shadow-sm animate-pulse">
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                <div className="h-4 w-20 bg-slate-200 rounded" />
-                <div className="h-4 w-24 bg-slate-200 rounded-full" />
-            </div>
-
-            <div className="flex gap-3 lg:gap-2 py-2.5 lg:py-2">
-                <div className="w-12 h-12 lg:w-11 lg:h-11 rounded-full bg-slate-200 shrink-0" />
-
-                <div className="min-w-0 flex-1 space-y-2">
-                    <div className="h-4 w-32 bg-slate-200 rounded" />
-                    <div className="h-4 w-48 bg-slate-200 rounded" />
-                    <div className="h-4 w-24 bg-slate-200 rounded-full" />
+        <div
+            aria-hidden="true"
+            className="min-w-0 overflow-hidden rounded-[17px] border border-[#DCE5F1] bg-white shadow-[0_4px_18px_rgba(47,65,109,0.045)]"
+        >
+            <div className="flex min-w-0 flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
+                <div className="flex min-w-0 flex-[1.12] items-center gap-2.5">
+                    <SkeletonLine className="h-[64px] w-[64px] shrink-0 rounded-xl" />
+                    <div className="min-w-0 flex-1 space-y-2">
+                        <SkeletonLine className="h-3 w-28 max-w-full" />
+                        <SkeletonLine className="h-2.5 w-24 max-w-full" />
+                        <SkeletonLine className="h-3.5 w-40 max-w-full" />
+                        <SkeletonLine className="h-2.5 w-32 max-w-full" />
+                    </div>
+                </div>
+                <div className="flex min-w-0 flex-1 items-center justify-between gap-3 border-t border-[#EEF1F4] pt-2 sm:border-l sm:border-t-0 sm:py-1 sm:pl-3">
+                    <div className="min-w-0 flex-1 space-y-2">
+                        <SkeletonLine className="h-6 w-28 max-w-full rounded-full" />
+                        <SkeletonLine className="h-2.5 w-36 max-w-full" />
+                    </div>
+                    <div className="shrink-0 space-y-2">
+                        <SkeletonLine className="ml-auto h-3.5 w-24" />
+                        <SkeletonLine className="ml-auto h-5 w-20 rounded-full" />
+                    </div>
                 </div>
             </div>
+        </div>
+    );
+}
 
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-                <div className="h-4 w-24 bg-slate-200 rounded" />
-
-                <div className="flex items-center gap-1.5">
-                    <div className="h-6 w-16 bg-slate-200 rounded" />
-                    <div className="h-6 w-16 bg-slate-200 rounded" />
-                    <div className="h-6 w-14 bg-slate-200 rounded" />
+function BookingDetailSkeleton() {
+    return (
+        <div
+            aria-hidden="true"
+            className="hidden h-full min-h-[320px] flex-col overflow-hidden rounded-[17px] border border-[#DCE5F1] bg-white shadow-[0_4px_18px_rgba(47,65,109,0.045)] lg:flex"
+        >
+            <div className="flex items-center justify-between gap-3 border-b border-[#EDF0F4] px-3.5 py-3.5">
+                <div className="space-y-2">
+                    <SkeletonLine className="h-4 w-36" />
+                    <SkeletonLine className="h-2.5 w-44" />
                 </div>
+                <SkeletonLine className="h-6 w-24 rounded-full" />
+            </div>
+            <div className="flex-1 space-y-3 px-3.5 py-3">
+                <div className="flex justify-between gap-3">
+                    <SkeletonLine className="h-3 w-28" />
+                    <SkeletonLine className="h-6 w-24 rounded-full" />
+                </div>
+                <div className="flex items-center gap-2.5 rounded-xl bg-[#F7F9FC] p-2.5">
+                    <SkeletonLine className="h-14 w-14 shrink-0 rounded-xl" />
+                    <div className="flex-1 space-y-2">
+                        <SkeletonLine className="h-3.5 w-36 max-w-full" />
+                        <SkeletonLine className="h-3 w-24 max-w-full" />
+                        <SkeletonLine className="h-3 w-40 max-w-full" />
+                    </div>
+                </div>
+                {[0, 1, 2, 3].map((item) => (
+                    <div key={item} className="flex justify-between gap-4 border-b border-[#EDF0F4] py-2.5">
+                        <SkeletonLine className="h-3 w-24" />
+                        <SkeletonLine className="h-3 w-32 max-w-[55%]" />
+                    </div>
+                ))}
+            </div>
+            <div className="border-t border-[#EDF0F4] p-3.5">
+                <SkeletonLine className="h-10 w-full rounded-xl" />
             </div>
         </div>
     );
@@ -330,6 +384,34 @@ export default function BookingHistory() {
     const { user, token } = useAuth();
 
     const [activeTab, setActiveTab] = useState("all");
+    const [activeType, setActiveType] = useState("ALL");
+    const [typeMenuOpen, setTypeMenuOpen] = useState(false);
+    const typeMenuRef = useRef(null);
+
+    useEffect(() => {
+        const handleClickOutside = (event) => {
+            if (
+                typeMenuRef.current &&
+                !typeMenuRef.current.contains(event.target)
+            ) {
+                setTypeMenuOpen(false);
+            }
+        };
+
+        const handleEscape = (event) => {
+            if (event.key === "Escape") {
+                setTypeMenuOpen(false);
+            }
+        };
+
+        document.addEventListener("pointerdown", handleClickOutside);
+        document.addEventListener("keydown", handleEscape);
+
+        return () => {
+            document.removeEventListener("pointerdown", handleClickOutside);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, []);
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookings, setBookings] = useState([]);
@@ -473,6 +555,14 @@ export default function BookingHistory() {
         }
     };
 
+    const handleOpenProvider = (booking) => {
+        const profileId = booking?.providerId;
+
+        if (profileId == null) return;
+
+        navigate(`/user/provider-store/${profileId}`);
+    };
+
     const openPaymentModal = (bookingId) => {
         setPaymentBookingId(bookingId);
         setPaymentModalOpen(true);
@@ -496,381 +586,496 @@ export default function BookingHistory() {
         }
     };
 
-    const getCount = (tabId) => {
-        if (tabId === "all") return bookings.length;
+    const getCount = (tabId) => bookings.filter((booking) =>
+        (activeType === "ALL" || String(booking.bookingType || "INSTANT").toUpperCase() === activeType) &&
+        (tabId === "all" || normalizeStatus(booking.status) === tabId)
+    ).length;
 
-        return bookings.filter(
-            (booking) => normalizeStatus(booking.status) === tabId
-        ).length;
-    };
+    const filteredBookings = useMemo(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return bookings.filter((booking) => {
+            const type = String(booking.bookingType || "INSTANT").toUpperCase();
+            const matchesType = activeType === "ALL" || type === activeType;
+            const matchesStatus = activeTab === "all" || normalizeStatus(booking.status) === activeTab;
+            const matchesSearch = !q || [booking.serviceName, booking.packageName, booking.providerName, booking.bookingId]
+                .some((value) => String(value ?? "").toLowerCase().includes(q));
+            return matchesType && matchesStatus && matchesSearch;
+        }).sort((a, b) => {
+            const ta = new Date(a.createdAt || a.scheduledTime || 0).getTime();
+            const tb = new Date(b.createdAt || b.scheduledTime || 0).getTime();
+            return tb - ta || Number(b.bookingId) - Number(a.bookingId);
+        });
+    }, [bookings, activeType, activeTab, searchQuery]);
 
-    const filteredBookings = bookings.filter((booking) => {
-        const normalizedStatus = normalizeStatus(booking.status);
-        const matchTab =
-            activeTab === "all" || normalizedStatus === activeTab;
-
-        const q = searchQuery.toLowerCase();
-        const matchSearch =
-            booking.serviceName?.toLowerCase().includes(q) ||
-            booking.packageName?.toLowerCase().includes(q) ||
-            booking.providerName?.toLowerCase().includes(q) ||
-            String(booking.bookingId).includes(q);
-
-        return matchTab && matchSearch;
-    });
+    // Giữ thông tin đơn đang chọn luôn mới sau khi tải lại dữ liệu.
+    const activeBooking = filteredBookings.find((item) =>
+        item.bookingId === selectedBooking?.bookingId
+    ) || null;
 
     return (
-        <div className="h-screen lg:h-[calc(100vh-112px)] bg-beige font-sans flex flex-col overflow-hidden select-none">
-            <div className="w-full bg-white border-b border-sky shrink-0 shadow-sm z-30 px-4 lg:px-0">
-                <div className="max-w-7xl mx-auto py-3 lg:py-2">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-2 mb-2">
-                        <div className="flex items-center gap-2">
-                            <div className="p-1.5 bg-navy/10 text-navy rounded-lg">
-                                <FileText size={16} className="stroke-[2.5]" />
-                            </div>
-                            <h1 className="text-sm font-extrabold text-navy uppercase tracking-tight">
+        <div className="flex h-[calc(100dvh-112px)] min-h-[560px] flex-col overflow-hidden bg-[#F5EFEB] font-sans text-[#2F416D]">
+            <div className="shrink-0 border-b border-[#DCE5F1] bg-white px-3 py-3 sm:px-4">
+                <div className="mx-auto w-full max-w-[1300px]">
+                    <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+                        <div className="flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => navigate(-1)}
+                                title="Quay lại"
+                                aria-label="Quay lại trang trước"
+                                className="
+                                    flex h-9 w-9 shrink-0
+                                    items-center justify-center
+                                    rounded-xl
+                                    border border-[#E0E8F3]
+                                    bg-[#EDF3FB]
+                                    text-[#2F416D]
+                                    transition-all duration-200
+                                    hover:border-[#C7D5EA]
+                                    hover:bg-[#E3EBF7]
+                                    active:scale-95
+                                "
+                            >
+                                <ArrowLeft size={19} strokeWidth={1.8} />
+                            </button>
+
+                            <h1 className="text-[18px] font-bold tracking-tight">
                                 Lịch sử đặt dịch vụ
                             </h1>
                         </div>
-
-                        <div className="relative w-full sm:w-80 lg:w-100">
-                            <input
-                                type="text"
-                                placeholder="Tìm tên dịch vụ, nhà cung cấp, mã đơn..."
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className="w-full bg-beige/50 border border-sky rounded-lg py-2 lg:py-1 pl-9 pr-3 text-[12px] lg:text-[11px] font-semibold text-navy outline-none focus:border-navy transition-colors"
-                            />
-                            <Search
-                                size={14}
-                                className="absolute left-3 top-2.5 lg:top-2 text-teal"
-                            />
+                        <div className="relative w-full md:w-[340px]">
+                            <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E8097]" />
+                            <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Tìm theo mã đơn, dịch vụ, nhà cung cấp..."
+                                className="h-10 w-full rounded-xl border border-[#D5DFEA] bg-white pl-10 pr-4 text-[12px] outline-none transition focus:border-[#2F416D]" />
                         </div>
                     </div>
+                    {/* TRẠNG THÁI ĐƠN + LỌC LOẠI ĐẶT */}
+                    <div className="mt-3 flex min-w-0 items-center justify-between gap-3 border-b border-[#DDE5EC]">
 
-                    <div className="flex items-center gap-1.5 overflow-x-auto pb-2 lg:pb-1 scrollbar-none border-t border-slate-100 pt-2 -mx-4 px-4 lg:mx-0 lg:px-0">
-                        {TABS.map((tab) => (
+                        {/* DANH SÁCH TRẠNG THÁI */}
+                        <div className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto scrollbar-thin">
+
+                            {[
+                                { id: "all", label: "Tất cả" },
+                                { id: "pending", label: "Chờ xác nhận" },
+                                { id: "arriving", label: "Đang đến" },
+                                { id: "inprogress", label: "Đang thực hiện" },
+                                { id: "completed", label: "Đã hoàn thành" },
+                                { id: "cancelled", label: "Đã hủy" },
+                                { id: "boom", label: "Khách không tiếp nhận" },
+                            ].map((tab) => (
+                                <button
+                                    type="button"
+                                    key={tab.id}
+                                    onClick={() => {
+                                        setActiveTab(tab.id);
+                                        setSelectedBooking(null);
+                                    }}
+                                    className={`
+                                        shrink-0 whitespace-nowrap
+                                        border-b-2 px-1 pb-3 pt-2
+                                        text-[12px] font-bold
+                                        transition-all duration-200
+                                        sm:text-[13px]
+                                        ${
+                                            activeTab === tab.id
+                                                ? "border-[#2F416D] font-bold text-[#2F416D]"
+                                                : "border-transparent text-[#657895] hover:text-[#2F416D]"
+                                        }
+                                    `}
+
+                                >
+                                    {tab.label}
+
+                                    <span className="font-normal">
+                                        {" "}({getCount(tab.id)})
+                                    </span>
+                                </button>
+                            ))}
+
+                        </div>
+                        {/* DROPDOWN LOẠI ĐẶT - GÓC PHẢI */}
+                        <div
+                            ref={typeMenuRef}
+                            className="relative z-50 w-[185px] shrink-0 pb-1"
+                        >
+                            {/* NÚT CHÍNH */}
                             <button
-                                key={tab.id}
-                                onClick={() => {
-                                    setActiveTab(tab.id);
-                                    setSelectedBooking(null);
-                                }}
-                                className={`px-3 py-1.5 rounded-md text-[11px] font-bold transition-all shrink-0 border ${activeTab === tab.id
-                                    ? "bg-navy text-white border-navy"
-                                    : "bg-white text-teal border-sky hover:bg-beige"
-                                    }`}
+                                type="button"
+                                onClick={() => setTypeMenuOpen((prev) => !prev)}
+                                aria-expanded={typeMenuOpen}
+                                aria-label="Lọc theo loại đặt dịch vụ"
+                                className="
+                                    flex h-[44px] w-full items-center
+                                    gap-2.5 rounded-[14px]
+                                    bg-[#2F416D] px-3.5
+                                    text-white
+                                    shadow-[0_3px_8px_rgba(47,65,109,0.12)]
+                                    transition-colors duration-200
+                                    hover:bg-[#3C5182]
+                                "
                             >
-                                {tab.label}
-                                <span className="ml-1 opacity-70">({getCount(tab.id)})</span>
+                                <SlidersHorizontal size={17} strokeWidth={1.9} />
+
+                                <span className="flex-1 text-left text-[13px] font-semibold">
+                                    {activeType === "ALL"
+                                        ? "Tất cả"
+                                        : activeType === "INSTANT"
+                                        ? "Đặt ngay"
+                                        : "Đặt lịch hẹn"}
+                                </span>
+
+                                <ChevronDown
+                                    size={16}
+                                    strokeWidth={2}
+                                    className={`transition-transform duration-200 ${
+                                        typeMenuOpen ? "rotate-180" : ""
+                                    }`}
+                                />
                             </button>
-                        ))}
+
+                            {/* MENU XỔ XUỐNG */}
+                            {typeMenuOpen && (
+                                <div
+                                    className="
+                                        absolute right-0 top-full z-50 mt-1.5
+                                        w-full rounded-[15px]
+                                        border border-[#D9DADD]
+                                        bg-[#F5F5F5]
+                                        p-[5px]
+                                        shadow-[0_5px_16px_rgba(0,0,0,0.04)]
+                                    "
+                                >
+                                    {[
+                                        {
+                                            value: "ALL",
+                                            label: "Tất cả",
+                                            Icon: Layers3,
+                                        },
+                                        {
+                                            value: "INSTANT",
+                                            label: "Đặt ngay",
+                                            Icon: Zap,
+                                        },
+                                        {
+                                            value: "SCHEDULED",
+                                            label: "Đặt lịch hẹn",
+                                            Icon: CalendarDays,
+                                        },
+                                    ].map(({ value, label, Icon }) => {
+                                        const isActive = activeType === value;
+
+                                        return (
+                                            <button
+                                                key={value}
+                                                type="button"
+                                                onClick={() => {
+                                                    setActiveType(value);
+                                                    setSelectedBooking(null);
+                                                    setTypeMenuOpen(false);
+                                                }}
+                                                className={`
+                                                    flex h-[45px] w-full
+                                                    items-center gap-3
+                                                    rounded-[11px] px-3
+                                                    text-left transition-colors
+                                                    duration-150
+                                                    ${
+                                                        isActive
+                                                            ? "bg-[#E0E2E7] text-[#252525]"
+                                                            : "text-[#666666] hover:bg-[#E9EAED]"
+                                                    }
+                                                `}
+                                            >
+                                                <Icon
+                                                    size={17}
+                                                    strokeWidth={1.9}
+                                                    className="shrink-0"
+                                                />
+
+                                                <span
+                                                    className={`flex-1 text-[13px] ${
+                                                        isActive
+                                                            ? "font-semibold"
+                                                            : "font-normal"
+                                                    }`}
+                                                >
+                                                    {label}
+                                                </span>
+
+                                                {isActive && (
+                                                    <Check
+                                                        size={16}
+                                                        strokeWidth={1.9}
+                                                        className="shrink-0 text-[#2F416D]"
+                                                    />
+                                                )}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+
                     </div>
                 </div>
             </div>
 
-            <main className="flex-1 max-w-7xl w-full mx-auto p-3 lg:py-3 flex flex-col lg:flex-row gap-3 overflow-hidden">
-                <div className="flex-1 overflow-y-auto pr-0 lg:pr-1 space-y-2.5 h-full pb-24 lg:pb-4 scrollbar-thin">
+            <main className="mx-auto grid min-h-0 w-full max-w-[1300px] flex-1 grid-cols-1 items-stretch gap-2 px-3 py-3 sm:px-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+                <div className="min-h-0 min-w-0 space-y-2 overflow-y-auto pb-4 pr-1 scrollbar-thin">
                     {loading ? (
-                        <>
-                            {Array.from({ length: 5 }).map((_, index) => (
-                                <BookingCardSkeleton key={index} />
+                        <div role="status" aria-label="Đang tải danh sách đơn dịch vụ" className="space-y-2">
+                            {[0, 1, 2, 3].map((item) => (
+                                <BookingCardSkeleton key={item} />
                             ))}
-                        </>
+                            <span className="sr-only">Đang tải danh sách đơn dịch vụ...</span>
+                        </div>
                     ) : error ? (
-                        <div className="bg-white rounded-xl border border-rose-200 p-8 text-center shadow-sm">
-                            <AlertCircle size={20} className="mx-auto mb-2 text-rose-500" />
-                            <p className="text-[11px] font-bold text-rose-600">{error}</p>
-                            <button
-                                onClick={loadBookings}
-                                className="mt-3 px-3 py-1.5 bg-navy text-white text-[11px] font-bold rounded-lg hover:bg-teal transition-colors"
-                            >
-                                Thử lại
-                            </button>
+                        <div className="rounded-xl bg-white p-6 text-center text-[12px]">
+                            <AlertCircle size={22} className="mx-auto mb-2" />{error}
+                            <button type="button" onClick={loadBookings} className="mx-auto mt-3 block rounded-lg bg-[#2F416D] px-4 py-2 text-white">Thử lại</button>
                         </div>
                     ) : filteredBookings.length === 0 ? (
-                        <div className="bg-white rounded-xl border border-sky p-8 text-center text-teal shadow-sm">
-                            <div className="p-2.5 bg-beige rounded-full w-10 h-10 flex items-center justify-center mx-auto mb-2">
-                                <FileText size={20} className="text-navy" />
-                            </div>
-                            <h3 className="font-extrabold text-xs text-navy mb-0.5">
-                                Không tìm thấy lịch sử đặt
-                            </h3>
-                            <p className="text-[10px]">Không có đơn dịch vụ nào phù hợp</p>
-                        </div>
-                    ) : (
-                        filteredBookings.map((booking) => {
-                            const status = normalizeStatus(booking.status);
-                            const statusCfg = getStatusConfig(status);
-                            const { date } = formatScheduledTime(booking.scheduledTime);
-                            const priceInfo =
-                                getBookingPriceInfo(booking);
-                            return (
-                                <div
-                                    key={booking.bookingId}
-                                    onClick={() => setSelectedBooking(booking)}
-                                    className={`bg-white border rounded-xl p-3 lg:p-2.5 cursor-pointer transition-all duration-300 relative group flex flex-col justify-between active:scale-[0.99] lg:active:scale-100 ${selectedBooking?.bookingId === booking.bookingId
-                                        ? "border-navy ring-2 ring-navy/10 shadow-sm"
-                                        : "border-sky shadow-sm hover:border-teal"
-                                        }`}
-                                >
-                                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                                        <div className="flex items-center gap-1.5">
-                                            <span className="text-[10px] lg:text-[9px] font-bold text-navy bg-sky/35 px-1.5 py-0.5 rounded uppercase">
-                                                Mã: #SO{booking.bookingId}
-                                            </span>
-                                            <span className="text-[10px] lg:text-[9px] text-gray-400 font-bold">
-                                                {date}
-                                            </span>
-                                        </div>
+                        <div className="rounded-2xl border border-[#DCE4EC] bg-white px-4 py-14 text-center text-[12px] text-[#76879B]">Không có đơn dịch vụ phù hợp.</div>
+                    ) : filteredBookings.map((booking) => {
+                        const status = normalizeStatus(booking.status);
+                        const cfg = getStatusConfig(status);
+                        const isScheduled = String(booking.bookingType || "INSTANT").toUpperCase() === "SCHEDULED";
+                        const {date,time} = formatScheduledTime(booking.scheduledTime);
+                        const priceInfo = getBookingPriceInfo(booking);
+                        const selected = activeBooking?.bookingId === booking.bookingId;
+                        return (
+                            <div key={booking.bookingId} className={`min-w-0 overflow-hidden rounded-[17px] border bg-white transition ${selected ? "border-[#2F416D] shadow-[0_0_0_1px_#2F416D]" : "border-[#DCE5F1] shadow-[0_4px_18px_rgba(47,65,109,0.045)] hover:border-[#A8B9D1]"}`}>
+                            
+                                <div className="w-full min-w-0 px-3.5 pb-3.5 pt-2.5">
 
-                                        <span
-                                            className={`text-[10px] lg:text-[9px] font-bold px-2 py-0.5 lg:px-1.5 rounded-full border flex items-center gap-1 ${statusCfg.bg}`}
+                                    {/* HÀNG F1: NHÀ CUNG CẤP + TRẠNG THÁI */}
+                                    <div className="mb-1.5 flex items-center justify-between gap-3">
+
+                                        {/* NHẤN ĐỂ MỞ TRANG NHÀ CUNG CẤP */}
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleOpenProvider(booking);
+                                            }}
+                                            className="
+                                                group flex min-w-0 items-center gap-2
+                                                rounded-full py-1 pr-3 pl-1
+                                                text-left
+                                                transition-all duration-200 ease-out
+                                                hover:bg-[#EDF3FB]
+                                                active:scale-[0.98]
+                                            "
+                                            title={`Xem cửa hàng ${booking.providerName || "Nhà cung cấp"}`}
                                         >
-                                            <span className={`w-1 h-1 rounded-full ${statusCfg.dotBg}`} />
-                                            {statusCfg.label}
+                                            {/* AVATAR NHÀ CUNG CẤP */}
+                                            <div
+                                                className="
+                                                    flex h-8 w-8 shrink-0 items-center justify-center
+                                                    overflow-hidden rounded-full
+                                                    border border-[#DCE5F1]
+                                                    bg-[#EAF0F9]
+                                                    text-[11px] font-bold text-[#2F416D]
+                                                    transition-all duration-200 ease-out
+                                                    group-hover:scale-105
+                                                    group-hover:border-[#8CA7D0]
+                                                    group-hover:shadow-[0_0_0_3px_rgba(47,65,109,0.09)]
+                                                "
+                                            >
+                                                {booking.providerAvatar || booking.providerAvatarUrl ? (
+                                                    <img
+                                                        src={resolveApiUrl(
+                                                            booking.providerAvatar ||
+                                                            booking.providerAvatarUrl
+                                                        )}
+                                                        alt={booking.providerName || "Nhà cung cấp"}
+                                                        className="h-full w-full object-cover"
+                                                    />
+                                                ) : (
+                                                    booking.providerName?.charAt(0)?.toUpperCase() || "N"
+                                                )}
+                                            </div>
+
+                                            {/* TÊN CỬA HÀNG */}
+                                            <span
+                                                className="
+                                                    truncate text-[11px] font-extrabold
+                                                    text-[#2F416D]
+                                                    transition-colors duration-200
+                                                    group-hover:text-[#2563A6]
+                                                "
+                                            >
+                                                {booking.providerName || "Nhà cung cấp"}
+                                            </span>
+
+                                            <ChevronRight
+                                                size={13}
+                                                className="
+                                                    -ml-1 shrink-0
+                                                    text-[#8AA1BC] opacity-0
+                                                    transition-all duration-200
+                                                    group-hover:translate-x-0.5
+                                                    group-hover:opacity-100
+                                                "
+                                            />
+                                        </button>
+
+
+                                        {/* TRẠNG THÁI: CHỈ HIỂN THỊ CHỮ */}
+                                        <span
+                                            className={`shrink-0 text-[11px] font-bold ${
+                                                ["cancelled", "boom"].includes(status)
+                                                    ? "text-[#DC2626]"
+                                                    : status === "completed"
+                                                        ? "text-[#059669]"
+                                                        : status === "pending"
+                                                            ? "text-[#D97706]"
+                                                            : "text-[#2563EB]"
+                                            }`}
+                                        >
+                                            {cfg.label}
                                         </span>
                                     </div>
 
-                                    <div className="flex gap-3 lg:gap-2 py-2.5 lg:py-2">
-                                        {booking.providerAvatar ? (
-                                            <img
-                                                src={resolveApiUrl(booking.providerAvatar)}
-                                                alt={booking.providerName}
-                                                className="w-12 h-12 lg:w-11 lg:h-11 rounded-full object-cover border border-sky shrink-0"
-                                            />
-                                        ) : (
-                                            <div className="w-12 h-12 lg:w-11 lg:h-11 rounded-full bg-beige border border-sky shrink-0 flex items-center justify-center text-navy font-bold text-sm">
-                                                {booking.providerName?.charAt(0) ?? "?"}
-                                            </div>
-                                        )}
-
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-1">
-                                                <h3 className="font-extrabold text-[12px] lg:text-[11px] text-navy truncate">
-                                                    {booking.providerName ?? "—"}
-                                                </h3>
-                                                <CheckCircle2
-                                                    size={10}
-                                                    className="text-emerald-500 fill-emerald-50 shrink-0"
-                                                />
-                                            </div>
-
-                                            <h4 className="font-bold text-[12px] lg:text-[11px] text-slate-700 mt-0.5 line-clamp-1 group-hover:text-teal transition-colors">
-                                                {booking.serviceName ?? "—"}
-                                            </h4>
-
-                                            <div className="mt-1 flex flex-wrap items-center gap-1">
-                                                {booking.packageName && (
-                                                    <span className="inline-block rounded-full border border-indigo-100 bg-indigo-50 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-600">
-                                                        {booking.packageName}
-                                                    </span>
-                                                )}
-
-                                                {priceInfo.hasDiscount && (
-                                                    <span className="inline-block rounded-full border border-rose-200 bg-rose-50 px-1.5 py-0.5 text-[9px] font-bold text-rose-600">
-                                                        Đã giảm{" "}
-                                                        {formatVND(
-                                                            priceInfo.discountAmount
-                                                        )}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        <div className="flex lg:hidden items-center text-slate-300">
-                                            <ChevronRight size={16} />
-                                        </div>
-                                    </div>
-
-                                    <div
-                                        className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100"
-                                        onClick={(e) => e.stopPropagation()}
+                                    {/* NỘI DUNG ĐƠN - BẤM ĐỂ CHỌN */}
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedBooking(booking)}
+                                        className="flex w-full min-w-0 items-center gap-3 rounded-lg text-left transition hover:bg-[#FAFCFF]"
                                     >
-                                        <div className="flex items-end gap-2">
-                                            <span className="text-[11px] font-bold text-gray-400 lg:text-[10px]">
-                                                Tổng:
-                                            </span>
+                                        {/* ẢNH DỊCH VỤ LỚN HƠN */}
+                                        <div className="h-[82px] w-[82px] shrink-0 overflow-hidden rounded-xl border border-[#E4EAF2] bg-[#F1F5F9]">
+                                            {booking.serviceImage ? (
+                                                <img
+                                                    src={resolveApiUrl(booking.serviceImage)}
+                                                    alt={booking.serviceName || "Dịch vụ"}
+                                                    className="h-full w-full object-cover"
+                                                />
+                                            ) : (
+                                                <div className="flex h-full w-full items-center justify-center text-[10px] text-[#94A3B8]">
+                                                    Dịch vụ
+                                                </div>
+                                            )}
+                                        </div>
 
-                                            <div className="flex items-baseline gap-1.5">
-                                                {priceInfo.hasDiscount && (
-                                                    <span className="text-[9px] font-semibold text-gray-400 line-through">
-                                                        {formatVND(
-                                                            priceInfo.originalPrice
-                                                        )}
-                                                    </span>
+                                        <div className="min-w-0 flex-1 space-y-1.5">
+
+                                            {/* MÃ ĐƠN + NGÀY TẠO */}
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-[11px] font-bold text-[#2F416D]">
+                                                    #{booking.bookingId}
+                                                </span>
+
+                                                <span className="truncate text-[10px] text-[#8A98AC]">
+                                                    · {new Date(
+                                                        booking.createdAt || booking.scheduledTime
+                                                    ).toLocaleDateString("vi-VN")}
+                                                </span>
+                                            </div>
+
+                                            {/* TÊN DỊCH VỤ + GÓI */}
+                                            <p className="truncate text-[12px] font-bold leading-5 text-[#0F766E]">
+                                                {booking.serviceName || "Dịch vụ"}
+
+                                                {booking.packageName && (
+                                                    <>
+                                                        <span className="mx-1.5 text-[#91A4B1]">·</span>
+                                                        {booking.packageName}
+                                                    </>
                                                 )}
+                                            </p>
 
-                                                <span className="text-[12px] font-black text-red-500 lg:text-[10px]">
-                                                    {formatVND(
-                                                        priceInfo.totalPrice
+                                            {/* LOẠI ĐƠN + THỜI GIAN + GIÁ */}
+                                            <div className="flex min-w-0 items-center justify-between gap-2">
+                                                <div className="flex min-w-0 items-center gap-1.5">
+                                                    <span
+                                                        className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-bold ${
+                                                            isScheduled
+                                                                ? "text-[#0F766E]"
+                                                                : "text-[#2563EB]"
+                                                        }`}
+                                                    >
+                                                        {isScheduled ? (
+                                                            <CalendarDays size={13} />
+                                                        ) : (
+                                                            <Zap size={13} />
+                                                        )}
+
+                                                        {isScheduled ? "Đặt lịch hẹn" : "Đặt ngay"}
+                                                    </span>
+
+                                                    {isScheduled && (
+                                                        <span className="min-w-0 truncate text-[10px] text-[#71829E]">
+                                                            · {time}, {date}
+                                                        </span>
                                                     )}
+                                                </div>
+
+                                                <span className="shrink-0 whitespace-nowrap text-[12px] font-extrabold tabular-nums text-[#2F416D]">
+                                                    {formatVND(priceInfo.totalPrice)}
                                                 </span>
                                             </div>
                                         </div>
+                                    </button>
+                                </div>
 
-                                        <div className="flex items-center gap-1.5 lg:gap-1">
-                                            <button
-                                                onClick={() => handleOpenStoreChat(booking)}
-                                                className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-sky hover:bg-beige text-navy text-[10px] lg:text-[9px] font-bold rounded transition-colors"
-                                            >
-                                                <MessageSquare size={11} />
-                                                Liên hệ
-                                            </button>
-
-                                            {booking.staffUserId !== null && booking.staffUserId !== undefined && (
-                                                <button
-                                                    onClick={() => handleOpenStaffChat(booking)}
-                                                    className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
-                                                >
-                                                    <MessageSquare size={11} />
-                                                    Nhắn nhân viên
-                                                </button>
-                                            )}
-
-                                            <button
-                                                onClick={() =>
-                                                    navigate(`/user/booking-detail/${booking.bookingId}`)
-                                                }
-                                                className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 bg-navy hover:bg-teal text-white text-[10px] lg:text-[9px] font-bold rounded transition-colors shadow-sm"
-                                            >
-                                                <FileText size={11} />
-                                                Xem đơn
-                                            </button>
-
+                                {selected && (
+                                    <div className="border-t border-[#EDF0F4] px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                                        <div className="flex flex-wrap justify-end gap-1.5">
+                                            <button type="button" onClick={() => handleOpenStoreChat(booking)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold hover:bg-[#F5F7FA]">Liên hệ</button>
+                                            {booking.staffUserId != null && <button type="button" onClick={() => handleOpenStaffChat(booking)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold hover:bg-[#F5F7FA]">Nhắn nhân viên</button>}
                                             {booking.paymentStatus?.toUpperCase() === "EXPIRED" ? (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        handleRepay(booking.bookingId)
-                                                    }
-                                                    className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
-                                                >
-                                                    <RefreshCw size={11} />
-                                                    Thanh toán lại
-                                                </button>
-                                            ) : (
-                                                canOpenPaymentQr(booking) && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() =>
-                                                            openPaymentModal(booking.bookingId)
-                                                        }
-                                                        className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-green-200 bg-green-50 hover:bg-green-100 text-green-700 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
-                                                    >
-                                                        <CreditCard size={11} />
-                                                        Thanh toán ngay
-                                                    </button>
-                                                )
+                                                <button type="button" onClick={() => handleRepay(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Thanh toán lại</button>
+                                            ) : canOpenPaymentQr(booking) && (
+                                                <button type="button" onClick={() => openPaymentModal(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Thanh toán ngay</button>
                                             )}
-
-                                            {status === "pending" && (
-                                                <button
-                                                    onClick={() => handleCancelBooking(booking.bookingId)}
-                                                    className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 border border-rose-200 hover:bg-rose-50 text-rose-600 text-[10px] lg:text-[9px] font-bold rounded transition-colors"
-                                                >
-                                                    <Trash2 size={11} />
-                                                    Hủy
-                                                </button>
-                                            )}
-
-                                            {status === "waiting_confirmation" && (
-                                                <button
-                                                    onClick={() =>
-                                                        handleConfirmCompletion(booking.bookingId)
-                                                    }
-                                                    className="flex items-center justify-center gap-1 px-2 py-1 bg-green-600 hover:bg-green-700 text-white text-[10px] font-bold rounded transition-colors shadow-sm"
-                                                >
-                                                    <CheckCircle2 size={11} />
-                                                    Xác nhận hoàn thành
-                                                </button>
-                                            )}
-
-                                            {status === "completed" && !booking.isRated && (
-                                                <button className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 bg-amber-500 hover:bg-amber-600 text-white text-[10px] lg:text-[9px] font-bold rounded transition-colors shadow-sm">
-                                                    <Star size={11} className="fill-current" />
-                                                    Đánh giá
-                                                </button>
-                                            )}
-
-                                            {canComplain(booking) && (
-                                                <button
-                                                    onClick={() => {
-                                                        if (booking.hasComplaint === true) {
-                                                            console.log("BOOKING COMPLAINT:", booking);
-                                                            setSelectedComplaintId(booking.complaintId);
-                                                            setShowComplaintDetailModal(true);
-                                                        } else {
-                                                            setSelectedComplaintBooking(booking);
-                                                            setShowComplaintModal(true);
-                                                        }
-                                                    }}
-                                                    className={`flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 text-[10px] lg:text-[9px] font-bold rounded transition-colors ${booking.hasComplaint === true
-                                                        ? "border border-sky-200 bg-sky-50 hover:bg-sky-100 text-sky-700"
-                                                        : "border border-red-200 bg-red-50 hover:bg-red-100 text-red-600"
-                                                        }`}
-                                                >
-                                                    <AlertCircle size={11} />
-                                                    {booking.hasComplaint === true ? "Xem khiếu nại" : "Khiếu nại"}
-                                                </button>
-                                            )}
-
-                                            {(
-                                                status === "completed"
-                                                || status === "cancelled"
-                                                || status === "boom"
-                                            ) && (
-                                                    <button className="flex items-center justify-center gap-1 px-2 py-1 lg:px-1.5 lg:py-0.5 bg-navy hover:bg-teal text-white text-[10px] lg:text-[9px] font-bold rounded transition-colors shadow-sm">
-                                                        <RefreshCw size={11} />
-                                                        Đặt lại
-                                                    </button>
-                                                )}
+                                            {status === "pending" && <button type="button" onClick={() => handleCancelBooking(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Hủy đơn</button>}
+                                            {status === "waiting_confirmation" && <button type="button" onClick={() => handleConfirmCompletion(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Xác nhận hoàn thành</button>}
+                                            {status === "completed" && !booking.isRated && <button type="button" className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Đánh giá</button>}
+                                            {canComplain(booking) && <button type="button" onClick={() => {if (booking.hasComplaint === true) {setSelectedComplaintId(booking.complaintId);setShowComplaintDetailModal(true);} else {setSelectedComplaintBooking(booking);setShowComplaintModal(true);}}} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">{booking.hasComplaint ? "Xem khiếu nại" : "Khiếu nại"}</button>}
+                                            {(["completed", "cancelled", "boom"].includes(status)) && <button type="button" className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Đặt lại</button>}
+                                            <button type="button" onClick={() => navigate(`/user/booking-detail/${booking.bookingId}`)} className="rounded-lg bg-[#2F416D] px-3 py-1.5 text-[10px] font-semibold text-white">Xem đơn</button>
                                         </div>
                                     </div>
-                                </div>
-                            );
-                        })
-                    )}
-                </div>
-
-                <div
-                    className={`
-            fixed inset-0 z-50 bg-black/40 backdrop-blur-xs transition-opacity duration-300
-            lg:relative lg:inset-auto lg:z-0 lg:bg-transparent lg:backdrop-blur-none
-            ${selectedBooking
-                            ? "opacity-100 pointer-events-auto"
-                            : "opacity-0 pointer-events-none lg:opacity-100 lg:pointer-events-auto"
-                        }
-            w-full lg:w-[380px] h-full lg:h-[88%] shrink-0 flex flex-col justify-end lg:justify-start
-          `}
-                >
-                    <div
-                        className="absolute inset-0 lg:hidden"
-                        onClick={() => setSelectedBooking(null)}
-                    />
-
-                    {selectedBooking ? (
-                        <BookingDetail
-                            booking={selectedBooking}
-                            onClose={() => setSelectedBooking(null)}
-                        />
-                    ) : (
-                        <div className="hidden lg:flex h-full flex-col items-center justify-center text-center p-4 text-teal">
-                            <div className="p-2 bg-beige rounded-full w-8 h-8 flex items-center justify-center mx-auto mb-1.5">
-                                <AlertCircle size={14} className="text-navy" />
+                                )}
                             </div>
-                            <h4 className="font-bold text-[12px] text-navy mb-0.5">
-                                Xem chi tiết đơn
-                            </h4>
-                            <p className="text-[10px] leading-relaxed max-w-[200px]">
-                                Nhấp vào một đơn đặt lịch từ danh sách bên trái để kiểm tra hóa
-                                đơn và chi tiết đầy đủ
-                            </p>
+                        );
+                    })}
+                </div>
+                <div className={`fixed inset-0 z-[70] flex items-end bg-black/35 lg:static lg:z-auto lg:block lg:min-h-0 lg:min-w-0 lg:bg-transparent ${activeBooking ? "" : "pointer-events-none opacity-0 lg:pointer-events-auto lg:opacity-100"}`}>
+                    <div className="absolute inset-0 lg:hidden" onClick={() => setSelectedBooking(null)} />
+                    {loading ? (
+                        <BookingDetailSkeleton />
+                    ) : activeBooking ? (
+                        <BookingDetail booking={activeBooking} onClose={() => setSelectedBooking(null)} onViewDetail={() => navigate(`/user/booking-detail/${activeBooking.bookingId}`)} />
+                    ) : (
+                        <div className="hidden h-full min-h-[320px] items-center justify-center rounded-[17px] border border-[#DCE5F1] bg-white text-center shadow-[0_4px_18px_rgba(47,65,109,0.045)] lg:flex">
+                            <div><FileText size={26} className="mx-auto mb-3 text-[#94A2B2]" /><h3 className="text-[13px] font-semibold">Xem chi tiết đơn</h3><p className="mt-1 text-[11px] text-[#8693A5]">Chọn một đơn ở danh sách bên trái</p></div>
                         </div>
                     )}
                 </div>
             </main>
-
+            <style>{`
+                @keyframes booking-history-shimmer {
+                    0% { background-position: 200% 0; }
+                    100% { background-position: -200% 0; }
+                }
+                .booking-history-shimmer {
+                    background-image: linear-gradient(
+                        100deg,
+                        #E9EEF5 20%,
+                        #F8FAFD 45%,
+                        #E9EEF5 70%
+                    );
+                    background-size: 200% 100%;
+                    animation: booking-history-shimmer 1.6s linear infinite;
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .booking-history-shimmer { animation: none; }
+                }
+            `}</style>
             {showComplaintModal && (
                 <ComplaintModal
                     booking={selectedComplaintBooking}
@@ -908,318 +1113,53 @@ export default function BookingHistory() {
     );
 }
 
-function BookingDetail({ booking, onClose }) {
-    const { date, time } = formatScheduledTime(booking.scheduledTime);
+function BookingDetail({ booking, onClose, onViewDetail }) {
+    const {date,time} = formatScheduledTime(booking.scheduledTime);
     const status = normalizeStatus(booking.status);
+    const statusCfg = getStatusConfig(status);
     const paymentCfg = getPaymentStatusConfig(booking.paymentStatus);
-    const hasTravelFee =
-        booking.travelFee != null && Number(booking.travelFee) > 0;
-    const priceInfo =
-        getBookingPriceInfo(booking);
-
+    const priceInfo = getBookingPriceInfo(booking);
+    const isScheduled = String(booking.bookingType || "INSTANT").toUpperCase() === "SCHEDULED";
     const proofImages = booking.proofImageUrls?.length
         ? booking.proofImageUrls
-        : booking.completionImageUrl
-            ? [booking.completionImageUrl]
-            : [];
-
+        : booking.completionImageUrl ? [booking.completionImageUrl] : [];
     return (
-        <div
-            className={`
-        bg-white rounded-t-2xl lg:rounded-xl border border-sky shadow-xl lg:shadow-sm
-        flex flex-col max-h-[85vh] lg:h-full w-full overflow-hidden z-10
-      `}
-        >
-            <div className="flex justify-between items-center p-3.5 lg:p-2.5 border-b border-slate-100 shrink-0 bg-slate-50/40">
-                <div className="w-8 h-1 bg-slate-300 rounded-full absolute top-1.5 left-1/2 -translate-x-1/2 lg:hidden" />
-
-                <h3 className="font-bold text-[11px] lg:text-[10px] text-slate-700 uppercase tracking-wider">
-                    Chi tiết đơn dịch vụ
-                </h3>
-
+        <div className="relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#DCE5F1] bg-white shadow-xl lg:h-full lg:max-h-none lg:rounded-[17px] lg:shadow-[0_4px_18px_rgba(47,65,109,0.045)]">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#EDF0F4] px-3.5 py-3.5">
+                <div><h2 className="text-[15px] font-bold">Chi tiết đơn #{booking.bookingId}</h2></div>
                 <div className="flex items-center gap-2">
-                    <span className="text-[10px] lg:text-[9px] font-mono font-medium text-slate-400">
-                        #SO{booking.bookingId}
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DDE5EC] bg-[#F3F5F8] px-2 py-1 text-[9px] font-semibold">
+                        {isScheduled ? <CalendarDays size={12}/> : <Zap size={12}/>}{isScheduled ? "Đặt lịch hẹn" : "Đặt ngay"}
                     </span>
-                    <button
-                        onClick={onClose}
-                        className="p-1 text-slate-400 hover:text-slate-600 lg:hidden"
-                    >
-                        <X size={16} />
-                    </button>
+                    <button type="button" onClick={onClose} className="rounded-lg p-1 text-[#8392A4] lg:hidden"><X size={18}/></button>
                 </div>
             </div>
-
-            <div className="flex-1 overflow-y-auto p-4 lg:p-2.5 space-y-3.5 lg:space-y-3 scrollbar-thin">
-                <div className="flex items-center gap-2.5">
+            <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 scrollbar-thin">
+                {/* Trạng thái chỉ dùng một tag, không dùng timeline. */}
+                <div className="mb-3 flex items-center justify-between gap-2">
+                    <span className="text-[12px] text-[#728197]">Trạng thái đơn</span>
+                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${statusCfg.bg}`}>
+                        <span className={`h-1.5 w-1.5 rounded-full ${statusCfg.dotBg}`} />{statusCfg.label}
+                    </span>
+                </div>
+                <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-[#F4F6F9] p-2.5">
                     {booking.providerAvatar ? (
-                        <img
-                            src={resolveApiUrl(booking.providerAvatar)}
-                            alt={booking.providerName}
-                            className="w-12 h-12 rounded-full object-cover ring-1 ring-slate-100"
-                        />
-                    ) : (
-                        <div className="w-12 h-12 rounded-full bg-beige ring-1 ring-slate-100 flex items-center justify-center font-bold text-navy text-sm">
-                            {booking.providerName?.charAt(0) ?? "?"}
-                        </div>
-                    )}
-
-                    <div className="min-w-0 flex-1">
-                        <h4 className="font-bold text-[12px] lg:text-[11px] text-slate-800 truncate">
-                            {booking.providerName ?? "—"}
-                        </h4>
-                        {booking.providerPhone && (
-                            <span className="text-[10px] lg:text-[9px] text-slate-400 font-medium block mt-0.5">
-                                Liên hệ: {booking.providerPhone}
-                            </span>
-                        )}
-                    </div>
+                        <img src={resolveApiUrl(booking.providerAvatar)} alt={booking.providerName || "Nhà cung cấp"} className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                    ) : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#E5E9EF] text-lg font-semibold">{booking.providerName?.charAt(0) || "?"}</div>}
+                    <div className="min-w-0"><h3 className="truncate text-[12px] font-bold">{booking.serviceName || "Dịch vụ"}</h3><p className="truncate text-[12px] text-[#687A90]">{booking.providerName || "Nhà cung cấp"}</p>{booking.packageName && <p className="mt-1 truncate text-[11px] text-[#687A90]">{booking.packageName}</p>}</div>
                 </div>
-
-                <div className="bg-slate-50/70 border border-slate-100 rounded-md p-3 lg:p-2 space-y-2.5 lg:space-y-2 text-[11px] lg:text-[10px] text-slate-600">
-                    <div className="text-slate-800 font-bold pb-2 lg:pb-1.5 border-b border-slate-200/60 text-[12px] lg:text-[10px]">
-                        {booking.serviceName ?? "—"}
-                    </div>
-
-                    {booking.packageName && (
-                        <div className="flex justify-between items-center">
-                            <span className="text-slate-400 font-normal">Gói dịch vụ:</span>
-                            <span className="font-semibold text-indigo-600">
-                                {booking.packageName}
-                            </span>
-                        </div>
-                    )}
-
-                    {priceInfo.hasDiscount && (
-                        <div className="flex items-center justify-between">
-                            <span className="font-normal text-slate-400">
-                                Ưu đãi:
-                            </span>
-
-                            <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[9px] font-bold text-rose-600">
-                                Đã giảm{" "}
-                                {formatVND(
-                                    priceInfo.discountAmount
-                                )}
-                            </span>
-                        </div>
-                    )}
-
-                    <div className="flex justify-between items-center">
-                        <span className="text-slate-400 font-normal">Ngày thực hiện:</span>
-                        <span className="font-semibold text-slate-700">{date}</span>
-                    </div>
-
-                    <div className="flex justify-between items-center">
-                        <span className="text-slate-400 font-normal">Giờ bắt đầu:</span>
-                        <span className="font-semibold text-slate-700">{time}</span>
-                    </div>
-
-                    <div className="flex justify-between items-center">
-                        <span className="text-slate-400 font-normal">Trạng thái:</span>
-                        <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${getStatusConfig(status).bg}`}
-                        >
-                            <span
-                                className={`w-1 h-1 rounded-full ${getStatusConfig(status).dotBg}`}
-                            />
-                            {getStatusConfig(status).label}
-                        </span>
-                    </div>
-                    {status === "boom" && (
-                        <div className="
-                            rounded-md
-                            border border-rose-200
-                            bg-rose-50
-                            p-3
-                            text-[10px]
-                            text-rose-700
-                        ">
-                            <p className="font-bold">
-                                Đơn đã kết thúc do khách không tiếp nhận dịch vụ
-                            </p>
-
-                            <p className="mt-1 leading-relaxed">
-                                {booking.noShowResult ===
-                                    "CUSTOMER_UNREACHABLE"
-                                    ? "Người thực hiện không liên hệ được với khách sau các lần gọi hợp lệ."
-                                    : booking.noShowResult ===
-                                        "CUSTOMER_CONTACTED_BUT_NOT_PRESENT"
-                                        ? "Khách đã nghe máy nhưng không xuất hiện tại địa điểm hẹn."
-                                        : "Hệ thống đã xác minh khách không tiếp nhận dịch vụ."}
-                            </p>
-
-                            {booking.noShowProcessedAt && (
-                                <p className="mt-1 text-[9px] text-rose-500">
-                                    Xử lý lúc:{" "}
-                                    {new Date(
-                                        booking.noShowProcessedAt
-                                    ).toLocaleString("vi-VN")}
-                                </p>
-                            )}
-                        </div>
-                    )}
-
-                    {paymentCfg && (
-                        <div className="flex justify-between items-center">
-                            <span className="text-slate-400 font-normal">Thanh toán:</span>
-                            <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 ${paymentCfg.bg}`}
-                            >
-                                <span className={`w-1 h-1 rounded-full ${paymentCfg.dotBg}`} />
-                                {paymentCfg.label}
-                            </span>
-                        </div>
-                    )}
+                <div className="mt-3 divide-y divide-[#E8EDF2] text-[11px]">
+                    <div className="flex items-start justify-between gap-3 py-2.5"><span className="flex shrink-0 items-center gap-2 text-[#718198]"><CalendarDays size={15}/>Thời gian</span><span className="text-right font-semibold">{isScheduled ? `${time} · ${date}` : "Đặt ngay"}</span></div>
+                    {booking.serviceAddress && <div className="flex items-start justify-between gap-3 py-2.5"><span className="flex shrink-0 items-center gap-2 text-[#718198]"><MapPin size={15}/>Địa điểm</span><span className="max-w-[65%] text-right font-medium">{booking.serviceAddress}</span></div>}
+                    <div className="flex items-start justify-between gap-3 py-2.5"><span className="flex shrink-0 items-center gap-2 text-[#718198]"><CreditCard size={15}/>Thanh toán</span><span className="text-right font-semibold">{paymentCfg?.label || booking.paymentStatus || "Chưa cập nhật"} {booking.paymentMethod ? `· ${booking.paymentMethod}` : ""}</span></div>
+                    {priceInfo.hasDiscount && <div className="flex items-center justify-between gap-3 py-2.5"><span className="text-[#718198]">Ưu đãi</span><span className="font-semibold">-{formatVND(priceInfo.discountAmount)}</span></div>}
+                    <div className="flex items-center justify-between gap-3 py-2.5"><span className="font-medium text-[#718198]">Tổng tiền</span><span className="text-[15px] font-bold">{formatVND(priceInfo.totalPrice)}</span></div>
                 </div>
-
-                {booking.note && status !== "cancelled" && (
-                    <div className="text-[11px] lg:text-[10px] bg-amber-50/50 border border-amber-100 rounded-md p-3 lg:p-2 text-amber-900">
-                        <strong className="block mb-0.5 font-bold text-amber-800">
-                            Ghi chú của bạn:
-                        </strong>
-                        <p className="font-medium leading-relaxed text-amber-700">
-                            {booking.note}
-                        </p>
-                    </div>
-                )}
-
-                <div className="space-y-2 border-t border-slate-100 pt-3 text-[11px] text-slate-600 lg:space-y-1.5 lg:pt-2 lg:text-[10px]">
-                    <div className="flex items-center justify-between">
-                        <span className="font-normal text-slate-400">
-                            Giá gốc dịch vụ:
-                        </span>
-
-                        <span
-                            className={
-                                priceInfo.hasDiscount
-                                    ? "font-semibold text-slate-400 line-through"
-                                    : "font-semibold text-slate-700"
-                            }
-                        >
-                            {formatVND(
-                                priceInfo.originalPrice
-                            )}
-                        </span>
-                    </div>
-
-                    {priceInfo.hasDiscount && (
-                        <>
-                            <div className="flex items-center justify-between">
-                                <span className="font-normal text-slate-400">
-                                    Loại ưu đãi:
-                                </span>
-
-                                <span className="font-semibold text-slate-700">
-                                    {booking.discountType ===
-                                        "PERCENT"
-                                        ? `Giảm ${Number(
-                                            booking.discountValue
-                                            ?? 0
-                                        ).toLocaleString(
-                                            "vi-VN"
-                                        )}%`
-                                        : booking.discountType ===
-                                            "FIXED_AMOUNT"
-                                            ? "Giảm theo số tiền"
-                                            : "Ưu đãi từ nhà cung cấp"}
-                                </span>
-                            </div>
-
-                            <div className="flex items-center justify-between">
-                                <span className="font-normal text-slate-400">
-                                    Số tiền giảm:
-                                </span>
-
-                                <span className="font-bold text-rose-600">
-                                    -{formatVND(
-                                        priceInfo.discountAmount
-                                    )}
-                                </span>
-                            </div>
-
-                            <div className="flex items-center justify-between">
-                                <span className="font-normal text-slate-400">
-                                    Giá sau ưu đãi:
-                                </span>
-
-                                <span className="font-bold text-slate-700">
-                                    {formatVND(
-                                        priceInfo.finalPrice
-                                    )}
-                                </span>
-                            </div>
-                        </>
-                    )}
-
-                    <div className="flex items-center justify-between">
-                        <span className="font-normal text-slate-400">
-                            Chi phí di chuyển:
-                        </span>
-
-                        {hasTravelFee ? (
-                            <span className="font-semibold text-orange-600">
-                                {formatVND(
-                                    booking.travelFee
-                                )}
-                            </span>
-                        ) : (
-                            <span className="rounded bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-600 lg:text-[9px]">
-                                Miễn phí
-                            </span>
-                        )}
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                        <span className="font-normal text-slate-400">
-                            Phí phát sinh:
-                        </span>
-
-                        {priceInfo.extraFee > 0 ? (
-                            <span className="font-semibold text-orange-600">
-                                {formatVND(
-                                    priceInfo.extraFee
-                                )}
-                            </span>
-                        ) : (
-                            <span className="rounded bg-emerald-50 px-1 py-0.5 text-[10px] font-semibold text-emerald-600 lg:text-[9px]">
-                                Miễn phí
-                            </span>
-                        )}
-                    </div>
-
-                    <div className="mt-0.5 flex items-center justify-between border-t border-slate-100 pt-3 lg:pt-2">
-                        <span className="text-[11px] font-bold text-slate-700 lg:text-[10px]">
-                            Tổng thanh toán:
-                        </span>
-
-                        <span className="text-[14px] font-black text-rose-600 lg:text-[12px]">
-                            {formatVND(
-                                priceInfo.totalPrice
-                            )}
-                        </span>
-                    </div>
-                </div>
-
-                {proofImages.length > 0 && (
-                    <div>
-                        <strong className="block mb-1.5 text-[11px] font-bold text-slate-700">
-                            Ảnh nghiệm thu
-                        </strong>
-
-                        <div className="grid grid-cols-2 gap-2">
-                            {proofImages.map((img, index) => (
-                                <img
-                                    key={index}
-                                    src={resolveApiUrl(img)}
-                                    alt={`Ảnh nghiệm thu ${index + 1}`}
-                                    className="w-full rounded-lg border border-slate-200 object-cover"
-                                />
-                            ))}
-                        </div>
-                    </div>
-                )}
+                {booking.note && <div className="mt-3 rounded-xl border border-[#E6EAF0] bg-[#F8F9FB] p-3 text-[11px]"><b>Ghi chú:</b> {booking.note}</div>}
+                {status === "boom" && <div className="mt-3 rounded-xl border border-[#E6EAF0] bg-[#F8F9FB] p-3 text-[11px]">Đơn đã kết thúc vì khách không tiếp nhận dịch vụ.{booking.noShowResult ? ` Kết quả: ${booking.noShowResult}.` : ""}</div>}
+                {proofImages.length > 0 && <div className="mt-4"><h4 className="mb-2 text-[12px] font-semibold">Ảnh nghiệm thu</h4><div className="grid grid-cols-2 gap-2">{proofImages.map((img,index) => <img key={index} src={resolveApiUrl(img)} alt={`Ảnh nghiệm thu ${index+1}`} className="max-h-36 w-full rounded-lg border border-[#E6EAF0] object-cover"/>)}</div></div>}
             </div>
+            <div className="shrink-0 border-t border-[#EDF0F4] bg-white p-3.5"><button type="button" onClick={onViewDetail} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2F416D] py-3 text-[12px] font-semibold text-white hover:bg-[#25365C]"><FileText size={16}/>Xem chi tiết đơn<ChevronRight size={16}/></button></div>
         </div>
     );
 }

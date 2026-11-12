@@ -11,15 +11,15 @@ const ADMIN_COMPLAINT_BASE = "/api/admin/complaints";
  * Dùng chung baseURL của apiClient.
  *
  * Ví dụ:
- * apiClient.baseURL = http://localhost:8080
+ * apiClient.baseURL = URL của API Gateway
  *
  * Backend trả:
  * /uploads/complaints/evidence/a.jpg
  *
  * Kết quả:
- * http://localhost:8080/uploads/complaints/evidence/a.jpg
+ * <API Gateway origin>/uploads/complaints/evidence/a.jpg
  *
- * Không hard-code localhost trong page/component.
+ * Không hard-code địa chỉ API trong page/component.
  */
 
 const getApiOrigin = () => {

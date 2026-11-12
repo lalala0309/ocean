@@ -21,11 +21,10 @@ const AREA_PROVINCE_ENDPOINT =
 /*
  * Lấy origin đang được apiClient sử dụng.
  *
- * Ví dụ:
- * apiClient baseURL = http://localhost:8080
+ * apiClient baseURL được cấu hình theo môi trường
+ * thông qua cấu hình chung của frontend.
  *
- * Kết quả:
- * http://localhost:8080
+ * Kết quả trả về là origin của API Gateway.
  */
 const getApiOrigin = () => {
     try {

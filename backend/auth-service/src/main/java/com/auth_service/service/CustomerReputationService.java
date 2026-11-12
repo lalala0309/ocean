@@ -1,15 +1,22 @@
 package com.auth_service.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.auth_service.dto.reputation.CustomerReputationResponseDTO;
 import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
+import com.auth_service.entity.AuthReputationPenaltyEvent;
+import com.auth_service.repository.AuthReputationPenaltyEventRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,6 +31,9 @@ public class CustomerReputationService {
     private static final int COMPLETED_REWARD = 5;
 
     private static final int COD_MIN_SCORE = 70;
+    private static final int ON_THE_WAY_CANCEL_PENALTY = 5;
+
+    private final AuthReputationPenaltyEventRepository authReputationPenaltyEventRepository;
 
     private final AuthUserRepository authUserRepository;
 
@@ -348,4 +358,119 @@ public class CustomerReputationService {
                 .message(message)
                 .build();
     }
+
+        // =========================================================
+        // HỦY ON_THE_WAY - TRỪ 5 ĐIỂM
+        // =========================================================
+
+
+        /**
+         * Hủy đơn khi người thực hiện đang di chuyển.
+         * Giữ API cũ để không ảnh hưởng INSTANT.
+         */
+        @Transactional
+        public CustomerReputationResponseDTO
+        applyOnTheWayCancellationPenalty(
+                Long customerId,
+                Long bookingId
+        ) {
+        return applyCancellationPenaltyInternal(
+                customerId,
+                bookingId,
+                "ON_THE_WAY_CANCEL"
+        );
+        }
+
+        /**
+         * Hủy SCHEDULED đã xác nhận trong vòng 4 giờ.
+         */
+        @Transactional
+        public CustomerReputationResponseDTO
+        applyScheduledLateCancellationPenalty(
+                Long customerId,
+                Long bookingId
+        ) {
+        return applyCancellationPenaltyInternal(
+                customerId,
+                bookingId,
+                "SCHEDULED_LATE_CANCEL"
+        );
+        }
+
+        /**
+         * Dùng chung cơ chế trừ 5 điểm và chống trùng.
+         */
+        private CustomerReputationResponseDTO
+        applyCancellationPenaltyInternal(
+                Long customerId,
+                Long bookingId,
+                String penaltyType
+        ) {
+        if (customerId == null || bookingId == null
+                || customerId <= 0 || bookingId <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "customerId hoặc bookingId không hợp lệ."
+                );
+        }
+
+        AuthUser customer =
+                getCustomerForUpdateOrThrow(customerId);
+
+        // Chống trừ điểm nhiều lần cho cùng bookingId.
+        AuthReputationPenaltyEvent existing =
+                authReputationPenaltyEventRepository
+                        .findById(bookingId)
+                        .orElse(null);
+
+        if (existing != null) {
+                if (!customerId.equals(existing.getCustomerId())
+                        || !penaltyType.equals(existing.getPenaltyType())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Booking đã có dữ liệu trừ điểm không khớp."
+                );
+                }
+
+                return toResponse(
+                        customer,
+                        "Booking đã được xử lý trừ điểm trước đó."
+                );
+        }
+
+        int currentScore =
+                normalizeScore(customer.getReputationScore());
+
+        int newScore = Math.max(
+                0,
+                currentScore - ON_THE_WAY_CANCEL_PENALTY
+        );
+
+        LocalDateTime now = LocalDateTime.now();
+
+        customer.setReputationScore(newScore);
+        customer.setUpdatedAt(now);
+
+        authUserRepository.save(customer);
+
+        AuthReputationPenaltyEvent event =
+                new AuthReputationPenaltyEvent();
+
+        event.setBookingId(bookingId);
+        event.setCustomerId(customerId);
+        event.setPenaltyType(penaltyType);
+        event.setPenaltyPoints(ON_THE_WAY_CANCEL_PENALTY);
+        event.setCreatedAt(now);
+
+        authReputationPenaltyEventRepository.save(event);
+
+        String message =
+                "SCHEDULED_LATE_CANCEL".equals(penaltyType)
+                        ? "Đã trừ 5 điểm uy tín do hủy lịch sát giờ."
+                        : "Đã trừ 5 điểm uy tín do hủy khi đang di chuyển.";
+
+        return toResponse(customer, message);
+        }
+
+
 }

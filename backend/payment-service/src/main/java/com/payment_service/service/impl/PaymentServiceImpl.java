@@ -1,29 +1,27 @@
+
 package com.payment_service.service.impl;
 
+import com.payment_service.client.BookingClient;
 import com.payment_service.config.PaymentProperties;
 import com.payment_service.dto.CreatePaymentRequestDTO;
 import com.payment_service.dto.CreatePaymentResponseDTO;
 import com.payment_service.dto.PaymentDetailResponseDTO;
 import com.payment_service.dto.PaymentQrResponseDTO;
 import com.payment_service.dto.UpdateBookingPaymentStatusRequestDTO;
-
-import com.payment_service.client.BookingClient;
-
 import com.payment_service.entity.Payment;
 import com.payment_service.entity.PaymentStatusLog;
-
 import com.payment_service.enums.PaymentMethod;
 import com.payment_service.enums.PaymentStatus;
-
 import com.payment_service.repository.PaymentRepository;
 import com.payment_service.repository.PaymentStatusLogRepository;
-
+import com.payment_service.service.PaymentNotificationOutboxService;
 import com.payment_service.service.PaymentService;
-
 import com.payment_service.util.PaymentCodeGenerator;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +29,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
@@ -44,16 +43,21 @@ public class PaymentServiceImpl implements PaymentService {
     private final PaymentStatusLogRepository paymentStatusLogRepository;
     private final PaymentProperties paymentProperties;
     private final BookingClient bookingClient;
+    private final PaymentNotificationOutboxService
+        paymentNotificationOutboxService;
+
+    @Value("${payment.test-mode:true}")
+    private boolean testMode;
+
+    // =====================================================
+    // CREATE PAYMENT
+    // =====================================================
 
     @Override
     @Transactional
     public CreatePaymentResponseDTO createPayment(
-                CreatePaymentRequestDTO request
+            CreatePaymentRequestDTO request
     ) {
-
-        System.out.println("========== PAYMENT REQUEST ==========");
-        System.out.println(request);
-        System.out.println("=====================================");
 
         validateCreatePaymentRequest(request);
 
@@ -62,11 +66,10 @@ public class PaymentServiceImpl implements PaymentService {
                 .orElse(null);
 
         if (existingPayment != null) {
-                validateExistingPayment(existingPayment, request);
-                return toCreatePaymentResponse(existingPayment);
+            validateExistingPayment(existingPayment, request);
+            return toCreatePaymentResponse(existingPayment);
         }
 
-        String paymentCode = generateUniquePaymentCode();
         LocalDateTime now = LocalDateTime.now();
 
         LocalDateTime expiredAt =
@@ -78,7 +81,7 @@ public class PaymentServiceImpl implements PaymentService {
                 .bookingId(request.getBookingId())
                 .customerId(request.getCustomerId())
                 .providerId(request.getProviderId())
-                .paymentCode(paymentCode)
+                .paymentCode(generateUniquePaymentCode())
                 .amount(request.getAmount())
                 .currency(DEFAULT_CURRENCY)
                 .paymentMethod(request.getPaymentMethod())
@@ -86,43 +89,59 @@ public class PaymentServiceImpl implements PaymentService {
                 .expiredAt(expiredAt)
                 .createdAt(now)
                 .updatedAt(now)
+                .bookingSyncPending(false)
+                .bookingSyncedAt(null)
                 .build();
 
         Payment savedPayment = paymentRepository.save(payment);
 
-        String logNote =
-                request.getPaymentMethod() == PaymentMethod.SEPAY
-                        ? "Khởi tạo yêu cầu thanh toán qua SePay"
-                        : "Khởi tạo thanh toán tiền mặt, chờ thu tiền";
+        String note = request.getPaymentMethod() == PaymentMethod.SEPAY
+                ? "Tạo thanh toán SePay Test Mode"
+                : "Tạo thanh toán tiền mặt, chờ thu tiền";
 
-        PaymentStatusLog paymentStatusLog =
-                PaymentStatusLog.builder()
-                        .payment(savedPayment)
-                        .oldStatus(null)
-                        .newStatus(PaymentStatus.PENDING)
-                        .changedBy("SYSTEM")
-                        .note(logNote)
-                        .build();
+        PaymentStatusLog statusLog = PaymentStatusLog.builder()
+                .payment(savedPayment)
+                .oldStatus(null)
+                .newStatus(PaymentStatus.PENDING)
+                .changedBy("SYSTEM")
+                .note(note)
+                .build();
 
-        paymentStatusLogRepository.save(paymentStatusLog);
+        paymentStatusLogRepository.save(statusLog);
+        if (savedPayment.getPaymentMethod() == PaymentMethod.SEPAY) {
+
+                paymentNotificationOutboxService.enqueuePaymentEvent(
+                        savedPayment,
+                        "PAYMENT_PENDING"
+                );
+                }
+
+        log.info(
+                "Created payment: paymentId={}, bookingId={}, method={}",
+                savedPayment.getPaymentId(),
+                savedPayment.getBookingId(),
+                savedPayment.getPaymentMethod()
+        );
 
         return toCreatePaymentResponse(savedPayment);
     }
 
+    // =====================================================
+    // GET PAYMENT DETAIL
+    // =====================================================
+
     @Override
     @Transactional(readOnly = true)
     public PaymentDetailResponseDTO getPaymentByBookingId(
-                Long bookingId
+            Long bookingId
     ) {
 
         Payment payment = paymentRepository
                 .findByBookingId(bookingId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Không tìm thấy Payment cho bookingId: "
-                                        + bookingId
-                        )
-                );
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy Payment cho bookingId: "
+                                + bookingId
+                ));
 
         return PaymentDetailResponseDTO.builder()
                 .paymentId(payment.getPaymentId())
@@ -135,30 +154,54 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
     }
 
+    // =====================================================
+    // GET SEPAY TEST QR
+    // =====================================================
+
     @Override
     @Transactional(readOnly = true)
     public PaymentQrResponseDTO getPaymentQrByBookingId(
-                Long bookingId
+            Long bookingId
     ) {
 
         Payment payment = paymentRepository
                 .findByBookingId(bookingId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Không tìm thấy Payment cho bookingId: "
-                                        + bookingId
-                        )
-                );
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy Payment của bookingId: "
+                                + bookingId
+                ));
 
         if (payment.getPaymentMethod() != PaymentMethod.SEPAY) {
-                throw new IllegalArgumentException(
-                        "Payment này không sử dụng phương thức SePay"
-                );
+            throw new IllegalArgumentException(
+                    "Payment này không sử dụng phương thức SePay"
+            );
         }
 
-        String transferContent = "SEVQR " + payment.getPaymentCode();
+        requireTestMode();
 
-        String qrUrl = buildVietQrUrl(
+        validateTestBankConfiguration();
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Payment không còn ở trạng thái chờ thanh toán: "
+                            + payment.getStatus()
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        if (payment.getExpiredAt() == null
+                || !now.isBefore(payment.getExpiredAt())) {
+            throw new IllegalStateException(
+                    "Payment đã hết thời gian thanh toán"
+            );
+        }
+
+        String transferContent =
+                "SEVQR " + payment.getPaymentCode();
+
+        // QR chỉ chứa thông tin tài khoản Test Mode.
+        String qrUrl = buildTestVietQrUrl(
                 payment.getAmount().toPlainString(),
                 transferContent
         );
@@ -167,12 +210,8 @@ public class PaymentServiceImpl implements PaymentService {
                 .paymentId(payment.getPaymentId())
                 .bookingId(payment.getBookingId())
                 .bankCode(paymentProperties.getCode())
-                .accountNumber(
-                        paymentProperties.getAccountNumber()
-                )
-                .accountName(
-                        paymentProperties.getAccountName()
-                )
+                .accountNumber(paymentProperties.getAccountNumber())
+                .accountName(paymentProperties.getAccountName())
                 .amount(payment.getAmount())
                 .transferContent(transferContent)
                 .qrUrl(qrUrl)
@@ -180,269 +219,272 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
     }
 
-    @Override
-    @Transactional
-    public PaymentQrResponseDTO repay(Long bookingId) {
-        Payment payment = paymentRepository
-                .findByBookingId(bookingId)
-                .orElseThrow(() ->
-                        new IllegalArgumentException(
-                                "Không tìm thấy Payment của bookingId: "
-                                        + bookingId
-                        )
-                );
+    // =====================================================
+    // REPAY - DISABLED
+    // =====================================================
 
-        if (payment.getPaymentMethod() != PaymentMethod.SEPAY) {
-                throw new IllegalArgumentException(
-                        "Chỉ hỗ trợ thanh toán lại cho SePay"
-                );
+        @Override
+        public PaymentQrResponseDTO repay(Long bookingId) {
+
+        throw new IllegalStateException(
+                "Không hỗ trợ thanh toán lại. "
+                        + "Nếu thanh toán SePay đã hết hạn, "
+                        + "vui lòng tạo đơn dịch vụ mới."
+        );
         }
 
-        if (payment.getStatus() != PaymentStatus.EXPIRED) {
-                throw new IllegalArgumentException(
-                        "Chỉ Payment đã hết hạn mới được thanh toán lại"
-                );
-        }
+    // =====================================================
+    // EXPIRE PAYMENT
+    // =====================================================
+        @Override
+        @Transactional
+        public void expirePayment(Payment payment) {
 
-        LocalDateTime now = LocalDateTime.now();
+        // =====================================================
+        // 1. VALIDATE
+        // =====================================================
 
-        payment.setPaymentCode(
-                generateUniquePaymentCode()
-        );
-
-        payment.setStatus(
-                PaymentStatus.PENDING
-        );
-
-        payment.setExpiredAt(
-                now.plusMinutes(
-                        PAYMENT_EXPIRATION_MINUTES
-                )
-        );
-
-        payment.setUpdatedAt(now);
-
-        payment.setPaidAt(null);
-
-        payment.setBankTransactionId(null);
-
-        Payment savedPayment =
-                paymentRepository.save(payment);
-
-        PaymentStatusLog paymentStatusLog =
-                PaymentStatusLog.builder()
-                        .payment(savedPayment)
-                        .oldStatus(PaymentStatus.EXPIRED)
-                        .newStatus(PaymentStatus.PENDING)
-                        .changedBy("CUSTOMER")
-                        .note("Khách hàng yêu cầu thanh toán lại.")
-                        .build();
-
-        paymentStatusLogRepository.save(paymentStatusLog);
-
-        try {
-                bookingClient.updatePaymentStatus(
-                        savedPayment.getBookingId(),
-                        new UpdateBookingPaymentStatusRequestDTO(
-                                "PENDING_PAYMENT"
-                        )
-                );
-        } catch (Exception e) {
-                System.err.println(
-                        "Không thể đồng bộ trạng thái PENDING_PAYMENT sang Booking Service: "
-                                + e.getMessage()
-                );
-        }
-
-        String transferContent =
-                "SEVQR " + savedPayment.getPaymentCode();
-
-        String qrUrl = buildVietQrUrl(
-                savedPayment.getAmount().toPlainString(),
-                transferContent
-        );
-
-        return PaymentQrResponseDTO.builder()
-                .paymentId(savedPayment.getPaymentId())
-                .bookingId(savedPayment.getBookingId())
-                .bankCode(paymentProperties.getCode())
-                .accountNumber(
-                        paymentProperties.getAccountNumber()
-                )
-                .accountName(
-                        paymentProperties.getAccountName()
-                )
-                .amount(savedPayment.getAmount())
-                .transferContent(transferContent)
-                .qrUrl(qrUrl)
-                .expiredAt(savedPayment.getExpiredAt())
-                .build();
-    }
-
-    @Override
-    @Transactional
-    public void expirePayment(Payment payment) {
         if (payment == null || payment.getPaymentId() == null) {
                 throw new IllegalArgumentException(
                         "Payment cần hết hạn không hợp lệ"
                 );
         }
+
+        // =====================================================
+        // 2. LOCK PAYMENT
+        // =====================================================
+
         Payment latestPayment = paymentRepository
-                .findById(payment.getPaymentId())
+                .findByIdForUpdate(payment.getPaymentId())
                 .orElseThrow(() ->
                         new IllegalArgumentException(
-                                "Không tìm thấy Payment với paymentId: "
+                                "Không tìm thấy Payment: "
                                         + payment.getPaymentId()
                         )
                 );
-        /*
-        * Scheduler có thể đã lấy Payment lúc còn PENDING,
-        * nhưng trong lúc xử lý webhook có thể đã cập nhật PAID.
-        * Vì vậy phải kiểm tra lại trạng thái mới nhất.
-        */
+
+        // =====================================================
+        // 3. CHECK STATUS AND METHOD
+        // =====================================================
+
         if (latestPayment.getStatus() != PaymentStatus.PENDING) {
                 return;
         }
 
-        /*
-        * Chỉ thanh toán SePay mới có thời hạn thanh toán.
-        * CASH tuyệt đối không được Scheduler chuyển sang EXPIRED.
-        */
         if (latestPayment.getPaymentMethod() != PaymentMethod.SEPAY) {
                 return;
         }
 
         LocalDateTime now = LocalDateTime.now();
 
-        /*
-        * Không cho hết hạn sớm nếu phương thức được gọi từ nơi khác
-        * hoặc dữ liệu Scheduler chưa đúng.
-        */
+        // =====================================================
+        // 4. CHECK DEADLINE
+        // =====================================================
+
         if (latestPayment.getExpiredAt() == null
                 || latestPayment.getExpiredAt().isAfter(now)) {
                 return;
         }
+
+        // =====================================================
+        // 5. EXPIRE PAYMENT
+        // =====================================================
 
         PaymentStatus oldStatus = latestPayment.getStatus();
 
         latestPayment.setStatus(PaymentStatus.EXPIRED);
         latestPayment.setUpdatedAt(now);
 
+        // BOOKING cần được đồng bộ.
+        // Trạng thái này được commit cùng Payment.
+        latestPayment.setBookingSyncPending(true);
+        latestPayment.setBookingSyncedAt(null);
+
         Payment savedPayment =
                 paymentRepository.save(latestPayment);
 
-        PaymentStatusLog paymentStatusLog =
+        // =====================================================
+        // 6. PAYMENT STATUS LOG
+        // =====================================================
+
+        PaymentStatusLog statusLog =
                 PaymentStatusLog.builder()
                         .payment(savedPayment)
                         .oldStatus(oldStatus)
                         .newStatus(PaymentStatus.EXPIRED)
                         .changedBy("SYSTEM")
                         .note(
-                                "Payment SePay tự động hết hạn do quá thời gian thanh toán."
+                                "Thanh toán SePay hết hạn sau 15 phút. "
+                                        + "Booking sẽ được tự động hủy."
                         )
                         .build();
 
-        paymentStatusLogRepository.save(paymentStatusLog);
-    
-        try {
-                bookingClient.updatePaymentStatus(
-                        savedPayment.getBookingId(),
-                        new UpdateBookingPaymentStatusRequestDTO(
-                                PaymentStatus.EXPIRED.name()
-                        )
-                );
-                } catch (Exception e) {
-                System.err.println(
-                        "Không thể đồng bộ trạng thái EXPIRED sang Booking Service: "
-                                + e.getMessage()
-                );
+        paymentStatusLogRepository.save(statusLog);
+        paymentNotificationOutboxService.enqueuePaymentEvent(
+                savedPayment,
+                "PAYMENT_EXPIRED"
+        );
+
+        // =====================================================
+        // 7. LOG
+        // =====================================================
+
+        log.info(
+                "Payment expired and queued for Booking sync: "
+                        + "paymentId={}, bookingId={}",
+                savedPayment.getPaymentId(),
+                savedPayment.getBookingId()
+        );
+
+        // Không gọi BookingClient tại đây.
+        // Scheduler sẽ xử lý sau khi transaction commit.
         }
-    }
+
+    // =====================================================
+    // VALIDATE CREATE REQUEST
+    // =====================================================
 
     private void validateCreatePaymentRequest(
-                CreatePaymentRequestDTO request
+            CreatePaymentRequestDTO request
     ) {
+
         if (request == null) {
-                throw new IllegalArgumentException(
-                        "Thông tin thanh toán không được để trống"
-                );
+            throw new IllegalArgumentException(
+                    "Thông tin thanh toán không được để trống"
+            );
         }
 
         if (request.getBookingId() == null) {
-                throw new IllegalArgumentException(
-                        "bookingId không được để trống"
-                );
+            throw new IllegalArgumentException(
+                    "bookingId không được để trống"
+            );
         }
 
         if (request.getCustomerId() == null) {
-                throw new IllegalArgumentException(
-                        "customerId không được để trống"
-                );
+            throw new IllegalArgumentException(
+                    "customerId không được để trống"
+            );
         }
 
         if (request.getProviderId() == null) {
-                throw new IllegalArgumentException(
-                        "providerId không được để trống"
-                );
+            throw new IllegalArgumentException(
+                    "providerId không được để trống"
+            );
         }
 
         if (request.getAmount() == null
                 || request.getAmount().signum() <= 0) {
-                throw new IllegalArgumentException(
-                        "Số tiền thanh toán phải lớn hơn 0"
-                );
+            throw new IllegalArgumentException(
+                    "Số tiền thanh toán phải lớn hơn 0"
+            );
         }
 
         if (request.getPaymentMethod() == null) {
-                throw new IllegalArgumentException(
-                        "Phương thức thanh toán không được để trống"
-                );
+            throw new IllegalArgumentException(
+                    "Phương thức thanh toán không được để trống"
+            );
         }
 
         if (request.getPaymentMethod() != PaymentMethod.SEPAY
                 && request.getPaymentMethod() != PaymentMethod.CASH) {
-                throw new IllegalArgumentException(
-                        "Phương thức thanh toán không được hỗ trợ"
-                );
+            throw new IllegalArgumentException(
+                    "Phương thức thanh toán không được hỗ trợ"
+            );
+        }
+
+        if (request.getPaymentMethod() == PaymentMethod.SEPAY) {
+            requireTestMode();
+            validateTestBankConfiguration();
         }
     }
 
+    // =====================================================
+    // VALIDATE EXISTING PAYMENT
+    // =====================================================
+
     private void validateExistingPayment(
-                Payment existingPayment,
-                CreatePaymentRequestDTO request
-        ) {
+            Payment existingPayment,
+            CreatePaymentRequestDTO request
+    ) {
+
         if (!existingPayment.getCustomerId()
                 .equals(request.getCustomerId())) {
-                throw new IllegalArgumentException(
-                        "Booking đã có Payment nhưng customerId không khớp"
-                );
+            throw new IllegalArgumentException(
+                    "Payment đã tồn tại nhưng customerId không khớp"
+            );
         }
 
         if (!existingPayment.getProviderId()
                 .equals(request.getProviderId())) {
-                throw new IllegalArgumentException(
-                        "Booking đã có Payment nhưng providerId không khớp"
-                );
+            throw new IllegalArgumentException(
+                    "Payment đã tồn tại nhưng providerId không khớp"
+            );
         }
 
         if (existingPayment.getAmount()
                 .compareTo(request.getAmount()) != 0) {
-                throw new IllegalArgumentException(
-                        "Booking đã có Payment nhưng số tiền không khớp"
-                );
+            throw new IllegalArgumentException(
+                    "Payment đã tồn tại nhưng số tiền không khớp"
+            );
         }
 
         if (existingPayment.getPaymentMethod()
                 != request.getPaymentMethod()) {
-                throw new IllegalArgumentException(
-                        "Booking đã có Payment nhưng phương thức thanh toán không khớp"
-                );
+            throw new IllegalArgumentException(
+                    "Payment đã tồn tại nhưng phương thức không khớp"
+            );
         }
-   }
+    }
+
+    // =====================================================
+    // TEST MODE GUARDS
+    // =====================================================
+
+    private void requireTestMode() {
+
+        if (!testMode) {
+            throw new IllegalStateException(
+                    "Thanh toán thật đã bị vô hiệu hóa. "
+                            + "Ocean chỉ cho phép SePay Test Mode."
+            );
+        }
+    }
+
+    private void validateTestBankConfiguration() {
+
+        String bankCode = paymentProperties.getCode();
+        String accountNumber = paymentProperties.getAccountNumber();
+        String accountName = paymentProperties.getAccountName();
+
+        if (isBlank(bankCode)
+                || isBlank(accountNumber)
+                || isBlank(accountName)) {
+
+            throw new IllegalStateException(
+                    "Chưa cấu hình đầy đủ tài khoản ngân hàng "
+                            + "SePay Test Mode trong .env"
+            );
+        }
+
+        if (!accountNumber.matches("[0-9]{6,20}")) {
+            throw new IllegalStateException(
+                    "Số tài khoản SePay Test Mode không hợp lệ"
+            );
+        }
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    // =====================================================
+    // RESPONSE
+    // =====================================================
 
     private CreatePaymentResponseDTO toCreatePaymentResponse(
-                Payment payment
-        ) {
+            Payment payment
+    ) {
+
         return CreatePaymentResponseDTO.builder()
                 .paymentId(payment.getPaymentId())
                 .paymentCode(payment.getPaymentCode())
@@ -451,17 +493,19 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
     }
 
+    // =====================================================
+    // GENERATE PAYMENT CODE
+    // =====================================================
+
     private String generateUniquePaymentCode() {
+
         for (int attempt = 0;
              attempt < MAX_CODE_GENERATION_ATTEMPTS;
              attempt++) {
 
-            String paymentCode =
-                    paymentCodeGenerator.generate();
+            String paymentCode = paymentCodeGenerator.generate();
 
-            if (!paymentRepository.existsByPaymentCode(
-                    paymentCode
-            )) {
+            if (!paymentRepository.existsByPaymentCode(paymentCode)) {
                 return paymentCode;
             }
         }
@@ -471,10 +515,17 @@ public class PaymentServiceImpl implements PaymentService {
         );
     }
 
-    private String buildVietQrUrl(
-                String amount,
-                String transferContent
+    // =====================================================
+    // BUILD TEST MODE QR URL
+    // =====================================================
+
+    private String buildTestVietQrUrl(
+            String amount,
+            String transferContent
     ) {
+
+        requireTestMode();
+        validateTestBankConfiguration();
 
         String bankCode = encodeUrlValue(
                 paymentProperties.getCode()
@@ -490,9 +541,8 @@ public class PaymentServiceImpl implements PaymentService {
 
         String encodedAmount = encodeUrlValue(amount);
 
-        String encodedTransferContent = encodeUrlValue(
-                transferContent
-        );
+        String encodedTransferContent =
+                encodeUrlValue(transferContent);
 
         return "https://img.vietqr.io/image/"
                 + bankCode
@@ -507,9 +557,8 @@ public class PaymentServiceImpl implements PaymentService {
                 + accountName;
     }
 
-    private String encodeUrlValue(
-                String value
-    ) {
+    private String encodeUrlValue(String value) {
+
         return URLEncoder.encode(
                 value,
                 StandardCharsets.UTF_8

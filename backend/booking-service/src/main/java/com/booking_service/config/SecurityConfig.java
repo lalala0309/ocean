@@ -1,3 +1,4 @@
+
 package com.booking_service.config;
 
 import org.springframework.context.annotation.Bean;
@@ -30,82 +31,127 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http
-    ) throws Exception {
+            HttpSecurity http) throws Exception {
 
         http
+                // =====================================================
+                // 1. CSRF
+                // =====================================================
                 .csrf(csrf -> csrf.disable())
 
-                // CORS đã xử lý tại Gateway
+                // CORS được xử lý tại API Gateway
                 .cors(cors -> cors.disable())
 
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(
-                                SessionCreationPolicy.STATELESS
-                        )
-                )
+                // =====================================================
+                // 2. SESSION
+                // =====================================================
+                .sessionManagement(session -> session.sessionCreationPolicy(
+                        SessionCreationPolicy.STATELESS))
 
+                // =====================================================
+                // 3. PHÂN QUYỀN API
+                // =====================================================
                 .authorizeHttpRequests(auth -> auth
 
-                        // Cho phép preflight
+                        // Cho phép preflight request
                         .requestMatchers(
                                 HttpMethod.OPTIONS,
-                                "/**"
-                        ).permitAll()
+                                "/**")
+                        .permitAll()
 
+                        // =================================================
+                        // API NỘI BỘ
+                        // Giữ nguyên cấu hình hiện tại
+                        // =================================================
+                        .requestMatchers(
+                                "/api/bookings/internal/**")
+                        .permitAll()
+
+                        .requestMatchers(
+                                "/internal/bookings/**")
+                        .permitAll()
+
+                        // =================================================
+                        // CALL SERVICE
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/bookings/*/call-access"
-                        ).authenticated()
-
-                        // API nội bộ giữa các service
-                        .requestMatchers(
-                                "/api/bookings/internal/**"
-                        ).permitAll()
-
-                                /*
-                        * Call Service gọi endpoint này bằng JWT của user.
-                        */
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/bookings/*/call-access"
-                        ).authenticated()
-
-                        // Thống kê công việc Staff - bắt buộc đăng nhập
+                                "/api/bookings/*/call-access")
+                        .authenticated()
+                        // =================================================
+                        // THỐNG KÊ CÔNG VIỆC STAFF
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/bookings/staff/me/statistics",
-                                "/api/bookings/staff/me/statistics/**"
-                        ).authenticated()
+                                "/api/bookings/staff/me/statistics/**")
+                        .authenticated()
 
-                        // API đọc booking tạm giữ như hiện tại
+                        // =================================================
+                        // API ĐỌC BOOKING
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/bookings/**"
-                        ).permitAll()
+                                "/api/bookings/**")
+                        .permitAll()
 
-                        // Báo đến bắt buộc JWT
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/bookings/**")
+                        .permitAll()
+
+                        // =================================================
+                        // NHÂN VIÊN XÁC NHẬN ĐẾN NƠI
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/bookings/*/confirm-arrival"
-                        ).authenticated()
+                                "/api/bookings/*/confirm-arrival")
+                        .authenticated()
 
-                        // Khách tự hủy trong thời gian chờ bắt buộc có JWT
+                        // =================================================
+                        // KHÁCH HỦY ĐƠN INSTANT
+                        //
+                        // PENDING -> CANCELLED
+                        // CONFIRMED -> CANCELLED
+                        // ON_THE_WAY -> CANCELLED (-5 điểm)
+                        //
+                        // Chỉ tài khoản đã đăng nhập được gọi API.
+                        // BookingService kiểm tra đúng customerId.
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/bookings/*/arrival/customer-cancel"
-                        ).authenticated()
-                        .requestMatchers(
-                                "/internal/bookings/**"
-                        ).permitAll()
-                        // Các API khác tạm giữ để không phá frontend cũ
-                        .anyRequest().permitAll()
-                )
+                                "/api/bookings/*/cancel")
+                        .authenticated()
 
+                        // =================================================
+                        // ENDPOINT HỦY SAU KHI ĐẾN - KHÔNG CÒN HỖ TRỢ
+                        //
+                        // Giữ xác thực JWT để endpoint cũ không
+                        // thể bị truy cập ẩn danh.
+                        //
+                        // Controller/Service phải luôn trả 409.
+                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/bookings/*/arrival/customer-cancel")
+                        .authenticated()
+                        .requestMatchers(
+                                "/api/bookings/internal/refund-verification/**")
+                        .permitAll()
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/bookings")
+                        .authenticated()
+
+                        .anyRequest().permitAll())
+
+                // =====================================================
+                // 4. JWT FILTER
+                // =====================================================
                 .addFilterBefore(
                         jwtAuthenticationFilter(),
-                        UsernamePasswordAuthenticationFilter.class
-                );
+                        UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

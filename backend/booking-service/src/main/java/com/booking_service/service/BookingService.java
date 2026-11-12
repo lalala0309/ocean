@@ -23,6 +23,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.booking_service.client.AuthReputationClient;
+import com.booking_service.client.BookingPackagePricingClient;
 import com.booking_service.client.ComplaintClient;
 import com.booking_service.client.MapClient;
 import com.booking_service.client.PaymentServiceClient;
@@ -33,6 +34,7 @@ import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingRecommendationDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
+import com.booking_service.dto.BookingStatusHistoryDTO;
 import com.booking_service.dto.ComplaintBookingResponse;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.EmployeeAssignmentStatusDTO;
@@ -45,90 +47,111 @@ import com.booking_service.dto.payment.CreatePaymentRequestDTO;
 import com.booking_service.dto.payment.PaymentDetailResponseDTO;
 import com.booking_service.dto.payment.PaymentQrResponseDTO;
 import com.booking_service.dto.reputation.CustomerReputationResponseDTO;
-import com.booking_service.dto.BookingStatusHistoryDTO;
+import com.booking_service.dto.travel.BookingPackagePriceDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingArrival;
 import com.booking_service.entity.BookingAssignment;
+import com.booking_service.entity.BookingCancellation;
 import com.booking_service.entity.BookingProofImage;
 import com.booking_service.entity.BookingStatus;
+import com.booking_service.entity.BookingStatusLog;
 import com.booking_service.entity.BookingType;
 import com.booking_service.entity.PaymentStatus;
 import com.booking_service.entity.ReputationAction;
-import com.booking_service.entity.BookingStatusLog;
 import com.booking_service.repository.BookingArrivalRepository;
 import com.booking_service.repository.BookingAssignmentRepository;
+import com.booking_service.repository.BookingCancellationRepository;
 import com.booking_service.repository.BookingProofImageRepository;
 import com.booking_service.repository.BookingRepository;
-import com.booking_service.repository.ProviderScheduleLockRepository;
 import com.booking_service.repository.BookingStatusLogRepository;
+import com.booking_service.repository.ProviderScheduleLockRepository;
 
 import lombok.RequiredArgsConstructor;
-
 
 @Service
 @RequiredArgsConstructor
 public class BookingService {
 
+    /** Thư mục lưu ảnh hoàn thành dịch vụ theo cấu hình. */
+
     @Value("${app.upload.completion-dir:uploads/bookings/completions}")
     private String completionUploadDir;
+
+    /** Thư mục lưu ảnh bằng chứng hoặc nghiệm thu booking. */
 
     @Value("${app.upload.proof-dir:uploads/booking-proofs}")
     private String proofUploadDir;
 
+    /** Thư mục lưu ảnh booking đã hoàn thành. */
+
     @Value("${app.upload.completed-dir:uploads/booking-completions}")
     private String completedUploadDir;
 
-
+    /** Truy vấn và lưu dữ liệu Booking trong cơ sở dữ liệu. */
     private final BookingRepository bookingRepository;
+    /** Lưu và truy vấn lịch sử chuyển trạng thái Booking. */
     private final BookingStatusLogRepository bookingStatusLogRepository;
+    /** Tạo tọa độ POINT từ vị trí khách hàng. */
     private final GeometryFactory geometryFactory;
+    /** Lấy giá và thời lượng gói từ Service Service, không tin giá frontend. */
+    private final BookingPackagePricingClient bookingPackagePricingClient;
 
-    private final BookingAssignmentRepository
-            bookingAssignmentRepository;
+    /** Repository quản lý nhân viên được phân công cho Booking. */
+    private final BookingAssignmentRepository bookingAssignmentRepository;
 
-    private final ProviderScheduleLockRepository
-            providerScheduleLockRepository;
+    /** Repository khóa lịch theo Provider để chống xử lý đồng thời. */
+    private final ProviderScheduleLockRepository providerScheduleLockRepository;
 
-    private final BookingProofImageRepository
-            bookingProofImageRepository;
+    /** Repository lưu ảnh bằng chứng thực hiện Booking. */
+    private final BookingProofImageRepository bookingProofImageRepository;
 
-    private final BookingArrivalRepository
-            bookingArrivalRepository;
+    /** Repository lưu thông tin đến nơi và xác minh người thực hiện. */
+    private final BookingArrivalRepository bookingArrivalRepository;
 
-
+    /** Gọi Provider Service để lấy hồ sơ và khả dụng lịch. */
     private final ProviderClient providerClient;
 
+    /** Gọi Service Service để lấy thông tin dịch vụ. */
     private final ServiceClient serviceClient;
 
+    /** Gọi Complaint Service để tra cứu thông tin khiếu nại. */
     private final ComplaintClient complaintClient;
 
-    private final RecommendationClient
-            recommendationClient;
+    /** Client gửi dữ liệu cho Recommendation Service. */
+    private final RecommendationClient recommendationClient;
 
-    private final AuthReputationClient
-            authReputationClient;
+    /** Client Auth Service xử lý điểm uy tín khách hàng. */
+    private final AuthReputationClient authReputationClient;
 
-    private final PaymentServiceClient
-            paymentServiceClient;
+    /** Client Payment Service xử lý thanh toán Booking. */
+    private final PaymentServiceClient paymentServiceClient;
 
+    /** Gọi Map Service để xác minh vị trí phục vụ. */
     private final MapClient mapClient;
 
-    private final BookingTermsService
-            bookingTermsService;
+    /** Service kiểm tra điều khoản và phiên bản được chấp nhận. */
+    private final BookingTermsService bookingTermsService;
+    /** Repository lưu thông tin hủy đơn và kiểm tra hủy lặp. */
+    private final BookingCancellationRepository bookingCancellationRepository;
 
+    /** Khóa xác thực giao tiếp nội bộ giữa các microservice. */
 
+    @Value("${internal.service-key}")
+    private String internalServiceKey;
+
+    /** Service ghi yêu cầu hoàn tiền vào outbox. */
+    private final BookingRefundOutboxService bookingRefundOutboxService;
     /*
      * =========================================================
      * NOTIFICATION OUTBOX
      * =========================================================
      */
 
-    private final BookingNotificationTransactionService
-            bookingNotificationTransactionService;
+    /** Service đồng bộ giao dịch Booking với sự kiện thông báo. */
+    private final BookingNotificationTransactionService bookingNotificationTransactionService;
 
-    private final BookingNotificationOutboxService
-            bookingNotificationOutboxService;
-
+    /** Service tạo sự kiện gửi thông báo bất đồng bộ. */
+    private final BookingNotificationOutboxService bookingNotificationOutboxService;
 
     // =========================================================
     // KHÁCH HÀNG TẠO BOOKING
@@ -146,9 +169,12 @@ public class BookingService {
      * - Backend lưu POINT SRID 4326 và địa chỉ.
      */
     @Transactional
+    /**
+     * Tạo booking sau khi kiểm tra điều khoản, uy tín, giá gói, lịch và địa chỉ;
+     * ghi lịch sử, thông báo và yêu cầu thanh toán.
+     */
     public Booking createBooking(
-            CreateBookingRequestDTO request
-    ) {
+            CreateBookingRequestDTO request) {
 
         // =========================================
         // 1. KIỂM TRA REQUEST
@@ -158,10 +184,8 @@ public class BookingService {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Dữ liệu đặt dịch vụ không được để trống."
-            );
+                    "Dữ liệu đặt dịch vụ không được để trống.");
         }
-
 
         // =========================================
         // KIỂM TRA ĐỒNG Ý ĐIỀU KHOẢN
@@ -169,186 +193,166 @@ public class BookingService {
 
         bookingTermsService.validateAcceptance(
                 request.getTermsAccepted(),
-                request.getTermsVersion()
-        );
-
+                request.getTermsVersion());
 
         // =========================================
         // 2. KIỂM TRA ĐIỂM UY TÍN
         // =========================================
 
-        CustomerReputationResponseDTO reputation =
-                getCustomerReputationOrThrow(
-                        request.getCustomerId()
-                );
+        CustomerReputationResponseDTO reputation = getCustomerReputationOrThrow(
+                request.getCustomerId());
 
-
-        if (
-                Boolean.TRUE.equals(
-                        reputation.getBookingBlocked()
-                )
-        ) {
+        if (Boolean.TRUE.equals(
+                reputation.getBookingBlocked())) {
 
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
                     "Tài khoản đang bị tạm khóa tạo đơn đến "
-                            + reputation.getBookingBlockedUntil()
-            );
+                            + reputation.getBookingBlockedUntil());
         }
 
-
-        boolean isCash =
-                request.getPaymentMethod() != null
+        boolean isCash = request.getPaymentMethod() != null
                 &&
                 "CASH".equalsIgnoreCase(
                         request.getPaymentMethod()
-                                .trim()
-                );
+                                .trim());
 
-
-        if (
-                isCash
+        if (isCash
                 &&
                 !Boolean.TRUE.equals(
-                        reputation.getCodAllowed()
-                )
-        ) {
+                        reputation.getCodAllowed())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Điểm uy tín hiện tại là "
                             + reputation.getReputationScore()
                             + ". Bạn cần ít nhất 70 điểm "
-                            + "để sử dụng thanh toán khi hoàn thành."
-            );
+                            + "để sử dụng thanh toán khi hoàn thành.");
         }
 
+        // =========================================
+        // LẤY GIÁ GÓI TỪ SERVICE-SERVICE
+        // KHÔNG TÍNH PHÍ DI CHUYỂN
+        // =========================================
+
+        if (request.getProviderId() == null
+                || request.getServiceId() == null
+                || request.getPackageId() == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Thiếu thông tin nhà cung cấp, dịch vụ hoặc gói.");
+        }
+
+        BookingPackagePriceDTO price = bookingPackagePricingClient.getPrice(
+                request.getPackageId(),
+                internalServiceKey);
+
+        if (price == null
+                || !request.getProviderId().equals(price.providerId())
+                || !request.getServiceId().equals(price.serviceId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Gói dịch vụ không thuộc nhà cung cấp hoặc dịch vụ đã chọn.");
+        }
+
+        if (price.finalPrice() == null
+                || price.finalPrice().signum() < 0
+                || price.durationMinutes() == null
+                || price.durationMinutes() <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Giá hoặc thời lượng gói dịch vụ không hợp lệ.");
+        }
+
+        // Tổng thanh toán chỉ gồm giá dịch vụ sau giảm.
+        // Backend không tin giá frontend gửi lên.
+
+        if (request.getTotalPrice() == null
+                || request.getTotalPrice()
+                        .compareTo(price.finalPrice()) != 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Giá dịch vụ đã thay đổi. "
+                            + "Vui lòng cập nhật lại thông tin gói trước khi đặt.");
+        }
 
         // Loại đặt dịch vụ: INSTANT hoặc SCHEDULED
-        BookingType bookingType =
-                request.getBookingType()
-                        != null
+        BookingType bookingType = request.getBookingType() != null
 
-                        ? request.getBookingType()
+                ? request.getBookingType()
 
-                        : BookingType.INSTANT;
+                : BookingType.INSTANT;
 
+        if (bookingType == BookingType.SCHEDULED) {
 
-        if (
-                bookingType
-                == BookingType.SCHEDULED
-        ) {
-
-            if (
-                    request.getScheduledTime()
-                    == null
-                    ||
-                    request.getDurationMinutes()
-                    == null
-                    ||
-                    request.getDurationMinutes()
-                    <= 0
-            ) {
+            if (request.getScheduledTime() == null
+                    || price.durationMinutes() == null
+                    || price.durationMinutes() <= 0) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Thời gian đặt lịch không hợp lệ"
-                );
+                        "Thời gian đặt lịch không hợp lệ");
             }
 
-
-            if (
-                    !request.getScheduledTime()
-                            .isAfter(
-                                    LocalDateTime.now()
-                            )
-            ) {
+            if (!request.getScheduledTime()
+                    .isAfter(
+                            LocalDateTime.now())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Thời gian đặt lịch phải ở tương lai"
-                );
+                        "Thời gian đặt lịch phải ở tương lai");
             }
 
-
-            ProviderProfileResponseDTO provider =
-                    providerClient.getProvider(
-                            request.getProviderId()
-                    );
-
+            ProviderProfileResponseDTO provider = providerClient.getProvider(
+                    request.getProviderId());
 
             if (provider == null) {
 
                 throw new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "Không tìm thấy nhà cung cấp"
-                );
+                        "Không tìm thấy nhà cung cấp");
             }
 
-
-            if (
-                    !"ACTIVE".equalsIgnoreCase(
-                            provider.getStatus()
-                    )
-            ) {
+            if (!"ACTIVE".equalsIgnoreCase(
+                    provider.getStatus())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Nhà cung cấp không hoạt động"
-                );
+                        "Nhà cung cấp không hoạt động");
             }
-
 
             /*
              * Tạm đóng cửa chỉ chặn đặt ngay;
              * đặt lịch tương lai vẫn được phép.
              */
-            if (
-                    "ORGANIZATION"
-                            .equalsIgnoreCase(
-                                    provider.getProviderType()
-                            )
-            ) {
+            if ("ORGANIZATION"
+                    .equalsIgnoreCase(
+                            provider.getProviderType())) {
 
-                Boolean available =
-                        providerClient
-                                .checkScheduledAvailability(
+                Boolean available = providerClient.checkScheduledAvailability(
+                        provider.getUserId(),
+                        request.getScheduledTime().toString(),
+                        price.durationMinutes());
 
-                                        provider.getUserId(),
-
-                                        request
-                                                .getScheduledTime()
-                                                .toString(),
-
-                                        request
-                                                .getDurationMinutes()
-                                );
-
-
-                if (
-                        !Boolean.TRUE.equals(
-                                available
-                        )
-                ) {
+                if (!Boolean.TRUE.equals(
+                        available)) {
 
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
-                            "Thời gian đặt lịch nằm ngoài lịch hoạt động của nhà cung cấp"
-                    );
+                            "Thời gian đặt lịch nằm ngoài lịch hoạt động của nhà cung cấp");
                 }
             }
         }
 
+        Double latitude = request.getLatitude();
 
-        Double latitude =
-                request.getLatitude();
+        Double longitude = request.getLongitude();
 
-        Double longitude =
-                request.getLongitude();
-
-
-        if (
-                latitude == null
+        if (latitude == null
                 ||
                 longitude == null
                 ||
@@ -362,300 +366,293 @@ public class BookingService {
                 ||
                 longitude < -180
                 ||
-                longitude > 180
-        ) {
+                longitude > 180) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Tọa độ địa chỉ thực hiện không hợp lệ."
-            );
+                    "Tọa độ địa chỉ thực hiện không hợp lệ.");
         }
 
+        String serviceAddress = request.getServiceAddress() == null
 
-        String serviceAddress =
-                request.getServiceAddress()
-                        == null
+                ? ""
 
-                        ? ""
+                : request
+                        .getServiceAddress()
+                        .trim();
 
-                        : request
-                                .getServiceAddress()
-                                .trim();
+        String addressNote = request.getAddressNote() == null
 
+                ? null
 
-        String addressNote =
-                request.getAddressNote()
-                        == null
+                : request
+                        .getAddressNote()
+                        .trim();
 
-                        ? null
-
-                        : request
-                                .getAddressNote()
-                                .trim();
-
-
-        if (
-                serviceAddress.isBlank()
+        if (serviceAddress.isBlank()
                 ||
-                serviceAddress.length()
-                > 500
-        ) {
+                serviceAddress.length() > 500) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Địa chỉ thực hiện phải có từ 1 đến 500 ký tự."
-            );
+                    "Địa chỉ thực hiện phải có từ 1 đến 500 ký tự.");
         }
 
-
-        if (
-                addressNote != null
+        if (addressNote != null
                 &&
-                addressNote.length()
-                > 500
-        ) {
+                addressNote.length() > 500) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Hướng dẫn tìm nhà không được vượt quá 500 ký tự."
-            );
+                    "Hướng dẫn tìm nhà không được vượt quá 500 ký tự.");
         }
 
-
-        Point customerLocation =
-                geometryFactory.createPoint(
-                        new Coordinate(
-                                longitude,
-                                latitude
-                        )
-                );
-
+        Point customerLocation = geometryFactory.createPoint(
+                new Coordinate(
+                        longitude,
+                        latitude));
 
         customerLocation.setSRID(
-                4326
-        );
-
+                4326);
 
         // =========================================
         // 6. TẠO BOOKING
         // =========================================
 
-        Booking booking =
-                Booking.builder()
+        Booking booking = Booking.builder()
 
-                        .customerId(
-                                request.getCustomerId()
-                        )
+                // =====================================
+                // CUSTOMER
+                // =====================================
 
-                        .customerName(
-                                request.getCustomerName()
-                        )
+                .customerId(
+                        request.getCustomerId())
 
-                        .customerPhone(
-                                request.getCustomerPhone()
-                        )
+                .customerName(
+                        request.getCustomerName())
 
-                        .providerId(
-                                request.getProviderId()
-                        )
+                .customerPhone(
+                        request.getCustomerPhone())
 
-                        .bookingType(
-                                bookingType
-                        )
+                // =====================================
+                // PROVIDER / SERVICE / PACKAGE
+                // LẤY TỪ BÁO GIÁ BACKEND
+                // =====================================
 
-                        .serviceId(
-                                request.getServiceId()
-                        )
+                .providerId(
+                        price.providerId())
 
-                        .packageId(
-                                request.getPackageId()
-                        )
+                .bookingType(
+                        bookingType)
 
-                        .serviceName(
-                                request.getServiceName()
-                        )
+                .serviceId(
+                        price.serviceId())
 
-                        .packageName(
-                                request.getPackageName()
-                        )
+                .packageId(
+                        price.packageId())
 
-                        .scheduledTime(
-                                request.getScheduledTime()
-                        )
+                .serviceName(
+                        price.serviceName())
 
-                        .customerLocation(
-                                customerLocation
-                        )
+                .packageName(
+                        price.packageName())
 
-                        .serviceAddress(
-                                serviceAddress
-                        )
+                // =====================================
+                // THỜI GIAN VÀ ĐỊA CHỈ
+                // =====================================
 
-                        .addressNote(
-                                addressNote
-                        )
+                .scheduledTime(
+                        bookingType == BookingType.INSTANT
+                                ? LocalDateTime.now()
+                                : request.getScheduledTime())
 
-                        .note(
-                                request.getNote()
-                        )
+                .customerLocation(
+                        customerLocation)
 
-                        .basePrice(
-                                request.getBasePrice()
-                        )
+                .serviceAddress(
+                        serviceAddress)
 
-                        .hasDiscount(
-                                Boolean.TRUE.equals(
-                                        request.getHasDiscount()
-                                )
-                        )
+                .addressNote(
+                        addressNote)
 
-                        .discountScope(
-                                request.getDiscountScope()
-                        )
+                .note(
+                        request.getNote())
 
-                        .discountType(
-                                request.getDiscountType()
-                        )
+                // =====================================
+                // GIÁ GÓI TỪ BACKEND
+                // =====================================
 
-                        .discountValue(
-                                request.getDiscountValue()
-                        )
+                .basePrice(
+                        price.basePrice())
 
-                        .discountAmount(
-                                request.getDiscountAmount()
-                        )
+                .hasDiscount(
+                        price.hasDiscount())
 
-                        .finalPrice(
-                                request.getFinalPrice()
-                        )
+                .discountScope(
+                        price.discountScope())
 
-                        .extraFee(
-                                request.getExtraFee()
-                        )
+                .discountType(
+                        price.discountType())
 
-                        .totalPrice(
-                                request.getTotalPrice()
-                        )
+                .discountValue(
+                        price.discountValue())
 
-                        .paymentMethod(
-                                request.getPaymentMethod()
-                        )
+                .discountAmount(
+                        price.discountAmount())
 
-                        .termsVersion(
-                                bookingTermsService
-                                        .getCurrentVersion()
-                        )
+                .finalPrice(
+                        price.finalPrice())
 
-                        .termsAcceptedAt(
-                                LocalDateTime.now()
-                        )
+                // =====================================
+                // PHÍ BỔ SUNG
+                // =====================================
 
-                        .serviceCategoryName(
-                                request
-                                        .getServiceCategoryName()
-                        )
+                .extraFee(
+                        java.math.BigDecimal.ZERO)
 
-                        .durationMinutes(
-                                request.getDurationMinutes()
-                        )
+                // =====================================
+                // TỔNG THANH TOÁN
+                // CHỈ LẤY GIÁ DỊCH VỤ SAU KHUYẾN MÃI
+                // =====================================
 
-                        .status(
-                                BookingStatus.PENDING
-                        )
+                .totalPrice(
+                        price.finalPrice())
 
-                        .paymentStatus(
-                                PaymentStatus.UNPAID
-                        )
+                // =====================================
+                // THANH TOÁN
+                // =====================================
 
-                        .build();
+                .paymentMethod(
+                        request.getPaymentMethod())
 
+                // =====================================
+                // ĐIỀU KHOẢN
+                // =====================================
 
-        // =========================================
-        // 7. LƯU BOOKING
-        // =========================================
+                .termsVersion(
+                        bookingTermsService.getCurrentVersion())
+
+                .termsAcceptedAt(
+                        LocalDateTime.now())
+
+                // =====================================
+                // THÔNG TIN DỊCH VỤ
+                // =====================================
+
+                .serviceCategoryName(
+                        request.getServiceCategoryName())
+
+                .durationMinutes(
+                        price.durationMinutes())
+
+                // =====================================
+                // TRẠNG THÁI CŨ - GIỮ NGUYÊN
+                // =====================================
+
+                .status(
+                        BookingStatus.PENDING)
+
+                .paymentStatus(
+                        PaymentStatus.UNPAID)
+
+                .build();
 
         Booking savedBooking = bookingRepository.save(booking);
-        saveBookingStatusHistory(savedBooking,null, BookingStatus.PENDING, "CUSTOMER:" + savedBooking.getCustomerId(), "Khách hàng tạo yêu cầu đặt dịch vụ");
+
+        // =====================================================
+        // LỊCH SỬ TẠO ĐƠN
+        // =====================================================
+
+        saveBookingStatusHistory(
+                savedBooking,
+                null,
+                BookingStatus.PENDING,
+                "CUSTOMER:" + savedBooking.getCustomerId(),
+                "Khách hàng tạo yêu cầu đặt dịch vụ");
+
+        // =====================================================
+        // NOTIFICATION - BOOKING CREATED / PENDING
+        // =====================================================
+        //
+        // Áp dụng cho cả:
+        // - INSTANT
+        // - SCHEDULED
+        //
+        // Event được ghi vào Booking Notification Outbox
+        // trong cùng transaction tạo Booking.
+        //
+        // Notification Service sẽ phân biệt nội dung
+        // thông qua bookingType trong payload.
+        //
+        // Không gọi Notification Service trực tiếp.
+        // =====================================================
+
+        bookingNotificationOutboxService.enqueueImmediate(
+                savedBooking,
+                "BOOKING_CREATED");
 
         // =========================================
         // 8. TẠO THANH TOÁN
         // GIỮ NGUYÊN NGHIỆP VỤ CŨ
         // =========================================
 
-        CreatePaymentRequestDTO paymentRequest =
-                CreatePaymentRequestDTO.builder()
+        CreatePaymentRequestDTO paymentRequest = CreatePaymentRequestDTO.builder()
 
-                        .bookingId(
+                .bookingId(
+                        savedBooking
+                                .getBookingId())
+
+                .customerId(
+                        savedBooking
+                                .getCustomerId())
+
+                .providerId(
+                        savedBooking
+                                .getProviderId())
+
+                .amount(
+                        savedBooking.getTotalPrice())
+
+                .paymentMethod(
+                        mapPaymentMethod(
                                 savedBooking
-                                        .getBookingId()
-                        )
+                                        .getPaymentMethod()))
 
-                        .customerId(
-                                savedBooking
-                                        .getCustomerId()
-                        )
-
-                        .providerId(
-                                savedBooking
-                                        .getProviderId()
-                        )
-
-                        .amount(
-                                savedBooking
-                                        .getTotalPrice()
-                        )
-
-                        .paymentMethod(
-                                mapPaymentMethod(
-                                        savedBooking
-                                                .getPaymentMethod()
-                                )
-                        )
-
-                        .build();
-
+                .build();
 
         try {
 
             System.out.println(
-                    "========== SEND PAYMENT =========="
-            );
+                    "========== SEND PAYMENT ==========");
 
             System.out.println(
-                    paymentRequest
-            );
+                    paymentRequest);
 
             System.out.println(
-                    "=================================="
-            );
-
+                    "==================================");
 
             paymentServiceClient.createPayment(
-                    paymentRequest
-            );
+                    paymentRequest);
 
         } catch (Exception exception) {
 
             System.err.println(
-                    "========== CREATE PAYMENT FAILED =========="
-            );
+                    "========== CREATE PAYMENT FAILED ==========");
 
             exception.printStackTrace();
         }
 
-
         return savedBooking;
     }
 
+    // =========================================================
+    // LẤY CHI TIẾT BOOKING VÀ LỊCH SỬ TRẠNG THÁI
+    // =========================================================
 
-        // =========================================================
-        // LẤY CHI TIẾT BOOKING VÀ LỊCH SỬ TRẠNG THÁI
-        // =========================================================
-
-        @Transactional(readOnly = true)
-        public BookingDetailResponse getBookingDetail(
-                Long bookingId
-        ) {
+    @Transactional(readOnly = true)
+    /** Trả thông tin Booking kèm dòng thời gian thay đổi trạng thái. */
+    public BookingDetailResponse getBookingDetail(
+            Long bookingId) {
 
         // 1. Lấy Booking
         Booking booking = getBookingOrThrow(bookingId);
@@ -665,180 +662,378 @@ public class BookingService {
 
         // 3. Lấy Timeline theo thời gian mới nhất,
         // nếu trùng thời gian thì sắp xếp theo logId
-        List<BookingStatusLog> statusLogs =
-                bookingStatusLogRepository
-                        .findByBooking_BookingIdOrderByChangedAtDescLogIdDesc(
-                                bookingId
-                        );
+        List<BookingStatusLog> statusLogs = bookingStatusLogRepository
+                .findByBooking_BookingIdOrderByChangedAtDescLogIdDesc(
+                        bookingId);
 
         // 4. Chuyển log thành DTO
-        List<BookingStatusHistoryDTO> history =
-                statusLogs.stream()
-                        .map(this::toStatusHistoryDTO)
-                        .toList();
+        List<BookingStatusHistoryDTO> history = statusLogs.stream()
+                .map(this::toStatusHistoryDTO)
+                .toList();
 
         // 5. Gắn Timeline vào response
         response.setStatusHistory(history);
 
         return response;
-        }
-
+    }
 
     // =========================================================
     // THÔNG TIN THANH TOÁN
     // =========================================================
 
+    /** Lấy trạng thái và thông tin thanh toán từ Payment Service. */
     public PaymentDetailResponseDTO getPaymentByBookingId(
-            Long bookingId
-    ) {
+            Long bookingId) {
 
         getBookingOrThrow(
-                bookingId
-        );
+                bookingId);
 
         return paymentServiceClient
                 .getPaymentByBookingId(
-                        bookingId
-                );
+                        bookingId);
     }
 
-
+    /** Lấy QR SePay sau khi kiểm tra trạng thái đơn và thanh toán. */
     public PaymentQrResponseDTO getPaymentQrByBookingId(
-            Long bookingId
-    ) {
+            Long bookingId) {
 
-        getBookingOrThrow(
-                bookingId
-        );
+        // =====================================================
+        // 1. KIỂM TRA BOOKING TỒN TẠI
+        // =====================================================
+
+        Booking booking = getBookingOrThrow(bookingId);
+
+        // =====================================================
+        // 2. KIỂM TRA PHƯƠNG THỨC THANH TOÁN
+        // =====================================================
+
+        if (!"SEPAY".equalsIgnoreCase(
+                booking.getPaymentMethod())) {
+            throw new IllegalStateException(
+                    "Đơn hàng không sử dụng phương thức thanh toán SePay.");
+        }
+
+        // =====================================================
+        // 3. KIỂM TRA TRẠNG THÁI BOOKING
+        // =====================================================
+
+        BookingStatus status = booking.getStatus();
+
+        if (status == BookingStatus.CANCELLED
+                || status == BookingStatus.REJECTED
+                || status == BookingStatus.COMPLETED
+                || status == BookingStatus.BOOM) {
+            throw new IllegalStateException(
+                    "Đơn hàng đã kết thúc, không thể tiếp tục thanh toán.");
+        }
+
+        // =====================================================
+        // 4. KIỂM TRA TRẠNG THÁI THANH TOÁN
+        // =====================================================
+
+        if (booking.getPaymentStatus() == PaymentStatus.PAID) {
+            throw new IllegalStateException(
+                    "Đơn hàng đã được thanh toán thành công.");
+        }
+
+        if (booking.getPaymentStatus() == PaymentStatus.EXPIRED) {
+            throw new IllegalStateException(
+                    "Đã hết thời hạn thanh toán SePay. "
+                            + "Đơn hàng sẽ được hệ thống tự động hủy.");
+        }
+
+        // =====================================================
+        // 5. LẤY QR TỪ PAYMENT-SERVICE
+        // =====================================================
+
+        // PAYMENT-SERVICE phải kiểm tra lại:
+        // - Payment thuộc Booking này
+        // - Phương thức SEPAY
+        // - Trạng thái PENDING
+        // - Thời điểm hiện tại chưa vượt expiredAt
+        //
+        // Không chỉ dựa vào trạng thái lưu trong Booking.
 
         return paymentServiceClient
-                .getPaymentQrByBookingId(
-                        bookingId
-                );
+                .getPaymentQrByBookingId(bookingId);
     }
 
-
     // =========================================================
-    // CẬP NHẬT TRẠNG THÁI THANH TOÁN
+    // CẬP NHẬT TRẠNG THÁI THANH TOÁN BOOKING
     // =========================================================
 
+    @Transactional
+    /** Đối soát và chuyển trạng thái thanh toán; xử lý hết hạn SePay an toàn. */
     public Booking updatePaymentStatus(
             Long bookingId,
-            PaymentStatus paymentStatus
-    ) {
+            PaymentStatus paymentStatus) {
+
+        // =====================================================
+        // 1. VALIDATE REQUEST
+        // =====================================================
 
         if (bookingId == null) {
-
             throw new IllegalArgumentException(
-                    "bookingId không được để trống"
-            );
+                    "bookingId không được để trống");
         }
-
 
         if (paymentStatus == null) {
-
             throw new IllegalArgumentException(
-                    "paymentStatus không được để trống"
-            );
+                    "paymentStatus không được để trống");
         }
 
+        // =====================================================
+        // 2. LOCK BOOKING
+        // =====================================================
 
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
-                );
+        Booking booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy Booking: " + bookingId));
 
+        PaymentStatus currentPaymentStatus = booking.getPaymentStatus();
 
-        if (
-                booking.getPaymentStatus()
-                == paymentStatus
-        ) {
+        // =====================================================
+        // 3. IDEMPOTENCY FOR PAID
+        // =====================================================
+
+        if (paymentStatus == PaymentStatus.PAID
+                && currentPaymentStatus == PaymentStatus.PAID) {
 
             return booking;
         }
 
+        // =====================================================
+        // 4. IDEMPOTENCY FOR EXPIRED
+        // =====================================================
 
-        booking.setPaymentStatus(
-                paymentStatus
-        );
+        if (paymentStatus == PaymentStatus.EXPIRED
+                && currentPaymentStatus == PaymentStatus.EXPIRED
+                && booking.getStatus() == BookingStatus.CANCELLED) {
 
+            return booking;
+        }
 
-        return bookingRepository.save(
-                booking
-        );
+        // =====================================================
+        // 5. VERIFY REAL PAYMENT STATUS
+        // =====================================================
+
+        if (paymentStatus == PaymentStatus.PAID
+                || paymentStatus == PaymentStatus.EXPIRED) {
+
+            PaymentDetailResponseDTO payment = paymentServiceClient.getPaymentByBookingId(
+                    bookingId);
+
+            if (payment == null
+                    || payment.getPaymentId() == null
+                    || payment.getBookingId() == null
+                    || !bookingId.equals(payment.getBookingId())) {
+
+                throw new IllegalStateException(
+                        "Không thể xác minh Payment của Booking "
+                                + bookingId);
+            }
+
+            if (!paymentStatus.name().equalsIgnoreCase(
+                    payment.getStatus())) {
+
+                throw new IllegalStateException(
+                        "Trạng thái Payment không khớp. "
+                                + "Requested="
+                                + paymentStatus
+                                + ", actual="
+                                + payment.getStatus());
+            }
+
+            if (paymentStatus == PaymentStatus.EXPIRED
+                    && !"SEPAY".equalsIgnoreCase(
+                            payment.getPaymentMethod())) {
+
+                throw new IllegalStateException(
+                        "Payment hết hạn không sử dụng SEPAY");
+            }
+        }
+
+        // =====================================================
+        // 6. BLOCK INVALID TRANSITIONS
+        // =====================================================
+
+        if (currentPaymentStatus == PaymentStatus.PAID
+                && paymentStatus == PaymentStatus.EXPIRED) {
+
+            throw new IllegalStateException(
+                    "Booking đã ghi nhận PAID, không thể hết hạn");
+        }
+
+        if (currentPaymentStatus == PaymentStatus.EXPIRED
+                && paymentStatus == PaymentStatus.PAID) {
+
+            throw new IllegalStateException(
+                    "Booking đã EXPIRED, cần đối soát thủ công");
+        }
+
+        // =====================================================
+        // 7. PAYMENT EXPIRED -> CANCEL BOOKING
+        // =====================================================
+
+        if (paymentStatus == PaymentStatus.EXPIRED) {
+
+            if (!"SEPAY".equalsIgnoreCase(
+                    booking.getPaymentMethod())) {
+
+                throw new IllegalStateException(
+                        "Không áp dụng Payment EXPIRED cho CASH");
+            }
+
+            BookingStatus oldStatus = booking.getStatus();
+
+            // Đơn đã hủy từ trước: không phát thông báo lần hai.
+            if (oldStatus == BookingStatus.CANCELLED) {
+
+                booking.setPaymentStatus(PaymentStatus.EXPIRED);
+
+                return bookingRepository.save(booking);
+            }
+
+            // Không được thay đổi các đơn đã kết thúc khác.
+            if (oldStatus == BookingStatus.REJECTED
+                    || oldStatus == BookingStatus.COMPLETED
+                    || oldStatus == BookingStatus.BOOM) {
+
+                throw new IllegalStateException(
+                        "Booking đã kết thúc với trạng thái: "
+                                + oldStatus);
+            }
+
+            // Chỉ hủy đơn chưa bắt đầu thực hiện.
+            if (oldStatus != BookingStatus.PENDING
+                    && oldStatus != BookingStatus.CONFIRMED) {
+
+                throw new IllegalStateException(
+                        "Booking đã bắt đầu thực hiện, không thể "
+                                + "tự hủy do hết hạn. Status="
+                                + oldStatus);
+            }
+
+            booking.setPaymentStatus(PaymentStatus.EXPIRED);
+            booking.setStatus(BookingStatus.CANCELLED);
+
+            Booking savedBooking = bookingNotificationTransactionService
+                    .saveTerminalWithEvent(
+                            booking,
+                            "BOOKING_CANCELLED");
+
+            saveBookingStatusHistory(
+                    savedBooking,
+                    oldStatus,
+                    BookingStatus.CANCELLED,
+                    "SYSTEM:PAYMENT_TIMEOUT",
+                    "Đơn tự động hủy do không hoàn tất "
+                            + "thanh toán SePay trong 15 phút");
+
+            // Không gọi API trừ điểm uy tín.
+            // Không tạo yêu cầu refund vì Payment chưa PAID.
+            return savedBooking;
+        }
+
+        // =====================================================
+        // 8. PAYMENT PAID
+        // =====================================================
+
+        if (paymentStatus == PaymentStatus.PAID) {
+
+            BookingStatus bookingStatus = booking.getStatus();
+
+            if (bookingStatus == BookingStatus.CANCELLED
+                    || bookingStatus == BookingStatus.REJECTED
+                    || bookingStatus == BookingStatus.BOOM) {
+
+                throw new IllegalStateException(
+                        "Không thể ghi nhận PAID cho Booking "
+                                + "đã kết thúc: " + bookingStatus);
+            }
+
+            booking.setPaymentStatus(PaymentStatus.PAID);
+
+            return bookingRepository.save(booking);
+        }
+
+        // =====================================================
+        // 9. OTHER PAYMENT STATES
+        // =====================================================
+
+        if (currentPaymentStatus == paymentStatus) {
+            return booking;
+        }
+
+        // Không cho ghi đè trạng thái thanh toán cuối cùng.
+        if (currentPaymentStatus == PaymentStatus.PAID
+                || currentPaymentStatus == PaymentStatus.EXPIRED) {
+
+            throw new IllegalStateException(
+                    "Không được ghi đè trạng thái Payment cuối cùng");
+        }
+
+        booking.setPaymentStatus(paymentStatus);
+
+        return bookingRepository.save(booking);
     }
 
+    // =========================================================
+    // PAYMENT SERVICE MARKS BOOKING PAID
+    // =========================================================
 
-    public Booking markPaymentPaid(
-            Long bookingId
-    ) {
+    @Transactional
+    /** Đánh dấu đã thanh toán bằng quy trình kiểm tra chung. */
+    public Booking markPaymentPaid(Long bookingId) {
 
         return updatePaymentStatus(
                 bookingId,
-                PaymentStatus.PAID
-        );
+                PaymentStatus.PAID);
     }
-
 
     // =========================================================
     // DANH SÁCH BOOKING CỦA KHÁCH
     // =========================================================
 
-    public List<BookingDetailResponse>
-    getCustomerBookings(
-            Long customerId
-    ) {
+    public List<BookingDetailResponse> getCustomerBookings(
+            Long customerId) {
 
-        List<Booking> bookings =
-                bookingRepository
-                        .findByCustomerIdOrderByCreatedAtDesc(
-                                customerId
-                        );
-
+        List<Booking> bookings = bookingRepository
+                .findByCustomerIdOrderByCreatedAtDesc(
+                        customerId);
 
         return bookings.stream()
                 .map(
-                        this::toResponse
-                )
+                        this::toResponse)
                 .toList();
     }
-
 
     // =========================================================
     // RECOMMENDATION
     // =========================================================
 
-    public List<BookingRecommendationDTO>
-    getCompletedBookingsForRecommendation(
-            Long customerId
-    ) {
+    public List<BookingRecommendationDTO> getCompletedBookingsForRecommendation(
+            Long customerId) {
 
-        List<Booking> completedBookings =
-                bookingRepository
-                        .findByCustomerIdAndStatus(
+        List<Booking> completedBookings = bookingRepository
+                .findByCustomerIdAndStatus(
 
-                                customerId,
+                        customerId,
 
-                                BookingStatus.COMPLETED
-                        );
+                        BookingStatus.COMPLETED);
 
+        Map<Long, Long> completedCountByService = completedBookings.stream()
 
-        Map<Long, Long> completedCountByService =
-                completedBookings.stream()
+                .map(
+                        Booking::getServiceId)
 
-                        .map(
-                                Booking::getServiceId
-                        )
+                .collect(
+                        Collectors.groupingBy(
 
-                        .collect(
-                                Collectors.groupingBy(
+                                Function.identity(),
 
-                                        Function.identity(),
-
-                                        Collectors.counting()
-                                )
-                        );
-
+                                Collectors.counting()));
 
         return completedCountByService
                 .entrySet()
@@ -846,48 +1041,37 @@ public class BookingService {
                 .stream()
 
                 .map(
-                        entry ->
-                                BookingRecommendationDTO
-                                        .builder()
+                        entry -> BookingRecommendationDTO
+                                .builder()
 
-                                        .serviceId(
-                                                entry.getKey()
-                                        )
+                                .serviceId(
+                                        entry.getKey())
 
-                                        .completedCount(
-                                                entry.getValue()
-                                        )
+                                .completedCount(
+                                        entry.getValue())
 
-                                        .build()
-                )
+                                .build())
 
                 .toList();
     }
-
 
     // =========================================================
     // DANH SÁCH BOOKING CỦA PROVIDER
     // =========================================================
 
-    public List<BookingDetailResponse>
-    getProviderBookings(
-            Long providerId
-    ) {
+    public List<BookingDetailResponse> getProviderBookings(
+            Long providerId) {
 
-        List<Booking> bookings =
-                bookingRepository
-                        .findVisibleBookingsForProvider(
+        List<Booking> bookings = bookingRepository
+                .findVisibleBookingsForProvider(
 
-                                providerId,
+                        providerId,
 
-                                PaymentStatus.PAID
-                        );
-
+                        PaymentStatus.PAID);
 
         return bookings.stream()
                 .map(
-                        this::toResponse
-                )
+                        this::toResponse)
                 .toList();
     }
 
@@ -897,23 +1081,24 @@ public class BookingService {
     // =========================================================
 
     @Transactional(readOnly = true)
+    /**
+     * Kiểm tra Provider cá nhân có đang bận; phiên bản có duration còn kiểm tra
+     * lịch hẹn xác nhận sắp tới.
+     */
     public Map<String, Object> getInstantAvailability(Long providerId) {
 
         if (providerId == null || providerId <= 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Provider ID không hợp lệ"
-            );
+                    "Provider ID không hợp lệ");
         }
 
-        ProviderProfileResponseDTO provider =
-                providerClient.getProvider(providerId);
+        ProviderProfileResponseDTO provider = providerClient.getProvider(providerId);
 
         if (provider == null) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Không tìm thấy nhà cung cấp"
-            );
+                    "Không tìm thấy nhà cung cấp");
         }
 
         // Provider tổ chức không bị khóa theo trạng thái
@@ -923,8 +1108,7 @@ public class BookingService {
 
             return Map.of(
                     "available", true,
-                    "reason", ""
-            );
+                    "reason", "");
         }
 
         if (!"INDIVIDUAL".equalsIgnoreCase(
@@ -932,8 +1116,7 @@ public class BookingService {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Loại nhà cung cấp không hợp lệ"
-            );
+                    "Loại nhà cung cấp không hợp lệ");
         }
 
         List<BookingStatus> activeStatuses = List.of(
@@ -942,28 +1125,23 @@ public class BookingService {
                 BookingStatus.ARRIVAL_CONFIRMING,
                 BookingStatus.ARRIVED,
                 BookingStatus.IN_PROGRESS,
-                BookingStatus.COMPLETION_CONFIRMING
-        );
+                BookingStatus.COMPLETION_CONFIRMING);
 
-        boolean isBusy =
-                bookingRepository
-                        .existsActiveBookingForInstantAvailability(
-                                providerId,
-                                activeStatuses
-                        );
+        boolean isBusy = bookingRepository
+                .existsActiveBookingForInstantAvailability(
+                        providerId,
+                        activeStatuses);
 
         if (isBusy) {
             return Map.of(
                     "available", false,
                     "reason",
-                    "Nhà cung cấp đang thực hiện đơn dịch vụ khác."
-            );
+                    "Nhà cung cấp đang thực hiện đơn dịch vụ khác.");
         }
 
         return Map.of(
                 "available", true,
-                "reason", ""
-        );
+                "reason", "");
     }
 
     // =========================================================
@@ -971,35 +1149,34 @@ public class BookingService {
     // Chỉ áp dụng cho Provider cá nhân
     // =========================================================
     @Transactional(readOnly = true)
+    /**
+     * Kiểm tra Provider cá nhân có đang bận; phiên bản có duration còn kiểm tra
+     * lịch hẹn xác nhận sắp tới.
+     */
     public Map<String, Object> getInstantAvailability(
             Long providerId,
-            Integer durationMinutes
-    ) {
+            Integer durationMinutes) {
 
         if (durationMinutes == null || durationMinutes <= 0) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Thời lượng gói dịch vụ không hợp lệ"
-            );
+                    "Thời lượng gói dịch vụ không hợp lệ");
         }
 
         // Tận dụng kiểm tra Provider đang bận đã hoạt động
-        Map<String, Object> currentAvailability =
-                getInstantAvailability(providerId);
+        Map<String, Object> currentAvailability = getInstantAvailability(providerId);
 
         if (!Boolean.TRUE.equals(
                 currentAvailability.get("available"))) {
             return currentAvailability;
         }
 
-        ProviderProfileResponseDTO provider =
-                providerClient.getProvider(providerId);
+        ProviderProfileResponseDTO provider = providerClient.getProvider(providerId);
 
         if (provider == null) {
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Không tìm thấy nhà cung cấp"
-            );
+                    "Không tìm thấy nhà cung cấp");
         }
 
         // Giữ nguyên cách xử lý Provider tổ chức
@@ -1010,30 +1187,25 @@ public class BookingService {
 
         LocalDateTime startTime = LocalDateTime.now();
 
-        LocalDateTime endTime =
-                startTime.plusMinutes(durationMinutes);
+        LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
 
-        boolean hasScheduledConflict =
-                bookingRepository
-                        .existsConfirmedScheduledConflictWithInstant(
-                                providerId,
-                                startTime,
-                                endTime
-                        );
+        boolean hasScheduledConflict = bookingRepository
+                .existsConfirmedScheduledConflictWithInstant(
+                        providerId,
+                        startTime,
+                        endTime);
 
         if (hasScheduledConflict) {
             return Map.of(
                     "available", false,
                     "reason",
                     "Nhà cung cấp có lịch hẹn sắp tới, "
-                            + "không đủ thời gian thực hiện gói dịch vụ này."
-            );
+                            + "không đủ thời gian thực hiện gói dịch vụ này.");
         }
 
         return Map.of(
                 "available", true,
-                "reason", ""
-        );
+                "reason", "");
     }
 
     // =========================================================
@@ -1041,6 +1213,10 @@ public class BookingService {
     // =========================================================
 
     @Transactional
+    /**
+     * Xác nhận Booking với khóa lịch Provider; kiểm tra xung đột INSTANT và
+     * SCHEDULED.
+     */
     public Booking confirmBooking(Long bookingId) {
 
         // =====================================================
@@ -1057,375 +1233,580 @@ public class BookingService {
                 .findByIdForUpdate(bookingId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "Không tìm thấy đơn hàng"
-                ));
+                        "Không tìm thấy đơn hàng"));
 
         if (booking.getStatus() != BookingStatus.PENDING) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Chỉ có thể xác nhận đơn đang chờ"
-                );
-    }
-
-    // =====================================================
-    // 2. LẤY THÔNG TIN PROVIDER
-    // =====================================================
-
-    ProviderProfileResponseDTO provider =
-            providerClient.getProvider(
-                    booking.getProviderId()
-            );
-
-    if (provider == null) {
-        throw new ResponseStatusException(
-                HttpStatus.NOT_FOUND,
-                "Không tìm thấy nhà cung cấp"
-        );
-    }
-
-    String providerType = provider.getProviderType();
-
-    if (providerType == null ||
-            (!"INDIVIDUAL".equalsIgnoreCase(providerType)
-                    && !"ORGANIZATION".equalsIgnoreCase(providerType))) {
-
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Loại nhà cung cấp không hợp lệ"
-        );
-    }
-
-    boolean isIndividual =
-            "INDIVIDUAL".equalsIgnoreCase(providerType);
-
-    boolean isScheduled =
-            booking.getBookingType() == BookingType.SCHEDULED;
-
-    // =====================================================
-    // 3. ĐƠN INSTANT - KIỂM TRA PROVIDER CÁ NHÂN
-    // =====================================================
-    if (!isScheduled) {
-
-        if (isIndividual) {
-
-            // Kiểm tra thời lượng đơn INSTANT.
-            Integer durationMinutes = booking.getDurationMinutes();
-
-            if (durationMinutes == null || durationMinutes <= 0) {
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Thời lượng gói dịch vụ không hợp lệ"
-                );
-            }
-
-            // Kiểm tra Provider đang thực hiện đơn khác.
-            // Không khóa vì các lịch SCHEDULED CONFIRMED
-            // chưa bắt đầu thực hiện.
-            List<BookingStatus> activeStatuses = List.of(
-                    BookingStatus.CONFIRMED,
-                    BookingStatus.ON_THE_WAY,
-                    BookingStatus.ARRIVAL_CONFIRMING,
-                    BookingStatus.ARRIVED,
-                    BookingStatus.IN_PROGRESS,
-                    BookingStatus.COMPLETION_CONFIRMING
-            );
-
-            boolean hasActiveBooking =
-                    bookingRepository
-                            .existsActiveBookingForInstantAvailability(
-                                    booking.getProviderId(),
-                                    activeStatuses
-                            );
-
-            if (hasActiveBooking) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Nhà cung cấp đang thực hiện đơn dịch vụ khác."
-                );
-            }
-
-            // Kiểm tra lịch SCHEDULED CONFIRMED sắp tới.
-            LocalDateTime startTime = LocalDateTime.now();
-
-            LocalDateTime endTime =
-                    startTime.plusMinutes(durationMinutes);
-
-            boolean hasScheduledConflict =
-                    bookingRepository
-                            .existsConfirmedScheduledConflictWithInstant(
-                                    booking.getProviderId(),
-                                    startTime,
-                                    endTime
-                            );
-
-            if (hasScheduledConflict) {
-                throw new ResponseStatusException(
-                        HttpStatus.CONFLICT,
-                        "Không thể xác nhận đơn. Nhà cung cấp có lịch "
-                                + "hẹn sắp tới, không đủ thời gian "
-                                + "thực hiện gói dịch vụ này."
-                );
-            }
-        }
-
-        // Provider ORGANIZATION:
-        // Giữ nguyên khả năng nhận nhiều đơn INSTANT.
-        // Kiểm tra nhân viên tại assignStaff().
-
-    } else {
-
-        // =================================================
-        // 4. KIỂM TRA THỜI GIAN ĐẶT LỊCH TRƯỚC
-        // =================================================
-
-        if (booking.getScheduledTime() == null ||
-                booking.getDurationMinutes() == null ||
-                booking.getDurationMinutes() <= 0) {
-
             throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Thời gian đặt lịch không hợp lệ"
-            );
+                    HttpStatus.CONFLICT,
+                    "Chỉ có thể xác nhận đơn đang chờ");
         }
 
-        if (!booking.getScheduledTime()
-                .isAfter(LocalDateTime.now())) {
+        // =====================================================
+        // 2. LẤY THÔNG TIN PROVIDER
+        // =====================================================
+
+        ProviderProfileResponseDTO provider = providerClient.getProvider(
+                booking.getProviderId());
+
+        if (provider == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy nhà cung cấp");
+        }
+
+        String providerType = provider.getProviderType();
+
+        if (providerType == null ||
+                (!"INDIVIDUAL".equalsIgnoreCase(providerType)
+                        && !"ORGANIZATION".equalsIgnoreCase(providerType))) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Thời gian đặt lịch đã qua"
-            );
+                    "Loại nhà cung cấp không hợp lệ");
         }
 
-        // =================================================
-        // 5. CHỐNG TRÙNG LỊCH PROVIDER CÁ NHÂN
-        // =================================================
+        boolean isIndividual = "INDIVIDUAL".equalsIgnoreCase(providerType);
 
-        if (isIndividual) {
+        boolean isScheduled = booking.getBookingType() == BookingType.SCHEDULED;
 
-            LocalDateTime startTime =
-                    booking.getScheduledTime();
+        // =====================================================
+        // 3. ĐƠN INSTANT - KIỂM TRA PROVIDER CÁ NHÂN
+        // =====================================================
+        if (!isScheduled) {
 
-            LocalDateTime endTime =
-                    startTime.plusMinutes(
-                            booking.getDurationMinutes()
-                    );
+            if (isIndividual) {
 
-            List<BookingStatus> activeStatuses = List.of(
-                    BookingStatus.CONFIRMED,
-                    BookingStatus.ON_THE_WAY,
-                    BookingStatus.ARRIVAL_CONFIRMING,
-                    BookingStatus.ARRIVED,
-                    BookingStatus.IN_PROGRESS,
-                    BookingStatus.COMPLETION_CONFIRMING
-            );
+                // Kiểm tra thời lượng đơn INSTANT.
+                Integer durationMinutes = booking.getDurationMinutes();
 
-            Long conflictCount =
-                    bookingRepository.countOverlappingScheduledBookings(
-                            booking.getProviderId(),
-                            booking.getBookingId(),
-                            startTime,
-                            endTime,
-                            activeStatuses
-                    );
+                if (durationMinutes == null || durationMinutes <= 0) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Thời lượng gói dịch vụ không hợp lệ");
+                }
 
-            if (conflictCount != null && conflictCount > 0) {
+                // Kiểm tra Provider đang thực hiện đơn khác.
+                // Không khóa vì các lịch SCHEDULED CONFIRMED
+                // chưa bắt đầu thực hiện.
+                List<BookingStatus> activeStatuses = List.of(
+                        BookingStatus.CONFIRMED,
+                        BookingStatus.ON_THE_WAY,
+                        BookingStatus.ARRIVAL_CONFIRMING,
+                        BookingStatus.ARRIVED,
+                        BookingStatus.IN_PROGRESS,
+                        BookingStatus.COMPLETION_CONFIRMING);
+
+                boolean hasActiveBooking = bookingRepository
+                        .existsActiveBookingForInstantAvailability(
+                                booking.getProviderId(),
+                                activeStatuses);
+
+                if (hasActiveBooking) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Nhà cung cấp đang thực hiện đơn dịch vụ khác.");
+                }
+
+                // Kiểm tra lịch SCHEDULED CONFIRMED sắp tới.
+                LocalDateTime startTime = LocalDateTime.now();
+
+                LocalDateTime endTime = startTime.plusMinutes(durationMinutes);
+
+                boolean hasScheduledConflict = bookingRepository
+                        .existsConfirmedScheduledConflictWithInstant(
+                                booking.getProviderId(),
+                                startTime,
+                                endTime);
+
+                if (hasScheduledConflict) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Không thể xác nhận đơn. Nhà cung cấp có lịch "
+                                    + "hẹn sắp tới, không đủ thời gian "
+                                    + "thực hiện gói dịch vụ này.");
+                }
+            }
+
+            // Provider ORGANIZATION:
+            // Giữ nguyên khả năng nhận nhiều đơn INSTANT.
+            // Kiểm tra nhân viên tại assignStaff().
+
+        } else {
+
+            // =================================================
+            // 4. KIỂM TRA THỜI GIAN ĐẶT LỊCH TRƯỚC
+            // =================================================
+
+            if (booking.getScheduledTime() == null ||
+                    booking.getDurationMinutes() == null ||
+                    booking.getDurationMinutes() <= 0) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Thời gian đặt lịch không hợp lệ");
+            }
+
+            if (!booking.getScheduledTime()
+                    .isAfter(LocalDateTime.now())) {
+
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Không thể xác nhận đơn. Bạn đã có lịch "
-                                + "thực hiện dịch vụ trùng thời gian này."
-                );
+                        "Thời gian đặt lịch đã qua");
             }
+
+            // =================================================
+            // 5. CHỐNG TRÙNG LỊCH PROVIDER CÁ NHÂN
+            // =================================================
+
+            if (isIndividual) {
+
+                LocalDateTime startTime = booking.getScheduledTime();
+
+                LocalDateTime endTime = startTime.plusMinutes(
+                        booking.getDurationMinutes());
+
+                List<BookingStatus> activeStatuses = List.of(
+                        BookingStatus.CONFIRMED,
+                        BookingStatus.ON_THE_WAY,
+                        BookingStatus.ARRIVAL_CONFIRMING,
+                        BookingStatus.ARRIVED,
+                        BookingStatus.IN_PROGRESS,
+                        BookingStatus.COMPLETION_CONFIRMING);
+
+                Long conflictCount = bookingRepository.countOverlappingScheduledBookings(
+                        booking.getProviderId(),
+                        booking.getBookingId(),
+                        startTime,
+                        endTime,
+                        activeStatuses);
+
+                if (conflictCount != null && conflictCount > 0) {
+                    throw new ResponseStatusException(
+                            HttpStatus.CONFLICT,
+                            "Không thể xác nhận đơn. Bạn đã có lịch "
+                                    + "thực hiện dịch vụ trùng thời gian này.");
+                }
+            }
+
+            // =================================================
+            // 6. PROVIDER TỔ CHỨC
+            // =================================================
+
+            // Giữ nguyên nghiệp vụ:
+            // Không chặn xác nhận theo lịch của toàn cửa hàng.
+            // Kiểm tra trùng lịch nhân viên trong assignStaff().
         }
 
-        // =================================================
-        // 6. PROVIDER TỔ CHỨC
-        // =================================================
+        // =====================================================
+        // 7. LƯU TRẠNG THÁI CŨ
+        // =====================================================
 
-        // Giữ nguyên nghiệp vụ:
-        // Không chặn xác nhận theo lịch của toàn cửa hàng.
-        // Kiểm tra trùng lịch nhân viên trong assignStaff().
+        BookingStatus oldStatus = booking.getStatus();
+
+        // =====================================================
+        // 8. XÁC NHẬN BOOKING
+        // =====================================================
+
+        booking.setStatus(BookingStatus.CONFIRMED);
+
+        // =====================================================
+        // 9. LƯU BOOKING VÀ NOTIFICATION OUTBOX
+        // =====================================================
+
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveConfirmedWithEvent(booking);
+
+        // =====================================================
+        // 10. GHI LỊCH SỬ TRẠNG THÁI
+        // =====================================================
+
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.CONFIRMED,
+                "PROVIDER:" + savedBooking.getProviderId(),
+                "Nhà cung cấp xác nhận yêu cầu đặt dịch vụ");
+
+        // =====================================================
+        // 11. TRẢ VỀ BOOKING
+        // =====================================================
+
+        return savedBooking;
     }
-
-    // =====================================================
-    // 7. LƯU TRẠNG THÁI CŨ
-    // =====================================================
-
-    BookingStatus oldStatus = booking.getStatus();
-
-    // =====================================================
-    // 8. XÁC NHẬN BOOKING
-    // =====================================================
-
-    booking.setStatus(BookingStatus.CONFIRMED);
-
-    // =====================================================
-    // 9. LƯU BOOKING VÀ NOTIFICATION OUTBOX
-    // =====================================================
-
-    Booking savedBooking =
-            bookingNotificationTransactionService
-                    .saveConfirmedWithEvent(booking);
-
-    // =====================================================
-    // 10. GHI LỊCH SỬ TRẠNG THÁI
-    // =====================================================
-
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.CONFIRMED,
-            "PROVIDER:" + savedBooking.getProviderId(),
-            "Nhà cung cấp xác nhận yêu cầu đặt dịch vụ"
-    );
-
-    // =====================================================
-    // 11. TRẢ VỀ BOOKING
-    // =====================================================
-
-    return savedBooking;
-}
-
 
     // =========================================================
     // PROVIDER TỪ CHỐI BOOKING
     // =========================================================
 
-// =========================================================
-// PROVIDER TỪ CHỐI BOOKING
-// =========================================================
-
-@Transactional
-public Booking rejectBooking(Long bookingId) {
-
-    Booking booking = getBookingOrThrow(bookingId);
-
-    if (booking.getStatus() != BookingStatus.PENDING) {
-        throw new RuntimeException(
-                "Chỉ có thể từ chối đơn đang chờ"
-        );
-    }
-
-    BookingStatus oldStatus = booking.getStatus();
-
-    booking.setStatus(BookingStatus.REJECTED);
-
-    // Lưu trạng thái và Notification Outbox
-    Booking savedBooking =
-            bookingNotificationTransactionService
-                    .saveTerminalWithEvent(
-                            booking,
-                            "BOOKING_REJECTED"
-                    );
-
-    // Ghi lịch sử Timeline
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.REJECTED,
-            "PROVIDER:" + savedBooking.getProviderId(),
-            "Nhà cung cấp từ chối yêu cầu đặt dịch vụ"
-    );
-
-    // =====================================================
-    // KIỂM TRA PHƯƠNG THỨC THANH TOÁN
-    // =====================================================
-
-    String paymentMethod =
-            savedBooking.getPaymentMethod();
-
-    String normalizedPaymentMethod =
-            paymentMethod == null
-                    ? ""
-                    : paymentMethod.trim();
-
-    // CASH / COD: không hoàn tiền qua SePay
-    if (
-            "CASH".equalsIgnoreCase(normalizedPaymentMethod)
-            || "COD".equalsIgnoreCase(normalizedPaymentMethod)
-    ) {
-        return savedBooking;
-    }
-
-    // =====================================================
-    // GIỮ NGUYÊN LUỒNG HOÀN TIỀN SEPAY
-    // =====================================================
-
-    PaymentDetailResponseDTO payment =
-            paymentServiceClient.getPaymentByBookingId(
-                    savedBooking.getBookingId()
-            );
-
-    boolean isSepay =
-            payment != null
-            && "SEPAY".equalsIgnoreCase(
-                    payment.getPaymentMethod()
-            );
-
-    boolean isPaid =
-            payment != null
-            && "PAID".equalsIgnoreCase(
-                    payment.getStatus()
-            );
-
-    if (isSepay && isPaid) {
-        paymentServiceClient.createRefund(
-                payment.getPaymentId()
-        );
-    }
-
-    return savedBooking;
-}
-
-    // =========================================================
-    // KHÁCH HÀNG HỦY BOOKING
-    // =========================================================
-
     @Transactional
-        public Booking cancelBooking(Long bookingId) {
+    /**
+     * Từ chối Booking đang chờ; ghi lịch sử, thông báo và yêu cầu hoàn tiền nếu phù
+     * hợp.
+     */
+    public Booking rejectBooking(Long bookingId) {
 
-        Booking booking = getBookingOrThrow(bookingId);
+        // =====================================================
+        // 1. VALIDATE BOOKING ID
+        // =====================================================
+
+        if (bookingId == null || bookingId <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Mã đơn dịch vụ không hợp lệ.");
+        }
+
+        // =====================================================
+        // 2. LOCK BOOKING
+        // =====================================================
+
+        Booking booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy Booking: " + bookingId));
+
+        // =====================================================
+        // 3. CHECK BOOKING STATUS
+        // =====================================================
 
         if (booking.getStatus() != BookingStatus.PENDING) {
-                throw new RuntimeException(
-                        "Chỉ có thể hủy đơn đang chờ xác nhận"
-                );
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Chỉ có thể từ chối đơn đang chờ xác nhận.");
         }
+
+        // =====================================================
+        // 4. SAVE OLD STATUS
+        // =====================================================
 
         BookingStatus oldStatus = booking.getStatus();
 
+        // =====================================================
+        // 5. UPDATE BOOKING STATUS
+        // =====================================================
+
+        booking.setStatus(BookingStatus.REJECTED);
+
+        // =====================================================
+        // 6. SAVE BOOKING + NOTIFICATION OUTBOX
+        // =====================================================
+
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveTerminalWithEvent(
+                        booking,
+                        "BOOKING_REJECTED");
+
+        // =====================================================
+        // 7. SAVE BOOKING STATUS HISTORY
+        // =====================================================
+
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.REJECTED,
+                "PROVIDER:" + savedBooking.getProviderId(),
+                "Nhà cung cấp từ chối yêu cầu đặt dịch vụ");
+
+        // =====================================================
+        // 8. CREATE REFUND REQUEST OUTBOX
+        // =====================================================
+        //
+        // SEPAY + PAID:
+        // Luu yeu cau hoan tien.
+        //
+        // CASH / UNPAID:
+        // Khong tao Refund Outbox.
+        //
+        // Khong goi PAYMENT-SERVICE truc tiep tai day.
+        // =====================================================
+
+        bookingRefundOutboxService.enqueue(
+                savedBooking,
+                "PROVIDER_REJECTED");
+
+        // =====================================================
+        // 9. RETURN RESULT
+        // =====================================================
+
+        return savedBooking;
+    }
+
+    // =========================================================
+    // KHÁCH HÀNG HỦY BOOKING INSTANT / SCHEDULED
+    // =========================================================
+
+    @Transactional
+    /**
+     * Khách hủy Booking theo quyền sở hữu, trạng thái, điểm uy tín và quy tắc hoàn
+     * tiền.
+     */
+    public Booking cancelBooking(
+            Long bookingId,
+            Long currentUserId) {
+
+        // =====================================================
+        // 1. KIỂM TRA THÔNG TIN
+        // =====================================================
+
+        if (bookingId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Thiếu mã đơn dịch vụ.");
+        }
+
+        if (currentUserId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Bạn cần đăng nhập để hủy đơn dịch vụ.");
+        }
+
+        // =====================================================
+        // 2. KHÓA BOOKING
+        // =====================================================
+
+        Booking booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy đơn dịch vụ: " + bookingId));
+
+        // =====================================================
+        // 3. KIỂM TRA ĐÚNG KHÁCH HÀNG
+        // =====================================================
+
+        if (!currentUserId.equals(booking.getCustomerId())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Bạn không có quyền hủy đơn dịch vụ này.");
+        }
+
+        // =====================================================
+        // 5. ĐÃ HỦY: RETRY AN TOÀN
+        // =====================================================
+
+        if (booking.getStatus() == BookingStatus.CANCELLED) {
+
+            // Chỉ chấp nhận retry của lần khách tự hủy.
+            // Không mặc định nhận một đơn CANCELLED do
+            // hệ thống hết hạn thanh toán là khách tự hủy.
+
+            BookingCancellation existingCancellation = bookingCancellationRepository
+                    .findByBooking_BookingId(bookingId)
+                    .orElse(null);
+
+            if (existingCancellation != null
+                    && ("CUSTOMER:" + currentUserId)
+                            .equals(existingCancellation.getCancelledBy())) {
+
+                return booking;
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đơn đã được hủy trước đó bởi một luồng khác.");
+        }
+
+        // =====================================================
+        // 6. KIỂM TRA TRẠNG THÁI HỢP LỆ
+        // =====================================================
+
+        BookingStatus oldStatus = booking.getStatus();
+
+        boolean canCancel = oldStatus == BookingStatus.PENDING
+                || oldStatus == BookingStatus.CONFIRMED
+                || oldStatus == BookingStatus.ON_THE_WAY;
+
+        if (!canCancel) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Không thể hủy đơn ở trạng thái "
+                            + oldStatus
+                            + ". Khi người thực hiện đã báo đến nơi, "
+                            + "khách hàng không được tự hủy đơn.");
+        }
+
+        // =====================================================
+        // 7. KIỂM TRA BẢN GHI HỦY TRÙNG
+        // =====================================================
+
+        if (bookingCancellationRepository
+                .existsByBooking_BookingId(bookingId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đơn dịch vụ đã có thông tin hủy trước đó.");
+        }
+
+        // =====================================================
+        // 8. XÁC ĐỊNH TRỪ ĐIỂM
+        // =====================================================
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // Kiểm tra loại đơn
+        boolean isScheduled = booking.getBookingType() == BookingType.SCHEDULED;
+
+        // Đặt lịch trước đã xác nhận:
+        // Hủy trong vòng 3 giờ trước giờ hẹn -> trừ 5 điểm.
+        boolean isLateScheduledCancellation = isScheduled
+                && oldStatus == BookingStatus.CONFIRMED
+                && booking.getScheduledTime() != null
+                && !now.isBefore(
+                        booking.getScheduledTime().minusHours(3));
+
+        // Áp dụng chung hình phạt:
+        // - Đang di chuyển: trừ 5 điểm
+        // - SCHEDULED đã xác nhận và hủy muộn: trừ 5 điểm
+        // - Các trường hợp khác: không trừ điểm
+        boolean applyPenalty = oldStatus == BookingStatus.ON_THE_WAY
+                || isLateScheduledCancellation;
+
+        if (applyPenalty) {
+
+            // Không cho phép ghi đè các action uy tín cũ.
+            if (booking.getReputationAction() != null
+                    || booking.getReputationProcessedAt() != null) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Đơn đã có lịch sử xử lý điểm uy tín.");
+            }
+
+            // AUTH-SERVICE chịu trách nhiệm trừ đúng 5 điểm.
+            // bookingId là khóa chống trừ điểm trùng.
+
+            try {
+                if (isLateScheduledCancellation) {
+
+                    // SCHEDULED + CONFIRMED, hủy trong 4 giờ
+                    authReputationClient
+                            .applyScheduledLateCancellationPenalty(
+                                    booking.getCustomerId(),
+                                    booking.getBookingId(),
+                                    internalServiceKey);
+
+                } else {
+
+                    // INSTANT hoặc SCHEDULED đang ON_THE_WAY
+                    authReputationClient
+                            .applyOnTheWayCancellationPenalty(
+                                    booking.getCustomerId(),
+                                    booking.getBookingId(),
+                                    internalServiceKey);
+                }
+
+            } catch (feign.FeignException exception) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_GATEWAY,
+                        "Không thể cập nhật điểm uy tín. "
+                                + "Vui lòng thử lại. HTTP "
+                                + exception.status(),
+                        exception);
+            }
+
+            booking.setReputationAction(
+                    isLateScheduledCancellation
+                            ? ReputationAction.SCHEDULED_LATE_CANCEL_PENALTY
+                            : ReputationAction.ON_THE_WAY_CANCEL_PENALTY);
+
+            booking.setReputationProcessedAt(now);
+
+        }
+
+        // =====================================================
+        // 9. CẬP NHẬT TRẠNG THÁI BOOKING
+        // =====================================================
+
         booking.setStatus(BookingStatus.CANCELLED);
 
-        Booking savedBooking =
-                bookingNotificationTransactionService
-                        .saveTerminalWithEvent(
-                                booking,
-                                "BOOKING_CANCELLED"
-                        );
+        // Giữ cơ chế Notification Transaction Service cũ:
+        // Booking + Notification Outbox cùng transaction.
+
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveTerminalWithEvent(
+                        booking,
+                        "BOOKING_CANCELLED");
+
+        // =====================================================
+        // 10. LƯU BOOKING CANCELLATION
+        // =====================================================
+
+        String cancellationReason;
+
+        if (oldStatus == BookingStatus.ON_THE_WAY) {
+
+            cancellationReason = "Khách hàng hủy đơn khi người thực hiện "
+                    + "đang di chuyển. Trừ 5 điểm uy tín.";
+
+        } else if (isLateScheduledCancellation) {
+
+            cancellationReason = "Khách hàng hủy lịch trong vòng 3 giờ "
+                    + "trước thời gian hẹn. Trừ 5 điểm uy tín.";
+
+        } else {
+
+            cancellationReason = "Khách hàng hủy đơn hợp lệ. Không trừ điểm uy tín.";
+        }
+
+        BookingCancellation cancellation = BookingCancellation.builder()
+
+                .booking(savedBooking)
+
+                .cancelledBy(
+                        "CUSTOMER:" + currentUserId)
+
+                .reason(cancellationReason)
+
+                .cancelledAt(now)
+
+                .build();
+
+        bookingCancellationRepository.save(cancellation);
+
+        // =====================================================
+        // 11. LƯU TIMELINE
+        // =====================================================
 
         saveBookingStatusHistory(
                 savedBooking,
                 oldStatus,
                 BookingStatus.CANCELLED,
-                "CUSTOMER:" + savedBooking.getCustomerId(),
-                "Khách hàng hủy đơn khi đang chờ xác nhận"
-        );
+                "CUSTOMER:" + currentUserId,
+                cancellationReason);
+
+        // =====================================================
+        // CUSTOMER CANCELLED - REFUND REQUEST OUTBOX
+        // =====================================================
+        //
+        // Chỉ tạo cho SEPAY đã PAID.
+        // Enqueue cùng transaction đang lưu Booking.
+        //
+        // Không gọi PAYMENT-SERVICE trực tiếp tại đây.
+        // =====================================================
+
+        bookingRefundOutboxService.enqueue(
+                savedBooking,
+                "CUSTOMER_CANCELLED");
+
+        // =====================================================
+        // 12. TRẢ KẾT QUẢ
+        // =====================================================
 
         return savedBooking;
-        }
+    }
 
-
+    /** Khóa lịch của một Provider trong transaction để tránh xử lý đồng thời. */
     private void lockProviderSchedule(
-            Long providerId
-    ) {
+            Long providerId) {
 
         if (providerId == null) {
 
             throw new IllegalArgumentException(
-                    "Provider ID không được để trống"
-            );
+                    "Provider ID không được để trống");
         }
-
 
         /*
          * Tự tạo dòng khóa nếu
@@ -1433,9 +1814,7 @@ public Booking rejectBooking(Long bookingId) {
          */
         providerScheduleLockRepository
                 .ensureProviderLockExists(
-                        providerId
-                );
-
+                        providerId);
 
         /*
          * Khóa dòng Provider cho đến
@@ -1443,17 +1822,12 @@ public Booking rejectBooking(Long bookingId) {
          */
         providerScheduleLockRepository
                 .findByProviderIdForUpdate(
-                        providerId
-                )
+                        providerId)
 
                 .orElseThrow(
-                        () ->
-                                new IllegalStateException(
-                                        "Không thể khóa lịch của nhà cung cấp"
-                                )
-                );
+                        () -> new IllegalStateException(
+                                "Không thể khóa lịch của nhà cung cấp"));
     }
-
 
     /**
      * Provider phân công nhân viên và
@@ -1462,787 +1836,655 @@ public Booking rejectBooking(Long bookingId) {
      * Status:
      * PENDING/CONFIRMED -> ON_THE_WAY
      */
-@Transactional
-public Booking assignStaff(
-        Long bookingId,
-        AssignStaffRequestDTO request
-) {
+    @Transactional
+    /** Phân công nhân viên và kiểm tra trùng lịch cũng như điều kiện thanh toán. */
+    public Booking assignStaff(
+            Long bookingId,
+            AssignStaffRequestDTO request) {
 
-    Booking booking = getBookingOrThrow(bookingId);
+        Booking booking = getBookingOrThrow(bookingId);
 
-    lockProviderSchedule(booking.getProviderId());
+        lockProviderSchedule(booking.getProviderId());
 
-    booking = bookingRepository
-            .findByIdForUpdate(bookingId)
-            .orElseThrow(
-                    () -> new RuntimeException(
-                            "Không tìm thấy booking"
-                    )
-            );
+        booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Không tìm thấy booking"));
+        requirePaymentBeforeExecution(booking);
 
-    if (
-            !bookingAssignmentRepository
-                    .findByBooking_BookingId(bookingId)
-                    .isEmpty()
-    ) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Đơn hàng đã được phân công nhân viên"
-        );
-    }
-
-    boolean isScheduled =
-            booking.getBookingType() == BookingType.SCHEDULED;
-
-    if (isScheduled) {
-
-        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+        if (!bookingAssignmentRepository
+                .findByBooking_BookingId(bookingId)
+                .isEmpty()) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Chỉ có thể phân công đơn đã xác nhận"
-            );
+                    "Đơn hàng đã được phân công nhân viên");
         }
 
-        if (
-                booking.getScheduledTime() == null ||
-                booking.getDurationMinutes() == null ||
-                booking.getDurationMinutes() <= 0
-        ) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Thời gian đặt lịch không hợp lệ"
-            );
+        boolean isScheduled = booking.getBookingType() == BookingType.SCHEDULED;
+
+        if (isScheduled) {
+
+            if (booking.getStatus() != BookingStatus.CONFIRMED) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Chỉ có thể phân công đơn đã xác nhận");
+            }
+
+            if (booking.getScheduledTime() == null ||
+                    booking.getDurationMinutes() == null ||
+                    booking.getDurationMinutes() <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Thời gian đặt lịch không hợp lệ");
+            }
+
+            LocalDateTime startTime = booking.getScheduledTime();
+
+            LocalDateTime endTime = startTime.plusMinutes(booking.getDurationMinutes());
+
+            EmployeeAssignmentStatusDTO employeeStatus = providerClient.getEmployeeScheduledAvailability(
+                    booking.getProviderId(),
+                    request.getEmployeeId(),
+                    startTime.toString(),
+                    booking.getDurationMinutes());
+
+            if (employeeStatus == null ||
+                    !Boolean.TRUE.equals(employeeStatus.getAssignable())) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Nhân viên không khả dụng tại thời gian khách đặt");
+            }
+
+            List<BookingStatus> activeStatuses = List.of(
+                    BookingStatus.CONFIRMED,
+                    BookingStatus.ON_THE_WAY,
+                    BookingStatus.ARRIVAL_CONFIRMING,
+                    BookingStatus.ARRIVED,
+                    BookingStatus.IN_PROGRESS,
+                    BookingStatus.COMPLETION_CONFIRMING);
+
+            Long conflictCount = bookingAssignmentRepository
+                    .existsOverlappingAssignedBooking(
+                            request.getEmployeeId(),
+                            startTime,
+                            endTime,
+                            activeStatuses.stream()
+                                    .map(Enum::name)
+                                    .toList());
+
+            if (conflictCount != null && conflictCount > 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Nhân viên đã có lịch làm việc trùng thời gian này");
+            }
+
+        } else {
+
+            if (booking.getStatus() != BookingStatus.PENDING &&
+                    booking.getStatus() != BookingStatus.CONFIRMED) {
+                throw new RuntimeException(
+                        "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận");
+            }
+
+            EmployeeAssignmentStatusDTO employeeStatus = providerClient.getEmployeeAssignmentStatus(
+                    booking.getProviderId(),
+                    request.getEmployeeId());
+
+            if (!Boolean.TRUE.equals(employeeStatus.getAssignable())) {
+
+                if ("OFF".equals(employeeStatus.getWorkStatus())) {
+                    throw new RuntimeException(
+                            "Nhân viên đang nghỉ, không thể phân công");
+                }
+
+                if ("LOCKED".equals(employeeStatus.getWorkStatus())) {
+                    throw new RuntimeException(
+                            "Tài khoản nhân viên đang bị khóa");
+                }
+
+                throw new RuntimeException(
+                        "Nhân viên hiện không thể nhận đơn");
+            }
+
+            if (!getBusyEmployeeIds(
+                    List.of(request.getEmployeeId())).isEmpty()) {
+                throw new RuntimeException(
+                        "Nhân viên này đang bận");
+            }
         }
 
-        LocalDateTime startTime = booking.getScheduledTime();
+        BookingAssignment assignment = BookingAssignment.builder()
+                .booking(booking)
+                .employeeId(request.getEmployeeId())
+                .staffUserId(request.getStaffUserId())
+                .staffName(request.getStaffName())
+                .staffPhone(request.getStaffPhone())
+                .status("ASSIGNED")
+                .build();
 
-        LocalDateTime endTime =
-                startTime.plusMinutes(booking.getDurationMinutes());
+        bookingAssignmentRepository.save(assignment);
 
-        EmployeeAssignmentStatusDTO employeeStatus =
-                providerClient.getEmployeeScheduledAvailability(
-                        booking.getProviderId(),
-                        request.getEmployeeId(),
-                        startTime.toString(),
-                        booking.getDurationMinutes()
-                );
-
-        if (
-                employeeStatus == null ||
-                !Boolean.TRUE.equals(employeeStatus.getAssignable())
-        ) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Nhân viên không khả dụng tại thời gian khách đặt"
-            );
+        // SCHEDULED: chỉ phân công, không bắt đầu di chuyển.
+        if (isScheduled) {
+            booking.setStatus(BookingStatus.CONFIRMED);
+            return bookingRepository.save(booking);
         }
 
-        List<BookingStatus> activeStatuses = List.of(
-                BookingStatus.CONFIRMED,
+        // INSTANT: phân công xong chuyển ON_THE_WAY.
+        BookingStatus oldStatus = booking.getStatus();
+
+        booking.setStatus(BookingStatus.ON_THE_WAY);
+
+        Booking savedBooking = bookingRepository.save(booking);
+
+        bookingNotificationOutboxService.enqueueImmediate(
+                savedBooking,
+                "BOOKING_ON_THE_WAY");
+
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
                 BookingStatus.ON_THE_WAY,
-                BookingStatus.ARRIVAL_CONFIRMING,
-                BookingStatus.ARRIVED,
-                BookingStatus.IN_PROGRESS,
-                BookingStatus.COMPLETION_CONFIRMING
-        );
+                "PROVIDER:" + savedBooking.getProviderId(),
+                "Nhà cung cấp phân công nhân viên thực hiện đơn");
 
-        Long conflictCount =
-                bookingAssignmentRepository
-                        .existsOverlappingAssignedBooking(
-                                request.getEmployeeId(),
-                                startTime,
-                                endTime,
-                                activeStatuses.stream()
-                                        .map(Enum::name)
-                                        .toList()
-                        );
-
-        if (conflictCount != null && conflictCount > 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Nhân viên đã có lịch làm việc trùng thời gian này"
-            );
-        }
-
-    } else {
-
-        if (
-                booking.getStatus() != BookingStatus.PENDING &&
-                booking.getStatus() != BookingStatus.CONFIRMED
-        ) {
-            throw new RuntimeException(
-                    "Chỉ có thể phân công đơn đang chờ hoặc đã xác nhận"
-            );
-        }
-
-        EmployeeAssignmentStatusDTO employeeStatus =
-                providerClient.getEmployeeAssignmentStatus(
-                        booking.getProviderId(),
-                        request.getEmployeeId()
-                );
-
-        if (!Boolean.TRUE.equals(employeeStatus.getAssignable())) {
-
-            if ("OFF".equals(employeeStatus.getWorkStatus())) {
-                throw new RuntimeException(
-                        "Nhân viên đang nghỉ, không thể phân công"
-                );
-            }
-
-            if ("LOCKED".equals(employeeStatus.getWorkStatus())) {
-                throw new RuntimeException(
-                        "Tài khoản nhân viên đang bị khóa"
-                );
-            }
-
-            throw new RuntimeException(
-                    "Nhân viên hiện không thể nhận đơn"
-            );
-        }
-
-        if (
-                !getBusyEmployeeIds(
-                        List.of(request.getEmployeeId())
-                ).isEmpty()
-        ) {
-            throw new RuntimeException(
-                    "Nhân viên này đang bận"
-            );
-        }
+        return savedBooking;
     }
 
-    BookingAssignment assignment =
-            BookingAssignment.builder()
-                    .booking(booking)
-                    .employeeId(request.getEmployeeId())
-                    .staffUserId(request.getStaffUserId())
-                    .staffName(request.getStaffName())
-                    .staffPhone(request.getStaffPhone())
-                    .status("ASSIGNED")
-                    .build();
-
-    bookingAssignmentRepository.save(assignment);
-
-    // SCHEDULED: chỉ phân công, không bắt đầu di chuyển.
-    if (isScheduled) {
-        booking.setStatus(BookingStatus.CONFIRMED);
-        return bookingRepository.save(booking);
-    }
-
-    // INSTANT: phân công xong chuyển ON_THE_WAY.
-    BookingStatus oldStatus = booking.getStatus();
-
-    booking.setStatus(BookingStatus.ON_THE_WAY);
-
-    Booking savedBooking = bookingRepository.save(booking);
-
-    bookingNotificationOutboxService.enqueueImmediate(
-            savedBooking,
-            "BOOKING_ON_THE_WAY"
-    );
-
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.ON_THE_WAY,
-            "PROVIDER:" + savedBooking.getProviderId(),
-            "Nhà cung cấp phân công nhân viên thực hiện đơn"
-    );
-
-    return savedBooking;
-}
-
-
+    /** Kiểm tra nhân viên có xung đột với khung giờ dự kiến hay không. */
     public boolean hasEmployeeScheduleConflict(
             Long employeeId,
             String scheduledTime,
-            Integer durationMinutes
-    ) {
+            Integer durationMinutes) {
 
-        if (
-                employeeId == null
+        if (employeeId == null
                 ||
                 scheduledTime == null
                 ||
                 durationMinutes == null
                 ||
-                durationMinutes <= 0
-        ) {
+                durationMinutes <= 0) {
 
             throw new IllegalArgumentException(
-                    "Thông tin kiểm tra lịch hẹn không hợp lệ"
-            );
+                    "Thông tin kiểm tra lịch hẹn không hợp lệ");
         }
 
+        LocalDateTime startTime = LocalDateTime.parse(
+                scheduledTime);
 
-        LocalDateTime startTime =
-                LocalDateTime.parse(
-                        scheduledTime
-                );
+        LocalDateTime endTime = startTime.plusMinutes(
+                durationMinutes);
 
+        List<BookingStatus> activeStatuses = List.of(
 
-        LocalDateTime endTime =
-                startTime.plusMinutes(
-                        durationMinutes
-                );
+                BookingStatus.CONFIRMED,
 
+                BookingStatus.ON_THE_WAY,
 
-        List<BookingStatus> activeStatuses =
-                List.of(
+                BookingStatus.ARRIVAL_CONFIRMING,
 
-                        BookingStatus.CONFIRMED,
+                BookingStatus.ARRIVED,
 
-                        BookingStatus.ON_THE_WAY,
+                BookingStatus.IN_PROGRESS,
 
-                        BookingStatus.ARRIVAL_CONFIRMING,
+                BookingStatus.COMPLETION_CONFIRMING);
 
-                        BookingStatus.ARRIVED,
+        Long conflictCount = bookingAssignmentRepository
+                .existsOverlappingAssignedBooking(
 
-                        BookingStatus.IN_PROGRESS,
+                        employeeId,
 
-                        BookingStatus.COMPLETION_CONFIRMING
-                );
+                        startTime,
 
+                        endTime,
 
-        Long conflictCount =
-                bookingAssignmentRepository
-                        .existsOverlappingAssignedBooking(
-
-                                employeeId,
-
-                                startTime,
-
-                                endTime,
-
-                                activeStatuses
-                                        .stream()
-                                        .map(
-                                                Enum::name
-                                        )
-                                        .toList()
-                        );
-
+                        activeStatuses
+                                .stream()
+                                .map(
+                                        Enum::name)
+                                .toList());
 
         return conflictCount != null
                 &&
                 conflictCount > 0;
     }
 
-
     /**
      * Kiểm tra nhân viên đang bận
      * trong các đơn chưa kết thúc.
      */
+    /** Trả danh sách nhân viên đang bận theo thời gian được yêu cầu. */
     public List<Long> getBusyEmployeeIds(
-            List<Long> employeeIds
-    ) {
+            List<Long> employeeIds) {
 
-        if (
-                employeeIds == null
+        if (employeeIds == null
                 ||
-                employeeIds.isEmpty()
-        ) {
+                employeeIds.isEmpty()) {
 
             return List.of();
         }
 
+        List<BookingStatus> activeStatuses = List.of(
 
-        List<BookingStatus> activeStatuses =
-                List.of(
+                BookingStatus.CONFIRMED,
 
-                        BookingStatus.CONFIRMED,
+                BookingStatus.ON_THE_WAY,
 
-                        BookingStatus.ON_THE_WAY,
+                BookingStatus.ARRIVAL_CONFIRMING,
 
-                        BookingStatus.ARRIVAL_CONFIRMING,
+                BookingStatus.ARRIVED,
 
-                        BookingStatus.ARRIVED,
+                BookingStatus.IN_PROGRESS,
 
-                        BookingStatus.IN_PROGRESS,
-
-                        BookingStatus.COMPLETION_CONFIRMING
-                );
-
+                BookingStatus.COMPLETION_CONFIRMING);
 
         return bookingAssignmentRepository
                 .findBusyEmployeeIds(
 
                         employeeIds,
 
-                        activeStatuses
-                );
+                        activeStatuses);
     }
-
 
     // =========================================================
     // DANH SÁCH BOOKING CỦA NHÂN VIÊN
     // =========================================================
 
-    public List<BookingDetailResponse>
-    getStaffBookings(
-            Long staffUserId
-    ) {
+    public List<BookingDetailResponse> getStaffBookings(
+            Long staffUserId) {
 
-        List<BookingAssignment> assignments =
-                bookingAssignmentRepository
-                        .findByStaffUserIdOrderByAssignedAtDesc(
-                                staffUserId
-                        );
-
+        List<BookingAssignment> assignments = bookingAssignmentRepository
+                .findByStaffUserIdOrderByAssignedAtDesc(
+                        staffUserId);
 
         return assignments.stream()
 
                 .map(
-                        BookingAssignment::getBooking
-                )
+                        BookingAssignment::getBooking)
 
                 .map(
-                        this::toResponse
-                )
+                        this::toResponse)
 
                 .toList();
     }
 
+    // =========================================================
+    // BẮT ĐẦU DI CHUYỂN
+    // =========================================================
 
-// =========================================================
-// BẮT ĐẦU DI CHUYỂN
-// =========================================================
+    @Transactional
+    /** Chuyển Booking sang trạng thái đang trên đường đến. */
+    public Booking markArriving(Long bookingId) {
 
-@Transactional
-public Booking markArriving(Long bookingId) {
+        Booking booking = getBookingOrThrow(bookingId);
+        requirePaymentBeforeExecution(booking);
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new RuntimeException(
+                    "Chỉ có thể chuyển đơn đã xác nhận sang trạng thái đang đến");
+        }
 
-    Booking booking = getBookingOrThrow(bookingId);
+        BookingStatus oldStatus = booking.getStatus();
 
-    if (booking.getStatus() != BookingStatus.CONFIRMED) {
-        throw new RuntimeException(
-                "Chỉ có thể chuyển đơn đã xác nhận sang trạng thái đang đến"
-        );
+        booking.setStatus(BookingStatus.ON_THE_WAY);
+
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveWithEventAndCancelReminders(
+                        booking,
+                        "BOOKING_ON_THE_WAY");
+
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.ON_THE_WAY,
+                "SYSTEM",
+                "Người thực hiện bắt đầu di chuyển");
+
+        return savedBooking;
     }
 
-    BookingStatus oldStatus = booking.getStatus();
+    // =========================================================
+    // BÁO ĐÃ ĐẾN
+    // =========================================================
 
-    booking.setStatus(BookingStatus.ON_THE_WAY);
+    @Transactional
+    /** Ghi nhận trạng thái đến nơi theo luồng cũ. */
+    public Booking markArrived(Long bookingId) {
 
-    Booking savedBooking =
-            bookingNotificationTransactionService
-                    .saveWithEventAndCancelReminders(
-                            booking,
-                            "BOOKING_ON_THE_WAY"
-                    );
+        Booking booking = getBookingOrThrow(bookingId);
 
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.ON_THE_WAY,
-            "SYSTEM",
-            "Người thực hiện bắt đầu di chuyển"
-    );
+        if (booking.getStatus() != BookingStatus.ON_THE_WAY &&
+                booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING) {
+            throw new RuntimeException(
+                    "Chỉ có thể báo đã đến khi đơn đang di chuyển hoặc đang chờ xác nhận đã đến");
+        }
 
-    return savedBooking;
-}
+        BookingStatus oldStatus = booking.getStatus();
 
+        booking.setStatus(BookingStatus.ARRIVED);
 
-// =========================================================
-// BÁO ĐÃ ĐẾN
-// =========================================================
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveWithEvent(
+                        booking,
+                        "BOOKING_ARRIVED");
 
-@Transactional
-public Booking markArrived(Long bookingId) {
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.ARRIVED,
+                "SYSTEM",
+                "Người thực hiện đã đến nơi");
 
-    Booking booking = getBookingOrThrow(bookingId);
-
-    if (
-            booking.getStatus() != BookingStatus.ON_THE_WAY &&
-            booking.getStatus() != BookingStatus.ARRIVAL_CONFIRMING
-    ) {
-        throw new RuntimeException(
-                "Chỉ có thể báo đã đến khi đơn đang di chuyển hoặc đang chờ xác nhận đã đến"
-        );
+        return savedBooking;
     }
 
-    BookingStatus oldStatus = booking.getStatus();
+    // =========================================================
+    // GỬI XÁC NHẬN ĐÃ ĐẾN
+    // =========================================================
 
-    booking.setStatus(BookingStatus.ARRIVED);
+    @Transactional
+    /** Xác nhận người thực hiện đã đến nơi theo nghiệp vụ hiện tại. */
+    public Booking confirmArrival(Long bookingId) {
 
-    Booking savedBooking =
-            bookingNotificationTransactionService
-                    .saveWithEvent(
-                            booking,
-                            "BOOKING_ARRIVED"
-                    );
+        Booking booking = getBookingOrThrow(bookingId);
 
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.ARRIVED,
-            "SYSTEM",
-            "Người thực hiện đã đến nơi"
-    );
+        if (booking.getStatus() != BookingStatus.ON_THE_WAY) {
+            throw new RuntimeException(
+                    "Chỉ đơn đang di chuyển mới được gửi xác nhận đã đến. Status hiện tại: "
+                            + booking.getStatus());
+        }
 
-    return savedBooking;
-}
+        BookingStatus oldStatus = booking.getStatus();
 
+        booking.setStatus(BookingStatus.ARRIVAL_CONFIRMING);
 
-// =========================================================
-// GỬI XÁC NHẬN ĐÃ ĐẾN
-// =========================================================
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveWithEvent(
+                        booking,
+                        "BOOKING_ARRIVAL_CONFIRMING");
 
-@Transactional
-public Booking confirmArrival(Long bookingId) {
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.ARRIVAL_CONFIRMING,
+                "SYSTEM",
+                "Người thực hiện gửi yêu cầu xác nhận đã đến");
 
-    Booking booking = getBookingOrThrow(bookingId);
-
-    if (booking.getStatus() != BookingStatus.ON_THE_WAY) {
-        throw new RuntimeException(
-                "Chỉ đơn đang di chuyển mới được gửi xác nhận đã đến. Status hiện tại: "
-                        + booking.getStatus()
-        );
+        return savedBooking;
     }
 
-    BookingStatus oldStatus = booking.getStatus();
+    // =========================================================
+    // BẮT ĐẦU THỰC HIỆN
+    // =========================================================
 
-    booking.setStatus(BookingStatus.ARRIVAL_CONFIRMING);
+    @Transactional
+    /** Chuyển sang trạng thái bắt đầu thực hiện dịch vụ. */
+    public Booking startBooking(Long bookingId) {
 
-    Booking savedBooking =
-            bookingNotificationTransactionService
-                    .saveWithEvent(
-                            booking,
-                            "BOOKING_ARRIVAL_CONFIRMING"
-                    );
+        Booking booking = getBookingOrThrow(bookingId);
 
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.ARRIVAL_CONFIRMING,
-            "SYSTEM",
-            "Người thực hiện gửi yêu cầu xác nhận đã đến"
-    );
+        if (booking.getStatus() != BookingStatus.ARRIVED) {
+            throw new RuntimeException(
+                    "Chỉ có thể bắt đầu khi đơn đã ở trạng thái đã đến");
+        }
 
-    return savedBooking;
-}
+        BookingStatus oldStatus = booking.getStatus();
 
+        booking.setStatus(BookingStatus.IN_PROGRESS);
 
-// =========================================================
-// BẮT ĐẦU THỰC HIỆN
-// =========================================================
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveWithEvent(
+                        booking,
+                        "BOOKING_IN_PROGRESS");
 
-@Transactional
-public Booking startBooking(Long bookingId) {
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.IN_PROGRESS,
+                "SYSTEM",
+                "Người thực hiện bắt đầu dịch vụ");
 
-    Booking booking = getBookingOrThrow(bookingId);
-
-    if (booking.getStatus() != BookingStatus.ARRIVED) {
-        throw new RuntimeException(
-                "Chỉ có thể bắt đầu khi đơn đã ở trạng thái đã đến"
-        );
+        return savedBooking;
     }
-
-    BookingStatus oldStatus = booking.getStatus();
-
-    booking.setStatus(BookingStatus.IN_PROGRESS);
-
-    Booking savedBooking = bookingRepository.save(booking);
-
-    saveBookingStatusHistory(
-            savedBooking,
-            oldStatus,
-            BookingStatus.IN_PROGRESS,
-            "SYSTEM",
-            "Người thực hiện bắt đầu dịch vụ"
-    );
-
-    return savedBooking;
-}
-
 
     // =========================================================
     // UPLOAD ẢNH HOÀN THÀNH
     // =========================================================
 
+    /** Lưu ảnh hoàn thành cho Booking. */
     public Booking uploadCompletionImage(
             Long bookingId,
-            MultipartFile image
-    ) {
+            MultipartFile image) {
 
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
-                );
+        Booking booking = getBookingOrThrow(
+                bookingId);
 
-
-        if (
-                booking.getStatus()
-                != BookingStatus.IN_PROGRESS
-        ) {
+        if (booking.getStatus() != BookingStatus.IN_PROGRESS) {
 
             throw new RuntimeException(
-                    "Chỉ có thể upload ảnh khi đơn đang thực hiện"
-            );
+                    "Chỉ có thể upload ảnh khi đơn đang thực hiện");
         }
 
-
-        if (
-                image == null
+        if (image == null
                 ||
-                image.isEmpty()
-        ) {
+                image.isEmpty()) {
 
             throw new RuntimeException(
-                    "Ảnh hoàn thành không được để trống"
-            );
+                    "Ảnh hoàn thành không được để trống");
         }
-
 
         try {
 
-            Path uploadDir =
-                    Paths.get(
-                            completionUploadDir
-                    );
-
+            Path uploadDir = Paths.get(
+                    completionUploadDir);
 
             Files.createDirectories(
-                    uploadDir
-            );
+                    uploadDir);
 
+            String imageUrl = saveImage(
 
-            String imageUrl =
-                    saveImage(
+                    image,
 
-                            image,
+                    uploadDir,
 
-                            uploadDir,
-
-                            "booking_"
-                                    + bookingId
-                                    + "_"
-                    );
-
+                    "booking_"
+                            + bookingId
+                            + "_");
 
             booking.setCompletionImageUrl(
-                    imageUrl
-            );
-
+                    imageUrl);
 
             /*
              * Upload chỉ lưu bằng chứng hoàn thành.
              * Booking vẫn IN_PROGRESS.
              */
             return bookingRepository.save(
-                    booking
-            );
-
+                    booking);
 
         } catch (IOException exception) {
 
             throw new RuntimeException(
                     "Upload ảnh hoàn thành thất bại",
-                    exception
-            );
+                    exception);
         }
     }
-
 
     // =========================================================
     // PROVIDER YÊU CẦU KHÁCH XÁC NHẬN HOÀN THÀNH
     // =========================================================
 
-        @Transactional
-        public Booking requestCompletion(
-                Long bookingId,
-                String authorization
-        ) {
+    @Transactional
+    /** Gửi yêu cầu khách xác nhận hoàn thành. */
+    public Booking requestCompletion(
+            Long bookingId,
+            String authorization) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.IN_PROGRESS) {
-                throw new RuntimeException(
-                        "Chỉ có thể gửi yêu cầu hoàn thành khi đơn đang thực hiện"
-                );
+            throw new RuntimeException(
+                    "Chỉ có thể gửi yêu cầu hoàn thành khi đơn đang thực hiện");
         }
 
-        if (
-                booking.getCompletionImageUrl() == null ||
-                booking.getCompletionImageUrl().isBlank()
-        ) {
-                throw new RuntimeException(
-                        "Vui lòng upload ảnh nghiệm thu trước"
-                );
+        if (booking.getCompletionImageUrl() == null ||
+                booking.getCompletionImageUrl().isBlank()) {
+            throw new RuntimeException(
+                    "Vui lòng upload ảnh nghiệm thu trước");
         }
 
         BookingStatus oldStatus = booking.getStatus();
 
         booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
 
-        Booking savedBooking =
-                bookingNotificationTransactionService
-                        .saveWithEvent(
-                                booking,
-                                "BOOKING_COMPLETION_CONFIRMING"
-                        );
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveWithEvent(
+                        booking,
+                        "BOOKING_COMPLETION_CONFIRMING");
 
         saveBookingStatusHistory(
                 savedBooking,
                 oldStatus,
                 BookingStatus.COMPLETION_CONFIRMING,
                 "SYSTEM",
-                "Người thực hiện gửi yêu cầu nghiệm thu dịch vụ"
-        );
+                "Người thực hiện gửi yêu cầu nghiệm thu dịch vụ");
 
         try {
 
-                mapClient.stopTracking(bookingId, authorization);
+            mapClient.stopTracking(bookingId, authorization);
 
-                System.out.println(
-                        "STOP-TRACKING success bookingId=" + bookingId
-                );
+            System.out.println(
+                    "STOP-TRACKING success bookingId=" + bookingId);
 
         } catch (Exception exception) {
 
-                System.err.println(
-                        "STOP-TRACKING failed bookingId="
-                                + bookingId
-                                + ", message="
-                                + exception.getMessage()
-                );
+            System.err.println(
+                    "STOP-TRACKING failed bookingId="
+                            + bookingId
+                            + ", message="
+                            + exception.getMessage());
         }
 
         return savedBooking;
-        }
-
+    }
 
     // =========================================================
     // GỬI YÊU CẦU HOÀN THÀNH KÈM NHIỀU ẢNH
     // =========================================================
 
-        @Transactional
-        public Booking requestCompleteBooking(
-                Long bookingId,
-                Long staffId,
-                List<MultipartFile> images,
-                String authorization
-        ) {
+    @Transactional
+    /** Gửi yêu cầu hoàn thành kèm ảnh nghiệm thu và thông tin nhân viên. */
+    public Booking requestCompleteBooking(
+            Long bookingId,
+            Long staffId,
+            List<MultipartFile> images,
+            String authorization) {
 
         Booking booking = getBookingOrThrow(bookingId);
 
         if (booking.getStatus() != BookingStatus.IN_PROGRESS) {
-                throw new RuntimeException(
-                        "Chỉ đơn đang thực hiện mới được gửi yêu cầu hoàn thành. Status hiện tại: "
-                                + booking.getStatus()
-                );
+            throw new RuntimeException(
+                    "Chỉ đơn đang thực hiện mới được gửi yêu cầu hoàn thành. Status hiện tại: "
+                            + booking.getStatus());
         }
 
         if (images == null || images.isEmpty()) {
-                throw new RuntimeException(
-                        "Vui lòng tải ít nhất 1 ảnh nghiệm thu"
-                );
+            throw new RuntimeException(
+                    "Vui lòng tải ít nhất 1 ảnh nghiệm thu");
         }
 
         try {
 
-                Path uploadDir = Paths.get(proofUploadDir);
+            Path uploadDir = Paths.get(proofUploadDir);
 
-                Files.createDirectories(uploadDir);
+            Files.createDirectories(uploadDir);
 
-                int index = 1;
-                String firstImageUrl = null;
+            int index = 1;
+            String firstImageUrl = null;
 
-                for (MultipartFile image : images) {
+            for (MultipartFile image : images) {
 
                 if (image == null || image.isEmpty()) {
-                        continue;
+                    continue;
                 }
 
                 String imageUrl = saveImage(
                         image,
                         uploadDir,
-                        bookingId + "_" + staffId + "_" + index + "_"
-                );
+                        bookingId + "_" + staffId + "_" + index + "_");
 
-                BookingProofImage proof =
-                        BookingProofImage.builder()
-                                .booking(booking)
-                                .imageUrl(imageUrl)
-                                .build();
+                BookingProofImage proof = BookingProofImage.builder()
+                        .booking(booking)
+                        .imageUrl(imageUrl)
+                        .build();
 
                 bookingProofImageRepository.save(proof);
 
                 if (firstImageUrl == null) {
-                        firstImageUrl = imageUrl;
+                    firstImageUrl = imageUrl;
                 }
 
                 index++;
-                }
+            }
 
-                if (firstImageUrl == null) {
+            if (firstImageUrl == null) {
                 throw new RuntimeException(
-                        "Vui lòng tải ít nhất 1 ảnh nghiệm thu hợp lệ"
-                );
-                }
+                        "Vui lòng tải ít nhất 1 ảnh nghiệm thu hợp lệ");
+            }
 
-                booking.setCompletionImageUrl(firstImageUrl);
+            booking.setCompletionImageUrl(firstImageUrl);
 
-                BookingStatus oldStatus = booking.getStatus();
+            BookingStatus oldStatus = booking.getStatus();
 
-                booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
+            booking.setStatus(BookingStatus.COMPLETION_CONFIRMING);
 
-                Booking savedBooking =
-                        bookingNotificationTransactionService
-                                .saveWithEvent(
-                                        booking,
-                                        "BOOKING_COMPLETION_CONFIRMING"
-                                );
+            Booking savedBooking = bookingNotificationTransactionService
+                    .saveWithEvent(
+                            booking,
+                            "BOOKING_COMPLETION_CONFIRMING");
 
-                saveBookingStatusHistory(
-                        savedBooking,
-                        oldStatus,
-                        BookingStatus.COMPLETION_CONFIRMING,
-                        "USER:" + staffId,
-                        "Người thực hiện gửi ảnh và yêu cầu nghiệm thu"
-                );
+            saveBookingStatusHistory(
+                    savedBooking,
+                    oldStatus,
+                    BookingStatus.COMPLETION_CONFIRMING,
+                    "USER:" + staffId,
+                    "Người thực hiện gửi ảnh và yêu cầu nghiệm thu");
 
-                try {
+            try {
 
                 mapClient.stopTracking(bookingId, authorization);
 
                 System.out.println(
-                        "STOP-TRACKING success bookingId=" + bookingId
-                );
+                        "STOP-TRACKING success bookingId=" + bookingId);
 
-                } catch (Exception exception) {
+            } catch (Exception exception) {
 
                 System.err.println(
                         "STOP-TRACKING failed bookingId="
                                 + bookingId
                                 + ", message="
-                                + exception.getMessage()
-                );
-                }
+                                + exception.getMessage());
+            }
 
-                return savedBooking;
+            return savedBooking;
 
         } catch (IOException exception) {
 
-                throw new RuntimeException(
-                        "Lỗi khi lưu ảnh nghiệm thu",
-                        exception
-                );
+            throw new RuntimeException(
+                    "Lỗi khi lưu ảnh nghiệm thu",
+                    exception);
         }
-        }
-        // =========================================================
-        // KHÁCH XÁC NHẬN HOÀN THÀNH
-        // =========================================================
+    }
+    // =========================================================
+    // KHÁCH XÁC NHẬN HOÀN THÀNH
+    // =========================================================
 
-        @Transactional
-        public Booking customerConfirmComplete(
-                Long bookingId
-        ) {
+    @Transactional
+    /** Khách xác nhận dịch vụ đã hoàn thành. */
+    public Booking customerConfirmComplete(
+            Long bookingId) {
 
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
-                );
-
+        Booking booking = getBookingOrThrow(
+                bookingId);
 
         // =====================================================
         // 1. RETRY SAU KHI ĐÃ COMPLETED
@@ -2257,652 +2499,532 @@ public Booking startBooking(Long bookingId) {
         // dedup_key chống tạo outbox trùng.
         // =====================================================
 
-        if (
-                booking.getStatus()
-                == BookingStatus.COMPLETED
-        ) {
+        if (booking.getStatus() == BookingStatus.COMPLETED) {
 
-                bookingNotificationOutboxService
-                        .enqueueActionCompleted(
+            bookingNotificationOutboxService
+                    .enqueueActionCompleted(
 
-                                booking,
+                            booking,
 
-                                "BOOKING_COMPLETION_CONFIRMING",
+                            "BOOKING_COMPLETION_CONFIRMING",
 
-                                "CONFIRM_COMPLETION"
-                        );
+                            "CONFIRM_COMPLETION");
 
-
-                /*
-                * Giữ nguyên behavior cũ:
-                *
-                * completeAndSyncStatistics() tự xử lý trường hợp
-                * booking đã COMPLETED.
-                */
-                return completeAndSyncStatistics(
-                        booking
-                );
+            /*
+             * Giữ nguyên behavior cũ:
+             *
+             * completeAndSyncStatistics() tự xử lý trường hợp
+             * booking đã COMPLETED.
+             */
+            return completeAndSyncStatistics(
+                    booking);
         }
 
+        // =====================================================
+        // 2. KIỂM TRA TRẠNG THÁI
+        // =====================================================
 
-    // =====================================================
-    // 2. KIỂM TRA TRẠNG THÁI
-    // =====================================================
+        if (booking.getStatus() != BookingStatus.COMPLETION_CONFIRMING) {
 
-    if (
-            booking.getStatus()
-            != BookingStatus.COMPLETION_CONFIRMING
-    ) {
+            throw new RuntimeException(
+                    "Chỉ đơn đang chờ khách xác nhận mới được hoàn thành");
+        }
 
-        throw new RuntimeException(
-                "Chỉ đơn đang chờ khách xác nhận mới được hoàn thành"
-        );
+        // =====================================================
+        // 3. COMPLETE ACTION NOTIFICATION
+        // =====================================================
+        //
+        // Không gọi Notification Service trực tiếp.
+        //
+        // Chỉ ghi command vào Booking Outbox.
+        //
+        // Notification cần đổi:
+        //
+        // BOOKING_COMPLETION_CONFIRMING
+        //
+        // CONFIRM_COMPLETION
+        //
+        // PENDING -> COMPLETED
+        //
+        // customerConfirmComplete() đang @Transactional,
+        // nên command này commit cùng transaction Booking.
+        // =====================================================
+
+        bookingNotificationOutboxService
+                .enqueueActionCompleted(
+
+                        booking,
+
+                        "BOOKING_COMPLETION_CONFIRMING",
+
+                        "CONFIRM_COMPLETION");
+
+        // =====================================================
+        // 4. HOÀN THÀNH BOOKING
+        // =====================================================
+        //
+        // completeAndSyncStatistics() vẫn giữ nguyên:
+        //
+        // COMPLETION_CONFIRMING
+        // ->
+        // COMPLETED
+        //
+        // tạo BOOKING_COMPLETED outbox
+        //
+        // cộng reputation
+        //
+        // đồng bộ Service statistics
+        //
+        // đồng bộ Provider statistics
+        //
+        // Recommendation interaction.
+        // =====================================================
+
+        return completeAndSyncStatistics(
+                booking);
     }
-
-
-    // =====================================================
-    // 3. COMPLETE ACTION NOTIFICATION
-    // =====================================================
-    //
-    // Không gọi Notification Service trực tiếp.
-    //
-    // Chỉ ghi command vào Booking Outbox.
-    //
-    // Notification cần đổi:
-    //
-    // BOOKING_COMPLETION_CONFIRMING
-    //
-    // CONFIRM_COMPLETION
-    //
-    // PENDING -> COMPLETED
-    //
-    // customerConfirmComplete() đang @Transactional,
-    // nên command này commit cùng transaction Booking.
-    // =====================================================
-
-    bookingNotificationOutboxService
-            .enqueueActionCompleted(
-
-                    booking,
-
-                    "BOOKING_COMPLETION_CONFIRMING",
-
-                    "CONFIRM_COMPLETION"
-            );
-
-
-    // =====================================================
-    // 4. HOÀN THÀNH BOOKING
-    // =====================================================
-    //
-    // completeAndSyncStatistics() vẫn giữ nguyên:
-    //
-    // COMPLETION_CONFIRMING
-    // ->
-    // COMPLETED
-    //
-    // tạo BOOKING_COMPLETED outbox
-    //
-    // cộng reputation
-    //
-    // đồng bộ Service statistics
-    //
-    // đồng bộ Provider statistics
-    //
-    // Recommendation interaction.
-    // =====================================================
-
-    return completeAndSyncStatistics(
-            booking
-    );
-}
-
 
     // =========================================================
     // TƯƠNG THÍCH API CŨ
     // =========================================================
 
-        @Transactional
-        public Booking confirmCompletion(
-                Long bookingId
-        ) {
+    @Transactional
+    /** Điểm gọi tương thích với luồng xác nhận hoàn thành cũ. */
+    public Booking confirmCompletion(
+            Long bookingId) {
 
         return customerConfirmComplete(
-                bookingId
-        );
-        }
-
+                bookingId);
+    }
 
     // =========================================================
     // HOÀN THÀNH BOOKING KÈM ẢNH
     // =========================================================
     @Transactional
+    /** Hoàn tất Booking theo điều kiện và đồng bộ nghiệp vụ liên quan. */
     public Booking completeBooking(
             Long bookingId,
-            MultipartFile image
-    ) {
+            MultipartFile image) {
 
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
-                );
+        Booking booking = getBookingOrThrow(
+                bookingId);
 
-
-        if (
-                booking.getStatus()
-                != BookingStatus.IN_PROGRESS
+        if (booking.getStatus() != BookingStatus.IN_PROGRESS
                 &&
-                booking.getStatus()
-                != BookingStatus.COMPLETION_CONFIRMING
-        ) {
+                booking.getStatus() != BookingStatus.COMPLETION_CONFIRMING) {
 
             throw new RuntimeException(
                     "Trạng thái hiện tại không thể xác nhận hoàn thành: "
-                            + booking.getStatus()
-            );
+                            + booking.getStatus());
         }
 
-
-        if (
-                image == null
+        if (image == null
                 ||
-                image.isEmpty()
-        ) {
+                image.isEmpty()) {
 
             throw new RuntimeException(
-                    "Vui lòng tải ảnh nghiệm thu"
-            );
+                    "Vui lòng tải ảnh nghiệm thu");
         }
-
 
         try {
 
-            Path uploadDir =
-                    Paths.get(
-                            completedUploadDir
-                    );
-
+            Path uploadDir = Paths.get(
+                    completedUploadDir);
 
             Files.createDirectories(
-                    uploadDir
-            );
+                    uploadDir);
 
+            String imageUrl = saveImage(
 
-            String imageUrl =
-                    saveImage(
+                    image,
 
-                            image,
+                    uploadDir,
 
-                            uploadDir,
-
-                            "booking_"
-                                    + bookingId
-                                    + "_"
-                    );
-
+                    "booking_"
+                            + bookingId
+                            + "_");
 
             booking.setCompletionImageUrl(
-                    imageUrl
-            );
-
+                    imageUrl);
 
             return completeAndSyncStatistics(
-                    booking
-            );
-
+                    booking);
 
         } catch (IOException exception) {
 
             throw new RuntimeException(
                     "Lỗi khi lưu ảnh nghiệm thu",
-                    exception
-            );
+                    exception);
         }
     }
 
     // =========================================================
-// TIMELINE - CHUYỂN STATUS LOG -> DTO
-// =========================================================
+    // TIMELINE - CHUYỂN STATUS LOG -> DTO
+    // =========================================================
 
-private BookingStatusHistoryDTO toStatusHistoryDTO(
-        BookingStatusLog log
-) {
+    /** Chuyển bản ghi trạng thái sang DTO hiển thị. */
+    private BookingStatusHistoryDTO toStatusHistoryDTO(
+            BookingStatusLog log) {
 
-    String oldStatus = log.getOldStatus();
-    String newStatus = log.getNewStatus();
+        String oldStatus = log.getOldStatus();
+        String newStatus = log.getNewStatus();
 
-    String eventType = resolveHistoryEventType(log);
+        String eventType = resolveHistoryEventType(log);
 
-    return BookingStatusHistoryDTO.builder()
-            .id(log.getLogId())
-            .oldStatus(oldStatus)
-            .newStatus(newStatus)
-            .eventType(eventType)
-            .description(
-                    resolveHistoryDescription(eventType)
-            )
-            .changedAt(log.getChangedAt())
-            .build();
-}
+        return BookingStatusHistoryDTO.builder()
+                .id(log.getLogId())
+                .oldStatus(oldStatus)
+                .newStatus(newStatus)
+                .eventType(eventType)
+                .description(
+                        resolveHistoryDescription(eventType))
+                .changedAt(log.getChangedAt())
+                .build();
+    }
 
+    // =========================================================
+    // XÁC ĐỊNH LOẠI SỰ KIỆN
+    // =========================================================
 
-// =========================================================
-// XÁC ĐỊNH LOẠI SỰ KIỆN
-// =========================================================
+    /** Xác định loại sự kiện từ lịch sử trạng thái. */
+    private String resolveHistoryEventType(
+            BookingStatusLog log) {
 
-private String resolveHistoryEventType(
-        BookingStatusLog log
-) {
+        String oldStatus = log.getOldStatus();
+        String newStatus = log.getNewStatus();
 
-    String oldStatus = log.getOldStatus();
-    String newStatus = log.getNewStatus();
+        String note = log.getNote() == null
+                ? ""
+                : log.getNote().toLowerCase(
+                        java.util.Locale.ROOT);
 
-    String note = log.getNote() == null
-            ? ""
-            : log.getNote().toLowerCase(
-                    java.util.Locale.ROOT
-            );
+        // =========================================
+        // TRƯỜNG HỢP KHÔNG ĐỔI TRẠNG THÁI
+        // =========================================
 
-    // =========================================
-    // TRƯỜNG HỢP KHÔNG ĐỔI TRẠNG THÁI
-    // =========================================
+        if (oldStatus != null
+                && oldStatus.equals(newStatus)) {
 
-    if (
-            oldStatus != null
-            && oldStatus.equals(newStatus)
-    ) {
+            if ("ARRIVAL_CONFIRMING".equals(newStatus)) {
 
-        if (
-                "ARRIVAL_CONFIRMING".equals(newStatus)
-        ) {
+                if (note.contains("xác nhận đã gặp")
+                        || note.contains("xác nhận gặp")) {
+                    return "CUSTOMER_MET_CONFIRMED";
+                }
 
-            if (
-                    note.contains("xác nhận đã gặp")
-                    || note.contains("xác nhận gặp")
-            ) {
-                return "CUSTOMER_MET_CONFIRMED";
+                if (note.contains("chưa gặp")
+                        || note.contains("không gặp")) {
+                    return "STAFF_REPORTED_NOT_MET";
+                }
             }
 
-            if (
-                    note.contains("chưa gặp")
-                    || note.contains("không gặp")
-            ) {
-                return "STAFF_REPORTED_NOT_MET";
-            }
+            // Không tự suy diễn đây là một chuyển trạng thái.
+            return "STATUS_ACTION";
         }
 
-        // Không tự suy diễn đây là một chuyển trạng thái.
-        return "STATUS_ACTION";
-    }
+        if (newStatus == null) {
+            return "UNKNOWN";
+        }
 
-    if (newStatus == null) {
-        return "UNKNOWN";
-    }
+        return switch (newStatus) {
 
-    return switch (newStatus) {
-
-        case "PENDING" ->
+            case "PENDING" ->
                 "BOOKING_CREATED";
 
-        case "CONFIRMED" ->
+            case "CONFIRMED" ->
                 "BOOKING_CONFIRMED";
 
-        case "ASSIGNED" ->
+            case "ASSIGNED" ->
                 "BOOKING_ASSIGNED";
 
-        case "ON_THE_WAY" ->
+            case "ON_THE_WAY" ->
                 "BOOKING_ON_THE_WAY";
 
-        case "ARRIVAL_CONFIRMING" ->
+            case "ARRIVAL_CONFIRMING" ->
                 "BOOKING_ARRIVAL_CONFIRMING";
 
-        case "ARRIVED" ->
+            case "ARRIVED" ->
                 "BOOKING_ARRIVED";
 
-        case "START_WORK_CONFIRMING" ->
+            case "START_WORK_CONFIRMING" ->
                 "BOOKING_START_WORK_CONFIRMING";
 
-        case "IN_PROGRESS" ->
+            case "IN_PROGRESS" ->
                 "BOOKING_IN_PROGRESS";
 
-        case "COMPLETION_CONFIRMING" ->
+            case "COMPLETION_CONFIRMING" ->
                 "BOOKING_COMPLETION_CONFIRMING";
 
-        case "COMPLETED" ->
+            case "COMPLETED" ->
                 "BOOKING_COMPLETED";
 
-        case "REJECTED" ->
+            case "REJECTED" ->
                 "BOOKING_REJECTED";
 
-        case "CANCELLED" ->
+            case "CANCELLED" ->
                 "BOOKING_CANCELLED";
 
-        case "BOOM" ->
+            case "BOOM" ->
                 "BOOKING_BOOM";
 
-        default ->
+            default ->
                 "UNKNOWN";
-    };
-}
+        };
+    }
 
+    // =========================================================
+    // MÔ TẢ SỰ KIỆN DÀNH CHO KHÁCH HÀNG
+    // =========================================================
 
-// =========================================================
-// MÔ TẢ SỰ KIỆN DÀNH CHO KHÁCH HÀNG
-// =========================================================
+    /** Tạo mô tả cho sự kiện lịch sử trạng thái. */
+    private String resolveHistoryDescription(
+            String eventType) {
 
-private String resolveHistoryDescription(
-        String eventType
-) {
+        return switch (eventType) {
 
-    return switch (eventType) {
-
-        case "BOOKING_CREATED" ->
+            case "BOOKING_CREATED" ->
                 "Bạn đã gửi yêu cầu đặt dịch vụ.";
 
-        case "BOOKING_CONFIRMED" ->
+            case "BOOKING_CONFIRMED" ->
                 "Nhà cung cấp đã xác nhận đơn dịch vụ.";
 
-        case "BOOKING_ASSIGNED" ->
+            case "BOOKING_ASSIGNED" ->
                 "Đơn dịch vụ đã được phân công người thực hiện.";
 
-        case "BOOKING_ON_THE_WAY" ->
+            case "BOOKING_ON_THE_WAY" ->
                 "Người thực hiện đã bắt đầu di chuyển đến địa điểm của bạn.";
 
-        case "BOOKING_ARRIVAL_CONFIRMING" ->
+            case "BOOKING_ARRIVAL_CONFIRMING" ->
                 "Người thực hiện đã báo đến nơi và đang chờ bạn xác nhận.";
 
-        case "CUSTOMER_MET_CONFIRMED" ->
+            case "CUSTOMER_MET_CONFIRMED" ->
                 "Bạn đã xác nhận gặp người thực hiện.";
 
-        case "STAFF_REPORTED_NOT_MET" ->
+            case "STAFF_REPORTED_NOT_MET" ->
                 "Người thực hiện đã báo chưa gặp được khách hàng.";
 
-        case "BOOKING_ARRIVED" ->
+            case "BOOKING_ARRIVED" ->
                 "Đã hoàn tất bước xác nhận đến nơi.";
 
-        case "BOOKING_START_WORK_CONFIRMING" ->
+            case "BOOKING_START_WORK_CONFIRMING" ->
                 "Dịch vụ đang chờ xác nhận bắt đầu.";
 
-        case "BOOKING_IN_PROGRESS" ->
+            case "BOOKING_IN_PROGRESS" ->
                 "Người thực hiện đã bắt đầu tiến hành dịch vụ.";
 
-        case "BOOKING_COMPLETION_CONFIRMING" ->
+            case "BOOKING_COMPLETION_CONFIRMING" ->
                 "Người thực hiện đã gửi yêu cầu nghiệm thu dịch vụ.";
 
-        case "BOOKING_COMPLETED" ->
+            case "BOOKING_COMPLETED" ->
                 "Dịch vụ đã được xác nhận hoàn thành.";
 
-        case "BOOKING_REJECTED" ->
+            case "BOOKING_REJECTED" ->
                 "Nhà cung cấp đã từ chối yêu cầu đặt dịch vụ.";
 
-        case "BOOKING_CANCELLED" ->
+            case "BOOKING_CANCELLED" ->
                 "Đơn dịch vụ đã bị hủy.";
 
-        case "BOOKING_BOOM" ->
+            case "BOOKING_BOOM" ->
                 "Đơn đã kết thúc do khách không tiếp nhận dịch vụ.";
 
-        case "STATUS_ACTION" ->
+            case "STATUS_ACTION" ->
                 "Một thao tác liên quan đến đơn dịch vụ đã được ghi nhận.";
 
-        default ->
+            default ->
                 "Trạng thái đơn dịch vụ đã được cập nhật.";
-    };
-}
+        };
+    }
     // =========================================================
     // CHUYỂN BOOKING SANG DTO
     // =========================================================
 
+    /** Chuyển entity Booking sang DTO phản hồi API. */
     private BookingDetailResponse toResponse(
-            Booking booking
-    ) {
+            Booking booking) {
 
-        ProviderProfileResponseDTO provider =
-                providerClient.getProvider(
-                        booking.getProviderId()
-                );
+        ProviderProfileResponseDTO provider = providerClient.getProvider(
+                booking.getProviderId());
 
+        ServiceResponseDTO service = serviceClient.getService(
+                booking.getServiceId());
 
-        ServiceResponseDTO service =
-                serviceClient.getService(
-                        booking.getServiceId()
-                );
-
-
-        BookingAssignment assignment =
-                booking.getAssignments()
-                        != null
+        BookingAssignment assignment = booking.getAssignments() != null
                 &&
                 !booking.getAssignments()
                         .isEmpty()
 
-                        ? booking.getAssignments()
-                                .get(0)
+                                ? booking.getAssignments()
+                                        .get(0)
 
-                        : null;
+                                : null;
 
+        BookingArrival arrival = bookingArrivalRepository
+                .findByBooking_BookingId(
+                        booking.getBookingId())
 
-        BookingArrival arrival =
-                bookingArrivalRepository
-                        .findByBooking_BookingId(
-                                booking.getBookingId()
-                        )
+                .orElse(
+                        null);
 
-                        .orElse(
-                                null
-                        );
+        List<String> proofImageUrls = bookingProofImageRepository
+                .findByBooking_BookingId(
+                        booking.getBookingId())
 
+                .stream()
 
-        List<String> proofImageUrls =
-                bookingProofImageRepository
-                        .findByBooking_BookingId(
-                                booking.getBookingId()
-                        )
+                .map(
+                        BookingProofImage::getImageUrl)
 
-                        .stream()
-
-                        .map(
-                                BookingProofImage::getImageUrl
-                        )
-
-                        .toList();
-
+                .toList();
 
         ComplaintBookingResponse complaintInfo;
 
-
         try {
 
-            complaintInfo =
-                    complaintClient
-                            .getComplaintByBooking(
-                                    booking.getBookingId()
-                            );
+            complaintInfo = complaintClient
+                    .getComplaintByBooking(
+                            booking.getBookingId());
 
         } catch (Exception exception) {
 
             complaintInfo = null;
         }
 
-
-        CustomerReputationResponseDTO
-                customerReputation;
-
+        CustomerReputationResponseDTO customerReputation;
 
         try {
 
-            customerReputation =
-                    authReputationClient
-                            .getReputation(
-                                    booking.getCustomerId()
-                            );
+            customerReputation = authReputationClient
+                    .getReputation(
+                            booking.getCustomerId());
 
         } catch (Exception exception) {
 
             customerReputation = null;
         }
 
-
-        Point customerLocation =
-                booking.getCustomerLocation();
-
+        Point customerLocation = booking.getCustomerLocation();
 
         return BookingDetailResponse
                 .builder()
 
                 .bookingId(
-                        booking.getBookingId()
-                )
+                        booking.getBookingId())
 
                 .status(
                         booking.getStatus()
-                                .name()
-                )
+                                .name())
 
                 .paymentStatus(
                         booking.getPaymentStatus()
-                                .name()
-                )
+                                .name())
 
                 .bookingType(
-                        booking.getBookingType()
-                                != null
+                        booking.getBookingType() != null
 
                                 ? booking.getBookingType()
 
-                                : BookingType.INSTANT
-                )
+                                : BookingType.INSTANT)
 
                 .scheduledTime(
-                        booking.getScheduledTime()
-                )
+                        booking.getScheduledTime())
 
                 .serviceAddress(
-                        booking.getServiceAddress()
-                )
+                        booking.getServiceAddress())
 
                 .addressNote(
-                        booking.getAddressNote()
-                )
+                        booking.getAddressNote())
 
                 .customerLatitude(
                         customerLocation != null
                                 ? customerLocation.getY()
-                                : null
-                )
+                                : null)
 
                 .customerLongitude(
                         customerLocation != null
                                 ? customerLocation.getX()
-                                : null
-                )
+                                : null)
 
                 .note(
-                        booking.getNote()
-                )
+                        booking.getNote())
 
                 .basePrice(
-                        booking.getBasePrice()
-                )
+                        booking.getBasePrice())
 
                 .hasDiscount(
-                        booking.getHasDiscount()
-                )
+                        booking.getHasDiscount())
 
                 .discountScope(
-                        booking.getDiscountScope()
-                )
+                        booking.getDiscountScope())
 
                 .discountType(
-                        booking.getDiscountType()
-                )
+                        booking.getDiscountType())
 
                 .discountValue(
-                        booking.getDiscountValue()
-                )
+                        booking.getDiscountValue())
 
                 .discountAmount(
-                        booking.getDiscountAmount()
-                )
+                        booking.getDiscountAmount())
 
                 .finalPrice(
-                        booking.getFinalPrice()
-                )
+                        booking.getFinalPrice())
 
                 .extraFee(
-                        booking.getExtraFee()
-                )
+                        booking.getExtraFee())
 
                 .totalPrice(
-                        booking.getTotalPrice()
-                )
-
+                        booking.getTotalPrice())
 
                 // =========================================
                 // PROVIDER
                 // =========================================
 
                 .providerId(
-                        provider.getProfileId()
-                )
+                        provider.getProfileId())
 
                 .providerName(
-                        provider.getShopName()
-                )
+                        provider.getShopName())
 
                 .providerAvatar(
-                        provider.getAvatarUrl()
-                )
+                        provider.getAvatarUrl())
 
                 .providerPhone(
-                        provider.getShopPhone()
-                )
-
+                        provider.getShopPhone())
 
                 // =========================================
                 // SERVICE
                 // =========================================
 
                 .serviceId(
-                        service.getServiceId()
-                )
+                        service.getServiceId())
 
                 .serviceName(
-                        service.getName()
-                )
+                        service.getName())
 
                 .serviceImage(
-                        service.getImageUrl()
-                )
-
+                        service.getImageUrl())
 
                 // =========================================
                 // PACKAGE
                 // =========================================
 
                 .packageId(
-                        booking.getPackageId()
-                )
+                        booking.getPackageId())
 
                 .packageName(
-                        booking.getPackageName()
-                )
-
+                        booking.getPackageName())
 
                 // =========================================
                 // CUSTOMER
                 // =========================================
 
                 .customerId(
-                        booking.getCustomerId()
-                )
+                        booking.getCustomerId())
 
                 .customerName(
-                        booking.getCustomerName()
-                )
+                        booking.getCustomerName())
 
                 .customerPhone(
-                        booking.getCustomerPhone()
-                )
+                        booking.getCustomerPhone())
 
                 .customerReputationScore(
                         customerReputation != null
@@ -2910,8 +3032,7 @@ private String resolveHistoryDescription(
                                 ? customerReputation
                                         .getReputationScore()
 
-                                : null
-                )
+                                : null)
 
                 .customerCodAllowed(
                         customerReputation != null
@@ -2919,8 +3040,7 @@ private String resolveHistoryDescription(
                                 ? customerReputation
                                         .getCodAllowed()
 
-                                : null
-                )
+                                : null)
 
                 .customerBookingBlocked(
                         customerReputation != null
@@ -2928,8 +3048,7 @@ private String resolveHistoryDescription(
                                 ? customerReputation
                                         .getBookingBlocked()
 
-                                : null
-                )
+                                : null)
 
                 .customerBookingBlockedUntil(
                         customerReputation != null
@@ -2937,34 +3056,26 @@ private String resolveHistoryDescription(
                                 ? customerReputation
                                         .getBookingBlockedUntil()
 
-                                : null
-                )
+                                : null)
 
                 .createdAt(
-                        booking.getCreatedAt()
-                )
+                        booking.getCreatedAt())
 
                 .completedAt(
-                        booking.getCompletedAt()
-                )
-
+                        booking.getCompletedAt())
 
                 // =========================================
                 // PAYMENT / SERVICE INFO
                 // =========================================
 
                 .paymentMethod(
-                        booking.getPaymentMethod()
-                )
+                        booking.getPaymentMethod())
 
                 .serviceCategoryName(
-                        booking.getServiceCategoryName()
-                )
+                        booking.getServiceCategoryName())
 
                 .durationMinutes(
-                        booking.getDurationMinutes()
-                )
-
+                        booking.getDurationMinutes())
 
                 // =========================================
                 // NHÂN VIÊN
@@ -2975,46 +3086,38 @@ private String resolveHistoryDescription(
 
                                 ? assignment.getEmployeeId()
 
-                                : null
-                )
+                                : null)
 
                 .staffUserId(
                         assignment != null
 
                                 ? assignment.getStaffUserId()
 
-                                : null
-                )
+                                : null)
 
                 .staffName(
                         assignment != null
 
                                 ? assignment.getStaffName()
 
-                                : null
-                )
+                                : null)
 
                 .staffPhone(
                         assignment != null
 
                                 ? assignment.getStaffPhone()
 
-                                : null
-                )
-
+                                : null)
 
                 // =========================================
                 // NGHIỆM THU
                 // =========================================
 
                 .completionImageUrl(
-                        booking.getCompletionImageUrl()
-                )
+                        booking.getCompletionImageUrl())
 
                 .proofImageUrls(
-                        proofImageUrls
-                )
-
+                        proofImageUrls)
 
                 // =========================================
                 // KHIẾU NẠI
@@ -3022,21 +3125,17 @@ private String resolveHistoryDescription(
 
                 .hasComplaint(
                         complaintInfo != null
-                        &&
-                        Boolean.TRUE.equals(
-                                complaintInfo
-                                        .getHasComplaint()
-                        )
-                )
+                                &&
+                                Boolean.TRUE.equals(
+                                        complaintInfo
+                                                .getHasComplaint()))
 
                 .complaintId(
                         complaintInfo != null
 
                                 ? complaintInfo.getComplaintId()
 
-                                : null
-                )
-
+                                : null)
 
                 // =========================================
                 // THÔNG TIN ĐẾN NƠI
@@ -3047,86 +3146,72 @@ private String resolveHistoryDescription(
 
                                 ? arrival.getReportedAt()
 
-                                : null
-                )
+                                : null)
 
                 .arrivalWaitingDeadline(
                         arrival != null
 
                                 ? arrival.getWaitingDeadline()
 
-                                : null
-                )
+                                : null)
 
                 .arrivalLatitude(
                         arrival != null
-                        &&
-                        arrival.getReportedLatitude()
-                        != null
+                                &&
+                                arrival.getReportedLatitude() != null
 
-                                ? arrival
-                                        .getReportedLatitude()
-                                        .doubleValue()
+                                        ? arrival
+                                                .getReportedLatitude()
+                                                .doubleValue()
 
-                                : null
-                )
+                                        : null)
 
                 .arrivalLongitude(
                         arrival != null
-                        &&
-                        arrival.getReportedLongitude()
-                        != null
+                                &&
+                                arrival.getReportedLongitude() != null
 
-                                ? arrival
-                                        .getReportedLongitude()
-                                        .doubleValue()
+                                        ? arrival
+                                                .getReportedLongitude()
+                                                .doubleValue()
 
-                                : null
-                )
+                                        : null)
 
                 .arrivalDistanceMeters(
                         arrival != null
-                        &&
-                        arrival.getDistanceMeters()
-                        != null
+                                &&
+                                arrival.getDistanceMeters() != null
 
-                                ? arrival
-                                        .getDistanceMeters()
-                                        .doubleValue()
+                                        ? arrival
+                                                .getDistanceMeters()
+                                                .doubleValue()
 
-                                : null
-                )
+                                        : null)
 
                 .arrivalGpsAccuracyMeters(
                         arrival != null
-                        &&
-                        arrival.getGpsAccuracyMeters()
-                        != null
+                                &&
+                                arrival.getGpsAccuracyMeters() != null
 
-                                ? arrival
-                                        .getGpsAccuracyMeters()
-                                        .doubleValue()
+                                        ? arrival
+                                                .getGpsAccuracyMeters()
+                                                .doubleValue()
 
-                                : null
-                )
+                                        : null)
 
                 .customerMetConfirmed(
                         arrival != null
-                        &&
-                        Boolean.TRUE.equals(
-                                arrival
-                                        .getCustomerMetConfirmed()
-                        )
-                )
+                                &&
+                                Boolean.TRUE.equals(
+                                        arrival
+                                                .getCustomerMetConfirmed()))
 
                 .staffReportedNotMet(
                         arrival != null
-                        &&
-                        Boolean.TRUE.equals(
-                                arrival
-                                        .getStaffReportedNotMet()
-                        )
-                )
+                                &&
+                                Boolean.TRUE.equals(
+                                        arrival
+                                                .getStaffReportedNotMet()))
 
                 .customerMetConfirmedAt(
                         arrival != null
@@ -3134,8 +3219,7 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getCustomerMetConfirmedAt()
 
-                                : null
-                )
+                                : null)
 
                 .staffReportedNotMetAt(
                         arrival != null
@@ -3143,8 +3227,7 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getStaffReportedNotMetAt()
 
-                                : null
-                )
+                                : null)
 
                 .serviceStartedAt(
                         arrival != null
@@ -3152,9 +3235,7 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getServiceStartedAt()
 
-                                : null
-                )
-
+                                : null)
 
                 // =========================================
                 // KHÁCH KHÔNG TIẾP NHẬN DỊCH VỤ
@@ -3162,16 +3243,14 @@ private String resolveHistoryDescription(
 
                 .noShowResult(
                         arrival != null
-                        &&
-                        arrival.getNoShowResult()
-                        != null
+                                &&
+                                arrival.getNoShowResult() != null
 
-                                ? arrival
-                                        .getNoShowResult()
-                                        .name()
+                                        ? arrival
+                                                .getNoShowResult()
+                                                .name()
 
-                                : null
-                )
+                                        : null)
 
                 .noShowProcessedAt(
                         arrival != null
@@ -3179,17 +3258,14 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getNoShowProcessedAt()
 
-                                : null
-                )
+                                : null)
 
                 .customerCancelReported(
                         arrival != null
-                        &&
-                        Boolean.TRUE.equals(
-                                arrival
-                                        .getCustomerCancelReported()
-                        )
-                )
+                                &&
+                                Boolean.TRUE.equals(
+                                        arrival
+                                                .getCustomerCancelReported()))
 
                 .customerCancelReportedAt(
                         arrival != null
@@ -3197,8 +3273,7 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getCustomerCancelReportedAt()
 
-                                : null
-                )
+                                : null)
 
                 .customerCancelReportedBy(
                         arrival != null
@@ -3206,17 +3281,14 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getCustomerCancelReportedBy()
 
-                                : null
-                )
+                                : null)
 
                 .customerCancelConfirmed(
                         arrival != null
-                        &&
-                        Boolean.TRUE.equals(
-                                arrival
-                                        .getCustomerCancelConfirmed()
-                        )
-                )
+                                &&
+                                Boolean.TRUE.equals(
+                                        arrival
+                                                .getCustomerCancelConfirmed()))
 
                 .customerCancelConfirmedAt(
                         arrival != null
@@ -3224,53 +3296,46 @@ private String resolveHistoryDescription(
                                 ? arrival
                                         .getCustomerCancelConfirmedAt()
 
-                                : null
-                )
+                                : null)
 
                 .build();
     }
-
 
     // =========================================================
     // LẤY BOOKING
     // =========================================================
 
+    /** Lấy Booking hoặc ném lỗi nếu không tồn tại. */
     private Booking getBookingOrThrow(
-            Long bookingId
-    ) {
+            Long bookingId) {
 
         return bookingRepository
                 .findById(
-                        bookingId
-                )
+                        bookingId)
 
                 .orElseThrow(
-                        () ->
-                                new RuntimeException(
-                                        "Không tìm thấy booking"
-                                )
-                );
+                        () -> new RuntimeException(
+                                "Không tìm thấy booking"));
     }
-
 
     // =========================================================
     // HOÀN THÀNH BOOKING VÀ ĐỒNG BỘ THỐNG KÊ
     // =========================================================
 
+    /** Hoàn tất Booking và cập nhật số liệu thống kê. */
     private Booking completeAndSyncStatistics(
-                Booking booking
-        ) {
+            Booking booking) {
 
         // Retry an toàn nếu Booking đã hoàn thành.
         if (booking.getStatus() == BookingStatus.COMPLETED) {
 
-                processCompletedReputation(booking);
+            processCompletedReputation(booking);
 
-                syncBookingCompletedStatistics(booking);
+            syncBookingCompletedStatistics(booking);
 
-                syncProviderBookingCompletedStatistics(booking);
+            syncProviderBookingCompletedStatistics(booking);
 
-                return booking;
+            return booking;
         }
 
         BookingStatus oldStatus = booking.getStatus();
@@ -3278,23 +3343,20 @@ private String resolveHistoryDescription(
         booking.setStatus(BookingStatus.COMPLETED);
 
         if (booking.getCompletedAt() == null) {
-                booking.setCompletedAt(LocalDateTime.now());
+            booking.setCompletedAt(LocalDateTime.now());
         }
 
-        Booking savedBooking =
-                bookingNotificationTransactionService
-                        .saveTerminalWithEvent(
-                                booking,
-                                "BOOKING_COMPLETED"
-                        );
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveTerminalWithEvent(
+                        booking,
+                        "BOOKING_COMPLETED");
 
         saveBookingStatusHistory(
                 savedBooking,
                 oldStatus,
                 BookingStatus.COMPLETED,
                 "SYSTEM",
-                "Dịch vụ đã được xác nhận hoàn thành"
-        );
+                "Dịch vụ đã được xác nhận hoàn thành");
 
         // Giữ nguyên nghiệp vụ cộng điểm uy tín.
         processCompletedReputation(savedBooking);
@@ -3306,16 +3368,15 @@ private String resolveHistoryDescription(
         syncProviderBookingCompletedStatistics(savedBooking);
 
         return savedBooking;
-        }
-
+    }
 
     // =========================================================
     // ĐỒNG BỘ THỐNG KÊ DỊCH VỤ
     // =========================================================
 
+    /** Đồng bộ thống kê hoàn thành sang hệ thống liên quan. */
     private void syncBookingCompletedStatistics(
-            Booking booking
-    ) {
+            Booking booking) {
 
         try {
 
@@ -3325,24 +3386,17 @@ private String resolveHistoryDescription(
                             .builder()
 
                             .bookingId(
-                                    booking.getBookingId()
-                            )
+                                    booking.getBookingId())
 
                             .serviceId(
-                                    booking.getServiceId()
-                            )
+                                    booking.getServiceId())
 
                             .packageId(
-                                    booking.getPackageId()
-                            )
+                                    booking.getPackageId())
 
-                            .build()
-            );
+                            .build());
 
-
-        } catch (
-                feign.FeignException exception
-        ) {
+        } catch (feign.FeignException exception) {
 
             System.err.println(
                     "SYNC BOOKING COMPLETED STATISTICS FAILED"
@@ -3353,9 +3407,7 @@ private String resolveHistoryDescription(
                             + " | status="
                             + exception.status()
                             + " | response="
-                            + exception.contentUTF8()
-            );
-
+                            + exception.contentUTF8());
 
         } catch (Exception exception) {
 
@@ -3364,10 +3416,8 @@ private String resolveHistoryDescription(
                             + " | bookingId="
                             + booking.getBookingId()
                             + " | message="
-                            + exception.getMessage()
-            );
+                            + exception.getMessage());
         }
-
 
         try {
 
@@ -3377,73 +3427,53 @@ private String resolveHistoryDescription(
                             .builder()
 
                             .source(
-                                    "BOOKING"
-                            )
+                                    "BOOKING")
 
                             .count(
-                                    1
-                            )
+                                    1)
 
-                            .build()
-            );
-
+                            .build());
 
         } catch (Exception exception) {
 
             System.err.println(
                     "Không thể đồng bộ interaction tới Recommendation Service: "
-                            + exception.getMessage()
-            );
+                            + exception.getMessage());
         }
     }
-
 
     // =========================================================
     // LƯU ẢNH NGHIỆM THU
     // =========================================================
 
+    /** Lưu tệp ảnh lên hệ thống tập tin và trả đường dẫn. */
     private String saveImage(
             MultipartFile image,
             Path uploadDir,
-            String prefix
-    )
+            String prefix)
             throws IOException {
 
-        String originalName =
-                image.getOriginalFilename();
+        String originalName = image.getOriginalFilename();
 
+        String extension = ".jpg";
 
-        String extension =
-                ".jpg";
-
-
-        if (
-                originalName != null
+        if (originalName != null
                 &&
-                originalName.contains(".")
-        ) {
+                originalName.contains(".")) {
 
-            extension =
-                    originalName.substring(
-                            originalName
-                                    .lastIndexOf(".")
-                    );
+            extension = originalName.substring(
+                    originalName
+                            .lastIndexOf("."));
         }
 
-
-        String fileName =
-                prefix
+        String fileName = prefix
                 +
                 UUID.randomUUID()
                 +
                 extension;
 
-
-        Path filePath =
-                uploadDir.resolve(
-                        fileName
-                );
-
+        Path filePath = uploadDir.resolve(
+                fileName);
 
         Files.copy(
 
@@ -3451,9 +3481,7 @@ private String resolveHistoryDescription(
 
                 filePath,
 
-                StandardCopyOption.REPLACE_EXISTING
-        );
-
+                StandardCopyOption.REPLACE_EXISTING);
 
         return "/"
                 +
@@ -3461,95 +3489,71 @@ private String resolveHistoryDescription(
                         .toString()
                         .replace(
                                 "\\",
-                                "/"
-                        )
+                                "/")
                 +
                 "/"
                 +
                 fileName;
     }
 
-
     // =========================================================
     // LẤY BOOKING PHỤC VỤ ĐÁNH GIÁ NHÂN VIÊN
     // =========================================================
 
-    public List<BookingReviewInfoResponseDTO>
-    getStaffReviewBookings(
-            Long staffUserId
-    ) {
+    public List<BookingReviewInfoResponseDTO> getStaffReviewBookings(
+            Long staffUserId) {
 
-        List<BookingAssignment> assignments =
-                bookingAssignmentRepository
-                        .findByStaffUserIdOrderByAssignedAtDesc(
-                                staffUserId
-                        );
-
+        List<BookingAssignment> assignments = bookingAssignmentRepository
+                .findByStaffUserIdOrderByAssignedAtDesc(
+                        staffUserId);
 
         return assignments
                 .stream()
 
                 .map(
-                        BookingAssignment::getBooking
-                )
+                        BookingAssignment::getBooking)
 
                 .filter(
-                        booking ->
-                                booking.getStatus()
-                                == BookingStatus.COMPLETED
-                )
+                        booking -> booking.getStatus() == BookingStatus.COMPLETED)
 
                 .map(
                         booking -> {
 
-                            ProviderProfileResponseDTO provider =
-                                    providerClient.getProvider(
-                                            booking.getProviderId()
-                                    );
+                            ProviderProfileResponseDTO provider = providerClient.getProvider(
+                                    booking.getProviderId());
 
+                            ServiceResponseDTO service = serviceClient.getService(
+                                    booking.getServiceId());
 
-                            ServiceResponseDTO service =
-                                    serviceClient.getService(
-                                            booking.getServiceId()
-                                    );
-
-
-                            BookingAssignment assignment =
-                                    booking.getAssignments()
-                                            != null
+                            BookingAssignment assignment = booking.getAssignments() != null
                                     &&
                                     !booking.getAssignments()
                                             .isEmpty()
 
-                                            ? booking
-                                                    .getAssignments()
-                                                    .get(0)
+                                                    ? booking
+                                                            .getAssignments()
+                                                            .get(0)
 
-                                            : null;
-
+                                                    : null;
 
                             return BookingReviewInfoResponseDTO
                                     .builder()
 
                                     .bookingId(
                                             booking
-                                                    .getBookingId()
-                                    )
+                                                    .getBookingId())
 
                                     .customerId(
                                             booking
-                                                    .getCustomerId()
-                                    )
+                                                    .getCustomerId())
 
                                     .customerName(
                                             booking
-                                                    .getCustomerName()
-                                    )
+                                                    .getCustomerName())
 
                                     .providerId(
                                             booking
-                                                    .getProviderId()
-                                    )
+                                                    .getProviderId())
 
                                     .providerName(
                                             provider != null
@@ -3557,8 +3561,7 @@ private String resolveHistoryDescription(
                                                     ? provider
                                                             .getShopName()
 
-                                                    : null
-                                    )
+                                                    : null)
 
                                     .staffUserId(
                                             assignment != null
@@ -3566,13 +3569,11 @@ private String resolveHistoryDescription(
                                                     ? assignment
                                                             .getStaffUserId()
 
-                                                    : staffUserId
-                                    )
+                                                    : staffUserId)
 
                                     .serviceId(
                                             booking
-                                                    .getServiceId()
-                                    )
+                                                    .getServiceId())
 
                                     .serviceName(
                                             service != null
@@ -3581,8 +3582,7 @@ private String resolveHistoryDescription(
                                                             .getName()
 
                                                     : booking
-                                                            .getServiceName()
-                                    )
+                                                            .getServiceName())
 
                                     .serviceImage(
                                             service != null
@@ -3590,59 +3590,47 @@ private String resolveHistoryDescription(
                                                     ? service
                                                             .getImageUrl()
 
-                                                    : null
-                                    )
+                                                    : null)
 
                                     .packageId(
                                             booking
-                                                    .getPackageId()
-                                    )
+                                                    .getPackageId())
 
                                     .packageName(
                                             booking
-                                                    .getPackageName()
-                                    )
+                                                    .getPackageName())
 
                                     .status(
                                             booking
                                                     .getStatus()
-                                                    .name()
-                                    )
+                                                    .name())
 
                                     .build();
-                        }
-                )
+                        })
 
                 .toList();
     }
-
 
     // =========================================================
     // ĐỒNG BỘ THỐNG KÊ PROVIDER
     // =========================================================
 
+    /** Đồng bộ số Booking hoàn thành sang Provider Service. */
     private void syncProviderBookingCompletedStatistics(
-            Booking booking
-    ) {
+            Booking booking) {
 
-        BookingAssignment assignment =
-                bookingAssignmentRepository
-                        .findTopByBooking_BookingIdOrderByAssignedAtDesc(
-                                booking.getBookingId()
-                        )
+        BookingAssignment assignment = bookingAssignmentRepository
+                .findTopByBooking_BookingIdOrderByAssignedAtDesc(
+                        booking.getBookingId())
 
-                        .orElse(
-                                null
-                        );
+                .orElse(
+                        null);
 
+        Long employeeId = assignment != null
 
-        Long employeeId =
-                assignment != null
+                ? assignment.getEmployeeId()
 
-                        ? assignment.getEmployeeId()
-
-                        : null;
-
+                : null;
 
         try {
 
@@ -3652,20 +3640,15 @@ private String resolveHistoryDescription(
                             .builder()
 
                             .bookingId(
-                                    booking.getBookingId()
-                            )
+                                    booking.getBookingId())
 
                             .providerId(
-                                    booking.getProviderId()
-                            )
+                                    booking.getProviderId())
 
                             .employeeId(
-                                    employeeId
-                            )
+                                    employeeId)
 
-                            .build()
-            );
-
+                            .build());
 
         } catch (Exception exception) {
 
@@ -3674,66 +3657,48 @@ private String resolveHistoryDescription(
                             + " | bookingId="
                             + booking.getBookingId()
                             + " | message="
-                            + exception.getMessage()
-            );
+                            + exception.getMessage());
         }
     }
-
 
     // =========================================================
     // LẤY THÔNG TIN UY TÍN KHÁCH HÀNG
     // =========================================================
 
-    private CustomerReputationResponseDTO
-    getCustomerReputationOrThrow(
-            Long customerId
-    ) {
+    private CustomerReputationResponseDTO getCustomerReputationOrThrow(
+            Long customerId) {
 
         if (customerId == null) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Thiếu customerId"
-            );
+                    "Thiếu customerId");
         }
-
 
         try {
 
-            CustomerReputationResponseDTO reputation =
-                    authReputationClient
-                            .getReputation(
-                                    customerId
-                            );
-
+            CustomerReputationResponseDTO reputation = authReputationClient
+                    .getReputation(
+                            customerId);
 
             if (reputation == null) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_GATEWAY,
-                        "Auth Service không trả thông tin uy tín"
-                );
+                        "Auth Service không trả thông tin uy tín");
             }
-
 
             return reputation;
 
-
-        } catch (
-                feign.FeignException.NotFound exception
-        ) {
+        } catch (feign.FeignException.NotFound exception) {
 
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
                     "Không tìm thấy khách hàng: "
                             + customerId,
-                    exception
-            );
+                    exception);
 
-
-        } catch (
-                feign.FeignException exception
-        ) {
+        } catch (feign.FeignException exception) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
@@ -3741,68 +3706,47 @@ private String resolveHistoryDescription(
                             + exception.status()
                             + ": "
                             + exception.contentUTF8(),
-                    exception
-            );
+                    exception);
         }
     }
-
 
     // =========================================================
     // CỘNG ĐIỂM UY TÍN KHI HOÀN THÀNH
     // =========================================================
 
+    /** Xử lý điểm uy tín sau khi Booking hoàn thành. */
     private void processCompletedReputation(
-            Booking booking
-    ) {
+            Booking booking) {
 
-        if (
-                booking.getReputationProcessedAt()
-                != null
-        ) {
+        if (booking.getReputationProcessedAt() != null) {
 
-            if (
-                    booking.getReputationAction()
-                    != ReputationAction.COMPLETED_REWARD
-            ) {
+            if (booking.getReputationAction() != ReputationAction.COMPLETED_REWARD) {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "Booking đã có xử lý uy tín khác: "
-                                + booking.getReputationAction()
-                );
+                                + booking.getReputationAction());
             }
-
 
             return;
         }
-
 
         try {
 
             authReputationClient
                     .applyCompletedReward(
-                            booking.getCustomerId()
-                    );
-
+                            booking.getCustomerId());
 
             booking.setReputationAction(
-                    ReputationAction.COMPLETED_REWARD
-            );
-
+                    ReputationAction.COMPLETED_REWARD);
 
             booking.setReputationProcessedAt(
-                    LocalDateTime.now()
-            );
-
+                    LocalDateTime.now());
 
             bookingRepository.save(
-                    booking
-            );
+                    booking);
 
-
-        } catch (
-                feign.FeignException exception
-        ) {
+        } catch (feign.FeignException exception) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_GATEWAY,
@@ -3811,108 +3755,126 @@ private String resolveHistoryDescription(
                             + exception.status()
                             + ": "
                             + exception.contentUTF8(),
-                    exception
-            );
+                    exception);
         }
     }
-
 
     // =========================================================
     // CHUYỂN PHƯƠNG THỨC THANH TOÁN
     // =========================================================
 
+    /** Chuẩn hóa phương thức thanh toán sang giá trị Payment Service sử dụng. */
     private String mapPaymentMethod(
-            String bookingPaymentMethod
-    ) {
+            String bookingPaymentMethod) {
 
-        if (
-                bookingPaymentMethod
-                == null
+        if (bookingPaymentMethod == null
                 ||
                 bookingPaymentMethod
-                        .isBlank()
-        ) {
+                        .isBlank()) {
 
             throw new IllegalArgumentException(
-                    "Phương thức thanh toán không được để trống"
-            );
+                    "Phương thức thanh toán không được để trống");
         }
 
-
-        return switch (
-                bookingPaymentMethod
-                        .trim()
-                        .toLowerCase()
-        ) {
+        return switch (bookingPaymentMethod
+                .trim()
+                .toLowerCase()) {
 
             case "cod",
-                 "cash"
-                    ->
-                    "CASH";
-
+                    "cash" ->
+                "CASH";
 
             case "bank",
-                 "bank_transfer",
-                 "sepay"
-                    ->
-                    "SEPAY";
-
+                    "bank_transfer",
+                    "sepay" ->
+                "SEPAY";
 
             default ->
-                    throw new IllegalArgumentException(
-                            "Phương thức thanh toán chưa được hỗ trợ: "
-                                    + bookingPaymentMethod
-                    );
+                throw new IllegalArgumentException(
+                        "Phương thức thanh toán chưa được hỗ trợ: "
+                                + bookingPaymentMethod);
         };
     }
 
-        // =========================================================
-        // GHI LỊCH SỬ CHUYỂN TRẠNG THÁI BOOKING
-        // =========================================================
+    // =========================================================
+    // GHI LỊCH SỬ CHUYỂN TRẠNG THÁI BOOKING
+    // =========================================================
 
-        private void saveBookingStatusHistory(
-                Booking booking,
-                BookingStatus oldStatus,
-                BookingStatus newStatus,
-                String changedBy,
-                String note
-        ) {
+    /** Ghi dòng lịch sử chuyển trạng thái Booking. */
+    private void saveBookingStatusHistory(
+            Booking booking,
+            BookingStatus oldStatus,
+            BookingStatus newStatus,
+            String changedBy,
+            String note) {
 
         if (booking == null || booking.getBookingId() == null) {
-                throw new IllegalArgumentException(
-                        "Booking chưa được lưu"
-                );
+            throw new IllegalArgumentException(
+                    "Booking chưa được lưu");
         }
 
         if (newStatus == null) {
-                throw new IllegalArgumentException(
-                        "Trạng thái mới không được để trống"
-                );
+            throw new IllegalArgumentException(
+                    "Trạng thái mới không được để trống");
         }
 
         // Không ghi log nếu trạng thái không thay đổi
         if (oldStatus == newStatus) {
-                return;
+            return;
         }
 
-        BookingStatusLog statusLog =
-                BookingStatusLog.builder()
-                        .booking(booking)
-                        .oldStatus(
-                                oldStatus == null
-                                        ? null
-                                        : oldStatus.name()
-                        )
-                        .newStatus(newStatus.name())
-                        .changedBy(
-                                changedBy == null || changedBy.isBlank()
-                                        ? "SYSTEM"
-                                        : changedBy
-                        )
-                        .note(note)
-                        .changedAt(LocalDateTime.now())
-                        .build();
+        BookingStatusLog statusLog = BookingStatusLog.builder()
+                .booking(booking)
+                .oldStatus(
+                        oldStatus == null
+                                ? null
+                                : oldStatus.name())
+                .newStatus(newStatus.name())
+                .changedBy(
+                        changedBy == null || changedBy.isBlank()
+                                ? "SYSTEM"
+                                : changedBy)
+                .note(note)
+                .changedAt(LocalDateTime.now())
+                .build();
 
         bookingStatusLogRepository.save(statusLog);
+    }
+
+    /** Chặn thực hiện dịch vụ nếu điều kiện thanh toán chưa đạt. */
+    private void requirePaymentBeforeExecution(
+            Booking booking) {
+
+        if (booking == null) {
+            throw new IllegalArgumentException(
+                    "Booking không hợp lệ");
         }
+
+        String paymentMethod = booking.getPaymentMethod();
+
+        boolean isSepay = "SEPAY".equalsIgnoreCase(paymentMethod)
+                || "BANK".equalsIgnoreCase(paymentMethod)
+                || "BANK_TRANSFER".equalsIgnoreCase(paymentMethod);
+
+        // CASH không yêu cầu thanh toán trước.
+        if (!isSepay) {
+            return;
+        }
+
+        if (booking.getPaymentStatus() != PaymentStatus.PAID) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đơn thanh toán SePay chưa được ghi nhận PAID. "
+                            + "Không thể bắt đầu thực hiện dịch vụ.");
+        }
+    }
+
+    /** Đếm số Booking hoàn thành của Provider để hiển thị công khai. */
+    public long getPublicCompletedBookingCount(Long providerId) {
+        return bookingRepository.countByProviderIdAndStatus(
+                providerId,
+                BookingStatus.COMPLETED);
+    }
+
 }

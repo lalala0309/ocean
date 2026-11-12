@@ -2,21 +2,34 @@ import apiClient, {
     authHeaders,
 } from "./apiClient";
 
+
 /**
  * Tạo booking mới
- **/
+ */
 export const createBooking = async (payload) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại."
+        );
+    }
+
     const response = await apiClient.post(
         "/api/bookings",
-        payload
+        payload,
+        {
+            headers: authHeaders(token),
+        }
     );
 
     return response.data;
 };
 
+
 /**
  * Lấy chi tiết một booking
- **/
+ */
 export const getBookingDetail = async (bookingId) => {
     const response = await apiClient.get(
         `/api/bookings/${bookingId}`
@@ -25,9 +38,10 @@ export const getBookingDetail = async (bookingId) => {
     return response.data;
 };
 
+
 /**
  * Lấy lịch sử booking của khách hàng
- **/
+ */
 export const getCustomerBookings = async (customerId) => {
     const response = await apiClient.get(
         `/api/bookings/customer/${customerId}`
@@ -36,9 +50,10 @@ export const getCustomerBookings = async (customerId) => {
     return response.data;
 };
 
+
 /**
  * Lấy danh sách booking của provider
- **/
+ */
 export const getProviderBookings = async (providerId) => {
     const response = await apiClient.get(
         `/api/bookings/provider/${providerId}`
@@ -47,9 +62,10 @@ export const getProviderBookings = async (providerId) => {
     return response.data;
 };
 
+
 /**
  * Lấy danh sách booking của nhân viên
- **/
+ */
 export const getStaffBookings = async (staffUserId) => {
     const response = await apiClient.get(
         `/api/bookings/staff/${staffUserId}`
@@ -58,10 +74,11 @@ export const getStaffBookings = async (staffUserId) => {
     return response.data;
 };
 
+
 /**
  * Provider xác nhận booking
  * Status: PENDING -> CONFIRMED
- **/
+ */
 export const confirmBooking = async (bookingId) => {
     const response = await apiClient.put(
         `/api/bookings/${bookingId}/confirm`
@@ -70,10 +87,11 @@ export const confirmBooking = async (bookingId) => {
     return response.data;
 };
 
+
 /**
  * Provider từ chối booking
  * Status: PENDING -> REJECTED
- **/
+ */
 export const rejectBooking = async (bookingId) => {
     const response = await apiClient.put(
         `/api/bookings/${bookingId}/reject`
@@ -82,22 +100,54 @@ export const rejectBooking = async (bookingId) => {
     return response.data;
 };
 
+
 /**
- * Khách hàng hủy booking
- * Status: PENDING -> CANCELLED
- **/
+ * Khách hàng hủy Booking.
+ *
+ * Backend:
+ * - Xác thực JWT.
+ * - Kiểm tra khách hàng sở hữu Booking.
+ * - Kiểm tra trạng thái cho phép hủy.
+ * - Kích hoạt quy trình hoàn tiền nếu đã thanh toán.
+ */
 export const cancelBooking = async (bookingId) => {
+    if (
+        bookingId === undefined
+        || bookingId === null
+        || bookingId === ""
+    ) {
+        throw new Error(
+            "bookingId không hợp lệ"
+        );
+    }
+
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Bạn chưa đăng nhập. Vui lòng đăng nhập lại."
+        );
+    }
+
     const response = await apiClient.put(
-        `/api/bookings/${bookingId}/cancel`
+        `/api/bookings/${Number(bookingId)}/cancel`,
+        null,
+        {
+            headers: authHeaders(token),
+        }
     );
 
     return response.data;
 };
 
+
 /**
  * Provider phân công nhân viên cho booking
- **/
-export const assignStaffToBooking = async (bookingId, payload) => {
+ */
+export const assignStaffToBooking = async (
+    bookingId,
+    payload
+) => {
     const response = await apiClient.put(
         `/api/bookings/${bookingId}/assign-staff`,
         payload
@@ -106,18 +156,27 @@ export const assignStaffToBooking = async (bookingId, payload) => {
     return response.data;
 };
 
+
 /**
  * Provider/Nhân viên báo đang đến địa điểm
- **/
+ */
 export const markArriving = async (bookingId) => {
-    if (bookingId === undefined || bookingId === null || bookingId === "") {
-        throw new Error("bookingId không hợp lệ");
+    if (
+        bookingId === undefined
+        || bookingId === null
+        || bookingId === ""
+    ) {
+        throw new Error(
+            "bookingId không hợp lệ"
+        );
     }
 
     const token = localStorage.getItem("token");
 
     if (!token) {
-        throw new Error("Người dùng chưa đăng nhập");
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
     }
 
     const response = await apiClient.put(
@@ -127,8 +186,10 @@ export const markArriving = async (bookingId) => {
             headers: authHeaders(token),
         }
     );
+
     return response.data;
 };
+
 
 /**
  * Người thực hiện báo đã đến nơi.
@@ -175,35 +236,46 @@ export const confirmArrival = async (
     return response.data;
 };
 
+
 /**
  * Bắt đầu thực hiện dịch vụ
- **/
-export const startBooking =
-    async (bookingId) => {
-        const token =
-            localStorage.getItem("token");
+ */
+export const startBooking = async (
+    bookingId
+) => {
+    const token =
+        localStorage.getItem("token");
 
-        const response =
-            await apiClient.put(
-                `/api/bookings/${bookingId}/start`,
-                null,
-                {
-                    headers:
-                        authHeaders(token),
-                }
-            );
+    const response =
+        await apiClient.put(
+            `/api/bookings/${bookingId}/start`,
+            null,
+            {
+                headers:
+                    authHeaders(token),
+            }
+        );
 
-        return response.data;
-    };
+    return response.data;
+};
+
 
 /**
  * Upload một ảnh hoàn thành dịch vụ
- * API này dùng cho flow cũ: upload ảnh trước, sau đó gọi requestCompletion
- **/
-export const uploadCompletionImage = async (bookingId, file) => {
+ *
+ * API này dùng cho flow cũ:
+ * upload ảnh trước, sau đó gọi requestCompletion
+ */
+export const uploadCompletionImage = async (
+    bookingId,
+    file
+) => {
     const formData = new FormData();
 
-    formData.append("image", file);
+    formData.append(
+        "image",
+        file
+    );
 
     const response = await apiClient.post(
         `/api/bookings/${bookingId}/completion-image`,
@@ -218,12 +290,17 @@ export const uploadCompletionImage = async (bookingId, file) => {
     return response.data;
 };
 
+
 /**
  * Provider gửi yêu cầu khách hàng xác nhận hoàn thành
+ *
  * Dùng sau khi đã upload ảnh qua uploadCompletionImage
- **/
-export const requestCompletion = async (bookingId) => {
-    const token = localStorage.getItem("token");
+ */
+export const requestCompletion = async (
+    bookingId
+) => {
+    const token =
+        localStorage.getItem("token");
 
     if (!token) {
         throw new Error(
@@ -242,9 +319,11 @@ export const requestCompletion = async (bookingId) => {
     return response.data;
 };
 
+
 /**
- * Provider/Nhân viên gửi yêu cầu hoàn thành kèm nhiều ảnh nghiệm thu
- **/
+ * Provider/Nhân viên gửi yêu cầu hoàn thành
+ * kèm nhiều ảnh nghiệm thu
+ */
 export const requestCompleteBooking = async (
     bookingId,
     staffId,
@@ -252,15 +331,25 @@ export const requestCompleteBooking = async (
 ) => {
     const formData = new FormData();
 
-    if (staffId !== undefined && staffId !== null) {
-        formData.append("staffId", String(staffId));
+    if (
+        staffId !== undefined
+        && staffId !== null
+    ) {
+        formData.append(
+            "staffId",
+            String(staffId)
+        );
     }
 
     files.forEach((file) => {
-        formData.append("images", file);
+        formData.append(
+            "images",
+            file
+        );
     });
 
-    const token = localStorage.getItem("token");
+    const token =
+        localStorage.getItem("token");
 
     if (!token) {
         throw new Error(
@@ -282,10 +371,13 @@ export const requestCompleteBooking = async (
     return response.data;
 };
 
+
 /**
  * Khách hàng xác nhận hoàn thành dịch vụ
- **/
-export const customerConfirmComplete = async (bookingId) => {
+ */
+export const customerConfirmComplete = async (
+    bookingId
+) => {
     const response = await apiClient.put(
         `/api/bookings/${bookingId}/customer-confirm-complete`
     );
@@ -293,16 +385,20 @@ export const customerConfirmComplete = async (bookingId) => {
     return response.data;
 };
 
+
 /**
  * Alias cho frontend cũ đang gọi confirmCompletion
- **/
-export const confirmCompletion = async (bookingId) => {
+ */
+export const confirmCompletion = async (
+    bookingId
+) => {
     const response = await apiClient.put(
         `/api/bookings/${bookingId}/confirm-completion`
     );
 
     return response.data;
 };
+
 
 /**
  * Kiểm tra quyền gọi theo booking.
@@ -330,9 +426,12 @@ export const getBookingCallAccess = async (
     }
 
     const response = await apiClient.get(
-        `/api/bookings/${Number(bookingId)}/call-access`,
+        `/api/bookings/${Number(
+            bookingId
+        )}/call-access`,
         {
-            headers: authHeaders(token),
+            headers:
+                authHeaders(token),
         }
     );
 
@@ -343,37 +442,38 @@ export const getBookingCallAccess = async (
 /**
  * Khách xác nhận đã gặp người thực hiện.
  */
-export const customerConfirmMet =
-    async (bookingId) => {
-        if (!bookingId) {
-            throw new Error(
-                "Thiếu bookingId"
-            );
-        }
+export const customerConfirmMet = async (
+    bookingId
+) => {
+    if (!bookingId) {
+        throw new Error(
+            "Thiếu bookingId"
+        );
+    }
 
-        const token =
-            localStorage.getItem("token");
+    const token =
+        localStorage.getItem("token");
 
-        if (!token) {
-            throw new Error(
-                "Người dùng chưa đăng nhập"
-            );
-        }
+    if (!token) {
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
+    }
 
-        const response =
-            await apiClient.put(
-                `/api/bookings/${Number(
-                    bookingId
-                )}/customer-confirm-met`,
-                null,
-                {
-                    headers:
-                        authHeaders(token),
-                }
-            );
+    const response =
+        await apiClient.put(
+            `/api/bookings/${Number(
+                bookingId
+            )}/customer-confirm-met`,
+            null,
+            {
+                headers:
+                    authHeaders(token),
+            }
+        );
 
-        return response.data;
-    };
+    return response.data;
+};
 
 
 /**
@@ -385,48 +485,47 @@ export const customerConfirmMet =
  *
  * Backend sẽ kiểm tra Call Service rồi mới quyết định BOOM.
  */
-export const resolveArrivalNoShow =
-    async (
-        bookingId,
-        resolutionType
-    ) => {
-        if (!bookingId) {
-            throw new Error(
-                "Thiếu bookingId"
-            );
-        }
+export const resolveArrivalNoShow = async (
+    bookingId,
+    resolutionType
+) => {
+    if (!bookingId) {
+        throw new Error(
+            "Thiếu bookingId"
+        );
+    }
 
-        if (!resolutionType) {
-            throw new Error(
-                "Thiếu lý do xử lý"
-            );
-        }
+    if (!resolutionType) {
+        throw new Error(
+            "Thiếu lý do xử lý"
+        );
+    }
 
-        const token =
-            localStorage.getItem("token");
+    const token =
+        localStorage.getItem("token");
 
-        if (!token) {
-            throw new Error(
-                "Người dùng chưa đăng nhập"
-            );
-        }
+    if (!token) {
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
+    }
 
-        const response =
-            await apiClient.post(
-                `/api/bookings/${Number(
-                    bookingId
-                )}/arrival/resolve`,
-                {
-                    resolutionType,
-                },
-                {
-                    headers:
-                        authHeaders(token),
-                }
-            );
+    const response =
+        await apiClient.post(
+            `/api/bookings/${Number(
+                bookingId
+            )}/arrival/resolve`,
+            {
+                resolutionType,
+            },
+            {
+                headers:
+                    authHeaders(token),
+            }
+        );
 
-        return response.data;
-    };
+    return response.data;
+};
 
 
 /**
@@ -440,45 +539,47 @@ export const resolveArrivalNoShow =
  * - dịch vụ chưa bắt đầu;
  * - chưa xử lý BOOM.
  */
-export const customerCancelDuringWaiting =
-    async (bookingId) => {
-        if (
-            bookingId === undefined
-            || bookingId === null
-            || bookingId === ""
-        ) {
-            throw new Error(
-                "bookingId không hợp lệ"
-            );
-        }
+export const customerCancelDuringWaiting = async (
+    bookingId
+) => {
+    if (
+        bookingId === undefined
+        || bookingId === null
+        || bookingId === ""
+    ) {
+        throw new Error(
+            "bookingId không hợp lệ"
+        );
+    }
 
-        const token =
-            localStorage.getItem("token");
+    const token =
+        localStorage.getItem("token");
 
-        if (!token) {
-            throw new Error(
-                "Người dùng chưa đăng nhập"
-            );
-        }
+    if (!token) {
+        throw new Error(
+            "Người dùng chưa đăng nhập"
+        );
+    }
 
-        const response =
-            await apiClient.put(
-                `/api/bookings/${Number(
-                    bookingId
-                )}/arrival/customer-cancel`,
-                null,
-                {
-                    headers:
-                        authHeaders(token),
-                }
-            );
+    const response =
+        await apiClient.put(
+            `/api/bookings/${Number(
+                bookingId
+            )}/arrival/customer-cancel`,
+            null,
+            {
+                headers:
+                    authHeaders(token),
+            }
+        );
 
-        return response.data;
-    };
+    return response.data;
+};
 
 
 /**
- * Lấy điểm uy tín và quyền đặt dịch vụ của khách hàng.
+ * Lấy điểm uy tín và quyền đặt dịch vụ
+ * của khách hàng.
  */
 export const getCustomerReputation = async (
     customerId
@@ -525,6 +626,9 @@ export const getPaymentQrByBookingId = async (
 };
 
 
+/**
+ * Kiểm tra trùng lịch của nhân viên.
+ */
 export const checkEmployeeScheduleConflict = async (
     employeeId,
     scheduledTime,
@@ -545,28 +649,39 @@ export const checkEmployeeScheduleConflict = async (
 
 
 /**
- * Kiểm tra khả năng nhận đơn Đặt ngay.
+ * Kiểm tra khả dụng Đặt ngay
+ * theo thời lượng gói dịch vụ.
  *
- * available = true: có thể đặt
- * available = false: Provider đang bận hoặc không hoạt động
- */
-
-/**
- * Kiểm tra khả dụng Đặt ngay theo thời lượng gói dịch vụ.
- * Backend kiểm tra Provider đang bận và lịch SCHEDULED trùng giờ.
+ * Backend kiểm tra:
+ * - Provider đang bận.
+ * - Lịch SCHEDULED trùng thời gian hiện tại.
+ *
+ * available = true:
+ * có thể nhận đơn Đặt ngay.
+ *
+ * available = false:
+ * Provider đang bận hoặc lịch bị trùng.
  */
 export const getInstantAvailability = async (
     providerId,
     durationMinutes
 ) => {
     if (!providerId) {
-        throw new Error("Thiếu thông tin nhà cung cấp");
+        throw new Error(
+            "Thiếu thông tin nhà cung cấp"
+        );
     }
 
-    const duration = Number(durationMinutes);
+    const duration =
+        Number(durationMinutes);
 
-    if (!Number.isInteger(duration) || duration <= 0) {
-        throw new Error("Thời lượng gói dịch vụ không hợp lệ");
+    if (
+        !Number.isInteger(duration)
+        || duration <= 0
+    ) {
+        throw new Error(
+            "Thời lượng gói dịch vụ không hợp lệ"
+        );
     }
 
     const response = await apiClient.get(
@@ -576,6 +691,100 @@ export const getInstantAvailability = async (
                 durationMinutes: duration,
             },
         }
+    );
+
+    return response.data;
+};
+
+
+/**
+ * Lấy chi tiết thanh toán theo booking.
+ */
+export const getPaymentByBookingId = async (
+    bookingId
+) => {
+    if (!bookingId) {
+        throw new Error(
+            "Thiếu mã đơn hàng."
+        );
+    }
+
+    const token =
+        localStorage.getItem("token");
+
+    try {
+        const response = await apiClient.get(
+            `/api/bookings/${encodeURIComponent(
+                bookingId
+            )}/payment`,
+            {
+                headers:
+                    authHeaders(token),
+            }
+        );
+
+        return response.data;
+    } catch (error) {
+        let message =
+            "Không thể kiểm tra trạng thái thanh toán.";
+
+        const responseData =
+            error?.response?.data;
+
+        if (
+            responseData
+            && typeof responseData.message === "string"
+            && responseData.message.trim()
+        ) {
+            message =
+                responseData.message;
+        } else if (
+            responseData
+            && typeof responseData.error === "string"
+            && responseData.error.trim()
+        ) {
+            message =
+                responseData.error;
+        }
+
+        throw new Error(message);
+    }
+};
+
+
+/**
+ * Lấy các khung giờ khả dụng của Provider.
+ */
+export const getProviderAvailableSlots = async ({
+    providerUserId,
+    date,
+    durationMinutes,
+    signal,
+}) => {
+    const response = await apiClient.get(
+        `/api/providers/working-hours/${providerUserId}/available-slots`,
+        {
+            params: {
+                date,
+                durationMinutes,
+            },
+            signal,
+        }
+    );
+
+    return response.data;
+};
+
+
+/**
+ * Lấy tổng số đơn hoàn thành công khai
+ * của Provider.
+ */
+export const getPublicProviderCompletedCount = async (
+    providerId
+) => {
+    const response = await apiClient.get(
+        `/api/bookings/public/providers/${providerId}/completed-count`
     );
 
     return response.data;

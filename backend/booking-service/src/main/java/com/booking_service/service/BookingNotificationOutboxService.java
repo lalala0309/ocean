@@ -209,120 +209,78 @@ public class BookingNotificationOutboxService {
     }
 
 
-    // =========================================================
-    // SCHEDULED BOOKING REMINDERS
-    // =========================================================
 
-    @Transactional(
-            propagation = Propagation.MANDATORY
-    )
-    public void scheduleReminders(
-            Booking booking
-    ) {
+        @Transactional(propagation = Propagation.MANDATORY)
+        public void scheduleReminders(Booking booking) {
 
-        if (
-                booking == null
-                ||
-                booking.getBookingType()
-                        != BookingType.SCHEDULED
-                ||
-                booking.getScheduledTime()
-                        == null
-        ) {
-
-            return;
+        // Chỉ tạo lời nhắc cho đơn đặt lịch trước.
+        if (booking == null
+                || booking.getBookingType() != BookingType.SCHEDULED
+                || booking.getScheduledTime() == null) {
+                return;
         }
 
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime scheduledTime = booking.getScheduledTime();
 
-        LocalDateTime now =
-                LocalDateTime.now();
+        Map<String, Object> data = buildBasePayload(booking);
+        data.put("scheduledTime", scheduledTime.toString());
 
+        // ================================================
+        // 1. NHẮC TRƯỚC 12 GIỜ
+        // ================================================
+        LocalDateTime reminder12h = scheduledTime.minusHours(12);
 
-        LocalDateTime scheduledTime =
-                booking.getScheduledTime();
-
-
-        Map<String, Object> data =
-                buildBasePayload(
-                        booking
+        if (!reminder12h.isBefore(now)) {
+                createOutboxIfAbsent(
+                        booking,
+                        "BOOKING_REMINDER_12H",
+                        buildReminderDedupKey(
+                                booking,
+                                "BOOKING_REMINDER_12H"
+                        ),
+                        reminder12h,
+                        data
                 );
-
-
-        data.put(
-                "scheduledTime",
-                scheduledTime.toString()
-        );
-
-
-        // =====================================================
-        // REMINDER TRƯỚC 1 NGÀY
-        // =====================================================
-
-        LocalDateTime tomorrowReminderAt =
-                scheduledTime.minusDays(
-                        1
-                );
-
-
-        if (
-                !tomorrowReminderAt
-                        .isBefore(
-                                now
-                        )
-        ) {
-
-            createOutboxIfAbsent(
-
-                    booking,
-
-                    "BOOKING_REMINDER_TOMORROW",
-
-                    buildReminderDedupKey(
-                            booking,
-                            "BOOKING_REMINDER_TOMORROW"
-                    ),
-
-                    tomorrowReminderAt,
-
-                    data
-            );
         }
 
+        // ================================================
+        // 2. NHẮC TRƯỚC 4 GIỜ
+        // ================================================
+        LocalDateTime reminder4h = scheduledTime.minusHours(4);
 
-        // =====================================================
-        // REMINDER TRƯỚC 1 GIỜ
-        // =====================================================
-
-        LocalDateTime soonReminderAt =
-                scheduledTime.minusHours(
-                        1
+        if (!reminder4h.isBefore(now)) {
+                createOutboxIfAbsent(
+                        booking,
+                        "BOOKING_REMINDER_4H",
+                        buildReminderDedupKey(
+                                booking,
+                                "BOOKING_REMINDER_4H"
+                        ),
+                        reminder4h,
+                        data
                 );
-
-
-        if (
-                !soonReminderAt
-                        .isBefore(
-                                now
-                        )
-        ) {
-
-            createOutboxIfAbsent(
-
-                    booking,
-
-                    "BOOKING_REMINDER_SOON",
-
-                    buildReminderDedupKey(
-                            booking,
-                            "BOOKING_REMINDER_SOON"
-                    ),
-
-                    soonReminderAt,
-
-                    data
-            );
         }
-    }
+
+        // ================================================
+        // 3. NHẮC TRƯỚC 1 GIỜ
+        // Giữ eventType cũ để tương thích.
+        // ================================================
+        LocalDateTime reminder1h = scheduledTime.minusHours(1);
+
+        if (!reminder1h.isBefore(now)) {
+                createOutboxIfAbsent(
+                        booking,
+                        "BOOKING_REMINDER_SOON",
+                        buildReminderDedupKey(
+                                booking,
+                                "BOOKING_REMINDER_SOON"
+                        ),
+                        reminder1h,
+                        data
+                );
+        }
+        }
 
 
     // =========================================================

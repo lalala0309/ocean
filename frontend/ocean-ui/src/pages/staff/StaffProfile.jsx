@@ -14,7 +14,10 @@ import {
     UserRound,
     X
 } from "lucide-react";
+
 import { useEffect, useState } from "react";
+
+import { API_BASE_URL } from "../../api/apiClient";
 
 import {
     changeStaffPasswordByAuthId,
@@ -34,7 +37,8 @@ const getImageUrl = (url, fallback) => {
     if (!url) return fallback;
     if (url.startsWith("blob:")) return url;
     if (url.startsWith("http")) return url;
-    return `http://localhost:8081${url}`;
+
+    return `${API_BASE_URL}${url}`;
 };
 
 const mapGender = (gender) =>
@@ -123,33 +127,51 @@ export default function StaffProfile() {
         };
 
         loadProfile();
+
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
-        setForm((prev) => ({ ...prev, [name]: value }));
+
+        setForm((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
     };
 
     const handlePasswordChange = (e) => {
         const { name, value } = e.target;
-        setPasswordForm((prev) => ({ ...prev, [name]: value }));
+
+        setPasswordForm((prev) => ({
+            ...prev,
+            [name]: value,
+        }));
     };
 
     const handleFileChange = (e, type) => {
         const file = e.target.files?.[0];
+
         if (!file) return;
 
         const previewUrl = URL.createObjectURL(file);
 
         if (type === "avatar") {
             setAvatarFile(file);
-            setForm((prev) => ({ ...prev, avatarUrl: previewUrl }));
+
+            setForm((prev) => ({
+                ...prev,
+                avatarUrl: previewUrl,
+            }));
         }
 
         if (type === "cover") {
             setCoverFile(file);
-            setForm((prev) => ({ ...prev, coverUrl: previewUrl }));
+
+            setForm((prev) => ({
+                ...prev,
+                coverUrl: previewUrl,
+            }));
         }
     };
 
@@ -173,6 +195,7 @@ export default function StaffProfile() {
             newPassword: "",
             confirmPassword: "",
         });
+
         setShowPasswordModal(true);
     };
 
@@ -182,6 +205,7 @@ export default function StaffProfile() {
             newPassword: "",
             confirmPassword: "",
         });
+
         setShowPasswordModal(false);
     };
 
@@ -209,7 +233,10 @@ export default function StaffProfile() {
                 return;
             }
 
-            if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+            if (
+                passwordForm.newPassword !==
+                passwordForm.confirmPassword
+            ) {
                 alert("Mật khẩu xác nhận không khớp.");
                 return;
             }
@@ -223,9 +250,11 @@ export default function StaffProfile() {
             });
 
             alert("Đổi mật khẩu thành công.");
+
             handleClosePasswordModal();
         } catch (error) {
             console.error("Lỗi đổi mật khẩu:", error);
+
             alert(
                 error.response?.data?.message ||
                 error.response?.data?.error ||
@@ -242,7 +271,9 @@ export default function StaffProfile() {
             const authId = localStorage.getItem("authId");
 
             if (!token) {
-                alert("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
+                alert(
+                    "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."
+                );
                 return;
             }
 
@@ -261,56 +292,108 @@ export default function StaffProfile() {
                 dateOfBirth: form.dateOfBirth,
             };
 
-            const updatedProfile = await updateStaffProfileByAuthId(authId, payload);
+            const updatedProfile =
+                await updateStaffProfileByAuthId(
+                    authId,
+                    payload
+                );
 
             let avatarResult = null;
             let coverResult = null;
 
             if (avatarFile) {
-                avatarResult = await uploadEmployeeAvatar(authId, avatarFile);
+                avatarResult =
+                    await uploadEmployeeAvatar(
+                        authId,
+                        avatarFile
+                    );
             }
 
             if (coverFile) {
-                coverResult = await uploadStaffCoverByAuthId(authId, coverFile);
+                coverResult =
+                    await uploadStaffCoverByAuthId(
+                        authId,
+                        coverFile
+                    );
             }
 
             const updatedStaff = {
                 ...staff,
                 ...form,
-                fullName: updatedProfile.fullName || form.fullName,
-                email: updatedProfile.email || form.email,
-                phone: updatedProfile.phone || form.phone,
-                gender: mapGender(updatedProfile.gender || form.gender),
-                dateOfBirth: updatedProfile.dateOfBirth || form.dateOfBirth,
+
+                fullName:
+                    updatedProfile.fullName ||
+                    form.fullName,
+
+                email:
+                    updatedProfile.email ||
+                    form.email,
+
+                phone:
+                    updatedProfile.phone ||
+                    form.phone,
+
+                gender: mapGender(
+                    updatedProfile.gender ||
+                    form.gender
+                ),
+
+                dateOfBirth:
+                    updatedProfile.dateOfBirth ||
+                    form.dateOfBirth,
+
                 avatarUrl:
                     avatarResult?.avatarUrl ||
                     updatedProfile.avatarUrl ||
                     form.avatarUrl,
+
                 coverUrl:
                     coverResult?.coverUrl ||
                     updatedProfile.coverUrl ||
                     form.coverUrl,
-                updatedAt: new Date().toISOString(),
+
+                updatedAt:
+                    new Date().toISOString(),
             };
 
             setStaff(updatedStaff);
             setForm(updatedStaff);
 
-            localStorage.setItem("fullName", updatedStaff.fullName || "");
-            localStorage.setItem("userName", updatedStaff.fullName || "");
+            localStorage.setItem(
+                "fullName",
+                updatedStaff.fullName || ""
+            );
+
+            localStorage.setItem(
+                "userName",
+                updatedStaff.fullName || ""
+            );
 
             if (updatedStaff.avatarUrl) {
-                localStorage.setItem("avatarUrl", updatedStaff.avatarUrl);
-                localStorage.setItem("userAvatar", updatedStaff.avatarUrl);
+                localStorage.setItem(
+                    "avatarUrl",
+                    updatedStaff.avatarUrl
+                );
+
+                localStorage.setItem(
+                    "userAvatar",
+                    updatedStaff.avatarUrl
+                );
             }
 
-            window.dispatchEvent(new Event("storage"));
+            window.dispatchEvent(
+                new Event("storage")
+            );
 
             setAvatarFile(null);
             setCoverFile(null);
             setIsEditing(false);
         } catch (error) {
-            console.error("Lỗi cập nhật hồ sơ nhân viên:", error);
+            console.error(
+                "Lỗi cập nhật hồ sơ nhân viên:",
+                error
+            );
+
             alert(
                 error.response?.data?.message ||
                 error.response?.data?.error ||
@@ -321,9 +404,22 @@ export default function StaffProfile() {
         }
     };
 
-    const displayData = isEditing ? form : staff;
-    const avatarSrc = getImageUrl(displayData.avatarUrl, DEFAULT_AVATAR);
-    const coverSrc = getImageUrl(displayData.coverUrl, DEFAULT_COVER);
+    const displayData =
+        isEditing
+            ? form
+            : staff;
+
+    const avatarSrc =
+        getImageUrl(
+            displayData.avatarUrl,
+            DEFAULT_AVATAR
+        );
+
+    const coverSrc =
+        getImageUrl(
+            displayData.coverUrl,
+            DEFAULT_COVER
+        );
 
     return (
         <div className="w-full max-w-none px-6 py-3 text-navy">
@@ -331,8 +427,10 @@ export default function StaffProfile() {
                 <h1 className="text-sm font-extrabold uppercase tracking-tight">
                     Hồ sơ nhân viên
                 </h1>
+
                 <p className="mt-0.5 text-[11px] text-teal">
-                    Xem và cập nhật thông tin cá nhân, ảnh đại diện, ảnh bìa và mật khẩu.
+                    Xem và cập nhật thông tin cá nhân, ảnh đại diện,
+                    ảnh bìa và mật khẩu.
                 </p>
             </div>
 
@@ -344,18 +442,31 @@ export default function StaffProfile() {
                                 src={coverSrc}
                                 alt="Ảnh bìa"
                                 className="h-full w-full cursor-pointer object-cover"
-                                onClick={() => setPreviewImage(coverSrc)}
+                                onClick={() =>
+                                    setPreviewImage(
+                                        coverSrc
+                                    )
+                                }
                             />
 
                             {isEditing && (
                                 <label className="absolute bottom-2 right-2 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-navy/85 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-navy">
-                                    <Camera size={12} />
+                                    <Camera
+                                        size={12}
+                                    />
+
                                     Đổi ảnh bìa
+
                                     <input
                                         type="file"
                                         accept="image/*"
                                         className="hidden"
-                                        onChange={(e) => handleFileChange(e, "cover")}
+                                        onChange={(e) =>
+                                            handleFileChange(
+                                                e,
+                                                "cover"
+                                            )
+                                        }
                                     />
                                 </label>
                             )}
@@ -365,21 +476,35 @@ export default function StaffProfile() {
                             <div className="relative">
                                 <div className="h-20 w-20 overflow-hidden rounded-full border-4 border-white bg-white shadow-md">
                                     <img
-                                        src={avatarSrc}
+                                        src={
+                                            avatarSrc
+                                        }
                                         alt="Avatar"
                                         className="h-full w-full cursor-pointer object-cover"
-                                        onClick={() => setPreviewImage(avatarSrc)}
+                                        onClick={() =>
+                                            setPreviewImage(
+                                                avatarSrc
+                                            )
+                                        }
                                     />
                                 </div>
 
                                 {isEditing && (
                                     <label className="absolute bottom-0 right-0 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-teal text-white shadow-md hover:bg-navy">
-                                        <Camera size={12} />
+                                        <Camera
+                                            size={12}
+                                        />
+
                                         <input
                                             type="file"
                                             accept="image/*"
                                             className="hidden"
-                                            onChange={(e) => handleFileChange(e, "avatar")}
+                                            onChange={(e) =>
+                                                handleFileChange(
+                                                    e,
+                                                    "avatar"
+                                                )
+                                            }
                                         />
                                     </label>
                                 )}
@@ -387,12 +512,16 @@ export default function StaffProfile() {
 
                             <div className="pb-1">
                                 <h2 className="text-lg font-extrabold text-navy">
-                                    {displayData.fullName || "Chưa cập nhật"}
+                                    {displayData.fullName ||
+                                        "Chưa cập nhật"}
                                 </h2>
+
                                 <p className="text-xs text-teal">
                                     Nhân viên tại{" "}
+
                                     <span className="font-bold text-navy">
-                                        {displayData.shopName || "Chưa cập nhật"}
+                                        {displayData.shopName ||
+                                            "Chưa cập nhật"}
                                     </span>
                                 </p>
                             </div>
@@ -402,18 +531,28 @@ export default function StaffProfile() {
                     {!isEditing && (
                         <div className="mb-3 flex flex-wrap justify-end gap-2">
                             <button
-                                onClick={handleOpenPasswordModal}
+                                onClick={
+                                    handleOpenPasswordModal
+                                }
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky/40 bg-white px-3 text-xs font-bold text-navy hover:bg-beige/30"
                             >
-                                <KeyRound size={13} />
+                                <KeyRound
+                                    size={13}
+                                />
+
                                 Đổi mật khẩu
                             </button>
 
                             <button
-                                onClick={handleOpenEdit}
+                                onClick={
+                                    handleOpenEdit
+                                }
                                 className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-bold text-white hover:bg-[#44598A]"
                             >
-                                <Pencil size={13} />
+                                <Pencil
+                                    size={13}
+                                />
+
                                 Chỉnh sửa
                             </button>
                         </div>
@@ -421,28 +560,47 @@ export default function StaffProfile() {
 
                     {isEditing ? (
                         <>
-                            <EditForm form={form} onChange={handleChange} />
+                            <EditForm
+                                form={form}
+                                onChange={
+                                    handleChange
+                                }
+                            />
 
                             <div className="mt-3 flex justify-end gap-2">
                                 <button
-                                    onClick={handleCancel}
-                                    disabled={loading}
+                                    onClick={
+                                        handleCancel
+                                    }
+                                    disabled={
+                                        loading
+                                    }
                                     className="h-8 rounded-lg border border-sky/40 bg-white px-3 text-xs font-bold text-navy hover:bg-beige/30 disabled:opacity-60"
                                 >
                                     Hủy
                                 </button>
 
                                 <button
-                                    onClick={handleSave}
-                                    disabled={loading}
+                                    onClick={
+                                        handleSave
+                                    }
+                                    disabled={
+                                        loading
+                                    }
                                     className="h-8 rounded-lg bg-teal px-3 text-xs font-bold text-white hover:bg-[#4B6E7F] disabled:opacity-60"
                                 >
-                                    {loading ? "Đang lưu..." : "Lưu thay đổi"}
+                                    {loading
+                                        ? "Đang lưu..."
+                                        : "Lưu thay đổi"}
                                 </button>
                             </div>
                         </>
                     ) : (
-                        <ProfileInfo data={displayData} />
+                        <ProfileInfo
+                            data={
+                                displayData
+                            }
+                        />
                     )}
                 </section>
 
@@ -455,25 +613,50 @@ export default function StaffProfile() {
                         <StatCard
                             icon={
                                 <Star
-                                    size={15}
+                                    size={
+                                        15
+                                    }
                                     fill="currentColor"
                                     className="text-amber-500"
                                 />
                             }
-                            value={Number(displayData.ratingAvg ?? 0).toFixed(1)}
+                            value={Number(
+                                displayData.ratingAvg ??
+                                0
+                            ).toFixed(
+                                1
+                            )}
                             label={`${displayData.ratingCount ?? 0} lượt đánh giá`}
                         />
 
                         <StatCard
-                            icon={<Briefcase size={15} className="text-navy" />}
-                            value={displayData.bookingCount ?? 0}
+                            icon={
+                                <Briefcase
+                                    size={
+                                        15
+                                    }
+                                    className="text-navy"
+                                />
+                            }
+                            value={
+                                displayData.bookingCount ??
+                                0
+                            }
                             label="Đơn hoàn thành"
                         />
 
                         <StatCard
-                            icon={<ShieldCheck size={15} className="text-emerald-600" />}
+                            icon={
+                                <ShieldCheck
+                                    size={
+                                        15
+                                    }
+                                    className="text-emerald-600"
+                                />
+                            }
                             value={
-                                displayData.status === "ACTIVE"
+                                displayData.status ===
+                                    "ACTIVE"
                                     ? "An toàn"
                                     : "Tạm khóa"
                             }
@@ -485,32 +668,58 @@ export default function StaffProfile() {
 
             {showPasswordModal && (
                 <PasswordModal
-                    form={passwordForm}
-                    loading={passwordLoading}
-                    onChange={handlePasswordChange}
-                    onClose={handleClosePasswordModal}
-                    onSubmit={handleChangePassword}
+                    form={
+                        passwordForm
+                    }
+                    loading={
+                        passwordLoading
+                    }
+                    onChange={
+                        handlePasswordChange
+                    }
+                    onClose={
+                        handleClosePasswordModal
+                    }
+                    onSubmit={
+                        handleChangePassword
+                    }
                 />
             )}
 
             {previewImage && (
                 <div
                     className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/80 p-4"
-                    onClick={() => setPreviewImage(null)}
+                    onClick={() =>
+                        setPreviewImage(
+                            null
+                        )
+                    }
                 >
                     <button
                         type="button"
-                        onClick={() => setPreviewImage(null)}
+                        onClick={() =>
+                            setPreviewImage(
+                                null
+                            )
+                        }
                         className="absolute right-5 top-5 flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white hover:bg-white/25"
                     >
-                        <X size={24} />
+                        <X
+                            size={
+                                24
+                            }
+                        />
                     </button>
 
                     <img
-                        src={previewImage}
+                        src={
+                            previewImage
+                        }
                         alt="Xem ảnh lớn"
                         className="max-h-[90vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
-                        onClick={(e) => e.stopPropagation()}
+                        onClick={(e) =>
+                            e.stopPropagation()
+                        }
                     />
                 </div>
             )}
@@ -518,7 +727,9 @@ export default function StaffProfile() {
     );
 }
 
-function ProfileInfo({ data }) {
+function ProfileInfo({
+    data,
+}) {
     return (
         <div className="rounded-xl border border-sky/40 bg-white p-3">
             <div className="grid gap-4 md:grid-cols-2">
@@ -528,14 +739,45 @@ function ProfileInfo({ data }) {
                     </h3>
 
                     <div className="grid gap-2">
-                        <InfoRow icon={Mail} label="Email" value={data.email} />
-                        <InfoRow icon={Phone} label="Số điện thoại" value={data.phone} />
                         <InfoRow
-                            icon={CalendarDays}
-                            label="Ngày sinh"
-                            value={formatDate(data.dateOfBirth)}
+                            icon={
+                                Mail
+                            }
+                            label="Email"
+                            value={
+                                data.email
+                            }
                         />
-                        <InfoRow icon={UserRound} label="Giới tính" value={data.gender} />
+
+                        <InfoRow
+                            icon={
+                                Phone
+                            }
+                            label="Số điện thoại"
+                            value={
+                                data.phone
+                            }
+                        />
+
+                        <InfoRow
+                            icon={
+                                CalendarDays
+                            }
+                            label="Ngày sinh"
+                            value={formatDate(
+                                data.dateOfBirth
+                            )}
+                        />
+
+                        <InfoRow
+                            icon={
+                                UserRound
+                            }
+                            label="Giới tính"
+                            value={
+                                data.gender
+                            }
+                        />
                     </div>
                 </section>
 
@@ -546,33 +788,56 @@ function ProfileInfo({ data }) {
 
                     <div className="grid gap-2">
                         <InfoRow
-                            icon={Briefcase}
+                            icon={
+                                Briefcase
+                            }
                             label="Mã nhân viên"
-                            value={data.employeeCode}
+                            value={
+                                data.employeeCode
+                            }
                         />
+
                         <InfoRow
-                            icon={Briefcase}
+                            icon={
+                                Briefcase
+                            }
                             label="Cửa hàng"
-                            value={data.shopName}
+                            value={
+                                data.shopName
+                            }
                         />
+
                         <InfoRow
-                            icon={ShieldCheck}
+                            icon={
+                                ShieldCheck
+                            }
                             label="Trạng thái"
                             value={
-                                data.status === "ACTIVE"
+                                data.status ===
+                                    "ACTIVE"
                                     ? "Đang hoạt động"
                                     : "Tạm khóa"
                             }
                         />
+
                         <InfoRow
-                            icon={CalendarDays}
+                            icon={
+                                CalendarDays
+                            }
                             label="Ngày vào làm"
-                            value={formatDate(data.joinedAt)}
+                            value={formatDate(
+                                data.joinedAt
+                            )}
                         />
+
                         <InfoRow
-                            icon={CalendarDays}
+                            icon={
+                                CalendarDays
+                            }
                             label="Cập nhật lần cuối"
-                            value={formatDateTime(data.updatedAt)}
+                            value={formatDateTime(
+                                data.updatedAt
+                            )}
                         />
                     </div>
                 </section>
@@ -581,7 +846,10 @@ function ProfileInfo({ data }) {
     );
 }
 
-function EditForm({ form, onChange }) {
+function EditForm({
+    form,
+    onChange,
+}) {
     return (
         <div className="rounded-xl border border-sky/40 bg-white p-3">
             <h3 className="mb-3 text-xs font-extrabold uppercase text-navy">
@@ -592,23 +860,38 @@ function EditForm({ form, onChange }) {
                 <Input
                     label="Họ và tên"
                     name="fullName"
-                    value={form.fullName || ""}
-                    onChange={onChange}
+                    value={
+                        form.fullName ||
+                        ""
+                    }
+                    onChange={
+                        onChange
+                    }
                 />
 
                 <Input
                     label="Email"
                     name="email"
                     type="email"
-                    value={form.email || ""}
-                    onChange={onChange}
+                    value={
+                        form.email ||
+                        ""
+                    }
+                    onChange={
+                        onChange
+                    }
                 />
 
                 <Input
                     label="Số điện thoại"
                     name="phone"
-                    value={form.phone || ""}
-                    onChange={onChange}
+                    value={
+                        form.phone ||
+                        ""
+                    }
+                    onChange={
+                        onChange
+                    }
                 />
 
                 <div>
@@ -618,14 +901,30 @@ function EditForm({ form, onChange }) {
 
                     <select
                         name="gender"
-                        value={form.gender || ""}
-                        onChange={onChange}
+                        value={
+                            form.gender ||
+                            ""
+                        }
+                        onChange={
+                            onChange
+                        }
                         className="h-9 w-full rounded-lg border border-sky/40 bg-slate-50 px-3 text-xs font-semibold text-navy outline-none focus:border-teal"
                     >
-                        <option value="">Chọn giới tính</option>
-                        <option value="Nam">Nam</option>
-                        <option value="Nữ">Nữ</option>
-                        <option value="Khác">Khác</option>
+                        <option value="">
+                            Chọn giới tính
+                        </option>
+
+                        <option value="Nam">
+                            Nam
+                        </option>
+
+                        <option value="Nữ">
+                            Nữ
+                        </option>
+
+                        <option value="Khác">
+                            Khác
+                        </option>
                     </select>
                 </div>
 
@@ -633,15 +932,26 @@ function EditForm({ form, onChange }) {
                     label="Ngày sinh"
                     name="dateOfBirth"
                     type="date"
-                    value={form.dateOfBirth || ""}
-                    onChange={onChange}
+                    value={
+                        form.dateOfBirth ||
+                        ""
+                    }
+                    onChange={
+                        onChange
+                    }
                 />
             </div>
         </div>
     );
 }
 
-function PasswordModal({ form, loading, onChange, onClose, onSubmit }) {
+function PasswordModal({
+    form,
+    loading,
+    onChange,
+    onClose,
+    onSubmit,
+}) {
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
             <div className="w-full max-w-sm overflow-hidden rounded-xl border border-sky/40 bg-white shadow-xl">
@@ -650,17 +960,26 @@ function PasswordModal({ form, loading, onChange, onClose, onSubmit }) {
                         <h3 className="text-sm font-extrabold text-navy">
                             Đổi mật khẩu
                         </h3>
+
                         <p className="mt-0.5 text-[11px] text-teal">
                             Nhập mật khẩu hiện tại và mật khẩu mới.
                         </p>
                     </div>
 
                     <button
-                        onClick={onClose}
-                        disabled={loading}
+                        onClick={
+                            onClose
+                        }
+                        disabled={
+                            loading
+                        }
                         className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky/40 bg-white text-navy hover:bg-beige/30"
                     >
-                        <X size={15} />
+                        <X
+                            size={
+                                15
+                            }
+                        />
                     </button>
                 </div>
 
@@ -668,22 +987,34 @@ function PasswordModal({ form, loading, onChange, onClose, onSubmit }) {
                     <PasswordInput
                         label="Mật khẩu hiện tại"
                         name="currentPassword"
-                        value={form.currentPassword}
-                        onChange={onChange}
+                        value={
+                            form.currentPassword
+                        }
+                        onChange={
+                            onChange
+                        }
                     />
 
                     <PasswordInput
                         label="Mật khẩu mới"
                         name="newPassword"
-                        value={form.newPassword}
-                        onChange={onChange}
+                        value={
+                            form.newPassword
+                        }
+                        onChange={
+                            onChange
+                        }
                     />
 
                     <PasswordInput
                         label="Xác nhận mật khẩu mới"
                         name="confirmPassword"
-                        value={form.confirmPassword}
-                        onChange={onChange}
+                        value={
+                            form.confirmPassword
+                        }
+                        onChange={
+                            onChange
+                        }
                     />
 
                     <div className="rounded-lg border border-sky/30 bg-beige/30 px-3 py-2 text-[11px] leading-relaxed text-teal">
@@ -692,20 +1023,35 @@ function PasswordModal({ form, loading, onChange, onClose, onSubmit }) {
 
                     <div className="flex justify-end gap-2 pt-1">
                         <button
-                            onClick={onClose}
-                            disabled={loading}
+                            onClick={
+                                onClose
+                            }
+                            disabled={
+                                loading
+                            }
                             className="h-8 rounded-lg border border-sky/40 bg-white px-3 text-xs font-bold text-navy hover:bg-beige/30 disabled:opacity-60"
                         >
                             Hủy
                         </button>
 
                         <button
-                            onClick={onSubmit}
-                            disabled={loading}
+                            onClick={
+                                onSubmit
+                            }
+                            disabled={
+                                loading
+                            }
                             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-bold text-white hover:bg-[#44598A] disabled:opacity-60"
                         >
-                            <LockKeyhole size={13} />
-                            {loading ? "Đang đổi..." : "Đổi mật khẩu"}
+                            <LockKeyhole
+                                size={
+                                    13
+                                }
+                            />
+
+                            {loading
+                                ? "Đang đổi..."
+                                : "Đổi mật khẩu"}
                         </button>
                     </div>
                 </div>
@@ -714,8 +1060,12 @@ function PasswordModal({ form, loading, onChange, onClose, onSubmit }) {
     );
 }
 
-function PasswordInput({ label, ...props }) {
-    const [show, setShow] = useState(false);
+function PasswordInput({
+    label,
+    ...props
+}) {
+    const [show, setShow] =
+        useState(false);
 
     return (
         <div>
@@ -726,23 +1076,49 @@ function PasswordInput({ label, ...props }) {
             <div className="relative">
                 <input
                     {...props}
-                    type={show ? "text" : "password"}
+                    type={
+                        show
+                            ? "text"
+                            : "password"
+                    }
                     className="h-9 w-full rounded-lg border border-sky/40 bg-slate-50 px-3 pr-10 text-xs font-semibold text-navy outline-none focus:border-teal"
                 />
 
                 <button
                     type="button"
-                    onClick={() => setShow((prev) => !prev)}
+                    onClick={() =>
+                        setShow(
+                            (
+                                prev
+                            ) =>
+                                !prev
+                        )
+                    }
                     className="absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-teal hover:bg-white"
                 >
-                    {show ? <EyeOff size={14} /> : <Eye size={14} />}
+                    {show ? (
+                        <EyeOff
+                            size={
+                                14
+                            }
+                        />
+                    ) : (
+                        <Eye
+                            size={
+                                14
+                            }
+                        />
+                    )}
                 </button>
             </div>
         </div>
     );
 }
 
-function Input({ label, ...props }) {
+function Input({
+    label,
+    ...props
+}) {
     return (
         <div>
             <label className="mb-1 block text-[10px] font-bold uppercase text-teal">
@@ -757,26 +1133,42 @@ function Input({ label, ...props }) {
     );
 }
 
-function InfoRow({ icon: Icon, label, value }) {
+function InfoRow({
+    icon: Icon,
+    label,
+    value,
+}) {
     return (
         <div className="flex items-start gap-2 rounded-lg bg-beige/20 px-3 py-2">
             <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-sky/20 bg-white text-teal">
-                {Icon && <Icon size={13} />}
+                {Icon && (
+                    <Icon
+                        size={
+                            13
+                        }
+                    />
+                )}
             </div>
 
             <div className="min-w-0 flex-1">
                 <p className="text-[9px] font-bold uppercase text-teal">
                     {label}
                 </p>
+
                 <p className="mt-0.5 break-words text-[11px] font-bold text-navy">
-                    {value || "Chưa cập nhật"}
+                    {value ||
+                        "Chưa cập nhật"}
                 </p>
             </div>
         </div>
     );
 }
 
-function StatCard({ icon, value, label }) {
+function StatCard({
+    icon,
+    value,
+    label,
+}) {
     return (
         <div className="rounded-lg border border-sky/30 bg-beige/20 p-3">
             <div className="flex items-center gap-2">
@@ -788,6 +1180,7 @@ function StatCard({ icon, value, label }) {
                     <p className="text-base font-extrabold text-navy">
                         {value}
                     </p>
+
                     <p className="text-[11px] font-medium text-teal">
                         {label}
                     </p>
@@ -798,19 +1191,43 @@ function StatCard({ icon, value, label }) {
 }
 
 function formatDate(date) {
-    if (!date) return "Chưa cập nhật";
+    if (!date) {
+        return "Chưa cập nhật";
+    }
 
-    const d = new Date(date);
-    if (Number.isNaN(d.getTime())) return "Chưa cập nhật";
+    const d =
+        new Date(date);
 
-    return d.toLocaleDateString("vi-VN");
+    if (
+        Number.isNaN(
+            d.getTime()
+        )
+    ) {
+        return "Chưa cập nhật";
+    }
+
+    return d.toLocaleDateString(
+        "vi-VN"
+    );
 }
 
 function formatDateTime(date) {
-    if (!date) return "Chưa cập nhật";
+    if (!date) {
+        return "Chưa cập nhật";
+    }
 
-    const d = new Date(date);
-    if (Number.isNaN(d.getTime())) return "Chưa cập nhật";
+    const d =
+        new Date(date);
 
-    return d.toLocaleString("vi-VN");
+    if (
+        Number.isNaN(
+            d.getTime()
+        )
+    ) {
+        return "Chưa cập nhật";
+    }
+
+    return d.toLocaleString(
+        "vi-VN"
+    );
 }

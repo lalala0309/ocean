@@ -1,6 +1,7 @@
-
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
+
+import { API_BASE_URL } from "../api/apiClient";
 
 /*
  * =========================================================
@@ -11,7 +12,7 @@ import SockJS from "sockjs-client";
  * NOTIFICATION-SERVICE
  *
  * API Gateway:
- * http://localhost:8080
+ * Sử dụng API_BASE_URL cấu hình chung của frontend.
  *
  * SockJS:
  * /ws-notifications
@@ -24,13 +25,8 @@ import SockJS from "sockjs-client";
  * trong STOMP CONNECT headers.
  */
 
-const API_URL = (
-    import.meta.env.VITE_API_URL ||
-    "http://localhost:8080"
-).replace(/\/+$/, "");
-
 const NOTIFICATION_SOCKET_URL =
-    `${API_URL}/ws-notifications`;
+    `${API_BASE_URL}/ws-notifications`;
 
 /*
  * =========================================================
@@ -86,7 +82,7 @@ export function connectCustomerNotificationSocket({
          * Không log STOMP frame,
          * tránh lộ Authorization header.
          */
-        debug: () => {},
+        debug: () => { },
 
         /*
          * =====================================================
@@ -136,10 +132,13 @@ export function connectCustomerNotificationSocket({
                                     "Notification realtime thiếu notificationId."
                                 )
                             );
+
                             return;
                         }
 
-                        onNotification?.(notification);
+                        onNotification?.(
+                            notification
+                        );
                     } catch (error) {
                         onError?.(error);
                     }

@@ -54,6 +54,7 @@ eureka:
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
+  payment-service-key: ${PAYMENT_INTERNAL_SERVICE_KEY}
 
 app:
   upload:
@@ -69,3 +70,9 @@ notification:
     batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE:30}
     max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
     stale-seconds: ${NOTIFICATION_OUTBOX_STALE_SECONDS:120}
+
+booking:
+  refund-outbox:
+    enabled: ${BOOKING_REFUND_OUTBOX_ENABLED:false}
+    poll-ms: ${BOOKING_REFUND_OUTBOX_POLL_MS:5000}
+    batch-size: ${BOOKING_REFUND_OUTBOX_BATCH_SIZE:20}
