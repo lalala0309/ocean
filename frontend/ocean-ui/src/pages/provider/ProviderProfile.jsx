@@ -34,7 +34,7 @@ import {
 } from "../../api/ProviderApi";
 
 import { useAuth } from "../../context/AuthContext";
-
+import ProviderServiceAreaSection from "./ProviderServiceAreaSection";
 const DEFAULT_AVATAR =
     "https://placehold.co/200x200/CBD9E6/2F416D?text=OCEAN";
 
@@ -700,6 +700,11 @@ export default function ProviderProfile() {
                     </Card>
                 </div>
 
+                {/* ======================================================
+                    KHU VỰC HOẠT ĐỘNG CỦA NHÀ CUNG CẤP
+                ====================================================== */}
+                <ProviderServiceAreaSection />
+                
                 {/* ── Note banner ─────────────────────────────────────────── */}
                 <div className="relative overflow-hidden bg-gradient-to-r from-[#EEF7FB] to-[#F7FBFD] text-[#2F416D] rounded-2xl px-6 py-5 flex items-center gap-4 border border-[#CBD9E6]/80 shadow-sm">
                     <div className="w-10 h-10 rounded-full border border-[#2F416D]/40 bg-white/60 flex items-center justify-center shrink-0 z-10">

@@ -6,6 +6,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.text.Normalizer;
+import java.util.Arrays;
+import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 
@@ -17,32 +20,86 @@ import com.search_service.dto.MapPackageSearchDTO;
 import com.search_service.dto.MapProviderSearchRequestDTO;
 import com.search_service.dto.MapProviderSearchResponseDTO;
 import com.search_service.dto.ProviderMapInfoDTO;
-
+import com.search_service.client.ServiceClient;
+import com.search_service.dto.external.ServiceResponseDTO;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class MapProviderSearchService {
 
-    private final ServiceSearchClient serviceSearchClient;
-    private final ProviderClient providerClient;
-    private final AuthClient authClient;
+        private final ServiceSearchClient serviceSearchClient;
+        private final ServiceClient serviceClient;
+        private final ProviderClient providerClient;
+        private final AuthClient authClient;
+    
 
     public List<MapProviderSearchResponseDTO> search(MapProviderSearchRequestDTO request) {
         validateRequest(request);
 
         Double radiusKm = request.getRadiusKm() == null ? 5.0 : request.getRadiusKm();
 
+
+        String keyword = request.getKeyword();
+
+        if (keyword != null) {
+        keyword = keyword.trim();
+
+        if (keyword.isEmpty()) {
+                keyword = null;
+        }
+        }
+
         List<MapPackageSearchDTO> packages =
                 serviceSearchClient.findPackagesForMapSearch(
                         request.getServiceCategoryId(),
                         request.getMinPrice(),
-                        request.getMaxPrice()
+                        request.getMaxPrice(),
+                        keyword
                 );
 
         if (packages == null || packages.isEmpty()) {
             return List.of();
         }
+
+        
+        // =====================================================
+        // BỔ SUNG LƯỢT ĐẶT THẬT THEO SERVICE ID
+        // =====================================================
+
+        List<Long> serviceIds = packages.stream()
+                .map(MapPackageSearchDTO::getServiceId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+
+        if (!serviceIds.isEmpty()) {
+
+            List<ServiceResponseDTO> serviceDetails =
+                    serviceClient.getServicesByIds(serviceIds);
+
+            if (serviceDetails != null) {
+
+                Map<Long, Long> bookingCountMap =
+                        serviceDetails.stream()
+                                .filter(item -> item != null)
+                                .filter(item -> item.getServiceId() != null)
+                                .filter(item -> item.getBookingCount() != null)
+                                .collect(Collectors.toMap(
+                                        ServiceResponseDTO::getServiceId,
+                                        ServiceResponseDTO::getBookingCount,
+                                        (first, second) -> first
+                                ));
+
+                for (MapPackageSearchDTO pkg : packages) {
+                    Long bookingCount =
+                            bookingCountMap.get(pkg.getServiceId());
+
+                    pkg.setBookingCount(bookingCount);
+                }
+            }
+        }
+
 
         Map<Long, Long> providerMinPriceMap = packages.stream()
                 .filter(item -> item.getProviderId() != null)
@@ -117,9 +174,13 @@ public class MapProviderSearchService {
 
                     return item.getRatingAvg() >= request.getMinRating();
                 })
-                .sorted(resolveComparator(request.getSort()))
-                .limit(resolveLimit(request.getLimit()))
-                .toList();
+                .sorted(resolveComparator(
+                request.getSort(),
+                keyword,
+                packageMap
+        ))
+        .limit(resolveLimit(request.getLimit()))
+        .toList();
     }
 
     private MapProviderSearchResponseDTO buildProviderResult(
@@ -198,57 +259,206 @@ public class MapProviderSearchService {
         }
     }
 
-    private Comparator<MapProviderSearchResponseDTO> resolveComparator(String sort) {
-        String safeSort = sort == null ? "NEAREST" : sort.trim().toUpperCase();
+    
+        private String normalizeSearchText(String value) {
+        if (value == null) {
+                return "";
+        }
+
+        String text = Normalizer.normalize(
+                value,
+                Normalizer.Form.NFD
+        );
+
+        text = text.replaceAll("\\p{M}+", "");
+        text = text.replace('đ', 'd').replace('Đ', 'D');
+
+        return text
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^\\p{L}\\p{N}]+", " ")
+                .trim()
+                .replaceAll("\\s+", " ");
+        }
+
+        private boolean containsAllWords(
+                String text,
+                String keyword
+        ) {
+        if (text.isBlank() || keyword.isBlank()) {
+                return false;
+        }
+
+        List<String> words = Arrays.stream(
+                keyword.split(" ")
+        )
+                .filter(word -> !word.isBlank())
+                .distinct()
+                .toList();
+
+        List<String> textWords = Arrays.asList(
+                text.split(" ")
+        );
+
+        return textWords.containsAll(words);
+        }
+
+        private int calculateTextScore(
+                String value,
+                String keyword,
+                int exactScore,
+                int phraseScore,
+                int allWordsScore
+        ) {
+        String text = normalizeSearchText(value);
+
+        if (text.isBlank() || keyword.isBlank()) {
+                return 0;
+        }
+
+        if (text.equals(keyword)) {
+                return exactScore;
+        }
+
+        if (text.contains(keyword)) {
+                return phraseScore;
+        }
+
+        if (containsAllWords(text, keyword)) {
+                return allWordsScore;
+        }
+
+        return 0;
+        }
+
+        private int calculatePackageRelevance(
+                MapPackageSearchDTO pkg,
+                String normalizedKeyword
+        ) {
+        int serviceScore = calculateTextScore(
+                pkg.getServiceName(),
+                normalizedKeyword,
+                100,
+                85,
+                65
+        );
+
+        int packageScore = calculateTextScore(
+                pkg.getPackageName(),
+                normalizedKeyword,
+                90,
+                75,
+                55
+        );
+
+        return Math.max(serviceScore, packageScore);
+        }
+
+        private int calculateProviderRelevance(
+                Long providerId,
+                String normalizedKeyword,
+                Map<Long, List<MapPackageSearchDTO>> packageMap
+        ) {
+        if (normalizedKeyword.isBlank()) {
+                return 0;
+        }
+
+        return packageMap
+                .getOrDefault(providerId, List.of())
+                .stream()
+                .mapToInt(pkg ->
+                        calculatePackageRelevance(
+                                pkg,
+                                normalizedKeyword
+                        )
+                )
+                .max()
+                .orElse(0);
+        }
+
+    
+        private Comparator<MapProviderSearchResponseDTO> resolveComparator(
+                String sort,
+                String keyword,
+                Map<Long, List<MapPackageSearchDTO>> packageMap
+        ) {
+        String safeSort = sort == null
+                ? "NEAREST"
+                : sort.trim().toUpperCase(Locale.ROOT);
 
         Comparator<MapProviderSearchResponseDTO> distanceComparator =
                 Comparator.comparing(
                         MapProviderSearchResponseDTO::getDistanceKm,
-                        Comparator.nullsLast(Comparator.naturalOrder())
+                        Comparator.nullsLast(
+                                Comparator.naturalOrder()
+                        )
                 );
 
+        Comparator<MapProviderSearchResponseDTO> ratingComparator =
+                Comparator.comparing(
+                        MapProviderSearchResponseDTO::getRatingAvg,
+                        Comparator.nullsLast(
+                                Comparator.reverseOrder()
+                        )
+                ).thenComparing(
+                        MapProviderSearchResponseDTO::getRatingCount,
+                        Comparator.nullsLast(
+                                Comparator.reverseOrder()
+                        )
+                );
+
+        Comparator<MapProviderSearchResponseDTO> priceAscending =
+                Comparator.comparing(
+                        MapProviderSearchResponseDTO::getMinPrice,
+                        Comparator.nullsLast(
+                                Comparator.naturalOrder()
+                        )
+                );
+
+        Comparator<MapProviderSearchResponseDTO> priceDescending =
+                Comparator.comparing(
+                        MapProviderSearchResponseDTO::getMinPrice,
+                        Comparator.nullsLast(
+                                Comparator.reverseOrder()
+                        )
+                );
+
+        String normalizedKeyword = normalizeSearchText(keyword);
+
+        Comparator<MapProviderSearchResponseDTO> bestMatchComparator =
+                Comparator.comparingInt(
+                        (MapProviderSearchResponseDTO provider) ->
+                                calculateProviderRelevance(
+                                        provider.getProviderId(),
+                                        normalizedKeyword,
+                                        packageMap
+                                )
+                )
+                .reversed()
+                .thenComparing(distanceComparator)
+                .thenComparing(ratingComparator)
+                .thenComparing(priceAscending);
+
         return switch (safeSort) {
-            case "RATING_DESC", "RATING", "BEST_RATING" -> Comparator
-                    .comparing(
-                            MapProviderSearchResponseDTO::getRatingAvg,
-                            Comparator.nullsLast(Comparator.reverseOrder())
-                    )
-                    .thenComparing(
-                            MapProviderSearchResponseDTO::getRatingCount,
-                            Comparator.nullsLast(Comparator.reverseOrder())
-                    )
-                    .thenComparing(distanceComparator);
+                case "RATING_DESC", "RATING", "BEST_RATING" ->
+                        ratingComparator.thenComparing(distanceComparator);
 
-            case "PRICE_ASC", "CHEAPEST" -> Comparator
-                    .comparing(
-                            MapProviderSearchResponseDTO::getMinPrice,
-                            Comparator.nullsLast(Comparator.naturalOrder())
-                    )
-                    .thenComparing(distanceComparator);
+                case "PRICE_ASC", "CHEAPEST" ->
+                        priceAscending.thenComparing(distanceComparator);
 
-            case "PRICE_DESC" -> Comparator
-                    .comparing(
-                            MapProviderSearchResponseDTO::getMinPrice,
-                            Comparator.nullsLast(Comparator.reverseOrder())
-                    )
-                    .thenComparing(distanceComparator);
+                case "PRICE_DESC" ->
+                        priceDescending.thenComparing(distanceComparator);
 
-            case "BEST_MATCH" -> Comparator
-                    .comparing(
-                            MapProviderSearchResponseDTO::getRatingAvg,
-                            Comparator.nullsLast(Comparator.reverseOrder())
-                    )
-                    .thenComparing(distanceComparator)
-                    .thenComparing(
-                            MapProviderSearchResponseDTO::getMinPrice,
-                            Comparator.nullsLast(Comparator.naturalOrder())
-                    );
+                case "BEST_MATCH" ->
+                        bestMatchComparator;
 
-            case "NEAREST" -> distanceComparator;
+                case "NEAREST" ->
+                        distanceComparator;
 
-            default -> distanceComparator;
+                default ->
+                        distanceComparator;
         };
-    }
+        }
+
 
     private long resolveLimit(Integer limit) {
         if (limit == null || limit <= 0) {

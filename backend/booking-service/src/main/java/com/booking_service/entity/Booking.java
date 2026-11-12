@@ -94,8 +94,12 @@ public class Booking {
 
     @Column(name = "payment_method")
     private String paymentMethod;
-    @Column(name = "payment_status", nullable = false)
     @Enumerated(EnumType.STRING)
+    @Column(
+            name = "payment_status",
+            nullable = false,
+            length = 30
+    )
     @Builder.Default
     private PaymentStatus paymentStatus = PaymentStatus.UNPAID;
     @Column(name = "service_category_name")

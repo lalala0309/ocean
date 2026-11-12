@@ -1,4 +1,3 @@
-
 import {
     useEffect,
     useMemo,
@@ -13,15 +12,21 @@ import {
     ArrowRight,
     Bell,
     CheckCheck,
+    CheckCircle2,
     ChevronRight,
     Clock3,
+    CreditCard,
     Info,
     LoaderCircle,
     MessageCircle,
     MessageSquareWarning,
     Package,
+    RotateCcw,
     Wallet,
     X,
+    AlertCircle,
+    WalletCards,
+    CalendarClock,
 } from "lucide-react";
 
 import { API_BASE_URL } from "../../../api/apiClient";
@@ -41,6 +46,8 @@ const BOOKING_PREVIEW_LIMIT = 2;
 const VIEW = {
     HOME: "HOME",
     BOOKING: "BOOKING",
+    PAYMENT_REFUND: "PAYMENT_REFUND",
+    PAYMENT_BOOKING: "PAYMENT_BOOKING",
     COMPLAINT: "COMPLAINT",
     WALLET: "WALLET",
     CHAT: "CHAT",
@@ -52,22 +59,37 @@ const VIEW_CONFIG = {
         title: "Thông báo",
         description: "Cập nhật hoạt động và dịch vụ của bạn",
     },
+
     BOOKING: {
         title: "Thông báo trạng thái đơn",
         description: "Danh sách cập nhật trạng thái các đơn hàng",
     },
+
+    PAYMENT_REFUND: {
+        title: "Thanh toán & hoàn tiền",
+        description: "Các cập nhật thanh toán và hoàn tiền theo đơn",
+    },
+
+    PAYMENT_BOOKING: {
+        title: "Thông báo thanh toán của đơn",
+        description: "Chọn thông báo để xem phần thanh toán trong đơn",
+    },
+
     COMPLAINT: {
         title: "Thông báo khiếu nại",
         description: "Các cập nhật về khiếu nại của bạn",
     },
+
     WALLET: {
         title: "Thông báo OceanPay",
         description: "Các cập nhật về ví và giao dịch",
     },
+
     CHAT: {
         title: "Thông báo tin nhắn",
         description: "Các cập nhật về tin nhắn của bạn",
     },
+
     SYSTEM: {
         title: "Thông báo hệ thống",
         description: "Các cập nhật khác từ Ocean",
@@ -110,7 +132,7 @@ function getMetadata(notification) {
 }
 
 // =========================================================
-// NOTIFICATION TYPES
+// CATEGORY / TYPE
 // =========================================================
 
 function getNotificationType(notification) {
@@ -130,28 +152,65 @@ function getNotificationCategory(notification) {
 
     const type = getNotificationType(notification);
 
-    if (type.startsWith("BOOKING_")) return "BOOKING";
-    if (type.startsWith("COMPLAINT_")) return "COMPLAINT";
-    if (type.startsWith("WALLET_")) return "WALLET";
-    if (type.startsWith("CHAT_")) return "CHAT";
+    if (
+        type.startsWith("PAYMENT_") ||
+        type.startsWith("REFUND_")
+    ) {
+        return "PAYMENT_REFUND";
+    }
+
+    if (type.startsWith("COMPLAINT_")) {
+        return "COMPLAINT";
+    }
+
+    if (type.startsWith("BOOKING_")) {
+        return "BOOKING";
+    }
+
+    if (type.startsWith("WALLET_")) {
+        return "WALLET";
+    }
+
+    if (type.startsWith("CHAT_")) {
+        return "CHAT";
+    }
 
     return "SYSTEM";
 }
 
-function isBookingNotification(notification) {
+function isPaymentRefundNotification(notification) {
+    const category = getNotificationCategory(notification);
+    const type = getNotificationType(notification);
+
     return (
-        getNotificationCategory(notification) === "BOOKING" ||
-        String(notification?.referenceType || "")
-            .toUpperCase() === "BOOKING"
+        category === "PAYMENT_REFUND" ||
+        type.startsWith("PAYMENT_") ||
+        type.startsWith("REFUND_")
     );
 }
 
 function isComplaintNotification(notification) {
     return (
         getNotificationCategory(notification) === "COMPLAINT" ||
-        String(notification?.referenceType || "")
-            .toUpperCase() === "COMPLAINT" ||
-        getNotificationType(notification).startsWith("COMPLAINT_")
+        getNotificationType(notification).startsWith(
+            "COMPLAINT_"
+        )
+    );
+}
+
+function isBookingNotification(notification) {
+    if (
+        isPaymentRefundNotification(notification) ||
+        isComplaintNotification(notification)
+    ) {
+        return false;
+    }
+
+    return (
+        getNotificationCategory(notification) === "BOOKING" ||
+        getNotificationType(notification).startsWith(
+            "BOOKING_"
+        )
     );
 }
 
@@ -160,26 +219,22 @@ function isComplaintNotification(notification) {
 // =========================================================
 
 function getBookingId(notification) {
-    if (!isBookingNotification(notification)) {
-        return null;
-    }
+    if (!notification) return null;
 
     const metadata = getMetadata(notification);
 
-    return (
-        notification?.referenceId ??
-        notification?.bookingId ??
-        metadata.bookingId ??
-        null
-    );
-}
+    const referenceType = String(
+        notification?.referenceType || ""
+    ).toUpperCase();
 
-function getComplaintBookingId(notification) {
-    if (!isComplaintNotification(notification)) {
-        return null;
+    if (referenceType === "BOOKING") {
+        return (
+            notification?.referenceId ??
+            metadata.bookingId ??
+            notification?.bookingId ??
+            null
+        );
     }
-
-    const metadata = getMetadata(notification);
 
     return (
         metadata.bookingId ??
@@ -195,13 +250,26 @@ function getComplaintId(notification) {
 
     const metadata = getMetadata(notification);
 
-    // referenceId là complaintId khi referenceType = COMPLAINT.
+    const referenceType = String(
+        notification?.referenceType || ""
+    ).toUpperCase();
+
     return (
-        notification?.referenceId ??
+        (referenceType === "COMPLAINT"
+            ? notification?.referenceId
+            : null) ??
         notification?.complaintId ??
         metadata.complaintId ??
         null
     );
+}
+
+function getComplaintBookingId(notification) {
+    if (!isComplaintNotification(notification)) {
+        return null;
+    }
+
+    return getBookingId(notification);
 }
 
 function getBookingCode(notification) {
@@ -212,13 +280,13 @@ function getBookingCode(notification) {
         metadata.bookingCode;
 
     if (code) {
-        return `#${String(code).replace(/^#/, "")}`;
+        return `#${String(code).replace(/^#?(?:SO)?/i, "")}`;
     }
 
     const bookingId = getBookingId(notification);
 
     return bookingId != null
-        ? `#SO${bookingId}`
+        ? `#${bookingId}`
         : null;
 }
 
@@ -277,6 +345,39 @@ function getImageUrl(notification) {
 // =========================================================
 // TIME
 // =========================================================
+function isScheduledNotification(notification) {
+    const metadata = getMetadata(notification);
+
+    return String(
+        metadata.bookingType || ""
+    ).toUpperCase() === "SCHEDULED";
+}
+
+function formatScheduledTime(notification) {
+    const metadata = getMetadata(notification);
+
+    if (!isScheduledNotification(notification)) {
+        return "";
+    }
+
+    const value = metadata.scheduledTime;
+
+    if (!value) return "";
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
+
+    return date.toLocaleString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+    });
+}
 
 function getNotificationTime(notification) {
     const value =
@@ -306,7 +407,9 @@ function formatTime(value) {
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) return "";
+    if (Number.isNaN(date.getTime())) {
+        return "";
+    }
 
     return date.toLocaleString("vi-VN", {
         hour: "2-digit",
@@ -318,7 +421,9 @@ function formatTime(value) {
 }
 
 function formatDate(value) {
-    if (!value) return "Thông báo khác";
+    if (!value) {
+        return "Thông báo khác";
+    }
 
     const date = new Date(value);
 
@@ -340,6 +445,7 @@ function formatDate(value) {
 const BOOKING_TITLE_MAP = {
     BOOKING_COMPLETED:
         "Đơn đặt dịch vụ đã hoàn thành",
+
     BOOKING_CANCELLED:
         "Đơn đặt dịch vụ đã bị hủy",
 };
@@ -347,19 +453,43 @@ const BOOKING_TITLE_MAP = {
 const COMPLAINT_TITLE_MAP = {
     COMPLAINT_RECEIVED:
         "Đã tiếp nhận khiếu nại",
+
     COMPLAINT_RESPONDED:
         "Khiếu nại có phản hồi mới",
+
     COMPLAINT_RESOLVED:
         "Khiếu nại đã được xử lý",
+
     COMPLAINT_CLOSED:
         "Khiếu nại đã đóng",
+};
+
+const PAYMENT_TITLE_MAP = {
+    PAYMENT_PENDING: "Chờ thanh toán",
+    PAYMENT_SUCCESS: "Thanh toán thành công",
+    PAYMENT_EXPIRED: "Hết hạn thanh toán",
+    REFUND_PENDING: "Đang xử lý hoàn tiền",
+    REFUND_COMPLETED: "Hoàn tiền thành công",
+    REFUND_FAILED: "Hoàn tiền không thành công",
+    REFUND_REVIEW_REQUIRED: "Hoàn tiền cần kiểm tra",
 };
 
 function getNotificationTitle(notification) {
     const type = getNotificationType(notification);
 
+    // Booking Service đã truyền bookingType,
+    // Notification Template đã tạo tiêu đề phù hợp.
+    // Ưu tiên tiêu đề từ backend cho BOOKING.
+    if (isBookingNotification(notification)) {
+        return (
+            notification?.title ||
+            BOOKING_TITLE_MAP[type] ||
+            "Thông báo đơn dịch vụ"
+        );
+    }
+
     return (
-        BOOKING_TITLE_MAP[type] ||
+        PAYMENT_TITLE_MAP[type] ||
         COMPLAINT_TITLE_MAP[type] ||
         notification?.title ||
         "Thông báo mới"
@@ -367,12 +497,23 @@ function getNotificationTitle(notification) {
 }
 
 function getNotificationReferenceLabel(notification) {
+    if (isPaymentRefundNotification(notification)) {
+        const bookingId = getBookingId(notification);
+
+        return bookingId != null
+            ? `Đơn hàng #${bookingId}`
+            : "Thanh toán & hoàn tiền";
+    }
+
     if (isComplaintNotification(notification)) {
-        const bookingId = getComplaintBookingId(notification);
-        const complaintId = getComplaintId(notification);
+        const bookingId =
+            getComplaintBookingId(notification);
+
+        const complaintId =
+            getComplaintId(notification);
 
         if (bookingId != null) {
-            return `Đơn hàng #SO${bookingId}`;
+            return `Đơn hàng #${bookingId}`;
         }
 
         if (complaintId != null) {
@@ -392,98 +533,98 @@ function getNotificationReferenceLabel(notification) {
 
     const category = getNotificationCategory(notification);
 
-    if (category === "WALLET") return "Ví OceanPay";
-    if (category === "CHAT") return "Tin nhắn";
+    if (category === "WALLET") {
+        return "Ví OceanPay";
+    }
+
+    if (category === "CHAT") {
+        return "Tin nhắn";
+    }
 
     return "Thông báo Ocean";
 }
 
 // =========================================================
-// GROUP BOOKING STATUS BY ORDER
+// GROUP BOOKING NOTIFICATIONS
 // =========================================================
 
-function isBookingStatusNotification(notification) {
-    return (
-        getBookingId(notification) != null &&
-        getNotificationType(notification).startsWith("BOOKING_")
-    );
-}
-
 function groupBookingNotifications(notifications) {
-    const bookingGroups = new Map();
-    const otherNotifications = [];
+    const groups = new Map();
+    const ungrouped = [];
 
     notifications.forEach((notification) => {
-        if (!isBookingStatusNotification(notification)) {
-            otherNotifications.push(notification);
+        if (!isBookingNotification(notification)) {
             return;
         }
 
-        const bookingId = String(getBookingId(notification));
+        const bookingId = getBookingId(notification);
 
-        if (!bookingGroups.has(bookingId)) {
-            bookingGroups.set(bookingId, []);
+        if (bookingId == null) {
+            ungrouped.push(notification);
+            return;
         }
 
-        bookingGroups.get(bookingId).push(notification);
+        const key = String(bookingId);
+
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+
+        groups.get(key).push(notification);
     });
 
-    const groupedBookingNotifications = [];
+    const grouped = [];
 
-    bookingGroups.forEach((items, bookingId) => {
-        const sortedItems = [...items].sort(sortNewestFirst);
-        const latest = sortedItems[0];
+    groups.forEach((items, bookingId) => {
+        const sorted = [...items].sort(sortNewestFirst);
+        const latest = sorted[0];
 
-        const unreadItems = sortedItems.filter(
+        const unreadItems = sorted.filter(
             (item) => item.isRead === false
         );
 
-        const detailItem =
-            sortedItems.find(
+        const detail =
+            sorted.find(
                 (item) =>
                     getImageUrl(item) ||
                     getServiceName(item) ||
                     getPackageName(item)
             ) || latest;
 
-        const metadata = {
-            ...getMetadata(detailItem),
-            ...getMetadata(latest),
-        };
-
-        groupedBookingNotifications.push({
+        grouped.push({
             ...latest,
 
-            bookingId:
-                latest.bookingId ??
-                Number(bookingId),
+            bookingId: Number(bookingId),
 
             bookingCode:
                 latest.bookingCode ||
-                detailItem.bookingCode ||
+                detail.bookingCode ||
                 `SO${bookingId}`,
 
-            metadata,
+            metadata: {
+                ...getMetadata(detail),
+                ...getMetadata(latest),
+            },
 
             serviceName:
                 getServiceName(latest) ||
-                getServiceName(detailItem),
+                getServiceName(detail),
 
             packageName:
                 getPackageName(latest) ||
-                getPackageName(detailItem),
+                getPackageName(detail),
 
             serviceImage:
                 latest.serviceImage ||
                 latest.serviceImageUrl ||
-                detailItem.serviceImage ||
-                detailItem.serviceImageUrl,
+                detail.serviceImage ||
+                detail.serviceImageUrl,
 
             title: getNotificationTitle(latest),
 
             isRead: unreadItems.length === 0,
 
-            groupNotificationIds: sortedItems
+            groupNotificationIds: sorted
                 .map((item) => item.notificationId)
                 .filter((id) => id != null),
 
@@ -491,34 +632,32 @@ function groupBookingNotifications(notifications) {
                 .map((item) => item.notificationId)
                 .filter((id) => id != null),
 
-            groupCount: sortedItems.length,
+            groupCount: sorted.length,
         });
     });
 
     return [
-        ...groupedBookingNotifications,
-        ...otherNotifications,
+        ...grouped,
+        ...ungrouped,
     ].sort(sortNewestFirst);
 }
+
 // =========================================================
-// GROUP COMPLAINT NOTIFICATIONS BY COMPLAINT ID
+// GROUP COMPLAINT NOTIFICATIONS
 // =========================================================
 
 function groupComplaintNotifications(notifications) {
-    if (!Array.isArray(notifications)) {
-        return [];
-    }
-
-    const complaintGroups = new Map();
+    const groups = new Map();
     const ungrouped = [];
 
     notifications.forEach((notification) => {
-        if (!notification) return;
+        if (!isComplaintNotification(notification)) {
+            return;
+        }
 
-        const complaintId = getComplaintId(notification);
+        const complaintId =
+            getComplaintId(notification);
 
-        // Không đủ complaintId thì giữ thông báo riêng,
-        // tránh gộp nhầm nhiều khiếu nại khác nhau.
         if (
             complaintId == null ||
             String(complaintId).trim() === ""
@@ -529,77 +668,70 @@ function groupComplaintNotifications(notifications) {
 
         const key = String(complaintId);
 
-        if (!complaintGroups.has(key)) {
-            complaintGroups.set(key, []);
+        if (!groups.has(key)) {
+            groups.set(key, []);
         }
 
-        complaintGroups.get(key).push(notification);
+        groups.get(key).push(notification);
     });
 
     const grouped = [];
 
-    complaintGroups.forEach((items, complaintId) => {
-        const sortedItems = [...items].sort(sortNewestFirst);
+    groups.forEach((items, complaintId) => {
+        const sorted = [...items].sort(sortNewestFirst);
+        const latest = sorted[0];
 
-        const latest = sortedItems[0];
-
-        const unreadItems = sortedItems.filter(
+        const unreadItems = sorted.filter(
             (item) => item.isRead === false
         );
 
-        // Tìm thông báo có thông tin dịch vụ đầy đủ nhất.
-        const detailItem =
-            sortedItems.find(
+        const detail =
+            sorted.find(
                 (item) =>
                     getServiceName(item) &&
                     getPackageName(item)
             ) ||
-            sortedItems.find(
+            sorted.find(
                 (item) =>
                     getServiceName(item) ||
                     getPackageName(item)
             ) ||
             latest;
 
-        // Giữ metadata của sự kiện mới nhất.
-        const metadata = {
-            ...getMetadata(detailItem),
-            ...getMetadata(latest),
-            complaintId,
-        };
-
         grouped.push({
             ...latest,
 
-            // Giữ thông báo gốc để Modal định vị
-            // đúng phản hồi mới nhất.
             latestNotification: latest,
 
-            complaintId: latest.complaintId ?? complaintId,
+            complaintId:
+                latest.complaintId ?? complaintId,
 
-            metadata,
+            metadata: {
+                ...getMetadata(detail),
+                ...getMetadata(latest),
+                complaintId,
+            },
 
             serviceName:
                 getServiceName(latest) ||
-                getServiceName(detailItem),
+                getServiceName(detail),
 
             packageName:
                 getPackageName(latest) ||
-                getPackageName(detailItem),
+                getPackageName(detail),
 
             serviceImage:
                 latest.serviceImage ||
                 latest.serviceImageUrl ||
-                detailItem.serviceImage ||
-                detailItem.serviceImageUrl ||
+                detail.serviceImage ||
+                detail.serviceImageUrl ||
                 null,
 
             title: getNotificationTitle(latest),
 
-            // Chỉ cần 1 sự kiện chưa đọc thì cả thẻ chưa đọc.
             isRead: unreadItems.length === 0,
 
-            groupNotificationIds: sortedItems
+            groupNotificationIds: sorted
                 .map((item) => item.notificationId)
                 .filter((id) => id != null),
 
@@ -607,23 +739,136 @@ function groupComplaintNotifications(notifications) {
                 .map((item) => item.notificationId)
                 .filter((id) => id != null),
 
-            groupCount: sortedItems.length,
+            groupCount: sorted.length,
         });
     });
 
-    return [...grouped, ...ungrouped].sort(
-        sortNewestFirst
-    );
+    return [
+        ...grouped,
+        ...ungrouped,
+    ].sort(sortNewestFirst);
 }
+
 // =========================================================
-// GROUP NOTIFICATIONS BY DATE
+// GROUP PAYMENT & REFUND BY BOOKING
+// =========================================================
+
+function groupPaymentRefundNotifications(notifications) {
+    const groups = new Map();
+    const ungrouped = [];
+
+    notifications.forEach((notification) => {
+        if (!isPaymentRefundNotification(notification)) {
+            return;
+        }
+
+        const bookingId = getBookingId(notification);
+
+        if (
+            bookingId == null ||
+            String(bookingId).trim() === ""
+        ) {
+            ungrouped.push(notification);
+            return;
+        }
+
+        const key = String(bookingId);
+
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+
+        groups.get(key).push(notification);
+    });
+
+    const grouped = [];
+
+    groups.forEach((items, bookingId) => {
+        const sorted = [...items].sort(sortNewestFirst);
+
+        const latest = sorted[0];
+
+        const unreadItems = sorted.filter(
+            (item) => item.isRead === false
+        );
+
+        const detail =
+            sorted.find(
+                (item) =>
+                    getServiceName(item) ||
+                    getPackageName(item) ||
+                    getImageUrl(item)
+            ) || latest;
+
+        grouped.push({
+            ...latest,
+
+            latestNotification: latest,
+
+            category: "PAYMENT_REFUND",
+
+            referenceType: "BOOKING",
+
+            referenceId: Number(bookingId),
+
+            bookingId: Number(bookingId),
+
+            metadata: {
+                ...getMetadata(detail),
+                ...getMetadata(latest),
+                bookingId: Number(bookingId),
+            },
+
+            serviceName:
+                getServiceName(latest) ||
+                getServiceName(detail),
+
+            packageName:
+                getPackageName(latest) ||
+                getPackageName(detail),
+
+            serviceImage:
+                latest.serviceImage ||
+                latest.serviceImageUrl ||
+                detail.serviceImage ||
+                detail.serviceImageUrl ||
+                null,
+
+            title: getNotificationTitle(latest),
+
+            isRead: unreadItems.length === 0,
+
+            groupNotificationIds: sorted
+                .map((item) => item.notificationId)
+                .filter((id) => id != null),
+
+            groupUnreadNotificationIds: unreadItems
+                .map((item) => item.notificationId)
+                .filter((id) => id != null),
+
+            groupCount: sorted.length,
+
+            paymentEvents: [...sorted].reverse(),
+        });
+    });
+
+    return [
+        ...grouped,
+        ...ungrouped,
+    ].sort(sortNewestFirst);
+}
+
+// =========================================================
+// GROUP BY DATE
 // =========================================================
 
 function groupNotificationsByDate(notifications) {
     const groups = new Map();
 
     notifications.forEach((notification) => {
-        const date = formatDate(notification?.createdAt);
+        const date = formatDate(
+            notification?.createdAt
+        );
 
         if (!groups.has(date)) {
             groups.set(date, []);
@@ -641,7 +886,7 @@ function groupNotificationsByDate(notifications) {
 }
 
 // =========================================================
-// FIND SERVICE NAME FOR COMPLAINT
+// BOOKING SERVICE LOOKUP
 // =========================================================
 
 function buildBookingServiceLookup(notifications) {
@@ -651,7 +896,8 @@ function buildBookingServiceLookup(notifications) {
         .filter(isBookingNotification)
         .sort(sortNewestFirst)
         .forEach((notification) => {
-            const bookingId = getBookingId(notification);
+            const bookingId =
+                getBookingId(notification);
 
             if (bookingId == null) return;
 
@@ -666,18 +912,22 @@ function buildBookingServiceLookup(notifications) {
                 packageName:
                     existing.packageName ||
                     getPackageName(notification),
+
+                serviceImage:
+                    existing.serviceImage ||
+                    getImageUrl(notification),
             });
         });
 
     return lookup;
 }
 
-function enrichComplaintNotifications(
+function enrichNotificationsWithBooking(
     notifications,
     bookingLookup
 ) {
     return notifications.map((notification) => {
-        const bookingId = getComplaintBookingId(notification);
+        const bookingId = getBookingId(notification);
 
         const bookingInfo =
             bookingId != null
@@ -696,25 +946,174 @@ function enrichComplaintNotifications(
                 getPackageName(notification) ||
                 bookingInfo?.packageName ||
                 null,
+
+            serviceImage:
+                notification.serviceImage ||
+                notification.serviceImageUrl ||
+                getMetadata(notification).serviceImage ||
+                bookingInfo?.serviceImage ||
+                null,
         };
     });
 }
 
 // =========================================================
-// NOTIFICATION IMAGE
+// PAYMENT ICON
 // =========================================================
 
-function NotificationImage({ notification }) {
-    const category = getNotificationCategory(notification);
-    const src = getImageUrl(notification);
 
-    const [failedSrc, setFailedSrc] = useState(null);
+function PaymentNotificationIcon({ notification }) {
+    const type = getNotificationType(notification);
 
     const baseClass = `
         flex h-[86px] w-[86px]
         shrink-0 items-center justify-center
         rounded-lg border
     `;
+
+    // =====================================================
+    // 1. HOÀN TIỀN THÀNH CÔNG - ICON WALLET
+    // =====================================================
+
+    if (type === "REFUND_COMPLETED") {
+        return (
+            <div
+                className={`
+                    ${baseClass}
+                    border-[#E3ECF8]
+                    bg-[#F0F5FC]
+                    text-[#2F416D]
+                `}
+            >
+                <Wallet
+                    size={33}
+                    strokeWidth={1.7}
+                />
+            </div>
+        );
+    }
+
+    // =====================================================
+    // 2. THANH TOÁN THÀNH CÔNG - GIỮ DẤU TÍCH XANH
+    // =====================================================
+
+    if (type === "PAYMENT_SUCCESS") {
+        return (
+            <div
+                className={`
+                    ${baseClass}
+                    border-emerald-100
+                    bg-emerald-50
+                    text-emerald-600
+                `}
+            >
+                <CheckCircle2
+                    size={33}
+                    strokeWidth={1.7}
+                />
+            </div>
+        );
+    }
+
+    // =====================================================
+    // 3. THANH TOÁN HẾT HẠN / HOÀN TIỀN LỖI
+    // =====================================================
+
+    if (
+        type === "PAYMENT_EXPIRED" ||
+        type === "REFUND_FAILED" ||
+        type === "REFUND_REVIEW_REQUIRED"
+    ) {
+        return (
+            <div
+                className={`
+                    ${baseClass}
+                    border-red-100
+                    bg-red-50
+                    text-red-500
+                `}
+            >
+                <AlertCircle
+                    size={33}
+                    strokeWidth={1.7}
+                />
+            </div>
+        );
+    }
+
+    // =====================================================
+    // 4. ĐANG CHỜ THANH TOÁN / HOÀN TIỀN
+    // =====================================================
+
+    if (
+        type === "PAYMENT_PENDING" ||
+        type === "REFUND_PENDING"
+    ) {
+        return (
+            <div
+                className={`
+                    ${baseClass}
+                    border-amber-100
+                    bg-amber-50
+                    text-amber-600
+                `}
+            >
+                <Clock3
+                    size={33}
+                    strokeWidth={1.7}
+                />
+            </div>
+        );
+    }
+
+    // =====================================================
+    // 5. ICON MẶC ĐỊNH
+    // =====================================================
+
+    return (
+        <div
+            className={`
+                ${baseClass}
+                border-blue-100
+                bg-blue-50
+                text-[#2F416D]
+            `}
+        >
+            <CreditCard
+                size={31}
+                strokeWidth={1.7}
+            />
+        </div>
+    );
+}
+
+
+// =========================================================
+// NOTIFICATION IMAGE
+// =========================================================
+
+function NotificationImage({ notification }) {
+    const category =
+        getNotificationCategory(notification);
+
+    const src = getImageUrl(notification);
+
+    const [failedSrc, setFailedSrc] =
+        useState(null);
+
+    const baseClass = `
+        flex h-[86px] w-[86px]
+        shrink-0 items-center justify-center
+        rounded-lg border
+    `;
+
+    if (isPaymentRefundNotification(notification)) {
+        return (
+            <PaymentNotificationIcon
+                notification={notification}
+            />
+        );
+    }
 
     if (isComplaintNotification(notification)) {
         return (
@@ -742,7 +1141,10 @@ function NotificationImage({ notification }) {
                     bg-blue-50 text-[#2F416D]
                 `}
             >
-                <Wallet size={29} strokeWidth={1.6} />
+                <Wallet
+                    size={29}
+                    strokeWidth={1.6}
+                />
             </div>
         );
     }
@@ -756,7 +1158,10 @@ function NotificationImage({ notification }) {
                     bg-emerald-50 text-emerald-600
                 `}
             >
-                <MessageCircle size={29} strokeWidth={1.6} />
+                <MessageCircle
+                    size={29}
+                    strokeWidth={1.6}
+                />
             </div>
         );
     }
@@ -770,7 +1175,10 @@ function NotificationImage({ notification }) {
                     bg-[#F3F6F9] text-[#8AA0B1]
                 `}
             >
-                <Info size={29} strokeWidth={1.6} />
+                <Info
+                    size={29}
+                    strokeWidth={1.6}
+                />
             </div>
         );
     }
@@ -784,7 +1192,10 @@ function NotificationImage({ notification }) {
                     bg-[#F3F6F9] text-[#8AA0B1]
                 `}
             >
-                <Package size={28} strokeWidth={1.6} />
+                <Package
+                    size={28}
+                    strokeWidth={1.6}
+                />
             </div>
         );
     }
@@ -808,6 +1219,49 @@ function NotificationImage({ notification }) {
     );
 }
 
+function getBookingAction(notification) {
+    if (!isBookingNotification(notification)) {
+        return null;
+    }
+
+    const type = getNotificationType(notification);
+
+    const metadata = getMetadata(notification);
+
+    const actionRequired =
+        notification?.actionRequired === true;
+
+    const actionStatus = String(
+        notification?.actionStatus ??
+        metadata?.actionStatus ??
+        ""
+    )
+        .trim()
+        .toUpperCase();
+
+    if (
+        !actionRequired ||
+        actionStatus !== "PENDING"
+    ) {
+        return null;
+    }
+
+    if (type === "BOOKING_ARRIVAL_CONFIRMING") {
+        return {
+            label: "Đã gặp",
+            focusSection: "ARRIVAL_CONFIRMATION",
+        };
+    }
+
+    if (type === "BOOKING_COMPLETION_CONFIRMING") {
+        return {
+            label: "Xác nhận",
+            focusSection: "COMPLETION_CONFIRMATION",
+        };
+    }
+
+    return null;
+}
 // =========================================================
 // NOTIFICATION ITEM
 // =========================================================
@@ -815,15 +1269,47 @@ function NotificationImage({ notification }) {
 function NotificationItem({
     notification,
     onClick,
+    onActionClick,
 }) {
-    const isUnread = notification?.isRead === false;
-    const isBooking = isBookingNotification(notification);
-    const isComplaint = isComplaintNotification(notification);
+    const isUnread =
+        notification?.isRead === false;
 
-    const serviceName = getServiceName(notification);
-    const packageName = getPackageName(notification);
+    const bookingAction = getBookingAction(notification);
 
-    const title = getNotificationTitle(notification);
+    const isBooking =
+        isBookingNotification(notification);
+
+    const isComplaint =
+        isComplaintNotification(notification);
+
+    const isPayment =
+        isPaymentRefundNotification(notification);
+
+    const serviceName =
+        getServiceName(notification);
+
+    const packageName =
+        getPackageName(notification);
+
+    const scheduledTime =
+    formatScheduledTime(notification);
+
+
+    const showScheduledTime =
+        isBookingNotification(notification) &&
+        Boolean(scheduledTime) &&
+        [
+            "BOOKING_CREATED",
+            "BOOKING_CONFIRMED",
+            "BOOKING_REMINDER_12H",
+            "BOOKING_REMINDER_4H",
+            "BOOKING_REMINDER_SOON",
+            "BOOKING_REMINDER_TOMORROW",
+        ].includes(getNotificationType(notification));
+
+
+    const title =
+        getNotificationTitle(notification);
 
     const referenceLabel =
         getNotificationReferenceLabel(notification);
@@ -833,11 +1319,18 @@ function NotificationItem({
         notification?.body ||
         notification?.message ||
         "";
+        
+    const showReminderPolicy =
+        isBooking &&
+        getNotificationType(notification) ===
+            "BOOKING_REMINDER_4H" &&
+        Boolean(content);
 
-    // Complaint chỉ hiện tên dịch vụ, không hiện đoạn nội dung dài.
+    // Giữ giao diện gọn giống Booking / Complaint.
     const showContent =
         !isBooking &&
         !isComplaint &&
+        !isPayment &&
         Boolean(content);
 
     const handleItemClick = (event) => {
@@ -848,37 +1341,37 @@ function NotificationItem({
     };
 
     return (
-        <button
-            type="button"
+        <div
+            role="button"
+            tabIndex={0}
             onClick={handleItemClick}
+            onKeyDown={(event) => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === "Enter" || event.key === " ") handleItemClick(event);
+            }}
             className={`
-                group relative w-full
+                group relative w-full cursor-pointer
                 border-b-[1.5px] border-[#A8B8C9]
                 px-4 py-3 text-left
                 transition-colors last:border-b-0
                 ${
                     isUnread
-                        ? "bg-[#F2F7FF] hover:bg-[#EAF2FF]"
+                        ? "bg-[#E5F0FF] hover:bg-[#D9E9FF]"
                         : "bg-white hover:bg-[#F9FAFC]"
                 }
             `}
+
         >
             <div className="flex items-start gap-3">
-                <NotificationImage notification={notification} />
+                <NotificationImage
+                    notification={notification}
+                />
 
                 <div className="min-w-0 flex-1">
-                    <div
-                        className="
-                            mb-1 flex items-center
-                            justify-between gap-2
-                        "
-                    >
-                        <span
-                            className="
-                                truncate text-[10px]
-                                font-bold text-[#587C8D]
-                            "
-                        >
+                    {/* REFERENCE */}
+
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                        <span className="truncate text-[10px] font-bold text-[#587C8D]">
                             {referenceLabel}
                         </span>
 
@@ -892,6 +1385,8 @@ function NotificationItem({
                             />
                         )}
                     </div>
+
+                    {/* TITLE */}
 
                     <div className="flex items-start gap-1">
                         <h4
@@ -919,6 +1414,8 @@ function NotificationItem({
                         />
                     </div>
 
+                    {/* SERVICE */}
+
                     {(serviceName || packageName) && (
                         <p
                             className="
@@ -942,24 +1439,31 @@ function NotificationItem({
                         </p>
                     )}
 
-                    {isComplaint && !serviceName && (
+                    {/* SCHEDULED BOOKING TIME */}
+
+                    {showScheduledTime && (
                         <p
                             className="
-                                mt-0.5 truncate
-                                text-[11px] text-[#7890A3]
+                                mt-1 flex items-center gap-1
+                                text-[11px] font-medium
+                                text-[#587C8D]
                             "
                         >
-                            {getComplaintBookingId(notification) != null
-                                ? `Dịch vụ của đơn #SO${getComplaintBookingId(notification)}`
-                                : "Thông tin dịch vụ đang cập nhật"}
+                            <CalendarClock size={12} className="shrink-0" />
+
+                            <span className="truncate">
+                                Lịch hẹn: {scheduledTime}
+                            </span>
                         </p>
                     )}
+                    
+                    {/* REMINDER 4H - CANCELLATION POLICY */}
 
-                    {showContent && (
+                    {showReminderPolicy && (
                         <p
                             className="
-                                mt-1 line-clamp-2
-                                text-[11px] leading-[17px]
+                                mt-1 text-[10px]
+                                leading-[15px]
                                 text-[#7890A3]
                             "
                         >
@@ -967,21 +1471,62 @@ function NotificationItem({
                         </p>
                     )}
 
-                    <div
-                        className="
-                            mt-1.5 flex items-center gap-1
-                            text-[10px] text-[#9AAABA]
-                        "
-                    >
-                        <Clock3 size={11} />
+                    {/* COMPLAINT FALLBACK */}
 
-                        <span>
-                            {formatTime(notification?.createdAt)}
-                        </span>
+                    {isComplaint && !serviceName && (
+                        <p className="mt-0.5 truncate text-[11px] text-[#7890A3]">
+                            {getComplaintBookingId(notification) != null
+                                ? `Dịch vụ của đơn #SO${getComplaintBookingId(notification)}`
+                                : "Thông tin dịch vụ đang cập nhật"}
+                        </p>
+                    )}
+
+                    {/* PAYMENT SUMMARY */}
+
+                    {isPayment &&
+                        !serviceName &&
+                        !packageName &&
+                        Boolean(content) && (
+                            <p className="mt-1 line-clamp-2 text-[11px] leading-[17px] text-[#7890A3]">
+                                {content}
+                            </p>
+                        )}
+
+                    {/* OTHER CONTENT */}
+
+                    {showContent && (
+                        <p className="mt-1 line-clamp-2 text-[11px] leading-[17px] text-[#7890A3]">
+                            {content}
+                        </p>
+                    )}
+
+                    {/* TIME + ACTION: on the same line, aligned to the right */}
+                    <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-1 text-[10px] text-[#9AAABA]">
+                            <Clock3 size={11} className="shrink-0" />
+                            <span className="truncate">
+                                {formatTime(notification?.eventOccurredAt || notification?.createdAt)}
+                            </span>
+                        </div>
+
+                        {bookingAction && (
+                            <button
+                                type="button"
+                                onClick={(event) => {
+                                    event.preventDefault();
+                                    event.stopPropagation();
+                                    onActionClick?.(notification, bookingAction.focusSection);
+                                }}
+                                className="inline-flex h-7 shrink-0 items-center justify-center rounded-full bg-[#2F416D] px-3 text-[10px] font-semibold text-white transition-colors hover:bg-[#24365C] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2F416D]"
+                                aria-label={bookingAction.focusSection === "ARRIVAL_CONFIRMATION" ? "Mở xác nhận đã gặp nhân viên" : "Mở kiểm tra và xác nhận hoàn thành dịch vụ"}
+                            >
+                                {bookingAction.label}
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
-        </button>
+        </div>
     );
 }
 
@@ -997,17 +1542,15 @@ function CategoryEntry({
     onClick,
     iconClassName = "",
 }) {
-    const handleClick = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-
-        onClick?.();
-    };
-
     return (
         <button
             type="button"
-            onClick={handleClick}
+            onClick={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+
+                onClick?.();
+            }}
             className="
                 group w-full
                 border-b border-[#E5EAF0]
@@ -1026,17 +1569,15 @@ function CategoryEntry({
                         ${iconClassName}
                     `}
                 >
-                    <Icon size={27} strokeWidth={1.6} />
+                    <Icon
+                        size={27}
+                        strokeWidth={1.6}
+                    />
                 </div>
 
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                        <h4
-                            className="
-                                text-[13px] font-medium
-                                text-[#2F416D]
-                            "
-                        >
+                        <h4 className="text-[13px] font-medium text-[#2F416D]">
                             {title}
                         </h4>
 
@@ -1056,12 +1597,7 @@ function CategoryEntry({
                         )}
                     </div>
 
-                    <p
-                        className="
-                            mt-1 text-[11px]
-                            leading-[17px] text-[#7890A3]
-                        "
-                    >
+                    <p className="mt-1 text-[11px] leading-[17px] text-[#7890A3]">
                         {description}
                     </p>
                 </div>
@@ -1079,35 +1615,27 @@ function CategoryEntry({
 }
 
 // =========================================================
-// SECTION TITLE
+// SECTION HEADING
 // =========================================================
 
-function SectionHeading({ title, subtitle }) {
+function SectionHeading({
+    title,
+    subtitle,
+}) {
     return (
         <div
             className="
                 flex items-center justify-between gap-2
                 border-y border-[#EFF2F5]
-                bg-[#F8FAFC]
-                px-4 py-2.5
+                bg-[#F8FAFC] px-4 py-2.5
             "
         >
-            <span
-                className="
-                    text-[12px] font-semibold
-                    text-[#2F416D]
-                "
-            >
+            <span className="text-[12px] font-semibold text-[#2F416D]">
                 {title}
             </span>
 
             {subtitle && (
-                <span
-                    className="
-                        text-[10px] font-normal
-                        text-[#8DA0B0]
-                    "
-                >
+                <span className="text-[10px] text-[#8DA0B0]">
                     {subtitle}
                 </span>
             )}
@@ -1124,41 +1652,19 @@ function EmptyNotifications({
     description = "Các thông báo mới sẽ xuất hiện tại đây.",
 }) {
     return (
-        <div
-            className="
-                flex flex-col items-center
-                justify-center
-                px-6 py-16 text-center
-            "
-        >
-            <div
-                className="
-                    mb-3 rounded-full
-                    bg-[#F1F5F9] p-4
-                "
-            >
+        <div className="flex flex-col items-center justify-center px-6 py-16 text-center">
+            <div className="mb-3 rounded-full bg-[#F1F5F9] p-4">
                 <Bell
                     size={23}
                     className="text-[#8DA0B0]"
                 />
             </div>
 
-            <p
-                className="
-                    text-[13px] font-medium
-                    text-[#2F416D]
-                "
-            >
+            <p className="text-[13px] font-medium text-[#2F416D]">
                 {title}
             </p>
 
-            <p
-                className="
-                    mt-1 max-w-[300px]
-                    text-[11px] leading-[18px]
-                    text-[#8DA0B0]
-                "
-            >
+            <p className="mt-1 max-w-[300px] text-[11px] leading-[18px] text-[#8DA0B0]">
                 {description}
             </p>
         </div>
@@ -1166,12 +1672,13 @@ function EmptyNotifications({
 }
 
 // =========================================================
-// GROUPED DATE LIST
+// DATE LIST
 // =========================================================
 
 function NotificationDateList({
     notifications,
     onNotificationClick,
+    onActionClick,
 }) {
     const sections = useMemo(
         () => groupNotificationsByDate(notifications),
@@ -1182,26 +1689,23 @@ function NotificationDateList({
         <>
             {sections.map((section) => (
                 <div key={section.title}>
-                    <div
-                        className="
-                            sticky top-0 z-[1]
-                            border-y border-[#EFF2F5]
-                            bg-[#F8FAFC]
-                            px-4 py-2
-                            text-[10px] font-medium
-                            text-[#7890A3]
-                        "
-                    >
+                    <div className="sticky top-0 z-[1] border-y border-[#EFF2F5] bg-[#F8FAFC] px-4 py-2 text-[10px] font-medium text-[#7890A3]">
                         {section.title}
                     </div>
 
-                    {section.notifications.map((notification) => (
-                        <NotificationItem
-                            key={notification.notificationId}
-                            notification={notification}
-                            onClick={onNotificationClick}
-                        />
-                    ))}
+                    {section.notifications.map(
+                        (notification, index) => (
+                            <NotificationItem
+                                key={
+                                    notification.notificationId ??
+                                    index
+                                }
+                                notification={notification}
+                                onClick={onNotificationClick}
+                                onActionClick={onActionClick}
+                            />
+                        )
+                    )}
                 </div>
             ))}
         </>
@@ -1236,28 +1740,42 @@ export default function NotificationSidebar({
     // STATE
     // =====================================================
 
-    const [activeView, setActiveView] = useState(VIEW.HOME);
+    const [activeView, setActiveView] =
+        useState(VIEW.HOME);
 
-    const [selectedComplaintId, setSelectedComplaintId] =
-        useState(null);
+    const [selectedPaymentBookingId, setSelectedPaymentBookingId] = useState(null);
 
-    // Lưu thông báo khiếu nại mà khách vừa nhấn
+    const [
+        selectedComplaintId,
+        setSelectedComplaintId,
+    ] = useState(null);
+
     const [
         selectedComplaintNotification,
         setSelectedComplaintNotification,
     ] = useState(null);
 
-    const [complaintOpenError, setComplaintOpenError] =
-        useState("");
+    const [
+        complaintOpenError,
+        setComplaintOpenError,
+    ] = useState("");
 
-    const [locallyReadIds, setLocallyReadIds] =
-        useState(() => new Set());
+    const [
+        paymentOpenError,
+        setPaymentOpenError,
+    ] = useState("");
+
+    const [
+        locallyReadIds,
+        setLocallyReadIds,
+    ] = useState(() => new Set());
 
     const scrollContainerRef = useRef(null);
+
     const previousIsOpenRef = useRef(isOpen);
 
     // =====================================================
-    // RESET VIEW WHEN SIDEBAR REOPENS
+    // RESET VIEW WHEN REOPEN
     // =====================================================
 
     useEffect(() => {
@@ -1266,7 +1784,10 @@ export default function NotificationSidebar({
             !previousIsOpenRef.current
         ) {
             setActiveView(VIEW.HOME);
+            setSelectedPaymentBookingId(null);
+
             setComplaintOpenError("");
+            setPaymentOpenError("");
         }
 
         previousIsOpenRef.current = isOpen;
@@ -1283,7 +1804,7 @@ export default function NotificationSidebar({
     }, [activeView]);
 
     // =====================================================
-    // APPLY LOCALLY READ STATE
+    // LOCALLY READ
     // =====================================================
 
     const visibleNotifications = useMemo(
@@ -1292,25 +1813,40 @@ export default function NotificationSidebar({
                 locallyReadIds.has(
                     String(notification.notificationId)
                 )
-                    ? { ...notification, isRead: true }
+                    ? {
+                          ...notification,
+                          isRead: true,
+                      }
                     : notification
             ),
         [notifications, locallyReadIds]
     );
 
     // =====================================================
-    // CLASSIFY NOTIFICATIONS
+    // CLASSIFY
     // =====================================================
 
     const bookingRawNotifications = useMemo(
         () =>
-            visibleNotifications.filter(isBookingNotification),
+            visibleNotifications.filter(
+                isBookingNotification
+            ),
+        [visibleNotifications]
+    );
+
+    const paymentRawNotifications = useMemo(
+        () =>
+            visibleNotifications.filter(
+                isPaymentRefundNotification
+            ),
         [visibleNotifications]
     );
 
     const complaintRawNotifications = useMemo(
         () =>
-            visibleNotifications.filter(isComplaintNotification),
+            visibleNotifications.filter(
+                isComplaintNotification
+            ),
         [visibleNotifications]
     );
 
@@ -1319,7 +1855,8 @@ export default function NotificationSidebar({
             visibleNotifications
                 .filter(
                     (item) =>
-                        getNotificationCategory(item) === "WALLET"
+                        getNotificationCategory(item) ===
+                        "WALLET"
                 )
                 .sort(sortNewestFirst),
         [visibleNotifications]
@@ -1330,7 +1867,8 @@ export default function NotificationSidebar({
             visibleNotifications
                 .filter(
                     (item) =>
-                        getNotificationCategory(item) === "CHAT"
+                        getNotificationCategory(item) ===
+                        "CHAT"
                 )
                 .sort(sortNewestFirst),
         [visibleNotifications]
@@ -1345,6 +1883,7 @@ export default function NotificationSidebar({
 
                     return ![
                         "BOOKING",
+                        "PAYMENT_REFUND",
                         "COMPLAINT",
                         "WALLET",
                         "CHAT",
@@ -1359,9 +1898,10 @@ export default function NotificationSidebar({
     // =====================================================
 
     const bookingNotifications = useMemo(
-        () => groupBookingNotifications(
-            bookingRawNotifications
-        ),
+        () =>
+            groupBookingNotifications(
+                bookingRawNotifications
+            ),
         [bookingRawNotifications]
     );
 
@@ -1375,7 +1915,7 @@ export default function NotificationSidebar({
     );
 
     // =====================================================
-    // COMPLAINT SERVICE DETAILS
+    // SERVICE LOOKUP
     // =====================================================
 
     const bookingLookup = useMemo(
@@ -1386,16 +1926,41 @@ export default function NotificationSidebar({
         [bookingRawNotifications]
     );
 
+    // =====================================================
+    // COMPLAINT GROUPS
+    // =====================================================
+
     const complaintNotifications = useMemo(() => {
-        // Bổ sung tên dịch vụ và gói dịch vụ.
-        const enriched = enrichComplaintNotifications(
-            complaintRawNotifications,
+        const enriched =
+            enrichNotificationsWithBooking(
+                complaintRawNotifications,
+                bookingLookup
+            );
+
+        return groupComplaintNotifications(enriched);
+    }, [
+        complaintRawNotifications,
+        bookingLookup,
+    ]);
+
+    // =====================================================
+    // PAYMENT & REFUND: GROUP BY BOOKING
+    // =====================================================
+
+    const paymentNotifications = useMemo(() => {
+        const enriched = enrichNotificationsWithBooking(
+            paymentRawNotifications,
             bookingLookup
         );
+        return groupPaymentRefundNotifications(enriched);
+    }, [paymentRawNotifications, bookingLookup]);
 
-        // Gộp các cập nhật thuộc cùng khiếu nại.
-        return groupComplaintNotifications(enriched);
-    }, [complaintRawNotifications, bookingLookup]);
+    const selectedPaymentEvents = useMemo(() => {
+        const group = paymentNotifications.find(
+            (item) => String(getBookingId(item)) === String(selectedPaymentBookingId)
+        );
+        return [...(group?.paymentEvents || [])].sort(sortNewestFirst);
+    }, [paymentNotifications, selectedPaymentBookingId]);
 
     // =====================================================
     // UNREAD COUNTS
@@ -1406,21 +1971,20 @@ export default function NotificationSidebar({
             (item) => item.isRead === false
         ).length;
 
-    const complaintUnreadCount = countUnread(
-        complaintRawNotifications
-    );
+    const paymentUnreadCount =
+        countUnread(paymentNotifications);
 
-    const walletUnreadCount = countUnread(
-        walletNotifications
-    );
+    const complaintUnreadCount =
+        countUnread(complaintRawNotifications);
 
-    const chatUnreadCount = countUnread(
-        chatNotifications
-    );
+    const walletUnreadCount =
+        countUnread(walletNotifications);
 
-    const systemUnreadCount = countUnread(
-        systemNotifications
-    );
+    const chatUnreadCount =
+        countUnread(chatNotifications);
+
+    const systemUnreadCount =
+        countUnread(systemNotifications);
 
     const currentUnreadCount = Math.max(
         0,
@@ -1442,10 +2006,20 @@ export default function NotificationSidebar({
         VIEW_CONFIG[activeView] ||
         VIEW_CONFIG[VIEW.HOME];
 
+    const currentViewTitle = activeView === VIEW.PAYMENT_BOOKING
+        ? `Thanh toán & hoàn tiền · Đơn #SO${selectedPaymentBookingId}`
+        : currentView.title;
+
     const currentNotifications = useMemo(() => {
         switch (activeView) {
             case VIEW.BOOKING:
                 return bookingNotifications;
+
+            case VIEW.PAYMENT_REFUND:
+                return paymentNotifications;
+
+            case VIEW.PAYMENT_BOOKING:
+                return selectedPaymentEvents;
 
             case VIEW.COMPLAINT:
                 return complaintNotifications;
@@ -1465,6 +2039,8 @@ export default function NotificationSidebar({
     }, [
         activeView,
         bookingNotifications,
+        paymentNotifications,
+        selectedPaymentEvents,
         complaintNotifications,
         walletNotifications,
         chatNotifications,
@@ -1472,20 +2048,27 @@ export default function NotificationSidebar({
     ]);
 
     // =====================================================
-    // INTERNAL SIDEBAR NAVIGATION
+    // NAVIGATION
     // =====================================================
 
     const openView = (view) => {
         setComplaintOpenError("");
+        setPaymentOpenError("");
+        setSelectedPaymentBookingId(null);
         setActiveView(view);
     };
 
     const goBack = (event) => {
         event?.preventDefault();
         event?.stopPropagation();
-
-        setActiveView(VIEW.HOME);
+        if (activeView === VIEW.PAYMENT_BOOKING) {
+            setActiveView(VIEW.PAYMENT_REFUND);
+            setSelectedPaymentBookingId(null);
+        } else {
+            setActiveView(VIEW.HOME);
+        }
         setComplaintOpenError("");
+        setPaymentOpenError("");
     };
 
     const handleClose = (event) => {
@@ -1493,36 +2076,96 @@ export default function NotificationSidebar({
         event?.stopPropagation();
 
         setActiveView(VIEW.HOME);
+        setSelectedPaymentBookingId(null);
+
         setComplaintOpenError("");
+        setPaymentOpenError("");
 
         onClose?.();
     };
 
-    const handleBookingSeeAll = (event) => {
-        event.preventDefault();
-        event.stopPropagation();
+    // =====================================================
+    // MARK GROUP AS READ
+    // =====================================================
 
-        // Chỉ chuyển danh sách trong Sidebar.
-        setActiveView(VIEW.BOOKING);
+    const markGroupRead = (notification) => {
+        const unreadIds = Array.isArray(
+            notification.groupUnreadNotificationIds
+        )
+            ? notification.groupUnreadNotificationIds
+            : notification.isRead === false &&
+                notification.notificationId != null
+              ? [notification.notificationId]
+              : [];
+
+        if (unreadIds.length === 0) {
+            return;
+        }
+
+        void (async () => {
+            const results = await Promise.allSettled(
+                unreadIds.map((notificationId) =>
+                    markCustomerNotificationRead(
+                        notificationId
+                    )
+                )
+            );
+
+            const successfulIds = unreadIds.filter(
+                (_, index) =>
+                    results[index].status === "fulfilled"
+            );
+
+            if (successfulIds.length > 0) {
+                setLocallyReadIds((previous) => {
+                    const next = new Set(previous);
+
+                    successfulIds.forEach((id) => {
+                        next.add(String(id));
+                    });
+
+                    return next;
+                });
+            }
+
+            const failures = results.filter(
+                (result) =>
+                    result.status === "rejected"
+            );
+
+            if (failures.length > 0) {
+                console.error(
+                    "MARK NOTIFICATION GROUP READ ERROR:",
+                    failures
+                );
+            }
+
+            try {
+                await onRefresh?.();
+            } catch (refreshError) {
+                console.error(
+                    "REFRESH NOTIFICATIONS ERROR:",
+                    refreshError
+                );
+            }
+        })();
     };
 
     // =====================================================
-    // HANDLE NOTIFICATION CLICK
+    // CLICK NOTIFICATION
     // =====================================================
-
 
     const handleNotificationClick = (notification) => {
         if (!notification) return;
 
-        // =====================================================
+        // =============================================
         // COMPLAINT
-        // =====================================================
+        // =============================================
 
         if (isComplaintNotification(notification)) {
-            // Nếu đã gộp thông báo thì lấy sự kiện mới nhất.
-            // Nếu chưa gộp thì dùng chính thông báo vừa nhấn.
             const actualNotification =
-                notification.latestNotification || notification;
+                notification.latestNotification ||
+                notification;
 
             const complaintId = getComplaintId(
                 actualNotification
@@ -1535,122 +2178,83 @@ export default function NotificationSidebar({
                 setComplaintOpenError(
                     "Không xác định được khiếu nại cần xem."
                 );
+
                 return;
             }
 
             setComplaintOpenError("");
 
-            // 1. Lưu thông báo để modal biết mục cần cuộn.
             setSelectedComplaintNotification(
                 actualNotification
             );
 
-            // 2. Mở modal ngay, không chờ đánh dấu đã đọc.
             setSelectedComplaintId(complaintId);
 
-            console.log(
-                "OPEN COMPLAINT NOTIFICATION:",
-                {
-                    complaintId,
-                    notificationId:
-                        actualNotification.notificationId,
-                    type: getNotificationType(
-                        actualNotification
-                    ),
-                    metadata: getMetadata(
-                        actualNotification
-                    ),
-                    createdAt:
-                        actualNotification.createdAt,
-                }
-            );
-
-            // 3. Đánh dấu các thông báo thuộc nhóm đã đọc.
-            const unreadIds = Array.isArray(
-                notification.groupUnreadNotificationIds
-            )
-                ? notification.groupUnreadNotificationIds
-                : notification.isRead === false &&
-                    notification.notificationId != null
-                    ? [notification.notificationId]
-                    : [];
-
-            if (unreadIds.length > 0) {
-                // Không chờ API: modal đã được mở phía trên.
-                void (async () => {
-                    const results = await Promise.allSettled(
-                        unreadIds.map((notificationId) =>
-                            markCustomerNotificationRead(
-                                notificationId
-                            )
-                        )
-                    );
-
-                    const successfulIds = unreadIds.filter(
-                        (_, index) =>
-                            results[index].status === "fulfilled"
-                    );
-
-                    if (successfulIds.length > 0) {
-                        setLocallyReadIds((previous) => {
-                            const next = new Set(previous);
-
-                            successfulIds.forEach((id) => {
-                                next.add(String(id));
-                            });
-
-                            return next;
-                        });
-                    }
-
-                    const failedResults = results.filter(
-                        (result) =>
-                            result.status === "rejected"
-                    );
-
-                    if (failedResults.length > 0) {
-                        console.error(
-                            "Không thể đánh dấu một số thông báo đã đọc:",
-                            failedResults
-                        );
-                    }
-
-                    try {
-                        await onRefresh?.();
-                    } catch (refreshError) {
-                        console.error(
-                            "Không thể làm mới thông báo:",
-                            refreshError
-                        );
-                    }
-                })();
-            }
+            markGroupRead(notification);
 
             return;
         }
 
-        // =====================================================
-        // BOOKING / WALLET / OTHERS
-        // =====================================================
+        // =============================================
+        // PAYMENT & REFUND: OPEN BOOKING PAYMENT SECTION
+        // =============================================
+        if (isPaymentRefundNotification(notification)) {
+            const rawBookingId = getBookingId(notification);
+            const bookingId = Number(rawBookingId);
+            if (rawBookingId == null || String(rawBookingId).trim() === "" ||
+                !Number.isSafeInteger(bookingId) || bookingId <= 0) {
+                setPaymentOpenError("Không xác định được đơn hàng cần xem.");
+                return;
+            }
+            setPaymentOpenError("");
 
-        // Giữ nguyên điều hướng của component cha.
+            // Each booking shows its most recent payment/refund notification only.
+            // Click the grouped item to open Booking Detail directly.
+            const latestNotification = notification.latestNotification || notification;
+            markGroupRead(notification);
+            onNotificationClick?.({
+                ...latestNotification,
+                bookingId,
+                referenceType: "BOOKING",
+                referenceId: bookingId,
+                category: "PAYMENT_REFUND",
+                actionType: "OPEN_BOOKING_PAYMENT",
+                focusSection: "PAYMENT",
+                focusNotificationId: latestNotification.notificationId ?? null,
+            });
+            return;
+        }
+
+        // =============================================
+        // BOOKING / WALLET / OTHERS
+        // =============================================
+
         onNotificationClick?.(notification);
     };
 
+    const handleBookingActionClick = (notification, focusSection) => {
+        if (!notification || !isBookingNotification(notification)) return;
+        const bookingId = Number(getBookingId(notification));
+        if (!Number.isSafeInteger(bookingId) || bookingId <= 0) return;
+
+        markGroupRead(notification);
+        onNotificationClick?.({
+            ...notification,
+            bookingId,
+            referenceType: "BOOKING",
+            referenceId: bookingId,
+            focusSection,
+            fromNotification: true,
+        });
+    };
 
     // =====================================================
     // CLOSE COMPLAINT MODAL
     // =====================================================
 
     const handleCloseComplaintModal = () => {
-        // Đóng modal
         setSelectedComplaintId(null);
-
-        // Xóa thông báo đang được chọn
         setSelectedComplaintNotification(null);
-
-        // Không reset activeView.
-        // Sau khi đóng vẫn ở danh sách khiếu nại.
     };
 
     // =====================================================
@@ -1674,10 +2278,14 @@ export default function NotificationSidebar({
 
     return (
         <>
+            {/* =========================================
+                SIDEBAR
+            ========================================= */}
+
             <div
                 ref={sidebarRef}
                 role="dialog"
-                aria-label={currentView.title}
+                aria-label={currentViewTitle}
                 aria-hidden={!isOpen}
                 inert={!isOpen}
                 onClick={(event) => {
@@ -1706,23 +2314,12 @@ export default function NotificationSidebar({
                     }
                 `}
             >
-                {/* ====================================== */}
-                {/* HEADER */}
-                {/* ====================================== */}
+                {/* =====================================
+                    HEADER
+                ===================================== */}
 
-                <div
-                    className="
-                        shrink-0 border-b
-                        border-[#E5EAF0]
-                        bg-white px-4 py-3.5
-                    "
-                >
-                    <div
-                        className="
-                            flex items-center
-                            justify-between gap-3
-                        "
-                    >
+                <div className="shrink-0 border-b border-[#E5EAF0] bg-white px-4 py-3.5">
+                    <div className="flex items-center justify-between gap-3">
                         <div className="flex min-w-0 items-center gap-2">
                             {activeView !== VIEW.HOME ? (
                                 <button
@@ -1730,42 +2327,24 @@ export default function NotificationSidebar({
                                     onClick={goBack}
                                     aria-label="Quay về thông báo"
                                     title="Quay về thông báo"
-                                    className="
-                                        -ml-1 rounded-lg p-1.5
-                                        text-[#587C8D]
-                                        hover:bg-[#F1F5F9]
-                                    "
+                                    className="-ml-1 rounded-lg p-1.5 text-[#587C8D] hover:bg-[#F1F5F9]"
                                 >
                                     <ArrowLeft size={18} />
                                 </button>
                             ) : (
                                 <Bell
                                     size={19}
-                                    className="
-                                        shrink-0 text-[#2F416D]
-                                    "
+                                    className="shrink-0 text-[#2F416D]"
                                 />
                             )}
 
-                            <h3
-                                className="
-                                    truncate text-[16px]
-                                    font-medium text-[#2F416D]
-                                "
-                            >
-                                {currentView.title}
+                            <h3 className="truncate text-[16px] font-bold text-[#2F416D]">
+                                {currentViewTitle}
                             </h3>
 
                             {activeView === VIEW.HOME &&
                                 currentUnreadCount > 0 && (
-                                    <span
-                                        className="
-                                            rounded-full bg-red-500
-                                            px-2 py-0.5
-                                            text-[10px] font-bold
-                                            text-white
-                                        "
-                                    >
+                                    <span className="rounded-full bg-red-500 px-2 py-0.5 text-[10px] font-bold text-white">
                                         {currentUnreadCount > 99
                                             ? "99+"
                                             : currentUnreadCount}
@@ -1777,28 +2356,14 @@ export default function NotificationSidebar({
                             type="button"
                             onClick={handleClose}
                             aria-label="Đóng thông báo"
-                            className="
-                                shrink-0 rounded-lg p-1.5
-                                text-[#8296A7]
-                                hover:bg-[#F1F5F9]
-                            "
+                            className="shrink-0 rounded-lg p-1.5 text-[#8296A7] hover:bg-[#F1F5F9]"
                         >
                             <X size={17} />
                         </button>
                     </div>
 
-                    <div
-                        className="
-                            mt-2 flex items-center
-                            justify-between gap-2
-                        "
-                    >
-                        <span
-                            className="
-                                text-[10px] font-medium
-                                text-[#8DA0B0]
-                            "
-                        >
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-medium text-[#8DA0B0]">
                             {currentView.description}
                         </span>
 
@@ -1814,13 +2379,7 @@ export default function NotificationSidebar({
                                 updating ||
                                 currentUnreadCount === 0
                             }
-                            className="
-                                flex shrink-0 items-center gap-1
-                                text-[10px] font-normal
-                                text-[#587C8D]
-                                hover:text-[#2F416D]
-                                disabled:opacity-40
-                            "
+                            className="flex shrink-0 items-center gap-1 text-[10px] text-[#587C8D] hover:text-[#2F416D] disabled:opacity-40"
                         >
                             {updating ? (
                                 <LoaderCircle
@@ -1836,29 +2395,18 @@ export default function NotificationSidebar({
                     </div>
                 </div>
 
-                {/* ====================================== */}
-                {/* BODY */}
-                {/* ====================================== */}
+                {/* =====================================
+                    BODY
+                ===================================== */}
 
                 <div
                     ref={scrollContainerRef}
-                    className="
-                        min-h-0 flex-1
-                        overflow-y-auto
-                        overscroll-contain
-                        bg-white
-                    "
+                    className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-white"
                 >
                     {/* ERROR */}
 
                     {error && (
-                        <div
-                            className="
-                                mx-4 mt-3 rounded-lg
-                                border border-red-100
-                                bg-red-50 p-3
-                            "
-                        >
+                        <div className="mx-4 mt-3 rounded-lg border border-red-100 bg-red-50 p-3">
                             <p className="text-[11px] text-red-600">
                                 {error}
                             </p>
@@ -1870,10 +2418,7 @@ export default function NotificationSidebar({
                                         event.stopPropagation();
                                         onRefresh();
                                     }}
-                                    className="
-                                        mt-1 text-[11px]
-                                        text-red-600 underline
-                                    "
+                                    className="mt-1 text-[11px] text-red-600 underline"
                                 >
                                     Thử lại
                                 </button>
@@ -1881,33 +2426,32 @@ export default function NotificationSidebar({
                         </div>
                     )}
 
-                    {/* COMPLAINT OPEN ERROR */}
+                    {/* COMPLAINT ERROR */}
 
                     {complaintOpenError && (
                         <div
                             role="alert"
-                            className="
-                                mx-4 mt-3 rounded-lg
-                                border border-red-100
-                                bg-red-50 p-3
-                                text-[11px] text-red-600
-                            "
+                            className="mx-4 mt-3 rounded-lg border border-red-100 bg-red-50 p-3 text-[11px] text-red-600"
                         >
                             {complaintOpenError}
+                        </div>
+                    )}
+
+                    {/* PAYMENT ERROR */}
+
+                    {paymentOpenError && (
+                        <div
+                            role="alert"
+                            className="mx-4 mt-3 rounded-lg border border-red-100 bg-red-50 p-3 text-[11px] text-red-600"
+                        >
+                            {paymentOpenError}
                         </div>
                     )}
 
                     {/* INITIAL LOADING */}
 
                     {showInitialLoading && (
-                        <div
-                            className="
-                                flex items-center
-                                justify-center gap-2
-                                py-16 text-[12px]
-                                text-[#8DA0B0]
-                            "
-                        >
+                        <div className="flex items-center justify-center gap-2 py-16 text-[12px] text-[#8DA0B0]">
                             <LoaderCircle
                                 size={17}
                                 className="animate-spin"
@@ -1917,9 +2461,9 @@ export default function NotificationSidebar({
                         </div>
                     )}
 
-                    {/* ================================== */}
-                    {/* HOME VIEW */}
-                    {/* ================================== */}
+                    {/* =================================
+                        HOME
+                    ================================= */}
 
                     {activeView === VIEW.HOME && (
                         <>
@@ -1940,23 +2484,20 @@ export default function NotificationSidebar({
                                                 onClick={
                                                     handleNotificationClick
                                                 }
+                                                onActionClick={handleBookingActionClick}
                                             />
                                         )
                                     )}
 
                                     <button
                                         type="button"
-                                        onClick={handleBookingSeeAll}
-                                        className="
-                                            flex w-full items-center
-                                            justify-center gap-2
-                                            border-b border-[#E5EAF0]
-                                            bg-white px-4 py-3
-                                            text-[11px] font-medium
-                                            text-[#587C8D]
-                                            transition-colors
-                                            hover:bg-[#F8FAFC]
-                                        "
+                                        onClick={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+
+                                            openView(VIEW.BOOKING);
+                                        }}
+                                        className="flex w-full items-center justify-center gap-2 border-b border-[#E5EAF0] bg-white px-4 py-3 text-[11px] font-medium text-[#587C8D] hover:bg-[#F8FAFC]"
                                     >
                                         Xem thêm
                                         <ArrowRight size={14} />
@@ -1964,21 +2505,40 @@ export default function NotificationSidebar({
                                 </>
                             ) : (
                                 !loading && (
-                                    <div
-                                        className="
-                                            px-4 py-7 text-center
-                                            text-[11px] text-[#8DA0B0]
-                                        "
-                                    >
+                                    <div className="px-4 py-7 text-center text-[11px] text-[#8DA0B0]">
                                         Chưa có cập nhật trạng thái đơn hàng.
                                     </div>
                                 )
                             )}
 
-                            {/* OTHER NOTIFICATIONS */}
+                            {/* OTHER CATEGORIES */}
 
                             <SectionHeading
                                 title="Thông báo khác"
+                            />
+
+                            {/* PAYMENT & REFUND */}
+
+                            <CategoryEntry
+                                icon={CreditCard}
+                                title="Thanh toán & hoàn tiền"
+                                description={
+                                    paymentNotifications.length > 0
+                                        ? `Có ${paymentNotifications.length} đơn có cập nhật thanh toán`
+                                        : "Xem các cập nhật thanh toán và hoàn tiền"
+                                }
+                                unreadCount={
+                                    paymentUnreadCount
+                                }
+                                iconClassName="
+                                    border-emerald-100
+                                    bg-emerald-50 text-emerald-600
+                                "
+                                onClick={() =>
+                                    openView(
+                                        VIEW.PAYMENT_REFUND
+                                    )
+                                }
                             />
 
                             {/* COMPLAINT */}
@@ -1991,14 +2551,16 @@ export default function NotificationSidebar({
                                         ? `Có ${complaintNotifications.length} khiếu nại được cập nhật`
                                         : "Xem các cập nhật về khiếu nại của bạn"
                                 }
-                                unreadCount={complaintUnreadCount}
+                                unreadCount={
+                                    complaintUnreadCount
+                                }
                                 iconClassName="
                                     border-orange-100
                                     bg-orange-50 text-orange-500
                                 "
-                                onClick={() => {
-                                    openView(VIEW.COMPLAINT);
-                                }}
+                                onClick={() =>
+                                    openView(VIEW.COMPLAINT)
+                                }
                             />
 
                             {/* WALLET */}
@@ -2008,14 +2570,16 @@ export default function NotificationSidebar({
                                     icon={Wallet}
                                     title="Thông báo OceanPay"
                                     description="Các cập nhật về ví và giao dịch"
-                                    unreadCount={walletUnreadCount}
+                                    unreadCount={
+                                        walletUnreadCount
+                                    }
                                     iconClassName="
                                         border-blue-100
                                         bg-blue-50 text-[#2F416D]
                                     "
-                                    onClick={() => {
-                                        openView(VIEW.WALLET);
-                                    }}
+                                    onClick={() =>
+                                        openView(VIEW.WALLET)
+                                    }
                                 />
                             )}
 
@@ -2031,9 +2595,9 @@ export default function NotificationSidebar({
                                         border-emerald-100
                                         bg-emerald-50 text-emerald-600
                                     "
-                                    onClick={() => {
-                                        openView(VIEW.CHAT);
-                                    }}
+                                    onClick={() =>
+                                        openView(VIEW.CHAT)
+                                    }
                                 />
                             )}
 
@@ -2044,40 +2608,42 @@ export default function NotificationSidebar({
                                     icon={Info}
                                     title="Thông báo hệ thống"
                                     description="Các cập nhật khác từ Ocean"
-                                    unreadCount={systemUnreadCount}
+                                    unreadCount={
+                                        systemUnreadCount
+                                    }
                                     iconClassName="
                                         border-[#E5EAF0]
                                         bg-[#F3F6F9] text-[#8AA0B1]
                                     "
-                                    onClick={() => {
-                                        openView(VIEW.SYSTEM);
-                                    }}
+                                    onClick={() =>
+                                        openView(VIEW.SYSTEM)
+                                    }
                                 />
                             )}
 
                             {showEmptyHome && (
                                 <EmptyNotifications
-                                    description="
-                                        Các cập nhật về đơn hàng,
-                                        ví và khiếu nại sẽ xuất hiện tại đây.
-                                    "
+                                    description="Các cập nhật về đơn hàng, thanh toán và khiếu nại sẽ xuất hiện tại đây."
                                 />
                             )}
                         </>
                     )}
 
-                    {/* ================================== */}
-                    {/* BOOKING NOTIFICATIONS */}
-                    {/* ================================== */}
+                    {/* =================================
+                        BOOKING
+                    ================================= */}
 
                     {activeView === VIEW.BOOKING && (
                         <>
                             {bookingNotifications.length > 0 ? (
                                 <NotificationDateList
-                                    notifications={bookingNotifications}
+                                    notifications={
+                                        bookingNotifications
+                                    }
                                     onNotificationClick={
                                         handleNotificationClick
                                     }
+                                    onActionClick={handleBookingActionClick}
                                 />
                             ) : (
                                 !loading && (
@@ -2090,18 +2656,48 @@ export default function NotificationSidebar({
                         </>
                     )}
 
-                    {/* ================================== */}
-                    {/* COMPLAINT NOTIFICATIONS */}
-                    {/* ================================== */}
+                    {/* =================================
+                        PAYMENT & REFUND
+                    ================================= */}
+
+                    {activeView === VIEW.PAYMENT_REFUND && (
+                        <>
+                            {paymentNotifications.length > 0 ? (
+                                <NotificationDateList
+                                    notifications={
+                                        paymentNotifications
+                                    }
+                                    onNotificationClick={
+                                        handleNotificationClick
+                                    }
+                                    onActionClick={handleBookingActionClick}
+                                />
+                            ) : (
+                                !loading && (
+                                    <EmptyNotifications
+                                        title="Chưa có thông báo thanh toán"
+                                        description="Thông báo thanh toán và hoàn tiền sẽ xuất hiện tại đây."
+                                    />
+                                )
+                            )}
+                        </>
+                    )}
+
+                    {/* =================================
+                        COMPLAINT
+                    ================================= */}
 
                     {activeView === VIEW.COMPLAINT && (
                         <>
                             {complaintNotifications.length > 0 ? (
                                 <NotificationDateList
-                                    notifications={complaintNotifications}
+                                    notifications={
+                                        complaintNotifications
+                                    }
                                     onNotificationClick={
                                         handleNotificationClick
                                     }
+                                    onActionClick={handleBookingActionClick}
                                 />
                             ) : (
                                 !loading && (
@@ -2114,9 +2710,9 @@ export default function NotificationSidebar({
                         </>
                     )}
 
-                    {/* ================================== */}
-                    {/* OTHER NOTIFICATIONS */}
-                    {/* ================================== */}
+                    {/* =================================
+                        WALLET / CHAT / SYSTEM
+                    ================================= */}
 
                     {[
                         VIEW.WALLET,
@@ -2126,10 +2722,13 @@ export default function NotificationSidebar({
                         <>
                             {currentNotifications.length > 0 ? (
                                 <NotificationDateList
-                                    notifications={currentNotifications}
+                                    notifications={
+                                        currentNotifications
+                                    }
                                     onNotificationClick={
                                         handleNotificationClick
                                     }
+                                    onActionClick={handleBookingActionClick}
                                 />
                             ) : (
                                 !loading && (
@@ -2138,28 +2737,61 @@ export default function NotificationSidebar({
                             )}
                         </>
                     )}
+
+                    {/* =================================
+                        LOAD MORE
+                    ================================= */}
+
+                    {activeView !== VIEW.HOME &&
+                        hasMore &&
+                        onLoadMore && (
+                            <button
+                                type="button"
+                                disabled={loadingMore}
+                                onClick={() =>
+                                    onLoadMore?.()
+                                }
+                                className="flex w-full items-center justify-center gap-2 border-t border-[#E5EAF0] px-4 py-4 text-[11px] font-medium text-[#587C8D] hover:bg-[#F8FAFC] disabled:opacity-50"
+                            >
+                                {loadingMore ? (
+                                    <>
+                                        <LoaderCircle
+                                            size={14}
+                                            className="animate-spin"
+                                        />
+                                        Đang tải thêm...
+                                    </>
+                                ) : (
+                                    <>
+                                        <RotateCcw size={14} />
+                                        Tải thêm thông báo
+                                    </>
+                                )}
+                            </button>
+                        )}
                 </div>
             </div>
 
-            {/* ========================================== */}
-            {/* COMPLAINT DETAIL MODAL */}
-            {/* ========================================== */}
+            {/* =========================================
+                COMPLAINT DETAIL MODAL
+            ========================================= */}
 
-        {selectedComplaintId != null &&
-            createPortal(
-                <ComplaintDetailModal
-                    key={selectedComplaintId}
-                    complaintId={selectedComplaintId}
-
-                    // Truyền thông báo để tự cuộn và tô sáng
-                    focusNotification={
-                        selectedComplaintNotification
-                    }
-
-                    onClose={handleCloseComplaintModal}
-                />,
-                document.body
-            )}
+            {selectedComplaintId != null &&
+                createPortal(
+                    <ComplaintDetailModal
+                        key={selectedComplaintId}
+                        complaintId={
+                            selectedComplaintId
+                        }
+                        focusNotification={
+                            selectedComplaintNotification
+                        }
+                        onClose={
+                            handleCloseComplaintModal
+                        }
+                    />,
+                    document.body
+                )}
         </>
     );
 }

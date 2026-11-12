@@ -1889,265 +1889,40 @@ public class BookingArrivalService {
                 .build();
     }
 
+        // =========================================================
+        // KHÓA LUỒNG KHÁCH HỦY SAU KHI NGƯỜI THỰC HIỆN ĐẾN
+        // =========================================================
 
-    // =========================================================
-    // KHÁCH HỦY TRONG THỜI GIAN CHỜ
-    // =========================================================
+        @Transactional(readOnly = true)
+        public Booking customerCancelDuringArrivalWaiting(
+                Long bookingId,
+                Long currentUserId
+        ) {
 
-    /**
-     * Khách hàng tự hủy booking trong thời gian chờ
-     * sau khi người thực hiện đã báo đến nơi.
-     *
-     * Điều kiện:
-     *
-     * - đúng khách của booking;
-     * - ARRIVAL_CONFIRMING;
-     * - chưa hết waitingDeadline;
-     * - dịch vụ chưa bắt đầu;
-     * - chưa BOOM;
-     * - chưa CANCELLED.
-     */
-    @Transactional
-    public Booking customerCancelDuringArrivalWaiting(
-            Long bookingId,
-            Long currentUserId
-    ) {
-
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
+        if (currentUserId == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Bạn cần đăng nhập."
                 );
-
-
-        /*
-         * Cho phép retry an toàn khi request trước
-         * đã thành công nhưng frontend không nhận response.
-         */
-        if (
-                booking.getStatus()
-                == BookingStatus.CANCELLED
-        ) {
-
-            return booking;
         }
 
+        Booking booking = getBookingOrThrow(bookingId);
 
-        if (
-                booking.getCustomerId()
-                        == null
-                ||
-                !booking.getCustomerId()
-                        .equals(
-                                currentUserId
-                        )
-        ) {
-
-            throw new SecurityException(
-                    "Bạn không phải khách hàng của booking này"
-            );
-        }
-
-
-        if (
-                booking.getStatus()
-                != BookingStatus.ARRIVAL_CONFIRMING
-        ) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Chỉ đơn đang trong thời gian chờ sau khi "
-                            + "người thực hiện đến nơi mới được hủy. "
-                            + "Trạng thái hiện tại: "
-                            + booking.getStatus()
-            );
-        }
-
-
-        BookingArrival arrival =
-                getArrivalOrThrow(
-                        bookingId
+        if (!currentUserId.equals(booking.getCustomerId())) {
+                throw new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "Bạn không có quyền thao tác với đơn này."
                 );
-
-
-        if (
-                arrival.getServiceStartedAt()
-                != null
-        ) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Dịch vụ đã bắt đầu, bạn không thể hủy đơn"
-            );
         }
 
-
-        if (
-                arrival.getNoShowProcessedAt()
-                        != null
-                ||
-                arrival.getNoShowResult()
-                        != null
-        ) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Booking đã được xử lý BOOM"
-            );
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Theo chính sách hủy đơn hiện tại, "
+                        + "khách hàng không thể tự hủy "
+                        + "sau khi người thực hiện đã báo đến nơi. "
+                        + "Vui lòng liên hệ hỗ trợ nếu có sự cố."
+        );
         }
-
-
-        if (
-                arrival.getWaitingDeadline()
-                == null
-        ) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Booking không có thời hạn chờ hợp lệ"
-            );
-        }
-
-
-        LocalDateTime now =
-                LocalDateTime.now();
-
-
-        /*
-         * Phải còn nằm trong thời gian chờ.
-         *
-         * now == deadline cũng xem là đã hết hạn.
-         */
-        if (
-                !now.isBefore(
-                        arrival.getWaitingDeadline()
-                )
-        ) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Đã hết thời gian được phép hủy đơn. "
-                            + "Thời hạn hủy là "
-                            + arrival.getWaitingDeadline()
-            );
-        }
-
-
-        BookingStatus oldStatus =
-                booking.getStatus();
-
-
-        /*
-         * Giữ nguyên các field cũ.
-         */
-        arrival.setCustomerCancelReported(
-                true
-        );
-
-
-        arrival.setCustomerCancelReportedAt(
-                now
-        );
-
-
-        arrival.setCustomerCancelReportedBy(
-                currentUserId
-        );
-
-
-        arrival.setCustomerCancelConfirmed(
-                true
-        );
-
-
-        arrival.setCustomerCancelConfirmedAt(
-                now
-        );
-
-
-        booking.setStatus(
-                BookingStatus.CANCELLED
-        );
-
-
-        bookingArrivalRepository.save(
-                arrival
-        );
-
-
-        // =====================================================
-        // NOTIFICATION METADATA
-        // =====================================================
-
-        Map<String, Object> notificationData =
-                new HashMap<>();
-
-
-        notificationData.put(
-                "cancellationSource",
-                "CUSTOMER_DURING_ARRIVAL_WAITING"
-        );
-
-
-        /*
-         * =====================================================
-         * CANCELLED + OUTBOX
-         * =====================================================
-         */
-        Booking savedBooking =
-                bookingNotificationTransactionService
-                        .saveTerminalWithEvent(
-                                booking,
-                                "BOOKING_CANCELLED",
-                                notificationData
-                        );
-
-
-        /*
-         * Code cũ sử dụng saveAndFlush trước khi gọi Auth Service.
-         *
-         * Flush tại đây để giữ nguyên behavior đó.
-         */
-        bookingRepository.flush();
-
-
-        CustomerReputationResponseDTO reputation =
-                processArrivalCancellationReputation(
-                        savedBooking,
-                        now
-                );
-
-
-        saveStatusLog(
-                savedBooking,
-                oldStatus,
-                BookingStatus.CANCELLED,
-                "CUSTOMER:"
-                        + currentUserId,
-                "Khách chủ động hủy trong thời gian chờ "
-                        + "sau khi người thực hiện đã đến. "
-                        + "Điểm uy tín sau xử lý="
-                        + (
-                                reputation
-                                        != null
-
-                                        ? reputation
-                                                .getReputationScore()
-
-                                        : "đã xử lý trước đó"
-                        )
-        );
-
-
-        log.info(
-                "CUSTOMER-CANCEL-DURING-ARRIVAL-WAITING "
-                        + "success bookingId={}, customerId={}",
-                bookingId,
-                currentUserId
-        );
-
-
-        return savedBooking;
-    }
 
 
     // =========================================================

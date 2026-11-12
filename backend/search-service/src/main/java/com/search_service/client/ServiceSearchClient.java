@@ -26,10 +26,20 @@ public interface ServiceSearchClient {
             @RequestParam("providerIds")
             List<Long> providerIds);
 
-    @GetMapping("/api/services/public-search/map-packages")
-    List<MapPackageSearchDTO> findPackagesForMapSearch(
-            @RequestParam(required = false) Long serviceCategoryId,
-            @RequestParam(required = false) BigDecimal minPrice,
-            @RequestParam(required = false) BigDecimal maxPrice
-    );
+
+        @GetMapping("/api/services/public-search/map-packages")
+        List<MapPackageSearchDTO> findPackagesForMapSearch(
+                @RequestParam(value = "serviceCategoryId", required = false)
+                Long serviceCategoryId,
+
+                @RequestParam(value = "minPrice", required = false)
+                BigDecimal minPrice,
+
+                @RequestParam(value = "maxPrice", required = false)
+                BigDecimal maxPrice,
+
+                @RequestParam(value = "keyword", required = false)
+                String keyword
+        );
+
 }

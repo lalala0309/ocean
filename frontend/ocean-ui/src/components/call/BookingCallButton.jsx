@@ -155,11 +155,12 @@ const BookingCallButton = ({
 
     return (
         <div className={className}>
-            <button
+           <button
                 type="button"
                 onClick={handleCall}
                 disabled={disabled}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-bold
+                className={`inline-flex items-center justify-center gap-1.5
+                    rounded-lg font-bold transition-colors
                     ${
                         compact
                             ? "h-7 px-2.5 text-[10px]"
@@ -167,8 +168,8 @@ const BookingCallButton = ({
                     }
                     ${
                         disabled
-                            ? "cursor-not-allowed bg-gray-200 text-gray-500"
-                            : "bg-blue-600 text-white hover:bg-blue-700"
+                            ? "cursor-not-allowed bg-gray-100 text-gray-400"
+                            : "bg-white text-emerald-600 hover:bg-emerald-50"
                     }
                 `}
             >
@@ -181,9 +182,7 @@ const BookingCallButton = ({
                     <Phone size={14} />
                 )}
 
-                {calling
-                    ? "Đang gọi"
-                    : "Gọi"}
+                {calling ? "Đang gọi" : "Gọi"}
             </button>
 
             {error && (

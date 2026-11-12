@@ -1,0 +1,333 @@
+
+package com.provider_service.service;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.util.StringUtils;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import com.provider_service.client.AreaClient;
+import com.provider_service.dto.CommuneResponse;
+import com.provider_service.dto.ProvinceResponse;
+import com.provider_service.dto.ProviderServiceAreaItemDTO;
+import com.provider_service.dto.ProviderServiceAreaResponseDTO;
+import com.provider_service.dto.UpdateProviderServiceAreasRequestDTO;
+import com.provider_service.entity.ProviderProfile;
+import com.provider_service.entity.ProviderServiceArea;
+import com.provider_service.repository.ProviderProfileRepository;
+import com.provider_service.repository.ProviderServiceAreaRepository;
+
+import feign.FeignException;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class ProviderServiceAreaService {
+
+    private final ProviderServiceAreaRepository areaRepository;
+    private final ProviderProfileRepository profileRepository;
+    private final AreaClient areaClient;
+
+    @Transactional(readOnly = true)
+    public List<ProviderServiceAreaResponseDTO> getMyAreas(
+            Long userId) {
+
+        ProviderProfile profile = getOwnedProvider(userId);
+
+        return areaRepository
+                .findByProvider_ProfileIdOrderByProvinceCodeAscCommuneCodeAsc(
+                        profile.getProfileId())
+                .stream()
+                .filter(a -> Boolean.TRUE.equals(a.getIsActive()))
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public List<ProviderServiceAreaResponseDTO> updateMyAreas(
+            Long userId,
+            UpdateProviderServiceAreasRequestDTO request) {
+
+        ProviderProfile profile = getOwnedProvider(userId);
+
+        if (!"ACTIVE".equalsIgnoreCase(profile.getStatus())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Nhà cung cấp không được phép cập nhật khu vực");
+        }
+
+        if (request == null
+                || request.getAreas() == null
+                || request.getAreas().isEmpty()) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Vui lòng chọn ít nhất một phường/xã phục vụ");
+        }
+
+        // Xác thực tất cả khu vực trước khi thay đổi dữ liệu.
+        Set<String> selected = new HashSet<>();
+        List<ProviderServiceAreaItemDTO> validated =
+                new ArrayList<>();
+
+        for (ProviderServiceAreaItemDTO item : request.getAreas()) {
+
+            if (item == null
+                    || item.getProvinceCode() == null
+                    || item.getProvinceCode().isBlank()
+                    || item.getCommuneCode() == null
+                    || item.getCommuneCode().isBlank()) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Mã tỉnh và phường/xã không được để trống");
+            }
+
+            String provinceCode = item.getProvinceCode().trim();
+            String communeCode = item.getCommuneCode().trim();
+
+            String key = provinceCode + ":" + communeCode;
+
+            if (!selected.add(key)) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Danh sách có khu vực bị trùng");
+            }
+
+            validateArea(provinceCode, communeCode);
+
+            validated.add(
+                    new ProviderServiceAreaItemDTO(
+                            provinceCode,
+                            communeCode));
+        }
+
+        List<ProviderServiceArea> existing =
+                areaRepository
+                        .findByProvider_ProfileIdOrderByProvinceCodeAscCommuneCodeAsc(
+                                profile.getProfileId());
+
+        Map<String, ProviderServiceArea> existingMap =
+                new HashMap<>();
+
+        for (ProviderServiceArea area : existing) {
+            existingMap.put(
+                    area.getProvinceCode() + ":" + area.getCommuneCode(),
+                    area);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // Tắt những khu vực không còn được chọn.
+        for (ProviderServiceArea area : existing) {
+            String key = area.getProvinceCode()
+                    + ":" + area.getCommuneCode();
+
+            if (!selected.contains(key)) {
+                area.setIsActive(false);
+                area.setUpdatedAt(now);
+            }
+        }
+
+        // Kích hoạt khu vực cũ hoặc thêm khu vực mới.
+        for (ProviderServiceAreaItemDTO item : validated) {
+
+            String key = item.getProvinceCode()
+                    + ":" + item.getCommuneCode();
+
+            ProviderServiceArea area = existingMap.get(key);
+
+            if (area != null) {
+                area.setIsActive(true);
+                area.setUpdatedAt(now);
+            } else {
+                ProviderServiceArea created =
+                        ProviderServiceArea.builder()
+                                .provider(profile)
+                                .provinceCode(item.getProvinceCode())
+                                .communeCode(item.getCommuneCode())
+                                .isActive(true)
+                                .build();
+
+                existing.add(created);
+            }
+        }
+
+        areaRepository.saveAll(existing);
+        areaRepository.flush();
+
+        profile.setUpdatedAt(now);
+        profileRepository.save(profile);
+
+        return getMyAreas(userId);
+    }
+
+
+    /**
+     * Tìm danh sách provider đang hoạt động
+     * và có đăng ký phục vụ khu vực được chọn.
+     *
+     * Không lọc theo isOpen.
+     * Provider đóng cửa vẫn có thể nhận đặt lịch trước.
+     */
+    @Transactional(readOnly = true)
+    public List<Long> searchProviderIdsByArea(
+            String provinceCode,
+            String communeCode) {
+
+        String province = StringUtils.hasText(provinceCode)
+                ? provinceCode.trim()
+                : null;
+
+        String commune = StringUtils.hasText(communeCode)
+                ? communeCode.trim()
+                : null;
+
+        // API này chỉ dùng khi khách đã chọn khu vực.
+        if (province == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Vui lòng chọn tỉnh/thành phố");
+        }
+
+        try {
+            ProvinceResponse provinceInfo =
+                    areaClient.getProvince(province);
+
+            if (provinceInfo == null
+                    || !province.equals(provinceInfo.getCode())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Tỉnh/thành phố không hợp lệ");
+            }
+
+            // Nếu khách chọn phường/xã thì kiểm tra
+            // phường/xã đó thuộc tỉnh/thành phố đã chọn.
+            if (commune != null) {
+                CommuneResponse communeInfo =
+                        areaClient.getCommune(commune);
+
+                if (communeInfo == null
+                        || !commune.equals(communeInfo.getCode())
+                        || !province.equals(
+                                communeInfo.getProvinceCode())) {
+
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Phường/xã không thuộc tỉnh/thành phố đã chọn");
+                }
+            }
+
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tỉnh/thành phố hoặc phường/xã không tồn tại");
+
+        } catch (FeignException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể xác thực khu vực với Area-Service");
+        }
+
+        return areaRepository.findActiveProviderIdsByServiceArea(
+                province,
+                commune);
+    }
+
+
+    private ProviderProfile getOwnedProvider(Long userId) {
+
+        if (userId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Vui lòng đăng nhập");
+        }
+
+        return profileRepository.findByUserId(userId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.FORBIDDEN,
+                                "Tài khoản không sở hữu hồ sơ nhà cung cấp"));
+    }
+
+    private void validateArea(
+            String provinceCode,
+            String communeCode) {
+
+        try {
+            ProvinceResponse province =
+                    areaClient.getProvince(provinceCode);
+
+            CommuneResponse commune =
+                    areaClient.getCommune(communeCode);
+
+            if (province == null
+                    || commune == null
+                    || !provinceCode.equals(province.getCode())
+                    || !communeCode.equals(commune.getCode())
+                    || !provinceCode.equals(commune.getProvinceCode())) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Phường/xã không thuộc tỉnh/thành phố đã chọn");
+            }
+
+        } catch (FeignException.NotFound e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tỉnh/thành phố hoặc phường/xã không tồn tại");
+        } catch (FeignException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể xác thực khu vực với Area-Service");
+        }
+    }
+
+    private ProviderServiceAreaResponseDTO toResponse(
+            ProviderServiceArea area) {
+
+        String provinceName;
+        String communeName;
+
+        try {
+            ProvinceResponse province =
+                    areaClient.getProvince(area.getProvinceCode());
+
+            CommuneResponse commune =
+                    areaClient.getCommune(area.getCommuneCode());
+
+            if (province == null || commune == null) {
+                throw new IllegalStateException(
+                        "Không tìm thấy thông tin khu vực");
+            }
+
+            provinceName = province.getName();
+            communeName = commune.getName();
+
+        } catch (FeignException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể lấy thông tin từ Area-Service");
+        }
+
+        return ProviderServiceAreaResponseDTO.builder()
+                .id(area.getId())
+                .providerId(area.getProvider().getProfileId())
+                .provinceCode(area.getProvinceCode())
+                .provinceName(provinceName)
+                .communeCode(area.getCommuneCode())
+                .communeName(communeName)
+                .isActive(area.getIsActive())
+                .build();
+    }
+}

@@ -21,7 +21,7 @@ import ChatRoomsPage from "../pages/admin/support/chat/ChatRoomsPage";
 import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
-
+import ProviderStore from "../pages/user/ProviderStore";
 import BookingDetailPage from "../pages/user/BookingDetailPage";
 import BookingPage from "../pages/user/BookingPage";
 import Chat from "../pages/user/ChatPage";
@@ -203,7 +203,7 @@ const AppRouter = () => {
 
                     <Route
                         path="provider-store/:profileId"
-                        element={<ProviderDetailPage />}
+                        element={<ProviderStore />}
                     />
 
                     <Route

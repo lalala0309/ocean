@@ -1,3 +1,4 @@
+
 package com.payment_service.entity;
 
 import com.payment_service.enums.PaymentMethod;
@@ -18,11 +19,30 @@ import java.time.LocalDateTime;
 @Table(
         name = "payments",
         indexes = {
-                @Index(name = "idx_payments_booking_id", columnList = "booking_id"),
-                @Index(name = "idx_payments_customer_id", columnList = "customer_id"),
-                @Index(name = "idx_payments_provider_id", columnList = "provider_id"),
-                @Index(name = "idx_payments_status", columnList = "status"),
-                @Index(name = "idx_payments_expired_at", columnList = "expired_at")
+                @Index(
+                        name = "idx_payments_booking_id",
+                        columnList = "booking_id"
+                ),
+                @Index(
+                        name = "idx_payments_customer_id",
+                        columnList = "customer_id"
+                ),
+                @Index(
+                        name = "idx_payments_provider_id",
+                        columnList = "provider_id"
+                ),
+                @Index(
+                        name = "idx_payments_status",
+                        columnList = "status"
+                ),
+                @Index(
+                        name = "idx_payments_expired_at",
+                        columnList = "expired_at"
+                ),
+                @Index(
+                        name = "idx_payments_booking_sync",
+                        columnList = "booking_sync_pending,status"
+                )
         }
 )
 @Getter
@@ -94,10 +114,7 @@ public class Payment {
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 
-    @Column(
-            name = "expired_at",
-            nullable = false
-    )
+    @Column(name = "expired_at")
     private LocalDateTime expiredAt;
 
     @Column(
@@ -113,4 +130,17 @@ public class Payment {
     )
     private LocalDateTime updatedAt;
 
+    // =====================================================
+    // BOOKING SYNCHRONIZATION
+    // =====================================================
+
+    @Builder.Default
+    @Column(
+            name = "booking_sync_pending",
+            nullable = false
+    )
+    private Boolean bookingSyncPending = false;
+
+    @Column(name = "booking_synced_at")
+    private LocalDateTime bookingSyncedAt;
 }

@@ -5,7 +5,12 @@ import java.util.List;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
+import com.service_service.client.ProviderClient;
+
+import feign.FeignException;
 import com.service_service.dto.PublicCategorySearchDTO;
 import com.service_service.dto.PublicPackageSearchDTO;
 import com.service_service.entity.ServiceCategory;
@@ -23,6 +28,7 @@ public class ServicePublicSearchService {
 
     private final ServiceCategoryRepository serviceCategoryRepository;
     private final ServicePackageRepository servicePackageRepository;
+    private final ProviderClient providerClient;
 
     @Transactional(readOnly = true)
     public List<PublicCategorySearchDTO> getActiveCategories() {
@@ -32,17 +38,130 @@ public class ServicePublicSearchService {
                 .map(this::toCategoryDTO)
                 .toList();
     }
+    
 
+    /**
+     * Giữ tương thích cho nơi vẫn đang gọi
+     * searchPackages(keyword, categoryId).
+     */
     @Transactional(readOnly = true)
-    public List<PublicPackageSearchDTO> searchPackages(String keyword, Long categoryId) {
-        String searchKeyword = keyword == null ? "" : keyword.trim();
+    public List<PublicPackageSearchDTO> searchPackages(
+            String keyword,
+            Long categoryId) {
+
+        return searchPackages(
+                keyword,
+                categoryId,
+                null,
+                null
+        );
+    }
+
+    /**
+     * Tìm kiếm gói dịch vụ theo từ khóa, danh mục
+     * và khu vực hoạt động đã đăng ký của Provider.
+     */
+    @Transactional(readOnly = true)
+    public List<PublicPackageSearchDTO> searchPackages(
+            String keyword,
+            Long categoryId,
+            String provinceCode,
+            String communeCode) {
+
+        String normalizedKeyword =
+                keyword == null ? "" : keyword.trim();
+
+        String province =
+                provinceCode == null
+                        ? ""
+                        : provinceCode.trim();
+
+        String commune =
+                communeCode == null
+                        ? ""
+                        : communeCode.trim();
+
+        if (normalizedKeyword.length() > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Từ khóa tìm kiếm quá dài"
+            );
+        }
+
+        // Không cho chọn phường/xã nếu chưa chọn tỉnh.
+        if (province.isEmpty() && !commune.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Vui lòng chọn tỉnh/thành phố trước"
+            );
+        }
+
+        // ==================================================
+        // 1. KHÔNG LỌC KHU VỰC
+        // Giữ nguyên hành vi API cũ.
+        // ==================================================
+
+        if (province.isEmpty()) {
+            return servicePackageRepository
+                    .searchPublicPackages(
+                            normalizedKeyword,
+                            categoryId,
+                            PageRequest.of(0, 40)
+                    )
+                    .stream()
+                    .map(this::toPackageDTO)
+                    .toList();
+        }
+
+        // ==================================================
+        // 2. CÓ LỌC KHU VỰC
+        // Gọi Provider-Service lấy danh sách provider phù hợp.
+        // ==================================================
+
+        List<Long> providerIds;
+
+        try {
+            providerIds =
+                    providerClient.getProviderIdsByServiceArea(
+                            province,
+                            commune.isEmpty() ? null : commune
+                    );
+
+        } catch (FeignException.BadRequest e) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Khu vực tìm kiếm không hợp lệ"
+            );
+
+        } catch (FeignException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Không thể kiểm tra khu vực hoạt động của nhà cung cấp"
+            );
+        }
+
+        // Không có provider phục vụ khu vực:
+        // trả về danh sách rỗng, không trả tất cả dịch vụ.
+        if (providerIds == null || providerIds.isEmpty()) {
+            return List.of();
+        }
+
+        // ==================================================
+        // 3. LỌC GÓI DỊCH VỤ TẠI DATABASE
+        // ==================================================
 
         return servicePackageRepository
-                .searchPublicPackages(searchKeyword, categoryId, PageRequest.of(0, 40))
+                .searchPublicPackagesByServiceArea(
+                        normalizedKeyword,
+                        categoryId,
+                        providerIds,
+                        PageRequest.of(0, 40)
+                )
                 .stream()
                 .map(this::toPackageDTO)
                 .toList();
     }
+
 
     @Transactional(readOnly = true)
     public List<PublicPackageSearchDTO> getPackagesByProviderIds(List<Long> providerIds) {
@@ -147,7 +266,7 @@ public class ServicePublicSearchService {
                 .basePrice(pkg.getBasePrice())
                 .durationMinutes(pkg.getDurationMinutes())
                 .unit(pkg.getUnit())
-                .providerId(pkg.getProviderId())
+                .providerId(categoryProviderId)
 
                 .serviceId(serviceId)
                 .serviceName(serviceName)

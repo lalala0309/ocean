@@ -3,6 +3,7 @@ package com.area_service.service;
 import java.util.List;
 
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.area_service.dto.AddressLookupResponse;
 import com.area_service.dto.AddressResponse;
@@ -13,7 +14,8 @@ import com.area_service.entity.Commune;
 import com.area_service.entity.Province;
 import com.area_service.repository.CommuneRepository;
 import com.area_service.repository.ProvinceRepository;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -36,11 +38,17 @@ public class AreaService {
                 .toList();
     }
 
-    public ProvinceResponse getProvinceByCode(String code) {
+        public ProvinceResponse getProvinceByCode(String code) {
+
         return provinceRepository.findByCode(code)
                 .map(this::toProvinceResponse)
-                .orElseThrow(() -> new RuntimeException("Province not found"));
-    }
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Không tìm thấy tỉnh/thành phố"
+                        )
+                );
+        }
 
     public List<ProvinceResponse> searchProvinces(String keyword) {
         return provinceRepository.findByNameContainingIgnoreCase(keyword)
@@ -71,12 +79,17 @@ public class AreaService {
                 .toList();
     }
 
-    public CommuneResponse getCommuneByCode(String code) {
+        public CommuneResponse getCommuneByCode(String code) {
 
         return communeRepository.findByCode(code)
                 .map(this::toCommuneResponse)
-                .orElseThrow(() -> new RuntimeException("Commune not found"));
-    }
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Không tìm thấy phường/xã"
+                        )
+                );
+        }
 
     public List<CommuneResponse> searchCommunes(String keyword) {
 

@@ -118,4 +118,9 @@ public interface BookingRepository
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to
     );
+
+    long countByProviderIdAndStatus(
+        Long providerId,
+        BookingStatus status
+     );
 }

@@ -46,4 +46,11 @@ public interface ProviderClient {
     ProviderInfo getAdminProviderDetail(
             @PathVariable("profileId") Long profileId);
 
+        @GetMapping("/api/providers/service-areas/search")
+        List<Long> getProviderIdsByServiceArea(
+                @RequestParam("provinceCode") String provinceCode,
+                @RequestParam(value = "communeCode", required = false)
+                String communeCode
+        );
+
 }

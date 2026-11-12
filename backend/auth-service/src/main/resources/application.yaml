@@ -70,3 +70,6 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}

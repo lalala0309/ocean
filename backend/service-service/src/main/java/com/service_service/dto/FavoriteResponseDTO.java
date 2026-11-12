@@ -41,4 +41,13 @@ public class FavoriteResponseDTO {
     private Integer packageCount;
 
     private LocalDateTime createdAt;
+
+    // Tổng số booking COMPLETED
+    private Long bookingCount;
+
+    // Số lượt đánh giá SAFE + VISIBLE
+    private Long ratingCount;
+
+    // Điểm đánh giá trung bình
+    private BigDecimal ratingAvg;
 }

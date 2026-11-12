@@ -63,7 +63,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/providers/service-areas/search").permitAll()
+                        // Provider phải đăng nhập để quản lý khu vực hoạt động.
+                        .requestMatchers( HttpMethod.GET, "/api/providers/service-areas/me").authenticated()
 
+                        .requestMatchers( HttpMethod.PUT, "/api/providers/service-areas/me").authenticated()
                         // API nội bộ cho search-service gọi
                         .requestMatchers("/api/providers/internal/chat/**").permitAll()
                         .requestMatchers("/api/providers/internal/**").permitAll()

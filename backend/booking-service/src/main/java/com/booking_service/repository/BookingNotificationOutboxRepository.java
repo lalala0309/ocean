@@ -65,24 +65,28 @@ public interface BookingNotificationOutboxRepository
     );
 
 
-    @Modifying
-    @Query(
-            value = """
-                    UPDATE booking_notification_outbox
-                    SET status = 'CANCELLED',
+
+        @Modifying
+        @Query(
+                value = """
+                        UPDATE booking_notification_outbox
+                        SET status = 'CANCELLED',
                         processed_at = NOW(6),
-                        locked_at = NULL
-                    WHERE booking_id = :bookingId
-                      AND status = 'PENDING'
-                      AND event_type IN (
-                            'BOOKING_REMINDER_TOMORROW',
-                            'BOOKING_REMINDER_SOON'
-                      )
-                    """,
-            nativeQuery = true
-    )
-    int cancelPendingReminders(
-            @Param("bookingId")
-            Long bookingId
-    );
+                        locked_at = NULL,
+                        next_retry_at = NULL
+                        WHERE booking_id = :bookingId
+                        AND status = 'PENDING'
+                        AND event_type IN (
+                        'BOOKING_REMINDER_12H',
+                        'BOOKING_REMINDER_4H',
+                        'BOOKING_REMINDER_SOON',
+                        'BOOKING_REMINDER_TOMORROW'
+                        )
+                        """,
+                nativeQuery = true
+        )
+        int cancelPendingReminders(
+                @Param("bookingId") Long bookingId
+        );
+
 }

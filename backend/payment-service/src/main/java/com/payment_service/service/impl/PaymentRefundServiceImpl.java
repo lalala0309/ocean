@@ -1,23 +1,24 @@
+
 package com.payment_service.service.impl;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
-import com.payment_service.entity.PaymentRefund;
+import com.payment_service.client.AuthClient;
+import com.payment_service.dto.RefundAccountResponseDTO;
 import com.payment_service.entity.Payment;
+import com.payment_service.entity.PaymentRefund;
 import com.payment_service.enums.PaymentStatus;
 import com.payment_service.enums.RefundStatus;
 import com.payment_service.repository.PaymentRefundRepository;
 import com.payment_service.repository.PaymentRepository;
 import com.payment_service.service.PaymentRefundService;
-import com.payment_service.dto.RefundAccountResponseDTO;
-import com.payment_service.client.AuthClient;
 import com.payment_service.util.RefundCodeGenerator;
-
+import com.payment_service.service.PaymentNotificationOutboxService;
 import lombok.RequiredArgsConstructor;
 
-import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
@@ -29,230 +30,240 @@ public class PaymentRefundServiceImpl
     private final PaymentRepository paymentRepository;
     private final AuthClient authClient;
     private final RefundCodeGenerator refundCodeGenerator;
-    @Override
-    public PaymentRefund createRefund(Long paymentId) {
+    private final PaymentNotificationOutboxService notificationOutboxService;
 
-        Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy giao dịch thanh toán."));
+    // =========================================================
+    // TẠO REFUND - CHỐNG TẠO TRÙNG
+    // =========================================================
+        
+        @Override
+        public PaymentRefund createRefund(Long paymentId) {
+
+        // =====================================================
+        // 1. VALIDATE PAYMENT ID
+        // =====================================================
+
+        if (paymentId == null || paymentId <= 0) {
+                throw new IllegalArgumentException(
+                        "Mã giao dịch thanh toán không hợp lệ."
+                );
+        }
+
+        // =====================================================
+        // 2. LOCK PAYMENT
+        // =====================================================
+
+        Payment payment = paymentRepository
+                .findByIdForUpdate(paymentId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy Payment: " + paymentId
+                ));
+
+        // =====================================================
+        // 3. IDEMPOTENCY
+        // =====================================================
+
+        var existingRefund =
+                paymentRefundRepository.findByPaymentId(paymentId);
+
+        if (existingRefund.isPresent()) {
+                // Không tạo Refund thứ hai.
+                // Không thay đổi idempotencyKey.
+                // Không tự bật autoRefund cho dữ liệu cũ.
+                return existingRefund.get();
+        }
+
+        // =====================================================
+        // 4. CHECK PAYMENT METHOD
+        // =====================================================
+
+        if (payment.getPaymentMethod()
+                != com.payment_service.enums.PaymentMethod.SEPAY) {
+
+                throw new IllegalStateException(
+                        "Chỉ hỗ trợ hoàn tiền tự động cho SePay."
+                );
+        }
+
+        // =====================================================
+        // 5. CHECK PAYMENT STATUS
+        // =====================================================
 
         if (payment.getStatus() != PaymentStatus.PAID) {
-                throw new RuntimeException(
-                        "Chỉ giao dịch đã thanh toán mới được hoàn tiền.");
+                throw new IllegalStateException(
+                        "Chỉ Payment đã PAID mới được hoàn tiền."
+                );
         }
 
-        if (paymentRefundRepository.findByPaymentId(paymentId).isPresent()) {
-                throw new RuntimeException(
-                        "Yêu cầu hoàn tiền đã tồn tại.");
+        // =====================================================
+        // 6. VALIDATE AMOUNT
+        // =====================================================
+
+        if (payment.getAmount() == null
+                || payment.getAmount().signum() <= 0) {
+
+                throw new IllegalStateException(
+                        "Số tiền hoàn không hợp lệ."
+                );
         }
 
-        RefundAccountResponseDTO refundAccount =
-                authClient.getRefundAccount(
-                        payment.getCustomerId());
-
-        RefundStatus refundStatus =
-                refundAccount.isHasRefundAccount()
-                        ? RefundStatus.PENDING
-                        : RefundStatus.WAITING_BANK_INFO;
-
-        String refundCode = refundCodeGenerator.generate();
+        if (!"VND".equalsIgnoreCase(payment.getCurrency())) {
+                throw new IllegalStateException(
+                        "Hiện tại chỉ hỗ trợ hoàn tiền VND."
+                );
+        }
 
         LocalDateTime now = LocalDateTime.now();
+
+        // =====================================================
+        // 7. CREATE AUTOMATIC REFUND
+        // =====================================================
 
         PaymentRefund refund = PaymentRefund.builder()
                 .paymentId(payment.getPaymentId())
                 .bookingId(payment.getBookingId())
                 .customerId(payment.getCustomerId())
-                .refundCode(refundCode)
+                .refundCode(refundCodeGenerator.generate())
                 .amount(payment.getAmount())
                 .currency(payment.getCurrency())
-                .status(refundStatus)
-                .customerBankCode(refundAccount.getBankCode())
-                .customerAccountNumber(refundAccount.getAccountNumber())
-                .customerAccountName(refundAccount.getAccountName())
+                .status(RefundStatus.PENDING)
+
+                // Quan trọng:
+                // Chỉ những Refund được tạo từ luồng
+                // nghiệp vụ hợp lệ mới được tự động xử lý.
+                .autoRefund(true)
+
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
 
         PaymentRefund savedRefund =
-                paymentRefundRepository.save(refund);
+                paymentRefundRepository.saveAndFlush(refund);
+
+        // =====================================================
+        // 8. GENERATE STABLE IDEMPOTENCY KEY
+        // =====================================================
+
+        String idempotencyKey =
+                "OCEAN-REFUND-"
+                        + savedRefund.getRefundId()
+                        + "-01";
+
+        savedRefund.setIdempotencyKey(idempotencyKey);
+
+        paymentRefundRepository.save(savedRefund);
 
         payment.setStatus(PaymentStatus.REFUND_PENDING);
         payment.setUpdatedAt(now);
 
         paymentRepository.save(payment);
 
+        // Ghi nhận thông báo đang hoàn tiền.
+        // Outbox được lưu cùng transaction tạo Refund.
+        notificationOutboxService.enqueueRefundEvent(
+                savedRefund,
+                payment,
+                "REFUND_PENDING"
+        );
+
         return savedRefund;
-    }
-
-    @Override
-    public PaymentRefund markProcessing(Long refundId) {
-
-        PaymentRefund refund = paymentRefundRepository
-                .findById(refundId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền."));
-
-        if (refund.getStatus() != RefundStatus.PENDING) {
-                throw new RuntimeException(
-                        "Chỉ yêu cầu hoàn tiền ở trạng thái PENDING mới được xử lý.");
         }
 
-        java.time.LocalDateTime now =
-                java.time.LocalDateTime.now();
-
-        refund.setStatus(RefundStatus.PROCESSING);
-        refund.setProcessedAt(now);
-        refund.setUpdatedAt(now);
-
-        return paymentRefundRepository.save(refund);
-    }
-
-    @Override
-    public PaymentRefund completeRefund(
-                String refundCode,
-                String bankTransactionId,
-                String bankReferenceCode) {
-
-        PaymentRefund refund = paymentRefundRepository
-                .findByRefundCode(refundCode)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền."));
-
-        if (refund.getStatus() != RefundStatus.PROCESSING) {
-                throw new RuntimeException(
-                        "Chỉ yêu cầu hoàn tiền đang PROCESSING mới được hoàn tất.");
-        }
-
-        java.time.LocalDateTime now =
-                java.time.LocalDateTime.now();
-
-        refund.setStatus(RefundStatus.COMPLETED);
-        refund.setBankTransactionId(bankTransactionId);
-        refund.setBankReferenceCode(bankReferenceCode);
-        refund.setCompletedAt(now);
-        refund.setUpdatedAt(now);
-
-        Payment payment = paymentRepository
-                .findById(refund.getPaymentId())
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy giao dịch thanh toán."));
-
-        payment.setStatus(PaymentStatus.REFUNDED);
-        payment.setUpdatedAt(now);
-
-        paymentRepository.save(payment);
-
-        return paymentRefundRepository.save(refund);
-    }
-
-    @Override
-    public PaymentRefund failRefund(
-                Long refundId,
-                String reason) {
-
-        PaymentRefund refund = paymentRefundRepository
-                .findById(refundId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền."));
-
-        if (refund.getStatus() != RefundStatus.PROCESSING) {
-                throw new RuntimeException(
-                        "Chỉ yêu cầu hoàn tiền đang PROCESSING mới được đánh dấu thất bại.");
-        }
-
-        LocalDateTime now = LocalDateTime.now();
-
-        refund.setStatus(RefundStatus.FAILED);
-        refund.setFailureReason(reason);
-        refund.setUpdatedAt(now);
-
-        return paymentRefundRepository.save(refund);
-    }
+    // =========================================================
+    // ĐỒNG BỘ TÀI KHOẢN HOÀN TIỀN
+    // =========================================================
 
     @Override
     public PaymentRefund refreshBankAccount(Long refundId) {
 
         PaymentRefund refund = paymentRefundRepository
-                .findById(refundId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền."));
+                .findByIdForUpdate(refundId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy yêu cầu hoàn tiền."
+                ));
 
         if (refund.getStatus() != RefundStatus.WAITING_BANK_INFO) {
-                throw new RuntimeException(
-                        "Chỉ yêu cầu ở trạng thái WAITING_BANK_INFO mới được đồng bộ.");
+            throw new IllegalStateException(
+                    "Chỉ yêu cầu WAITING_BANK_INFO mới được đồng bộ."
+            );
         }
 
         RefundAccountResponseDTO refundAccount =
                 authClient.getRefundAccount(
-                        refund.getCustomerId());
+                        refund.getCustomerId()
+                );
 
-        if (!refundAccount.isHasRefundAccount()) {
-                throw new RuntimeException(
-                        "Khách hàng vẫn chưa cập nhật tài khoản hoàn tiền.");
+        if (refundAccount == null
+                || !refundAccount.isHasRefundAccount()) {
+
+            throw new IllegalStateException(
+                    "Khách hàng chưa cập nhật tài khoản hoàn tiền."
+            );
         }
 
-        java.time.LocalDateTime now =
-                java.time.LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
 
-        refund.setCustomerBankCode(
-                refundAccount.getBankCode());
-
+        refund.setCustomerBankCode(refundAccount.getBankCode());
         refund.setCustomerAccountNumber(
-                refundAccount.getAccountNumber());
-
-        refund.setCustomerAccountName(
-                refundAccount.getAccountName());
-
+                refundAccount.getAccountNumber()
+        );
+        refund.setCustomerAccountName(refundAccount.getAccountName());
         refund.setStatus(RefundStatus.PENDING);
-
         refund.setUpdatedAt(now);
 
         return paymentRefundRepository.save(refund);
     }
 
+    // =========================================================
+    // ĐỒNG BỘ CÁC REFUND CỦA MỘT KHÁCH HÀNG
+    // =========================================================
+
     @Override
     public List<PaymentRefund> refreshMyRefundBankAccounts(
-                Long customerId) {
+            Long customerId
+    ) {
 
         List<PaymentRefund> waitingRefunds =
                 paymentRefundRepository
                         .findByCustomerIdAndStatus(
                                 customerId,
-                                RefundStatus.WAITING_BANK_INFO);
+                                RefundStatus.WAITING_BANK_INFO
+                        );
 
         if (waitingRefunds.isEmpty()) {
-                return List.of();
+            return List.of();
         }
 
         RefundAccountResponseDTO refundAccount =
                 authClient.getRefundAccount(customerId);
 
-        if (!refundAccount.isHasRefundAccount()) {
-                throw new RuntimeException(
-                        "Khách hàng vẫn chưa cập nhật tài khoản hoàn tiền.");
+        if (refundAccount == null
+                || !refundAccount.isHasRefundAccount()) {
+
+            throw new IllegalStateException(
+                    "Khách hàng chưa cập nhật tài khoản hoàn tiền."
+            );
         }
 
         LocalDateTime now = LocalDateTime.now();
 
         for (PaymentRefund refund : waitingRefunds) {
 
-                refund.setCustomerBankCode(
-                        refundAccount.getBankCode());
-
-                refund.setCustomerAccountNumber(
-                        refundAccount.getAccountNumber());
-
-                refund.setCustomerAccountName(
-                        refundAccount.getAccountName());
-
-                refund.setStatus(RefundStatus.PENDING);
-                refund.setUpdatedAt(now);
+            refund.setCustomerBankCode(refundAccount.getBankCode());
+            refund.setCustomerAccountNumber(
+                    refundAccount.getAccountNumber()
+            );
+            refund.setCustomerAccountName(refundAccount.getAccountName());
+            refund.setStatus(RefundStatus.PENDING);
+            refund.setUpdatedAt(now);
         }
 
-        return paymentRefundRepository.saveAll(
-                waitingRefunds);
+        return paymentRefundRepository.saveAll(waitingRefunds);
     }
+
+    // =========================================================
+    // CÁC HÀM TRUY VẤN
+    // =========================================================
 
     @Override
     @Transactional(readOnly = true)
@@ -264,43 +275,42 @@ public class PaymentRefundServiceImpl
     @Transactional(readOnly = true)
     public PaymentRefund getRefundById(Long refundId) {
         return paymentRefundRepository.findById(refundId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền."));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy yêu cầu hoàn tiền."
+                ));
     }
 
     @Override
     @Transactional(readOnly = true)
     public PaymentRefund getRefundByPaymentId(Long paymentId) {
-
         return paymentRefundRepository.findByPaymentId(paymentId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền theo giao dịch thanh toán."));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy yêu cầu hoàn tiền theo Payment."
+                ));
     }
 
     @Override
     @Transactional(readOnly = true)
     public PaymentRefund getRefundByBookingId(Long bookingId) {
-
         return paymentRefundRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new RuntimeException(
-                        "Không tìm thấy yêu cầu hoàn tiền theo đơn đặt dịch vụ."));
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "Không tìm thấy yêu cầu hoàn tiền theo Booking."
+                ));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PaymentRefund> getRefundsByCustomerId(
-                Long customerId) {
-
-        return paymentRefundRepository.findByCustomerId(
-                customerId);
+            Long customerId
+    ) {
+        return paymentRefundRepository.findByCustomerId(customerId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<PaymentRefund> getRefundsByStatus(
-                RefundStatus status) {
-
+            RefundStatus status
+    ) {
         return paymentRefundRepository.findByStatus(status);
     }
-
 }

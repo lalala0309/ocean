@@ -326,14 +326,29 @@ public class FavoriteService {
                 .providerAvatar(
                         providerInfo.getAvatarUrl()
                 )
-
                 .minPrice(minPrice)
 
                 .packageCount(packageCount)
 
+                // ===== THỐNG KÊ DỊCH VỤ =====
+                // Dùng trực tiếp thống kê đã có từ Service-Service.
+
+                .bookingCount(
+                        serviceInfo.getBookingCount()
+                )
+
+                .ratingCount(
+                        serviceInfo.getRatingCount()
+                )
+
+                .ratingAvg(
+                        serviceInfo.getRatingAvg()
+                )
+
                 .createdAt(
                         favorite.getCreatedAt()
                 )
+
 
                 .build();
     }

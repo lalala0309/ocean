@@ -555,3 +555,38 @@ export const reviewEmployeeLeaveRequest = async (
 
     return response.data;
 };
+
+// ======================================================
+// PROVIDER SERVICE AREAS
+// ======================================================
+
+// Lấy khu vực hoạt động của provider đang đăng nhập
+export const getMyProviderServiceAreas = async () => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        "/api/providers/service-areas/me",
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+// Cập nhật toàn bộ khu vực hoạt động
+export const updateMyProviderServiceAreas = async (areas) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.put(
+        "/api/providers/service-areas/me",
+        {
+            areas,
+        },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};

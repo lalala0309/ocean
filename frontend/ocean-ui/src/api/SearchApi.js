@@ -3,33 +3,17 @@ import apiClient from "./apiClient";
 // =========================================================
 // AUTH HEADERS
 // =========================================================
+
 const getSearchAuthHeaders = () => {
     const token = localStorage.getItem("token");
-    const authId = localStorage.getItem("authId");
-    const userId =
-        localStorage.getItem("userId") ||
-        localStorage.getItem("id");
 
-    return {
-        ...(token
-            ? {
-                  Authorization: `Bearer ${token}`,
-              }
-            : {}),
-
-        ...(authId
-            ? {
-                  "X-Auth-Id": authId,
-              }
-            : {}),
-
-        ...(userId
-            ? {
-                  "X-User-Id": userId,
-              }
-            : {}),
-    };
+    return token
+        ? {
+              Authorization: `Bearer ${token}`,
+          }
+        : {};
 };
+
 
 // =========================================================
 // SEARCH SERVICES - ADMIN
@@ -40,6 +24,12 @@ export const searchServicesFull = async ({
     providerIds = [],
     provinceCode = null,
     communeCode = null,
+
+    minPrice = null,
+    maxPrice = null,
+    hasDiscount = false,
+    sortBy = "POPULAR",
+
     page = 0,
     size = 20,
 }) => {
@@ -51,6 +41,11 @@ export const searchServicesFull = async ({
             providerIds,
             provinceCode,
             communeCode,
+            minPrice,
+            maxPrice,
+            hasDiscount,
+            sortBy,
+
             page,
             size,
         },
@@ -269,6 +264,171 @@ export const searchMapCategories = async (keyword) => {
         {
             params: {
                 keyword: keyword.trim(),
+            },
+        }
+    );
+
+    return Array.isArray(response.data)
+        ? response.data
+        : [];
+};
+
+
+ 
+// =========================================================
+// MAP SEARCH HISTORY
+// Lịch sử tìm kiếm dịch vụ và địa chỉ trên bản đồ
+// =========================================================
+
+const MAP_HISTORY_BASE = "/api/search/map/history";
+
+const getMapHistoryHeaders = () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Vui lòng đăng nhập để sử dụng lịch sử tìm kiếm."
+        );
+    }
+
+    return {
+        Authorization: `Bearer ${token}`,
+    };
+};
+
+// =========================================================
+// SERVICE SEARCH HISTORY
+// =========================================================
+
+// Lấy 5 lịch sử tìm kiếm dịch vụ gần nhất
+export const getRecentMapServiceHistory = async () => {
+    const response = await apiClient.get(
+        `${MAP_HISTORY_BASE}/services`,
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+
+    return Array.isArray(response.data)
+        ? response.data
+        : [];
+};
+
+// Lưu lịch sử tìm kiếm dịch vụ
+export const saveMapServiceHistory = async ({
+    keyword = null,
+    categoryId = null,
+    categoryName = null,
+    resultCount = 0,
+}) => {
+    await apiClient.post(
+        `${MAP_HISTORY_BASE}/services`,
+        {
+            keyword,
+            categoryId,
+            categoryName,
+            resultCount,
+        },
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+};
+
+// Xóa một lịch sử tìm kiếm dịch vụ
+export const deleteMapServiceHistory = async (historyId) => {
+    await apiClient.delete(
+        `${MAP_HISTORY_BASE}/services/${historyId}`,
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+};
+
+// Xóa tất cả lịch sử tìm kiếm dịch vụ
+export const clearMapServiceHistory = async () => {
+    await apiClient.delete(
+        `${MAP_HISTORY_BASE}/services`,
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+};
+
+// =========================================================
+// ADDRESS SEARCH HISTORY
+// =========================================================
+
+// Lấy 3 địa chỉ gần nhất
+export const getRecentMapAddressHistory = async () => {
+    const response = await apiClient.get(
+        `${MAP_HISTORY_BASE}/addresses`,
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+
+    return Array.isArray(response.data)
+        ? response.data
+        : [];
+};
+
+// Lưu địa chỉ sau khi khách xác nhận vị trí
+export const saveMapAddressHistory = async ({
+    formattedAddress,
+    placeId = null,
+    latitude,
+    longitude,
+}) => {
+    await apiClient.post(
+        `${MAP_HISTORY_BASE}/addresses`,
+        {
+            formattedAddress,
+            placeId,
+            latitude,
+            longitude,
+        },
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+};
+
+// Xóa một địa chỉ khỏi lịch sử
+export const deleteMapAddressHistory = async (historyId) => {
+    await apiClient.delete(
+        `${MAP_HISTORY_BASE}/addresses/${historyId}`,
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+};
+
+// Xóa tất cả lịch sử địa chỉ
+export const clearMapAddressHistory = async () => {
+    await apiClient.delete(
+        `${MAP_HISTORY_BASE}/addresses`,
+        {
+            headers: getMapHistoryHeaders(),
+        }
+    );
+};
+
+
+export const getServiceSearchSuggestions = async (
+    keyword
+) => {
+    const text = String(keyword ?? "").trim();
+
+    if (text.length < 2) {
+        return [];
+    }
+
+    const response = await apiClient.get(
+        "/api/search/suggestions",
+        {
+            params: {
+                keyword: text,
             },
         }
     );

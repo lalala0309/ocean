@@ -1,18 +1,31 @@
 import apiClient, {
     authHeaders,
 } from "./apiClient";
-
+import { API_BASE_URL } from "./apiClient";
 /**
  * Tạo booking mới
  **/
+
 export const createBooking = async (payload) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại."
+        );
+    }
+
     const response = await apiClient.post(
         "/api/bookings",
-        payload
+        payload,
+        {
+            headers: authHeaders(token),
+        }
     );
 
     return response.data;
 };
+
 
 /**
  * Lấy chi tiết một booking
@@ -86,9 +99,40 @@ export const rejectBooking = async (bookingId) => {
  * Khách hàng hủy booking
  * Status: PENDING -> CANCELLED
  **/
+
+/**
+ * Khách hàng hủy Booking.
+ *
+ * Backend:
+ * - Xác thực JWT.
+ * - Kiểm tra khách hàng sở hữu Booking.
+ * - Kiểm tra trạng thái cho phép hủy.
+ * - Kích hoạt quy trình hoàn tiền nếu đã thanh toán.
+ */
 export const cancelBooking = async (bookingId) => {
+
+    if (
+        bookingId === undefined ||
+        bookingId === null ||
+        bookingId === ""
+    ) {
+        throw new Error("bookingId không hợp lệ");
+    }
+
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Bạn chưa đăng nhập. Vui lòng đăng nhập lại."
+        );
+    }
+
     const response = await apiClient.put(
-        `/api/bookings/${bookingId}/cancel`
+        `/api/bookings/${Number(bookingId)}/cancel`,
+        null,
+        {
+            headers: authHeaders(token),
+        }
     );
 
     return response.data;
@@ -543,3 +587,81 @@ export const checkEmployeeScheduleConflict = async (
     return response.data;
 };
 
+// =====================================================
+// GET PAYMENT DETAIL BY BOOKING ID
+// =====================================================
+
+export const getPaymentByBookingId = async (bookingId) => {
+    if (!bookingId) {
+        throw new Error("Thiếu mã đơn hàng.");
+    }
+
+    const token = localStorage.getItem("token");
+
+    const baseUrl = String(
+        API_BASE_URL || ""
+    ).replace(/\/$/, "");
+
+    const response = await fetch(
+        `${baseUrl}/api/bookings/${encodeURIComponent(bookingId)}/payment`,
+        {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                ...(token
+                    ? {
+                        Authorization: `Bearer ${token}`,
+                    }
+                    : {}),
+            },
+        }
+    );
+
+    if (!response.ok) {
+        let message = "Không thể kiểm tra trạng thái thanh toán.";
+
+        try {
+            const data = await response.json();
+
+            message =
+                data?.message ||
+                data?.error ||
+                message;
+        } catch {
+            // Giữ thông báo mặc định nếu phản hồi không phải JSON.
+        }
+
+        throw new Error(message);
+    }
+
+    return await response.json();
+};
+
+
+export const getProviderAvailableSlots = async ({
+    providerUserId,
+    date,
+    durationMinutes,
+    signal,
+}) => {
+    const response = await apiClient.get(
+        `/api/providers/working-hours/${providerUserId}/available-slots`,
+        {
+            params: {
+                date,
+                durationMinutes,
+            },
+            signal,
+        }
+    );
+
+    return response.data;
+};
+
+export const getPublicProviderCompletedCount = async (providerId) => {
+    const response = await apiClient.get(
+        `/api/bookings/public/providers/${providerId}/completed-count`
+    );
+
+    return response.data;
+};

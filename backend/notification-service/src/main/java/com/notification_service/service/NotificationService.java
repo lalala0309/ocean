@@ -642,45 +642,31 @@ public class NotificationService {
     // NORMALIZE CATEGORY
     // =========================================================
 
-    private String normalizeCategory(
-            String category
-    ) {
+    private String normalizeCategory(String category) {
 
-        if (
-                category == null
-                ||
-                category.isBlank()
-        ) {
-
-            return null;
+        if (category == null || category.isBlank()) {
+                return null;
         }
 
+        String normalized = category
+                .trim()
+                .toUpperCase(Locale.ROOT);
 
-        String normalized =
-                category
-                        .trim()
-                        .toUpperCase(
-                                Locale.ROOT
-                        );
+        return switch (normalized) {
 
+                case "BOOKING",
+                "WALLET",
+                "PAYMENT_REFUND",
+                "COMPLAINT",
+                "CHAT",
+                "SYSTEM" -> normalized;
 
-        return switch (
-                normalized
-        ) {
-
-            case "BOOKING",
-                 "WALLET",
-                 "COMPLAINT",
-                 "CHAT",
-                 "SYSTEM" -> normalized;
-
-            default ->
-                    throw new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Category thông báo không hợp lệ."
-                    );
+                default -> throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Category thông báo không hợp lệ."
+                );
         };
-    }
+        }
 
 
     // =========================================================

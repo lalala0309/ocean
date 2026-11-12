@@ -8,7 +8,9 @@ import org.springframework.stereotype.Service;
 
 import com.notification_service.dto.request.NotificationEventRequestDTO;
 import com.notification_service.entity.Notification;
-
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 
 @Service
 public class NotificationTemplateService {
@@ -75,196 +77,371 @@ public class NotificationTemplateService {
 
         switch (eventType) {
 
+        // =====================================================
+        // BOOKING
+        // =====================================================
 
-            // =====================================================
-            // BOOKING
-            // =====================================================
+        case "BOOKING_CREATED" -> {
 
-            case "BOOKING_CONFIRMED" ->
+        boolean scheduled = isScheduledBooking(request);
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Đơn đặt dịch vụ đã được xác nhận"
-                            )
-                            .content(
-                                    "Đơn đặt dịch vụ của bạn đã được xác nhận."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        builder
+                .category("BOOKING")
+                .title(
+                        scheduled
+                                ? "Yêu cầu đặt lịch đã được gửi"
+                                : "Yêu cầu đặt dịch vụ đã được gửi"
+                )
+                .content(
+                        scheduled
+                                ? "Yêu cầu đặt lịch của bạn"
+                                        + scheduledTimeDescription(request)
+                                        + " đã được ghi nhận và đang chờ "
+                                        + "nhà cung cấp xác nhận."
+                                : "Yêu cầu đặt dịch vụ của bạn đã được "
+                                        + "ghi nhận và đang chờ nhà cung cấp "
+                                        + "xác nhận."
+                )
+                .actionType("OPEN_BOOKING");
+        }
 
+        case "BOOKING_CONFIRMED" -> {
 
-            case "BOOKING_REJECTED" ->
+        boolean scheduled = isScheduledBooking(request);
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Đơn đặt dịch vụ bị từ chối"
-                            )
-                            .content(
-                                    "Nhà cung cấp đã từ chối đơn đặt dịch vụ của bạn."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        builder
+                .category("BOOKING")
+                .title(
+                        scheduled
+                                ? "Lịch hẹn đã được xác nhận"
+                                : "Đơn đặt dịch vụ đã được xác nhận"
+                )
+                .content(
+                        scheduled
+                                ? "Nhà cung cấp đã xác nhận lịch hẹn của bạn"
+                                        + scheduledTimeDescription(request)
+                                        + "."
+                                : "Nhà cung cấp đã xác nhận đơn đặt "
+                                        + "dịch vụ của bạn."
+                )
+                .actionType("OPEN_BOOKING");
+        }
 
+        case "BOOKING_REJECTED" -> {
 
-            case "BOOKING_REMINDER_TOMORROW" ->
+        boolean scheduled = isScheduledBooking(request);
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Nhắc lịch dịch vụ"
-                            )
-                            .content(
-                                    "Bạn có lịch sử dụng dịch vụ vào ngày mai."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        builder
+                .category("BOOKING")
+                .title(
+                        scheduled
+                                ? "Lịch hẹn đã bị từ chối"
+                                : "Đơn đặt dịch vụ bị từ chối"
+                )
+                .content(
+                        scheduled
+                                ? "Nhà cung cấp đã từ chối lịch hẹn của bạn"
+                                        + scheduledTimeDescription(request)
+                                        + ". Bạn có thể chọn thời gian khác."
+                                : "Nhà cung cấp đã từ chối đơn đặt "
+                                        + "dịch vụ của bạn."
+                )
+                .actionType("OPEN_BOOKING");
+        }
 
+        case "BOOKING_CANCELLED" -> {
 
-            case "BOOKING_REMINDER_SOON" ->
+        boolean scheduled = isScheduledBooking(request);
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Lịch dịch vụ sắp bắt đầu"
-                            )
-                            .content(
-                                    "Lịch sử dụng dịch vụ của bạn sắp bắt đầu."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        builder
+                .category("BOOKING")
+                .title(
+                        scheduled
+                                ? "Lịch hẹn đã bị hủy"
+                                : "Đơn đặt dịch vụ đã bị hủy"
+                )
+                .content(
+                        scheduled
+                                ? "Lịch hẹn của bạn"
+                                        + scheduledTimeDescription(request)
+                                        + " đã được hủy. "
+                                        + "Xem chi tiết đơn để biết thêm thông tin."
+                                : "Đơn đặt dịch vụ của bạn đã bị hủy."
+                )
+                .actionType("OPEN_BOOKING");
+        }
 
+        // =====================================================
+        // BOOKING - KHÁCH KHÔNG TIẾP NHẬN DỊCH VỤ
+        // =====================================================
 
-            case "BOOKING_ON_THE_WAY" ->
+        case "BOOKING_BOOM" -> {
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Nhân viên đang di chuyển"
-                            )
-                            .content(
-                                    "Nhân viên đang trên đường đến vị trí của bạn."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        Map<String, Object> data =
+                request.getData();
 
+        boolean isScheduled =
+                data != null
+                &&
+                "SCHEDULED".equalsIgnoreCase(
+                        String.valueOf(
+                                data.get("bookingType")
+                        )
+                );
 
-            case "BOOKING_STAFF_NEARBY" ->
-
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Nhân viên sắp đến"
-                            )
-                            .content(
-                                    "Nhân viên đang ở gần và sắp đến vị trí của bạn."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
-
-
-            case "BOOKING_ARRIVAL_CONFIRMING" ->
-
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Xác nhận nhân viên đã đến"
-                            )
-                            .content(
-                                    "Nhân viên đã đến vị trí của bạn. "
-                                            + "Vui lòng xác nhận để tiếp tục dịch vụ."
-                            )
-                            .priority(
-                                    "IMPORTANT"
-                            )
-                            .actionRequired(
-                                    true
-                            )
-                            .actionType(
-                                    "CONFIRM_ARRIVAL"
-                            )
-                            .actionStatus(
-                                    "PENDING"
-                            );
-
-
-            case "BOOKING_ARRIVED" ->
-
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Nhân viên đã đến"
-                            )
-                            .content(
-                                    "Nhân viên đã được xác nhận đến vị trí thực hiện dịch vụ."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        builder
+                .category("BOOKING")
+                .title(
+                        isScheduled
+                                ? "Lịch hẹn đã kết thúc"
+                                : "Đơn dịch vụ đã kết thúc"
+                )
+                .content(
+                        "Đơn dịch vụ đã kết thúc do "
+                        + "khách hàng không tiếp nhận dịch vụ. "
+                        + "Vui lòng xem chi tiết đơn."
+                )
+                .priority("IMPORTANT")
+                .actionRequired(false)
+                .actionType("OPEN_BOOKING");
+        }
 
 
-            case "BOOKING_COMPLETION_CONFIRMING" ->
+        // =====================================================
+        // NHẮC LỊCH TRƯỚC 12 GIỜ
+        // =====================================================
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Xác nhận hoàn thành dịch vụ"
-                            )
-                            .content(
-                                    "Nhân viên đã hoàn thành công việc. "
-                                            + "Vui lòng kiểm tra và xác nhận."
-                            )
-                            .priority(
-                                    "IMPORTANT"
-                            )
-                            .actionRequired(
-                                    true
-                            )
-                            .actionType(
-                                    "CONFIRM_COMPLETION"
-                            )
-                            .actionStatus(
-                                    "PENDING"
-                            );
+        case "BOOKING_REMINDER_12H" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Lịch hẹn sắp tới")
+                        .content(
+                                "Bạn có lịch hẹn sau 12 giờ."
+                        )
+                        .actionType("OPEN_BOOKING");
 
 
-            case "BOOKING_COMPLETED" ->
+        // =====================================================
+        // NHẮC LỊCH TRƯỚC 4 GIỜ
+        // =====================================================
 
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Dịch vụ đã hoàn thành"
-                            )
-                            .content(
-                                    "Đơn dịch vụ của bạn đã hoàn thành."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+        case "BOOKING_REMINDER_4H" ->
 
-
-            case "BOOKING_CANCELLED" ->
-
-                    builder
-                            .category("BOOKING")
-                            .title(
-                                    "Đơn đặt dịch vụ đã bị hủy"
-                            )
-                            .content(
-                                    "Đơn đặt dịch vụ của bạn đã bị hủy."
-                            )
-                            .actionType(
-                                    "OPEN_BOOKING"
-                            );
+                builder
+                        .category("BOOKING")
+                        .title("Lịch hẹn còn 4 giờ")
+                        .content(
+                                "Hủy trước mốc 3 giờ để tránh "
+                                + "bị trừ điểm uy tín."
+                        )
+                        .actionType("OPEN_BOOKING");
 
 
+        // =====================================================
+        // NHẮC LỊCH TRƯỚC 1 GIỜ
+        // =====================================================
+
+        case "BOOKING_REMINDER_SOON" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Sắp đến giờ hẹn")
+                        .content(
+                                "Lịch hẹn bắt đầu sau 1 giờ. "
+                                + "Hãy chuẩn bị tiếp nhận dịch vụ."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+
+        case "BOOKING_REMINDER_TOMORROW" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Bạn có lịch hẹn sau 24 giờ")
+                        .content(
+                                "Hãy kiểm tra lại lịch hẹn của bạn."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+
+        case "BOOKING_ON_THE_WAY" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Người thực hiện đang trên đường đến")
+                        .content(
+                                "Người thực hiện đã bắt đầu di chuyển "
+                                        + "đến địa chỉ của bạn."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+        case "BOOKING_STAFF_NEARBY" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Người thực hiện sắp đến nơi")
+                        .content(
+                                "Người thực hiện đang ở gần địa chỉ "
+                                        + "của bạn. Hãy chuẩn bị tiếp nhận dịch vụ."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+        case "BOOKING_ARRIVAL_CONFIRMING" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Xác nhận người thực hiện đã đến")
+                        .content(
+                                "Người thực hiện thông báo đã đến "
+                                        + "địa điểm của bạn. Vui lòng xác nhận "
+                                        + "khi hai bên đã gặp nhau."
+                        )
+                        .priority("IMPORTANT")
+                        .actionRequired(true)
+                        .actionType("CONFIRM_ARRIVAL")
+                        .actionStatus("PENDING");
+
+        case "BOOKING_ARRIVED" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Đã xác nhận người thực hiện đến nơi")
+                        .content(
+                                "Ocean đã ghi nhận việc xác nhận "
+                                        + "người thực hiện đến nơi."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+        case "BOOKING_IN_PROGRESS" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Dịch vụ đã bắt đầu thực hiện")
+                        .content(
+                                "Người thực hiện đã bắt đầu tiến hành "
+                                        + "dịch vụ của bạn."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+        case "BOOKING_COMPLETION_CONFIRMING" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Vui lòng xác nhận hoàn thành dịch vụ")
+                        .content(
+                                "Người thực hiện đã gửi yêu cầu "
+                                        + "nghiệm thu. Vui lòng kiểm tra kết quả "
+                                        + "trước khi xác nhận."
+                        )
+                        .priority("IMPORTANT")
+                        .actionRequired(true)
+                        .actionType("CONFIRM_COMPLETION")
+                        .actionStatus("PENDING");
+
+        case "BOOKING_COMPLETED" ->
+
+                builder
+                        .category("BOOKING")
+                        .title("Dịch vụ đã hoàn thành")
+                        .content(
+                                "Đơn dịch vụ của bạn đã hoàn thành. "
+                                        + "Cảm ơn bạn đã sử dụng Ocean."
+                        )
+                        .actionType("OPEN_BOOKING");
+
+// =====================================================
+// PAYMENT & REFUND - BOOKING
+// =====================================================
+
+case "PAYMENT_PENDING" ->
+
+        builder
+                .category("PAYMENT_REFUND")
+                .title("Chờ thanh toán")
+                .content(
+                        "Vui lòng hoàn tất thanh toán SePay "
+                                + "trong 15 phút."
+                )
+                .actionType("OPEN_BOOKING");
+
+
+case "PAYMENT_SUCCESS" ->
+
+        builder
+                .category("PAYMENT_REFUND")
+                .title("Thanh toán thành công")
+                .content(
+                        "Ocean đã ghi nhận thanh toán "
+                                + "cho đơn dịch vụ của bạn."
+                )
+                .actionType("OPEN_BOOKING");
+
+
+case "PAYMENT_EXPIRED" ->
+
+        builder
+                .category("PAYMENT_REFUND")
+                .title("Hết hạn thanh toán")
+                .content(
+                        "Đơn đã hết hạn thanh toán SePay "
+                                + "và sẽ được tự động hủy."
+                )
+                .priority("IMPORTANT")
+                .actionType("OPEN_BOOKING");
+
+
+                // =====================================================
+                // REFUND
+                // =====================================================
+
+                case "REFUND_PENDING" ->
+
+                        builder
+                                .category("PAYMENT_REFUND")
+                                .title("Đang xử lý hoàn tiền")
+                                .content(
+                                        "Yêu cầu hoàn tiền của bạn "
+                                                + "đang được xử lý."
+                                )
+                                .actionType("OPEN_BOOKING");
+
+
+                case "REFUND_COMPLETED" ->
+
+                        builder
+                                .category("PAYMENT_REFUND")
+                                .title("Hoàn tiền thành công")
+                                .content(
+                                        "Yêu cầu hoàn tiền của bạn "
+                                                + "đã được hoàn tất."
+                                )
+                                .actionType("OPEN_BOOKING");
+
+
+                case "REFUND_FAILED" ->
+
+                        builder
+                                .category("PAYMENT_REFUND")
+                                .title("Hoàn tiền không thành công")
+                                .content(
+                                        "Yêu cầu hoàn tiền chưa thể hoàn tất. "
+                                                + "Vui lòng kiểm tra chi tiết."
+                                )
+                                .priority("IMPORTANT")
+                                .actionType("OPEN_BOOKING");
+                        
+                        case "REFUND_REVIEW_REQUIRED" ->
+
+                                builder
+                                        .category("PAYMENT_REFUND")
+                                        .title("Hoàn tiền cần kiểm tra")
+                                        .content(
+                                                "Yêu cầu hoàn tiền cho đơn dịch vụ "
+                                                        + "đang cần được kiểm tra thêm."
+                                        )
+                                        .priority("IMPORTANT")
+                                        .actionType("OPEN_BOOKING");
             // =====================================================
             // WALLET
             // =====================================================
@@ -550,4 +727,81 @@ public class NotificationTemplateService {
                 + "đ "
                 + suffix;
     }
+
+        // =========================================================
+        // BOOKING NOTIFICATION HELPERS
+        // =========================================================
+
+        private boolean isScheduledBooking(
+                NotificationEventRequestDTO request
+        ) {
+        if (request == null || request.getData() == null) {
+                return false;
+        }
+
+        Object bookingType =
+                request.getData().get("bookingType");
+
+        return bookingType != null
+                && "SCHEDULED".equalsIgnoreCase(
+                        bookingType.toString().trim()
+                );
+        }
+
+        private String getBookingScheduledTime(
+                NotificationEventRequestDTO request
+        ) {
+        if (request == null || request.getData() == null) {
+                return null;
+        }
+
+        Object value =
+                request.getData().get("scheduledTime");
+
+        if (value == null || value.toString().isBlank()) {
+                return null;
+        }
+
+        try {
+                LocalDateTime scheduledTime =
+                        LocalDateTime.parse(value.toString());
+
+                return scheduledTime.format(
+                        DateTimeFormatter.ofPattern(
+                                "HH:mm 'ngày' dd/MM/yyyy"
+                        )
+                );
+
+        } catch (DateTimeParseException exception) {
+                return null;
+        }
+        }
+
+        private String getBookingServiceName(
+                NotificationEventRequestDTO request
+        ) {
+        if (request == null || request.getData() == null) {
+                return "dịch vụ";
+        }
+
+        Object value =
+                request.getData().get("serviceName");
+
+        if (value == null || value.toString().isBlank()) {
+                return "dịch vụ";
+        }
+
+        return value.toString().trim();
+        }
+
+        private String scheduledTimeDescription(
+                NotificationEventRequestDTO request
+        ) {
+        String scheduledTime =
+                getBookingScheduledTime(request);
+
+        return scheduledTime == null
+                ? ""
+                : " vào lúc " + scheduledTime;
+        }
 }

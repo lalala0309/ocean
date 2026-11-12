@@ -11,4 +11,9 @@ import com.booking_service.entity.BookingCancellation;
 public interface BookingCancellationRepository
         extends JpaRepository<BookingCancellation, Long> {
     Optional<BookingCancellation> findByBooking_BookingId(Long bookingId);
+
+    boolean existsByBooking_BookingId(
+            Long bookingId
+    );
+
 }

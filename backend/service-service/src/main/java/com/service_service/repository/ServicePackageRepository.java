@@ -65,33 +65,60 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
             @Param("categoryId") Long categoryId,
             Pageable pageable);
 
-    @Query("""
+
+        @Query("""
                 SELECT new com.service_service.dto.MapPackageSearchDTO(
-                    p.packageId,
-                    s.serviceId,
-                    c.provider,
-                    p.name,
-                    s.name,
-                    s.imageUrl,
-                    p.basePrice,
-                    c.categoryId
+                p.packageId,
+                s.serviceId,
+                c.provider,
+                p.name,
+                s.name,
+                s.imageUrl,
+                p.basePrice,
+                c.categoryId
                 )
                 FROM ServicePackage p
                 JOIN p.service s
                 JOIN s.category c
+                LEFT JOIN c.parent parent
+
                 WHERE p.isActive = true
+                AND s.isActive = true
+                AND c.isActive = true
+
                 AND (
-                        :serviceCategoryId IS NULL
-                        OR c.categoryId = :serviceCategoryId
-                        OR c.parent.categoryId = :serviceCategoryId
+                :serviceCategoryId IS NULL
+                OR c.categoryId = :serviceCategoryId
+                OR parent.categoryId = :serviceCategoryId
                 )
-                AND (:minPrice IS NULL OR p.basePrice >= :minPrice)
-                AND (:maxPrice IS NULL OR p.basePrice <= :maxPrice)
-            """)
-    List<MapPackageSearchDTO> findPackagesForMapSearch(
-            @Param("serviceCategoryId") Long serviceCategoryId,
-            @Param("minPrice") BigDecimal minPrice,
-            @Param("maxPrice") BigDecimal maxPrice);
+
+                AND (
+                :keyword IS NULL
+                OR :keyword = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                )
+
+                AND (
+                :minPrice IS NULL
+                OR p.basePrice >= :minPrice
+                )
+
+                AND (
+                :maxPrice IS NULL
+                OR p.basePrice <= :maxPrice
+                )
+                """)
+        List<MapPackageSearchDTO> findPackagesForMapSearch(
+                @Param("serviceCategoryId") Long serviceCategoryId,
+                @Param("minPrice") BigDecimal minPrice,
+                @Param("maxPrice") BigDecimal maxPrice,
+                @Param("keyword") String keyword
+        );
+
+
 
     @Query("""
                 SELECT new com.service_service.dto.ServiceMinPriceDTO(
@@ -114,4 +141,52 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
             """)
     Optional<ServicePackage> findByIdForUpdate(
             @Param("packageId") Long packageId);
+
+        
+        /**
+         * Tìm gói dịch vụ công khai theo danh sách provider
+         * đã đăng ký phục vụ khu vực khách chọn.
+         *
+         * Lọc khu vực ngay tại database, trước khi phân trang.
+         *
+         * Provider ID lấy từ ServiceCategory.provider,
+         * không lấy từ ServicePackage.providerId.
+         */
+        @Query("""
+        SELECT p
+        FROM ServicePackage p
+        JOIN p.service s
+        JOIN s.category c
+        LEFT JOIN c.parent parent
+
+        WHERE p.isActive = true
+        AND s.isActive = true
+        AND c.isActive = true
+
+        AND c.provider IN :providerIds
+
+        AND (
+                :categoryId IS NULL
+                OR c.categoryId = :categoryId
+                OR parent.categoryId = :categoryId
+        )
+
+        AND (
+                :keyword IS NULL
+                OR :keyword = ''
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :keyword, '%'))
+        )
+
+        ORDER BY p.createdAt DESC
+        """)
+        List<ServicePackage> searchPublicPackagesByServiceArea(
+                @Param("keyword") String keyword,
+                @Param("categoryId") Long categoryId,
+                @Param("providerIds") List<Long> providerIds,
+                Pageable pageable
+        );
+
 }

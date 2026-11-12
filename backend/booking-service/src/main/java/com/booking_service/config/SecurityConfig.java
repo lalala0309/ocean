@@ -1,3 +1,4 @@
+
 package com.booking_service.config;
 
 import org.springframework.context.annotation.Bean;
@@ -34,67 +35,113 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
+                // =====================================================
+                // 1. CSRF
+                // =====================================================
                 .csrf(csrf -> csrf.disable())
 
-                // CORS đã xử lý tại Gateway
+                // CORS được xử lý tại API Gateway
                 .cors(cors -> cors.disable())
 
+                // =====================================================
+                // 2. SESSION
+                // =====================================================
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
                         )
                 )
 
+                // =====================================================
+                // 3. PHÂN QUYỀN API
+                // =====================================================
                 .authorizeHttpRequests(auth -> auth
 
-                        // Cho phép preflight
+                        // Cho phép preflight request
                         .requestMatchers(
                                 HttpMethod.OPTIONS,
                                 "/**"
                         ).permitAll()
 
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/bookings/*/call-access"
-                        ).authenticated()
-
-                        // API nội bộ giữa các service
+                        // =================================================
+                        // API NỘI BỘ
+                        // Giữ nguyên cấu hình hiện tại
+                        // =================================================
                         .requestMatchers(
                                 "/api/bookings/internal/**"
                         ).permitAll()
 
-                                /*
-                        * Call Service gọi endpoint này bằng JWT của user.
-                        */
+                        .requestMatchers(
+                                "/internal/bookings/**"
+                        ).permitAll()
+
+                        // =================================================
+                        // CALL SERVICE
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/bookings/*/call-access"
                         ).authenticated()
 
-                        // API đọc booking tạm giữ như hiện tại
+                        // =================================================
+                        // API ĐỌC BOOKING
+                        // Giữ nguyên như phiên bản hiện tại
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/bookings/**"
                         ).permitAll()
 
-                        // Báo đến bắt buộc JWT
+                        // =================================================
+                        // NHÂN VIÊN XÁC NHẬN ĐẾN NƠI
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/bookings/*/confirm-arrival"
                         ).authenticated()
 
-                        // Khách tự hủy trong thời gian chờ bắt buộc có JWT
+                        // =================================================
+                        // KHÁCH HỦY ĐƠN INSTANT
+                        //
+                        // PENDING      -> CANCELLED
+                        // CONFIRMED    -> CANCELLED
+                        // ON_THE_WAY   -> CANCELLED (-5 điểm)
+                        //
+                        // Chỉ tài khoản đã đăng nhập được gọi API.
+                        // BookingService kiểm tra đúng customerId.
+                        // =================================================
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/bookings/*/cancel"
+                        ).authenticated()
+
+                        // =================================================
+                        // ENDPOINT HỦY SAU KHI ĐẾN - KHÔNG CÒN HỖ TRỢ
+                        //
+                        // Giữ xác thực JWT để endpoint cũ không
+                        // thể bị truy cập ẩn danh.
+                        //
+                        // Controller/Service phải luôn trả 409.
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
                                 "/api/bookings/*/arrival/customer-cancel"
                         ).authenticated()
                         .requestMatchers(
-                                "/internal/bookings/**"
+                                "/api/bookings/internal/refund-verification/**"
                         ).permitAll()
-                        // Các API khác tạm giữ để không phá frontend cũ
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/bookings"
+                        ).authenticated()
+
                         .anyRequest().permitAll()
                 )
 
+                // =====================================================
+                // 4. JWT FILTER
+                // =====================================================
                 .addFilterBefore(
                         jwtAuthenticationFilter(),
                         UsernamePasswordAuthenticationFilter.class

@@ -634,6 +634,9 @@ console.log("PROVIDER USER ID:", provider.userId);
 
         providerId: serviceDetail?.providerId,
         providerName: provider?.shopName,
+        // Dữ liệu cần cho Customer kiểm tra lịch đặt trước.
+        providerType: provider?.providerType,
+        providerUserId: provider?.userId,
 
         providerStatus: provider?.status,
         isOpen: provider?.isOpen,
@@ -686,10 +689,10 @@ console.log("PROVIDER USER ID:", provider.userId);
             ? providerCurrentOpen === false
             : provider?.isOpen === false;
 
-    const isProviderUnavailable =
-        isProviderSuspended ||
-        isProviderClosed ||
-        isCheckingProviderAvailability;
+    // Chỉ dùng để khóa điều hướng vào BookingPage.
+    // Không khóa đặt lịch chỉ vì ngoài giờ mở cửa.
+    const isProviderUnavailable = isProviderSuspended;
+
 
     const handleToggleFavorite = async () => {
         try {
@@ -771,29 +774,31 @@ console.log("PROVIDER USER ID:", provider.userId);
                                     {service.badge}
                                 </div>
                             </div>
+
                             {/* Hàng ảnh phụ */}
                             <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
-                                {(serviceDetail?.images || []).map((img) => (
-                                    <button
-                                        key={img.imageId}
-                                        onMouseEnter={() =>
-                                            setActiveImg(`http://localhost:8080${img.imageUrl}`)
-                                        }
-                                        onClick={() =>
-                                            setActiveImg(`http://localhost:8080${img.imageUrl}`)
-                                        }
-                                        className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${activeImg === `http://localhost:8080${img.imageUrl}`
-                                            ? "border-[#2F416D]"
-                                            : "border-transparent hover:border-[#587C8D]"
+                                {(serviceDetail?.images || []).map((img) => {
+                                    const imageUrl = resolveApiUrl(img.imageUrl);
+
+                                    return (
+                                        <button
+                                            key={img.imageId}
+                                            onMouseEnter={() => setActiveImg(imageUrl)}
+                                            onClick={() => setActiveImg(imageUrl)}
+                                            className={`w-16 h-16 rounded-md overflow-hidden border-2 shrink-0 transition-all ${
+                                                activeImg === imageUrl
+                                                    ? "border-[#2F416D]"
+                                                    : "border-transparent hover:border-[#587C8D]"
                                             }`}
-                                    >
-                                        <img
-                                            src={`http://localhost:8080${img.imageUrl}`}
-                                            alt=""
-                                            className="w-full h-full object-cover"
-                                        />
-                                    </button>
-                                ))}
+                                        >
+                                            <img
+                                                src={imageUrl}
+                                                alt=""
+                                                className="w-full h-full object-cover"
+                                            />
+                                        </button>
+                                    );
+                                })}
                             </div>
 
                         </div>
@@ -1033,13 +1038,21 @@ console.log("PROVIDER USER ID:", provider.userId);
                                                 alert("Không tìm thấy thông tin dịch vụ.");
                                                 return;
                                             }
-
                                             navigate(
                                                 `/user/booking/${serviceDetail.serviceId}`,
                                                 {
-                                                    state: bookingData,
+                                                    state: {
+                                                        ...bookingData,
+
+                                                        // Khi cửa hàng đóng, ưu tiên đặt lịch trước.
+                                                        // BookingPage vẫn phải kiểm tra lại điều kiện nhận đơn.
+                                                        initialBookingType: isProviderClosed
+                                                            ? "SCHEDULED"
+                                                            : "INSTANT",
+                                                    },
                                                 }
                                             );
+
                                         }}
                                         className={`
                                             flex-1 sm:flex-none

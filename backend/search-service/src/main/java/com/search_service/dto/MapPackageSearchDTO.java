@@ -19,4 +19,5 @@ public class MapPackageSearchDTO {
 
     private BigDecimal basePrice;
     private Long categoryId;
+    private Long bookingCount;
 }
