@@ -90,8 +90,17 @@ export default function ProviderSidebar() {
             </div>
 
             {/* MENU */}
-            <nav className="flex-1 overflow-y-auto px-3 py-4">
 
+            <nav
+                className="flex-1 overflow-y-auto px-3 py-4
+                    [&::-webkit-scrollbar]:w-[5px]
+                    [&::-webkit-scrollbar-track]:bg-transparent
+                    [&::-webkit-scrollbar-thumb]:rounded-full
+                    [&::-webkit-scrollbar-thumb]:bg-[#587C8D]
+                    hover:[&::-webkit-scrollbar-thumb]:bg-[#7899AA]
+                    [scrollbar-width:thin]
+                    [scrollbar-color:#587C8D_transparent]"
+            >
                 {/* TRANG CHỦ */}
                 <NavLink
                     to="/provider"

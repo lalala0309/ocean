@@ -1,7 +1,7 @@
-// src/pages/provider/MessagesIndividual.jsx
 
 import EmojiPicker, { EmojiStyle } from "emoji-picker-react";
 import {
+    AlertCircle,
     Copy,
     Download,
     Image,
@@ -13,7 +13,7 @@ import {
     Smile,
     TriangleAlert,
     Undo2,
-    X
+    X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -86,7 +86,8 @@ export default function MessagesIndividual() {
 
         client.onConnect = () => setWsConnected(true);
         client.onDisconnect = () => setWsConnected(false);
-        client.onStompError = (frame) => console.error("STOMP error:", frame);
+        client.onStompError = (frame) =>
+            console.error("STOMP error:", frame);
 
         client.activate();
         clientRef.current = client;
@@ -96,14 +97,13 @@ export default function MessagesIndividual() {
 
     useEffect(() => {
         const handleClickOutsideMenu = () => setMenuMessageId(null);
+
         document.addEventListener("click", handleClickOutsideMenu);
 
         return () => {
             document.removeEventListener("click", handleClickOutsideMenu);
         };
     }, []);
-
-
 
     useEffect(() => {
         if (!wsConnected || !clientRef.current || !user?.authId) return;
@@ -116,7 +116,9 @@ export default function MessagesIndividual() {
                 const event = JSON.parse(frame.body);
 
                 setRooms((prev) => {
-                    const exists = prev.some((room) => room.roomId === event.roomId);
+                    const exists = prev.some(
+                        (room) => room.roomId === event.roomId
+                    );
 
                     if (!exists) {
                         loadRooms({ keepSelected: true });
@@ -127,16 +129,16 @@ export default function MessagesIndividual() {
                         .map((room) =>
                             room.roomId === event.roomId
                                 ? {
-                                    ...room,
-                                    lastMessage: event.lastMessage,
-                                    lastMessageAt: event.lastMessageAt,
-                                    lastSenderId: event.senderId,
-                                    unreadCount:
-                                        selectedChat?.roomId === event.roomId ||
-                                            event.senderId === user.authId
-                                            ? 0
-                                            : (room.unreadCount || 0) + 1,
-                                }
+                                      ...room,
+                                      lastMessage: event.lastMessage,
+                                      lastMessageAt: event.lastMessageAt,
+                                      lastSenderId: event.senderId,
+                                      unreadCount:
+                                          selectedChat?.roomId === event.roomId ||
+                                          event.senderId === user.authId
+                                              ? 0
+                                              : (room.unreadCount || 0) + 1,
+                                  }
                                 : room
                         )
                         .sort(
@@ -150,7 +152,6 @@ export default function MessagesIndividual() {
 
         return () => roomListSubscriptionRef.current?.unsubscribe();
     }, [wsConnected, user?.authId, selectedChat?.roomId]);
-
 
     useEffect(() => {
         if (!wsConnected || !clientRef.current || !user?.authId) return;
@@ -196,6 +197,7 @@ export default function MessagesIndividual() {
                         const exists = prev.some(
                             (m) => m.messageId === event.message.messageId
                         );
+
                         if (exists) return prev;
                         return [...prev, event.message];
                     });
@@ -217,11 +219,14 @@ export default function MessagesIndividual() {
             `/topic/chat/rooms/${selectedChat.roomId}/typing`,
             (frame) => {
                 const event = JSON.parse(frame.body);
+
                 if (event.userId === user.authId) return;
 
                 if (event.typing) {
                     setTypingUser(event.displayName);
+
                     clearTimeout(incomingTypingTimeoutRef.current);
+
                     incomingTypingTimeoutRef.current = setTimeout(() => {
                         setTypingUser(null);
                     }, 2000);
@@ -235,7 +240,9 @@ export default function MessagesIndividual() {
             `/topic/chat/rooms/${selectedChat.roomId}/read`,
             (frame) => {
                 const event = JSON.parse(frame.body);
+
                 if (event.userId === user.authId) return;
+
                 setLastReadByOtherAt(event.readAt);
             }
         );
@@ -304,7 +311,6 @@ export default function MessagesIndividual() {
         setRooms(customerRooms);
 
         setSelectedChat((current) => {
-            // Nếu đang mở đoạn chat nào rồi thì giữ nguyên
             if (keepSelected && current) {
                 const stillExists = customerRooms.find(
                     (room) => room.roomId === current.roomId
@@ -313,13 +319,18 @@ export default function MessagesIndividual() {
                 return stillExists || current;
             }
 
-            // Nếu chưa mở đoạn chat nào thì không tự chọn nữa
             return null;
         });
     };
 
     const loadMessages = async (roomId) => {
-        const res = await getRoomMessagesPage(token, roomId, user.authId, null, 15);
+        const res = await getRoomMessagesPage(
+            token,
+            roomId,
+            user.authId,
+            null,
+            15
+        );
 
         setMessages(res.data?.messages || []);
         setHasMoreMessages(res.data?.hasMore || false);
@@ -353,7 +364,10 @@ export default function MessagesIndividual() {
             skipAutoScrollRef.current = true;
 
             setMessages((prev) => {
-                const existingIds = new Set(prev.map((m) => m.messageId));
+                const existingIds = new Set(
+                    prev.map((m) => m.messageId)
+                );
+
                 const uniqueOlder = olderMessages.filter(
                     (m) => !existingIds.has(m.messageId)
                 );
@@ -362,11 +376,14 @@ export default function MessagesIndividual() {
             });
 
             setHasMoreMessages(res.data?.hasMore || false);
-            setNextBeforeMessageId(res.data?.nextBeforeMessageId || null);
+            setNextBeforeMessageId(
+                res.data?.nextBeforeMessageId || null
+            );
 
             requestAnimationFrame(() => {
                 const newScrollHeight = container.scrollHeight;
-                container.scrollTop = newScrollHeight - previousScrollHeight;
+                container.scrollTop =
+                    newScrollHeight - previousScrollHeight;
             });
         } finally {
             setLoadingOlderMessages(false);
@@ -376,7 +393,9 @@ export default function MessagesIndividual() {
     const clearUnreadRoom = (roomId) => {
         setRooms((prev) =>
             prev.map((room) =>
-                room.roomId === roomId ? { ...room, unreadCount: 0 } : room
+                room.roomId === roomId
+                    ? { ...room, unreadCount: 0 }
+                    : room
             )
         );
     };
@@ -397,7 +416,11 @@ export default function MessagesIndividual() {
 
     const getRoomPreview = (room) => {
         const text = room.lastMessage || "Chưa có tin nhắn";
-        if (room.lastSenderId === user?.authId) return `Bạn: ${text}`;
+
+        if (room.lastSenderId === user?.authId) {
+            return `Bạn: ${text}`;
+        }
+
         return text;
     };
 
@@ -411,7 +434,11 @@ export default function MessagesIndividual() {
 
     const getDisplaySenderName = (msg) => {
         if (!msg) return "Người dùng";
-        if (msg.senderId === user?.authId) return user?.fullName || "Bạn";
+
+        if (msg.senderId === user?.authId) {
+            return user?.fullName || "Bạn";
+        }
+
         return msg.senderName || getRoomName(selectedChat);
     };
 
@@ -490,7 +517,8 @@ export default function MessagesIndividual() {
         const previousTime = new Date(previousMsg.createdAt);
 
         const isNewDay = !isSameDay(currentTime, previousTime);
-        const diffMinutes = (currentTime - previousTime) / 1000 / 60;
+        const diffMinutes =
+            (currentTime - previousTime) / 1000 / 60;
 
         return isNewDay || diffMinutes >= 15;
     };
@@ -502,7 +530,9 @@ export default function MessagesIndividual() {
         if (msg.senderId !== next.senderId) return true;
 
         const diff =
-            (new Date(next.createdAt) - new Date(msg.createdAt)) / 1000 / 60;
+            (new Date(next.createdAt) - new Date(msg.createdAt)) /
+            1000 /
+            60;
 
         if (diff >= 10) return true;
         if (!isSameDay(msg.createdAt, next.createdAt)) return true;
@@ -510,14 +540,17 @@ export default function MessagesIndividual() {
         return false;
     };
 
-
     const isSameMessageGroup = (a, b) => {
         if (!a || !b) return false;
         if (a.senderId !== b.senderId) return false;
         if (!isSameDay(a.createdAt, b.createdAt)) return false;
 
         const diffMinutes =
-            Math.abs(new Date(a.createdAt) - new Date(b.createdAt)) / 1000 / 60;
+            Math.abs(
+                new Date(a.createdAt) - new Date(b.createdAt)
+            ) /
+            1000 /
+            60;
 
         return diffMinutes < 10;
     };
@@ -532,6 +565,7 @@ export default function MessagesIndividual() {
         if (!samePrev && !sameNext) return "single";
         if (!samePrev && sameNext) return "first";
         if (samePrev && sameNext) return "middle";
+
         return "last";
     };
 
@@ -541,6 +575,7 @@ export default function MessagesIndividual() {
         const next = messages[index + 1];
 
         if (!next) return true;
+
         return !isSameMessageGroup(msg, next);
     };
 
@@ -557,8 +592,13 @@ export default function MessagesIndividual() {
 
         if (!matchSearch) return false;
 
-        if (subFilter === "unread") return room.unreadCount > 0;
-        if (subFilter === "read") return !room.unreadCount || room.unreadCount === 0;
+        if (subFilter === "unread") {
+            return room.unreadCount > 0;
+        }
+
+        if (subFilter === "read") {
+            return !room.unreadCount || room.unreadCount === 0;
+        }
 
         return true;
     });
@@ -566,9 +606,13 @@ export default function MessagesIndividual() {
     const handleSelectChat = (room) => {
         setSelectedChat(room);
         clearUnreadRoom(room.roomId);
+
         markRoomAsRead(token, room.roomId, user.authId).then(() => {
-            window.dispatchEvent(new CustomEvent("ocean-chat-read"));
+            window.dispatchEvent(
+                new CustomEvent("ocean-chat-read")
+            );
         });
+
         setShowMessageSearch(false);
         setMessageSearchKeyword("");
         setMessageSearchResults([]);
@@ -594,6 +638,7 @@ export default function MessagesIndividual() {
 
     const handleCopyMessage = async (msg) => {
         if (!msg?.content || isMessageRevoked(msg)) return;
+
         await navigator.clipboard.writeText(msg.content);
         setMenuMessageId(null);
     };
@@ -613,7 +658,8 @@ export default function MessagesIndividual() {
 
             const link = document.createElement("a");
             link.href = blobUrl;
-            link.download = attachment.fileName || "chat-image.jpg";
+            link.download =
+                attachment.fileName || "chat-image.jpg";
 
             document.body.appendChild(link);
             link.click();
@@ -628,18 +674,23 @@ export default function MessagesIndividual() {
 
     const handleRevokeMessage = async (msg) => {
         try {
-            const res = await revokeMessage(token, msg.messageId, user.authId);
+            const res = await revokeMessage(
+                token,
+                msg.messageId,
+                user.authId
+            );
+
             const revokedMessage = res.data;
 
             setMessages((prev) =>
                 prev.map((m) =>
                     m.messageId === msg.messageId
                         ? {
-                            ...m,
-                            ...revokedMessage,
-                            isDeleted: true,
-                            content: null,
-                        }
+                              ...m,
+                              ...revokedMessage,
+                              isDeleted: true,
+                              content: null,
+                          }
                         : m
                 )
             );
@@ -656,7 +707,9 @@ export default function MessagesIndividual() {
         const el = messageRefs.current[messageId];
 
         if (!el) {
-            alert("Tin nhắn này chưa có trong danh sách đang tải.");
+            alert(
+                "Tin nhắn này chưa có trong danh sách đang tải."
+            );
             return;
         }
 
@@ -682,7 +735,11 @@ export default function MessagesIndividual() {
         let currentHasMore = hasMoreMessages;
         let safetyCount = 0;
 
-        while (currentHasMore && currentBeforeId && safetyCount < 10) {
+        while (
+            currentHasMore &&
+            currentBeforeId &&
+            safetyCount < 10
+        ) {
             const res = await getRoomMessagesPage(
                 token,
                 selectedChat.roomId,
@@ -696,7 +753,10 @@ export default function MessagesIndividual() {
             skipAutoScrollRef.current = true;
 
             setMessages((prev) => {
-                const existingIds = new Set(prev.map((m) => m.messageId));
+                const existingIds = new Set(
+                    prev.map((m) => m.messageId)
+                );
+
                 const uniqueOlder = olderMessages.filter(
                     (m) => !existingIds.has(m.messageId)
                 );
@@ -705,15 +765,25 @@ export default function MessagesIndividual() {
             });
 
             currentHasMore = res.data?.hasMore || false;
-            currentBeforeId = res.data?.nextBeforeMessageId || null;
+            currentBeforeId =
+                res.data?.nextBeforeMessageId || null;
 
             setHasMoreMessages(currentHasMore);
             setNextBeforeMessageId(currentBeforeId);
 
-            await new Promise((resolve) => setTimeout(resolve, 80));
+            await new Promise((resolve) =>
+                setTimeout(resolve, 80)
+            );
 
-            if (olderMessages.some((m) => m.messageId === messageId)) {
-                setTimeout(() => scrollToMessage(messageId), 100);
+            if (
+                olderMessages.some(
+                    (m) => m.messageId === messageId
+                )
+            ) {
+                setTimeout(
+                    () => scrollToMessage(messageId),
+                    100
+                );
                 return;
             }
 
@@ -724,7 +794,10 @@ export default function MessagesIndividual() {
     };
 
     const handleSearchMessages = async () => {
-        if (!selectedChat?.roomId || !messageSearchKeyword.trim()) {
+        if (
+            !selectedChat?.roomId ||
+            !messageSearchKeyword.trim()
+        ) {
             setMessageSearchResults([]);
             return;
         }
@@ -771,9 +844,12 @@ export default function MessagesIndividual() {
 
                 setMessages((prev) => {
                     const exists = prev.some(
-                        (m) => m.messageId === imageMessage.messageId
+                        (m) =>
+                            m.messageId === imageMessage.messageId
                     );
+
                     if (exists) return prev;
+
                     return [...prev, imageMessage];
                 });
 
@@ -783,7 +859,9 @@ export default function MessagesIndividual() {
 
             if (hasText) {
                 if (!clientRef.current?.connected) {
-                    alert("WebSocket chưa kết nối, vui lòng thử lại.");
+                    alert(
+                        "WebSocket chưa kết nối, vui lòng thử lại."
+                    );
                     return;
                 }
 
@@ -794,14 +872,14 @@ export default function MessagesIndividual() {
                         senderId: user.authId,
                         messageType: "TEXT",
                         content: messageInput.trim(),
-                        replyToMessageId: replyingTo?.messageId || null,
+                        replyToMessageId:
+                            replyingTo?.messageId || null,
                     }),
                 });
 
                 setMessageInput("");
                 setShowEmoji(false);
                 setReplyingTo(null);
-
             }
 
             isTypingRef.current = false;
@@ -809,9 +887,11 @@ export default function MessagesIndividual() {
             sendTypingStatus(false);
         } catch (error) {
             console.error(error);
+
             setModerationNotice({
                 type: "BLOCKED",
-                message: "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
+                message:
+                    "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
             });
 
             setTimeout(() => {
@@ -821,44 +901,50 @@ export default function MessagesIndividual() {
     };
 
     return (
-        <div className="h-[calc(100vh-120px)] flex bg-white shadow-sm border border-sky/30 overflow-hidden">
-            <div className="w-85 md:w-96 flex flex-col border-r border-sky/40 bg-white shrink-0">
+        <div className="flex h-[calc(100dvh-170px)] min-h-[480px] w-full min-w-0 overflow-hidden rounded-[14px] border border-[#DDE5EC] bg-white shadow-sm">
+            {/* DANH SÁCH CUỘC TRÒ CHUYỆN */}
+            <div className="flex w-[290px] shrink-0 flex-col border-r border-[#DDE5EC] bg-white xl:w-[310px]">
+                <div className="border-b border-[#DDE5EC] px-3 py-2.5">
+                    <div className="relative">
+                        <Search
+                            size={14}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#587C8D]"
+                        />
 
-
-                <div className="px-4 py-3 border-b border-sky/20 bg-white">
-                    <div className="relative flex items-center">
-                        <Search className="absolute left-3 text-teal/60" size={16} />
                         <input
                             type="text"
                             placeholder="Tìm kiếm khách hàng..."
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2.5 bg-beige/40 border border-transparent rounded-full text-sm focus:outline-none focus:bg-white focus:border-sky transition-all text-navy placeholder:text-teal/50"
+                            onChange={(e) =>
+                                setSearchQuery(e.target.value)
+                            }
+                            className="h-8 w-full rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/50 pl-9 pr-3 text-[11px] text-[#2F416D] outline-none transition focus:border-[#587C8D] focus:bg-white"
                         />
                     </div>
                 </div>
 
-                <div className="px-4 py-2 border-b border-sky/20 flex gap-4 text-xs font-semibold text-teal/80 bg-beige/20">
+                <div className="flex gap-5 border-b border-[#DDE5EC] px-4 pt-2">
                     {["all", "unread", "read"].map((filter) => (
                         <button
                             key={filter}
                             onClick={() => setSubFilter(filter)}
-                            className={`pb-1.5 border-b-2 transition-all cursor-pointer ${subFilter === filter
-                                ? "border-navy text-navy font-bold"
-                                : "border-transparent hover:text-navy"
-                                }`}
+                            className={`border-b-2 pb-2 text-[11px] font-medium transition ${
+                                subFilter === filter
+                                    ? "border-[#2F416D] text-[#2F416D]"
+                                    : "border-transparent text-[#587C8D] hover:text-[#2F416D]"
+                            }`}
                         >
                             {filter === "all"
                                 ? "Tất cả"
                                 : filter === "unread"
-                                    ? "Chưa đọc"
-                                    : "Đã đọc"}
+                                ? "Chưa đọc"
+                                : "Đã đọc"}
                         </button>
                     ))}
                 </div>
 
-                <div className="flex-1 overflow-y-auto divide-y divide-sky/10">
-                    <div className="px-4 pt-4 pb-1 text-[11px] font-bold text-teal/80 uppercase">
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                    <div className="px-4 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[#587C8D]">
                         Tin nhắn khách hàng
                     </div>
 
@@ -866,93 +952,125 @@ export default function MessagesIndividual() {
                         filteredChats.map((chat) => (
                             <div
                                 key={chat.roomId}
-                                onClick={() => handleSelectChat(chat)}
-                                className={`p-4 flex items-center gap-3 cursor-pointer transition-all ${selectedChat?.roomId === chat.roomId
-                                    ? "bg-sky/20 text-navy"
-                                    : "hover:bg-beige/30"
-                                    }`}
+                                onClick={() =>
+                                    handleSelectChat(chat)
+                                }
+                                className={`flex cursor-pointer items-center gap-2.5 border-b border-[#DDE5EC]/60 px-3 py-2.5 transition-colors ${
+                                    selectedChat?.roomId ===
+                                    chat.roomId
+                                        ? "bg-[#CBD9E6]/40"
+                                        : "hover:bg-[#F5EFEB]/60"
+                                }`}
                             >
-                                {getImageUrl(chat.targetAvatarUrl || chat.avatarUrl) ? (
+                                {getImageUrl(
+                                    chat.targetAvatarUrl ||
+                                        chat.avatarUrl
+                                ) ? (
                                     <img
-                                        src={getImageUrl(chat.targetAvatarUrl || chat.avatarUrl)}
+                                        src={getImageUrl(
+                                            chat.targetAvatarUrl ||
+                                                chat.avatarUrl
+                                        )}
                                         alt={getRoomName(chat)}
-                                        className="w-10 h-10 rounded-full object-cover border border-sky shrink-0"
+                                        className="h-8 w-8 shrink-0 rounded-full border border-[#DDE5EC] object-cover"
                                     />
                                 ) : (
-                                    <div className="w-10 h-10 rounded-full bg-sky text-navy font-bold text-sm flex items-center justify-center uppercase shrink-0">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#CBD9E6] text-[11px] font-semibold text-[#2F416D]">
                                         {getRoomName(chat).charAt(0)}
                                     </div>
                                 )}
 
-                                <div className="flex-1 min-w-0">
-                                    <div className="flex justify-between items-baseline">
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex items-center justify-between gap-2">
                                         <h4
-                                            className={`text-sm truncate ${chat.unreadCount > 0
-                                                ? "font-bold text-navy"
-                                                : "font-medium text-navy/80"
-                                                }`}
+                                            className={`truncate text-[11px] ${
+                                                chat.unreadCount > 0
+                                                    ? "font-semibold text-[#2F416D]"
+                                                    : "font-medium text-[#2F416D]"
+                                            }`}
                                         >
                                             {getRoomName(chat)}
                                         </h4>
-                                        <span className="text-xs text-teal/60">
-                                            {formatRoomTime(chat.lastMessageAt)}
+
+                                        <span className="shrink-0 text-[9px] text-[#587C8D]">
+                                            {formatRoomTime(
+                                                chat.lastMessageAt
+                                            )}
                                         </span>
                                     </div>
 
-                                    <p
-                                        className={`text-xs truncate mt-1 ${chat.unreadCount > 0
-                                            ? "text-navy font-semibold"
-                                            : "text-teal/80"
+                                    <div className="mt-1 flex items-center gap-2">
+                                        <p
+                                            className={`min-w-0 flex-1 truncate text-[10px] ${
+                                                chat.unreadCount > 0
+                                                    ? "font-semibold text-[#2F416D]"
+                                                    : "text-[#587C8D]"
                                             }`}
-                                    >
-                                        {getRoomPreview(chat)}
-                                    </p>
-                                </div>
+                                        >
+                                            {getRoomPreview(chat)}
+                                        </p>
 
-                                {chat.unreadCount > 0 && (
-                                    <div className="w-2.5 h-2.5 bg-red-500 rounded-full shrink-0 shadow-sm" />
-                                )}
+                                        {chat.unreadCount > 0 && (
+                                            <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" />
+                                        )}
+                                    </div>
+                                </div>
                             </div>
                         ))
                     ) : (
-                        <div className="p-8 text-center text-sm text-teal/50 flex flex-col items-center gap-2">
-                            <MessageSquare className="w-8 h-8 text-sky" />
-                            Chưa có cuộc trò chuyện với khách hàng.
+                        <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
+                            <MessageSquare
+                                size={24}
+                                className="text-[#CBD9E6]"
+                            />
+
+                            <p className="text-[11px] text-[#587C8D]">
+                                Chưa có cuộc trò chuyện với khách hàng.
+                            </p>
                         </div>
                     )}
                 </div>
             </div>
 
-            <div className="flex-1 min-h-0 flex flex-col bg-beige/10">
+            {/* KHU VỰC NHẮN TIN */}
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F5EFEB]/20">
                 {selectedChat ? (
                     <>
-                        <div className="p-4 border-b border-sky/30 bg-white flex items-center justify-between shadow-xs">
-                            <div className="flex items-center gap-3">
-                                {getImageUrl(selectedChat.targetAvatarUrl || selectedChat.avatarUrl) ? (
+                        {/* HEADER CUỘC TRÒ CHUYỆN */}
+                        <div className="flex h-[54px] shrink-0 items-center justify-between border-b border-[#DDE5EC] bg-white px-4">
+                            <div className="flex min-w-0 items-center gap-2.5">
+                                {getImageUrl(
+                                    selectedChat.targetAvatarUrl ||
+                                        selectedChat.avatarUrl
+                                ) ? (
                                     <img
                                         src={getImageUrl(
-                                            selectedChat.targetAvatarUrl || selectedChat.avatarUrl
+                                            selectedChat.targetAvatarUrl ||
+                                                selectedChat.avatarUrl
                                         )}
                                         alt={getRoomName(selectedChat)}
-                                        className="w-10 h-10 rounded-full object-cover border-2 border-sky shadow-sm"
+                                        className="h-8 w-8 shrink-0 rounded-full border border-[#DDE5EC] object-cover"
                                     />
                                 ) : (
-                                    <div className="w-10 h-10 rounded-full bg-navy text-white flex items-center justify-center font-bold shadow-inner">
+                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2F416D] text-[11px] font-semibold text-white">
                                         {getRoomName(selectedChat).charAt(0)}
                                     </div>
                                 )}
 
-                                <div>
-                                    <h3 className="text-sm md:text-base font-bold text-navy">
+                                <div className="min-w-0">
+                                    <h3 className="truncate text-[12px] font-semibold text-[#2F416D]">
                                         {getRoomName(selectedChat)}
                                     </h3>
-                                    <div className="flex items-center text-xs text-teal font-medium gap-1">
-                                        <span>{getRoomTypeLabel(selectedChat)}</span>
-                                    </div>
+
+                                    <p className="mt-0.5 text-[10px] text-[#587C8D]">
+                                        {getRoomTypeLabel(selectedChat)}
+                                    </p>
                                 </div>
                             </div>
 
                             <button
+                                type="button"
+                                title="Tìm trong cuộc trò chuyện"
                                 onClick={() => {
                                     setShowMessageSearch((prev) => {
                                         const next = !prev;
@@ -966,145 +1084,197 @@ export default function MessagesIndividual() {
                                         return next;
                                     });
                                 }}
-                                className="p-2 text-teal hover:bg-beige rounded-full transition-colors"
-                                title="Tìm trong cuộc trò chuyện"
+                                className="rounded-lg p-2 text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D]"
                             >
-                                <Search size={20} />
+                                <Search size={15} />
                             </button>
                         </div>
 
+                        {/* TÌM KIẾM TIN NHẮN */}
                         {showMessageSearch && (
-                            <div className="border-b border-sky bg-white p-3 space-y-3">
+                            <div className="shrink-0 space-y-2 border-b border-[#DDE5EC] bg-white p-3">
                                 <div className="flex items-center gap-2">
-                                    <div className="relative flex-1">
+                                    <div className="relative min-w-0 flex-1">
                                         <Search
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
-                                            size={16}
+                                            size={14}
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#587C8D]"
                                         />
+
                                         <input
                                             type="text"
                                             value={messageSearchKeyword}
                                             onChange={(e) =>
-                                                setMessageSearchKeyword(e.target.value)
+                                                setMessageSearchKeyword(
+                                                    e.target.value
+                                                )
                                             }
                                             onKeyDown={(e) => {
-                                                if (e.key === "Enter") handleSearchMessages();
+                                                if (e.key === "Enter") {
+                                                    handleSearchMessages();
+                                                }
                                             }}
-                                            placeholder="Tìm tin nhắn trong cuộc trò chuyện..."
-                                            className="w-full pl-9 pr-3 py-2 bg-beige/40 border border-sky rounded-xl text-sm focus:outline-none focus:border-teal text-navy"
+                                            placeholder="Tìm tin nhắn..."
+                                            className="h-8 w-full rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/40 pl-9 pr-3 text-[11px] text-[#2F416D] outline-none focus:border-[#587C8D]"
                                         />
                                     </div>
 
                                     <button
+                                        type="button"
                                         onClick={handleSearchMessages}
-                                        className="px-3 py-2 bg-teal text-white rounded-xl text-sm hover:bg-navy"
+                                        className="h-8 rounded-lg bg-[#2F416D] px-3 text-[10px] font-medium text-white hover:bg-[#587C8D]"
                                     >
                                         Tìm
                                     </button>
 
                                     <button
+                                        type="button"
                                         onClick={() => {
                                             setShowMessageSearch(false);
                                             setMessageSearchKeyword("");
                                             setMessageSearchResults([]);
                                             setHasSearchedMessages(false);
                                         }}
-                                        className="p-2 text-teal hover:text-red-500"
+                                        className="rounded-lg p-1.5 text-[#587C8D] hover:bg-[#F5EFEB]"
                                     >
-                                        <X size={18} />
+                                        <X size={14} />
                                     </button>
                                 </div>
 
                                 {searchingMessages ? (
-                                    <div className="text-xs text-teal">Đang tìm...</div>
-                                ) : hasSearchedMessages && messageSearchResults.length === 0 ? (
-                                    <div className="text-xs text-slate-500">
+                                    <p className="text-[10px] text-[#587C8D]">
+                                        Đang tìm...
+                                    </p>
+                                ) : hasSearchedMessages &&
+                                  messageSearchResults.length === 0 ? (
+                                    <p className="text-[10px] text-slate-500">
                                         Không có kết quả phù hợp.
-                                    </div>
+                                    </p>
                                 ) : (
                                     messageSearchResults.length > 0 && (
-                                        <div className="max-h-52 overflow-y-auto space-y-1">
-                                            {messageSearchResults.map((msg) => (
-                                                <button
-                                                    key={msg.messageId}
-                                                    onClick={() => {
-                                                        scrollToSearchResult(msg.messageId);
-                                                        setMessageSearchKeyword("");
-                                                        setMessageSearchResults([]);
-                                                        setShowMessageSearch(false);
-                                                    }}
-                                                    className="w-full text-left p-2 rounded-xl hover:bg-beige/50 transition"
-                                                >
-                                                    <div className="flex items-center justify-between gap-2">
-                                                        <span className="text-xs font-bold text-teal truncate">
-                                                            {msg.senderName || "Người dùng"}
-                                                        </span>
-                                                        <span className="text-[10px] text-slate-500 shrink-0">
-                                                            {formatTimeSection(msg.createdAt)}
-                                                        </span>
-                                                    </div>
+                                        <div className="max-h-48 space-y-1 overflow-y-auto">
+                                            {messageSearchResults.map(
+                                                (msg) => (
+                                                    <button
+                                                        key={msg.messageId}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            scrollToSearchResult(
+                                                                msg.messageId
+                                                            );
+                                                            setMessageSearchKeyword(
+                                                                ""
+                                                            );
+                                                            setMessageSearchResults(
+                                                                []
+                                                            );
+                                                            setShowMessageSearch(
+                                                                false
+                                                            );
+                                                        }}
+                                                        className="w-full rounded-lg p-2 text-left transition hover:bg-[#F5EFEB]"
+                                                    >
+                                                        <div className="flex items-center justify-between gap-2">
+                                                            <span className="truncate text-[10px] font-semibold text-[#2F416D]">
+                                                                {msg.senderName ||
+                                                                    "Người dùng"}
+                                                            </span>
 
-                                                    <div className="text-sm text-navy truncate">
-                                                        {msg.messageType === "IMAGE"
-                                                            ? "Hình ảnh"
-                                                            : msg.content}
-                                                    </div>
-                                                </button>
-                                            ))}
+                                                            <span className="shrink-0 text-[9px] text-[#587C8D]">
+                                                                {formatTimeSection(
+                                                                    msg.createdAt
+                                                                )}
+                                                            </span>
+                                                        </div>
+
+                                                        <p className="mt-1 truncate text-[11px] text-[#587C8D]">
+                                                            {msg.messageType ===
+                                                            "IMAGE"
+                                                                ? "Hình ảnh"
+                                                                : msg.content}
+                                                        </p>
+                                                    </button>
+                                                )
+                                            )}
                                         </div>
                                     )
                                 )}
                             </div>
                         )}
 
+                        {/* DANH SÁCH TIN NHẮN */}
                         <div
                             ref={messageListRef}
                             onScroll={(e) => {
                                 const el = e.currentTarget;
 
                                 const distanceFromBottom =
-                                    el.scrollHeight - el.scrollTop - el.clientHeight;
+                                    el.scrollHeight -
+                                    el.scrollTop -
+                                    el.clientHeight;
 
-                                isNearBottomRef.current = distanceFromBottom < 120;
+                                isNearBottomRef.current =
+                                    distanceFromBottom < 120;
 
                                 if (el.scrollTop <= 80) {
                                     loadOlderMessages();
                                 }
                             }}
-                            className="flex-1 min-h-0 p-4 overflow-y-auto flex flex-col gap-1"
+                            className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3"
                         >
                             {loadingOlderMessages && (
                                 <div className="space-y-2 py-2">
                                     <div className="flex justify-start">
-                                        <div className="w-44 h-9 bg-slate-200 rounded-2xl animate-pulse" />
+                                        <div className="h-8 w-40 animate-pulse rounded-xl bg-slate-200" />
                                     </div>
 
                                     <div className="flex justify-end">
-                                        <div className="w-56 h-10 bg-slate-200 rounded-2xl animate-pulse" />
+                                        <div className="h-9 w-48 animate-pulse rounded-xl bg-slate-200" />
                                     </div>
                                 </div>
                             )}
 
                             {messages.length > 0 ? (
                                 messages.map((msg, index) => {
-                                    const previousMsg = messages[index - 1];
-                                    const showTimeSection = shouldShowTimeSection(
-                                        msg,
-                                        previousMsg
-                                    );
-                                    const showInlineTime = shouldShowInlineTime(msg, index);
-                                    const isMine = msg.senderId === user?.authId;
-                                    const isRevoked = isMessageRevoked(msg);
-                                    const groupPosition = getMessageGroupPosition(msg, index);
-                                    const showAvatar = shouldShowAvatar(msg, index);
-                                    const senderAvatar = msg.senderAvatar || selectedChat.targetAvatarUrl;
-                                    const isLastMessage = index === messages.length - 1;
+                                    const previousMsg =
+                                        messages[index - 1];
+
+                                    const showTimeSection =
+                                        shouldShowTimeSection(
+                                            msg,
+                                            previousMsg
+                                        );
+
+                                    const showInlineTime =
+                                        shouldShowInlineTime(msg, index);
+
+                                    const isMine =
+                                        msg.senderId === user?.authId;
+
+                                    const isRevoked =
+                                        isMessageRevoked(msg);
+
+                                    const groupPosition =
+                                        getMessageGroupPosition(
+                                            msg,
+                                            index
+                                        );
+
+                                    const showAvatar =
+                                        shouldShowAvatar(msg, index);
+
+                                    const senderAvatar =
+                                        msg.senderAvatar ||
+                                        selectedChat.targetAvatarUrl;
+
+                                    const isLastMessage =
+                                        index === messages.length - 1;
+
                                     const showSeen =
                                         isMine &&
                                         isLastMessage &&
                                         lastReadByOtherAt &&
                                         new Date(lastReadByOtherAt) >=
-                                        new Date(msg.createdAt) &&
+                                            new Date(msg.createdAt) &&
                                         !isRevoked;
 
                                     return (
@@ -1112,75 +1282,128 @@ export default function MessagesIndividual() {
                                             key={msg.messageId}
                                             ref={(el) => {
                                                 if (el) {
-                                                    messageRefs.current[msg.messageId] = el;
+                                                    messageRefs.current[
+                                                        msg.messageId
+                                                    ] = el;
                                                 }
                                             }}
                                             className="w-full"
                                         >
                                             {showTimeSection && (
-                                                <div className="flex justify-center my-2">
-                                                    <span className="px-3 py-1 rounded-full bg-slate-200 text-slate-600 text-[11px] font-medium">
-                                                        {formatTimeSection(msg.createdAt)}
+                                                <div className="my-2.5 flex justify-center">
+                                                    <span className="rounded-full bg-[#CBD9E6]/50 px-2.5 py-1 text-[9px] font-medium text-[#587C8D]">
+                                                        {formatTimeSection(
+                                                            msg.createdAt
+                                                        )}
                                                     </span>
                                                 </div>
                                             )}
 
                                             <div
-                                                className={`group flex gap-2 max-w-[75%] ${isMine ? "ml-auto justify-end" : ""
-                                                    }`}
+                                                className={`group flex max-w-[80%] gap-1.5 ${
+                                                    isMine
+                                                        ? "ml-auto justify-end"
+                                                        : ""
+                                                }`}
                                             >
-                                                {!isMine && (
-                                                    showAvatar ? (
-                                                        getImageUrl(senderAvatar) ? (
+                                                {!isMine &&
+                                                    (showAvatar ? (
+                                                        getImageUrl(
+                                                            senderAvatar
+                                                        ) ? (
                                                             <img
-                                                                src={getImageUrl(senderAvatar)}
-                                                                alt={msg.senderName}
-                                                                className="w-8 h-8 rounded-full object-cover border border-sky shrink-0 self-end"
+                                                                src={getImageUrl(
+                                                                    senderAvatar
+                                                                )}
+                                                                alt={
+                                                                    msg.senderName
+                                                                }
+                                                                className="h-7 w-7 shrink-0 self-end rounded-full border border-[#DDE5EC] object-cover"
                                                             />
                                                         ) : (
-                                                            <div className="w-8 h-8 rounded-full bg-sky text-navy flex items-center justify-center text-xs font-bold shrink-0 self-end">
-                                                                {(msg.senderName || getRoomName(selectedChat)).charAt(0)}
+                                                            <div className="flex h-7 w-7 shrink-0 self-end items-center justify-center rounded-full bg-[#CBD9E6] text-[10px] font-semibold text-[#2F416D]">
+                                                                {(
+                                                                    msg.senderName ||
+                                                                    getRoomName(
+                                                                        selectedChat
+                                                                    )
+                                                                ).charAt(0)}
                                                             </div>
                                                         )
                                                     ) : (
-                                                        <div className="w-8 h-8 shrink-0" />
-                                                    )
-                                                )}
+                                                        <div className="h-7 w-7 shrink-0" />
+                                                    ))}
+
                                                 {isMine && !isRevoked && (
                                                     <MessageMenu
                                                         msg={msg}
                                                         isMine={isMine}
-                                                        menuMessageId={menuMessageId}
-                                                        setMenuMessageId={setMenuMessageId}
-                                                        handleCopyMessage={handleCopyMessage}
-                                                        handleDownloadImage={handleDownloadImage}
-                                                        handleRevokeMessage={handleRevokeMessage}
-                                                        setReplyingTo={setReplyingTo}
+                                                        menuMessageId={
+                                                            menuMessageId
+                                                        }
+                                                        setMenuMessageId={
+                                                            setMenuMessageId
+                                                        }
+                                                        handleCopyMessage={
+                                                            handleCopyMessage
+                                                        }
+                                                        handleDownloadImage={
+                                                            handleDownloadImage
+                                                        }
+                                                        handleRevokeMessage={
+                                                            handleRevokeMessage
+                                                        }
+                                                        setReplyingTo={
+                                                            setReplyingTo
+                                                        }
                                                     />
                                                 )}
+
                                                 <MessageBubble
                                                     msg={msg}
                                                     isMine={isMine}
                                                     isRevoked={isRevoked}
-                                                    highlightMessageId={highlightMessageId}
-                                                    showInlineTime={showInlineTime}
+                                                    highlightMessageId={
+                                                        highlightMessageId
+                                                    }
+                                                    showInlineTime={
+                                                        showInlineTime
+                                                    }
                                                     showSeen={showSeen}
-                                                    formatMessageTime={formatMessageTime}
+                                                    formatMessageTime={
+                                                        formatMessageTime
+                                                    }
                                                     getImageUrl={getImageUrl}
-                                                    scrollToSearchResult={scrollToSearchResult}
-                                                    groupPosition={groupPosition}
+                                                    scrollToSearchResult={
+                                                        scrollToSearchResult
+                                                    }
+                                                    groupPosition={
+                                                        groupPosition
+                                                    }
                                                 />
 
                                                 {!isMine && !isRevoked && (
                                                     <MessageMenu
                                                         msg={msg}
                                                         isMine={isMine}
-                                                        menuMessageId={menuMessageId}
-                                                        setMenuMessageId={setMenuMessageId}
-                                                        handleCopyMessage={handleCopyMessage}
-                                                        handleDownloadImage={handleDownloadImage}
-                                                        handleRevokeMessage={handleRevokeMessage}
-                                                        setReplyingTo={setReplyingTo}
+                                                        menuMessageId={
+                                                            menuMessageId
+                                                        }
+                                                        setMenuMessageId={
+                                                            setMenuMessageId
+                                                        }
+                                                        handleCopyMessage={
+                                                            handleCopyMessage
+                                                        }
+                                                        handleDownloadImage={
+                                                            handleDownloadImage
+                                                        }
+                                                        handleRevokeMessage={
+                                                            handleRevokeMessage
+                                                        }
+                                                        setReplyingTo={
+                                                            setReplyingTo
+                                                        }
                                                     />
                                                 )}
                                             </div>
@@ -1188,7 +1411,7 @@ export default function MessagesIndividual() {
                                     );
                                 })
                             ) : (
-                                <div className="flex-1 flex items-center justify-center text-sm text-teal/50">
+                                <div className="flex flex-1 items-center justify-center text-[11px] text-[#587C8D]">
                                     Chưa có tin nhắn trong đoạn chat này.
                                 </div>
                             )}
@@ -1196,106 +1419,133 @@ export default function MessagesIndividual() {
                             <div ref={bottomRef} />
                         </div>
 
+                        {/* TRẠNG THÁI ĐANG NHẬP */}
                         {typingUser && (
-                            <div className="px-4 py-1 text-xs text-slate-500 italic animate-pulse">
+                            <div className="shrink-0 px-3 py-1 text-[10px] italic text-[#587C8D]">
                                 {typingUser} đang nhập...
                             </div>
                         )}
 
+                        {/* TRẢ LỜI TIN NHẮN */}
                         {replyingTo && (
-                            <div className="px-4 pt-3 bg-white border-t border-sky">
-                                <div className="rounded-xl border border-sky bg-beige/30 px-3 py-2 flex items-start justify-between gap-3">
+                            <div className="shrink-0 border-t border-[#DDE5EC] bg-white px-3 pt-2">
+                                <div className="flex items-start justify-between gap-3 rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/50 px-2.5 py-1.5">
                                     <div className="min-w-0">
-                                        <div className="text-xs font-bold text-teal">
-                                            Đang trả lời {getDisplaySenderName(replyingTo)}
-                                        </div>
-                                        <div className="text-sm text-navy/70 truncate">
+                                        <p className="text-[10px] font-semibold text-[#2F416D]">
+                                            Đang trả lời{" "}
+                                            {getDisplaySenderName(replyingTo)}
+                                        </p>
+
+                                        <p className="mt-0.5 truncate text-[10px] text-[#587C8D]">
                                             {isMessageRevoked(replyingTo)
                                                 ? "Tin nhắn đã được thu hồi"
-                                                : replyingTo.messageType === "IMAGE"
-                                                    ? "Hình ảnh"
-                                                    : replyingTo.content || "Tin nhắn"}
-                                        </div>
+                                                : replyingTo.messageType ===
+                                                  "IMAGE"
+                                                ? "Hình ảnh"
+                                                : replyingTo.content ||
+                                                  "Tin nhắn"}
+                                        </p>
                                     </div>
 
                                     <button
-                                        onClick={() => setReplyingTo(null)}
-                                        className="text-teal hover:text-red-500"
+                                        type="button"
+                                        onClick={() =>
+                                            setReplyingTo(null)
+                                        }
+                                        className="text-[#587C8D] hover:text-red-500"
                                     >
-                                        <X size={16} />
+                                        <X size={14} />
                                     </button>
                                 </div>
                             </div>
                         )}
 
+                        {/* XEM TRƯỚC ẢNH */}
                         {selectedImages.length > 0 && (
-                            <div className="px-4 py-2 bg-white border-t border-sky flex gap-2 overflow-x-auto">
+                            <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-[#DDE5EC] bg-white px-3 py-2">
                                 {selectedImages.map((file, index) => (
-                                    <div key={index} className="relative shrink-0">
+                                    <div
+                                        key={index}
+                                        className="relative shrink-0"
+                                    >
                                         <img
                                             src={URL.createObjectURL(file)}
                                             alt="preview"
-                                            className="w-16 h-16 rounded-xl object-cover border border-sky"
+                                            className="h-12 w-12 rounded-lg border border-[#DDE5EC] object-cover"
                                         />
+
                                         <button
+                                            type="button"
                                             onClick={() =>
                                                 setSelectedImages((prev) =>
-                                                    prev.filter((_, i) => i !== index)
+                                                    prev.filter(
+                                                        (_, i) => i !== index
+                                                    )
                                                 )
                                             }
-                                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-navy text-white flex items-center justify-center"
+                                            className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#2F416D] text-white"
                                         >
-                                            <X size={12} />
+                                            <X size={11} />
                                         </button>
                                     </div>
                                 ))}
                             </div>
                         )}
 
+                        {/* THÔNG BÁO KIỂM DUYỆT */}
                         {moderationNotice && (
                             <div
-                                className={`mx-4 mb-2 px-4 py-2 rounded-xl text-xs font-semibold border ${moderationNotice.type === "BLOCKED"
-                                    ? "bg-red-50 text-red-600 border-red-200"
-                                    : "bg-amber-50 text-amber-700 border-amber-200"
-                                    }`}
+                                className={`mx-3 mb-2 rounded-lg border px-3 py-2 text-[10px] font-medium ${
+                                    moderationNotice.type === "BLOCKED"
+                                        ? "border-red-200 bg-red-50 text-red-600"
+                                        : "border-amber-200 bg-amber-50 text-amber-700"
+                                }`}
                             >
                                 {moderationNotice.message}
                             </div>
                         )}
 
-                        <div className="p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
+                        {/* THANH NHẬP TIN NHẮN */}
+                        <div className="flex shrink-0 items-center gap-2 border-t border-[#DDE5EC] bg-white px-3 py-2">
                             <label
                                 htmlFor="message-image-upload"
-                                className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"
+                                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D]"
                             >
-                                <Image size={20} />
+                                <Image size={15} />
                             </label>
 
-
-                            <div ref={pickerRef} className="relative">
+                            <div
+                                ref={pickerRef}
+                                className="relative"
+                            >
                                 <button
                                     type="button"
                                     disabled={!selectedChat}
-                                    onClick={() => setShowEmoji((prev) => !prev)}
-                                    className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl disabled:opacity-50"
+                                    onClick={() =>
+                                        setShowEmoji((prev) => !prev)
+                                    }
+                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D] disabled:opacity-50"
                                 >
-                                    <Smile size={20} />
+                                    <Smile size={15} />
                                 </button>
 
                                 {showEmoji && (
-                                    <div className="absolute bottom-12 left-0 z-50 shadow-2xl">
+                                    <div className="absolute bottom-10 left-0 z-50 shadow-xl">
                                         <EmojiPicker
                                             onEmojiClick={handleEmojiClick}
                                             emojiStyle={EmojiStyle.NATIVE}
                                             width={300}
                                             height={370}
-                                            previewConfig={{ showPreview: false }}
+                                            previewConfig={{
+                                                showPreview: false,
+                                            }}
                                             skinTonesDisabled
                                             lazyLoadEmojis
                                         />
                                     </div>
                                 )}
                             </div>
+
                             <input
                                 id="message-image-upload"
                                 type="file"
@@ -1303,8 +1553,15 @@ export default function MessagesIndividual() {
                                 accept="image/*"
                                 className="hidden"
                                 onChange={(e) => {
-                                    const files = Array.from(e.target.files || []);
-                                    setSelectedImages((prev) => [...prev, ...files]);
+                                    const files = Array.from(
+                                        e.target.files || []
+                                    );
+
+                                    setSelectedImages((prev) => [
+                                        ...prev,
+                                        ...files,
+                                    ]);
+
                                     e.target.value = "";
                                 }}
                             />
@@ -1322,31 +1579,43 @@ export default function MessagesIndividual() {
                                         sendTypingStatus(true);
                                     }
 
-                                    clearTimeout(outgoingTypingTimeoutRef.current);
+                                    clearTimeout(
+                                        outgoingTypingTimeoutRef.current
+                                    );
 
-                                    outgoingTypingTimeoutRef.current = setTimeout(() => {
-                                        isTypingRef.current = false;
-                                        sendTypingStatus(false);
-                                    }, 1500);
+                                    outgoingTypingTimeoutRef.current =
+                                        setTimeout(() => {
+                                            isTypingRef.current = false;
+                                            sendTypingStatus(false);
+                                        }, 1500);
                                 }}
                                 onKeyDown={(e) => {
-                                    if (e.key === "Enter") handleSendMessage();
+                                    if (e.key === "Enter") {
+                                        handleSendMessage();
+                                    }
                                 }}
-                                className="flex-1 px-4 py-3 bg-beige/30 border border-sky/30 rounded-xl text-sm text-navy placeholder:text-teal/40 focus:outline-none focus:border-teal focus:ring-1 focus:ring-teal transition-all"
+                                className="h-8 min-w-0 flex-1 rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/40 px-3 text-[11px] text-[#2F416D] outline-none transition placeholder:text-[#587C8D]/60 focus:border-[#587C8D] focus:bg-white"
                             />
 
                             <button
+                                type="button"
                                 onClick={handleSendMessage}
-                                className="p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
+                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2F416D] text-white transition hover:bg-[#587C8D] active:scale-95"
                             >
-                                <Send className="w-4 h-4" />
+                                <Send size={14} />
                             </button>
                         </div>
                     </>
                 ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center text-teal/50 gap-2">
-                        <MessageSquare className="w-10 h-10 text-sky animate-pulse" />
-                        <p className="text-sm font-medium">
+                    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#587C8D]">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#CBD9E6]/40">
+                            <MessageSquare
+                                size={23}
+                                className="text-[#587C8D]"
+                            />
+                        </div>
+
+                        <p className="text-[11px] font-medium">
                             Chọn khách hàng để bắt đầu nhắn tin
                         </p>
                     </div>
@@ -1368,44 +1637,54 @@ function MessageMenu({
 }) {
     return (
         <div
-            className={`relative transition-opacity ${menuMessageId === msg.messageId
-                ? "opacity-100"
-                : "opacity-0 group-hover:opacity-100"
-                }`}
+            className={`relative transition-opacity ${
+                menuMessageId === msg.messageId
+                    ? "opacity-100"
+                    : "opacity-0 group-hover:opacity-100"
+            }`}
         >
             <button
                 onClick={(e) => {
                     e.stopPropagation();
+
                     setMenuMessageId(
-                        menuMessageId === msg.messageId ? null : msg.messageId
+                        menuMessageId === msg.messageId
+                            ? null
+                            : msg.messageId
                     );
                 }}
-                className="w-6 h-6 rounded-full flex items-center justify-center text-slate-400 hover:bg-slate-200"
+                className="flex h-6 w-6 items-center justify-center rounded-full text-slate-400 hover:bg-slate-200"
             >
-                <MoreVertical size={14} />
+                <MoreVertical size={13} />
             </button>
 
             {menuMessageId === msg.messageId && (
                 <div
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute right-0 top-7 bg-white shadow-xl rounded-xl border border-slate-100 z-50 min-w-32 overflow-hidden"
+                    className="absolute right-0 top-7 z-50 min-w-[116px] overflow-hidden rounded-lg border border-slate-100 bg-white shadow-lg"
                 >
                     {msg.messageType === "TEXT" && (
                         <button
-                            onClick={() => handleCopyMessage(msg)}
-                            className="w-full flex items-center gap-2 px-4 py-2 hover:bg-slate-100 text-sm text-navy"
+                            onClick={() =>
+                                handleCopyMessage(msg)
+                            }
+                            className="flex w-full items-center gap-2 px-3 py-2 text-[11px] text-navy hover:bg-slate-100"
                         >
-                            <Copy size={15} />
+                            <Copy size={13} />
                             <span>Copy</span>
                         </button>
                     )}
 
                     {msg.messageType === "IMAGE" && (
                         <button
-                            onClick={() => msg.attachments?.forEach(handleDownloadImage)}
-                            className="w-full flex items-center gap-2 px-4 py-2 hover:bg-slate-100 text-sm text-navy"
+                            onClick={() =>
+                                msg.attachments?.forEach(
+                                    handleDownloadImage
+                                )
+                            }
+                            className="flex w-full items-center gap-2 px-3 py-2 text-[11px] text-navy hover:bg-slate-100"
                         >
-                            <Download size={15} />
+                            <Download size={13} />
                             <span>Tải xuống</span>
                         </button>
                     )}
@@ -1415,18 +1694,20 @@ function MessageMenu({
                             setReplyingTo(msg);
                             setMenuMessageId(null);
                         }}
-                        className="w-full flex items-center gap-2 px-4 py-2 hover:bg-slate-100 text-sm text-navy"
+                        className="flex w-full items-center gap-2 px-3 py-2 text-[11px] text-navy hover:bg-slate-100"
                     >
-                        <Reply size={15} />
+                        <Reply size={13} />
                         <span>Trả lời</span>
                     </button>
 
                     {isMine && (
                         <button
-                            onClick={() => handleRevokeMessage(msg)}
-                            className="w-full flex items-center gap-2 px-4 py-2 hover:bg-red-50 text-sm text-red-500"
+                            onClick={() =>
+                                handleRevokeMessage(msg)
+                            }
+                            className="flex w-full items-center gap-2 px-3 py-2 text-[11px] text-red-500 hover:bg-red-50"
                         >
-                            <Undo2 size={15} />
+                            <Undo2 size={13} />
                             <span>Thu hồi</span>
                         </button>
                     )}
@@ -1449,65 +1730,109 @@ function MessageBubble({
     groupPosition,
 }) {
     const getBubbleRadius = () => {
-        if (isRevoked) return "rounded-2xl";
+        if (isRevoked) return "rounded-xl";
 
         if (isMine) {
-            if (groupPosition === "single") return "rounded-2xl rounded-tr-md";
-            if (groupPosition === "first") return "rounded-2xl rounded-br-md";
-            if (groupPosition === "middle") return "rounded-2xl rounded-tr-md rounded-br-md";
-            return "rounded-2xl rounded-tr-md";
+            if (groupPosition === "single")
+                return "rounded-xl rounded-tr-md";
+
+            if (groupPosition === "first")
+                return "rounded-xl rounded-br-md";
+
+            if (groupPosition === "middle")
+                return "rounded-xl rounded-tr-md rounded-br-md";
+
+            return "rounded-xl rounded-tr-md";
         }
 
-        if (groupPosition === "single") return "rounded-2xl rounded-tl-md";
-        if (groupPosition === "first") return "rounded-2xl rounded-bl-md";
-        if (groupPosition === "middle") return "rounded-2xl rounded-tl-md rounded-bl-md";
-        return "rounded-2xl rounded-tl-md";
+        if (groupPosition === "single")
+            return "rounded-xl rounded-tl-md";
+
+        if (groupPosition === "first")
+            return "rounded-xl rounded-bl-md";
+
+        if (groupPosition === "middle")
+            return "rounded-xl rounded-tl-md rounded-bl-md";
+
+        return "rounded-xl rounded-tl-md";
     };
 
     return (
-        <div className={`flex flex-col max-w-full ${isMine ? "items-end" : "items-start"}`}>
+        <div
+            className={`flex max-w-full flex-col ${
+                isMine ? "items-end" : "items-start"
+            }`}
+        >
             <div
                 className={
-                    `w-fit max-w-[320px] ${highlightMessageId === msg.messageId ? "ring-4 ring-amber-300" : ""} ` +
+                    `w-fit max-w-[280px] ${
+                        highlightMessageId === msg.messageId
+                            ? "ring-2 ring-amber-300"
+                            : ""
+                    } ` +
                     `${getBubbleRadius()} ` +
                     (isRevoked
-                        ? "bg-slate-100 text-slate-500 px-3 py-2 border border-dashed border-slate-300 italic shadow-sm"
+                        ? "border border-dashed border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-500 italic shadow-sm"
                         : isMine
-                            ? "bg-teal text-white px-3 py-2 shadow-sm"
-                            : "bg-white border border-sky/20 px-3 py-2 shadow-sm")
+                        ? "bg-teal px-2.5 py-1.5 text-white shadow-sm"
+                        : "border border-sky/20 bg-white px-2.5 py-1.5 shadow-sm")
                 }
             >
                 {msg.replyToMessageId && !isRevoked && (
                     <div
                         onClick={(e) => {
                             e.stopPropagation();
-                            scrollToSearchResult(msg.replyToMessageId);
+
+                            scrollToSearchResult(
+                                msg.replyToMessageId
+                            );
                         }}
-                        className={`mb-2 rounded-lg border-l-4 px-3 py-2 text-xs cursor-pointer hover:opacity-80 ${isMine
-                            ? "border-white/70 bg-white/15 text-white"
-                            : "border-teal bg-beige/40 text-navy"
-                            }`}
+                        className={`mb-1.5 cursor-pointer rounded-md border-l-[3px] px-2 py-1.5 text-[10px] leading-[15px] hover:opacity-80 ${
+                            isMine
+                                ? "border-white/70 bg-white/15 text-white"
+                                : "border-teal bg-beige/40 text-navy"
+                        }`}
                     >
-                        <div className="font-semibold truncate">
-                            {msg.replyToSenderName || "Người dùng"}
+                        <div className="truncate font-semibold">
+                            {msg.replyToSenderName ||
+                                "Người dùng"}
                         </div>
-                        <div className={isMine ? "text-white/80 truncate" : "text-teal/80 truncate"}>
+
+                        <div
+                            className={`truncate ${
+                                isMine
+                                    ? "text-white/80"
+                                    : "text-teal/80"
+                            }`}
+                        >
                             {msg.replyToRevoked
                                 ? "Tin nhắn đã được thu hồi"
                                 : msg.replyToType === "IMAGE"
-                                    ? "Hình ảnh"
-                                    : msg.replyToContent || "Tin nhắn"}
+                                ? "Hình ảnh"
+                                : msg.replyToContent ||
+                                  "Tin nhắn"}
                         </div>
                     </div>
                 )}
 
                 {isRevoked ? (
-                    <div className="flex items-center gap-2 text-sm">
-                        <AlertCircle size={14} />
-                        <span>Tin nhắn đã được thu hồi</span>
+                    <div className="flex items-center gap-1.5 text-[10.5px] leading-4">
+                        <AlertCircle
+                            size={12}
+                            className="shrink-0"
+                        />
+                        <span>
+                            Tin nhắn đã được thu hồi
+                        </span>
                     </div>
                 ) : msg.messageType === "IMAGE" ? (
-                    <div className={msg.attachments?.length >= 2 ? "grid grid-cols-2 gap-1 max-w-64" : "max-w-64"}>
+                    <div
+                        className={
+                            msg.attachments?.length >= 2
+                                ? "grid max-w-[220px] grid-cols-2 gap-1"
+                                : "max-w-[220px]"
+                        }
+                    >
                         {msg.attachments?.map((att) => (
                             <img
                                 key={att.attachmentId}
@@ -1515,38 +1840,58 @@ function MessageBubble({
                                 alt="chat"
                                 className={
                                     msg.attachments?.length >= 2
-                                        ? "w-32 h-32 rounded-lg object-cover"
-                                        : "max-w-64 max-h-80 rounded-xl object-cover"
+                                        ? "h-[105px] w-[105px] rounded-md object-cover"
+                                        : "max-h-[260px] max-w-[220px] rounded-lg object-cover"
                                 }
                             />
                         ))}
                     </div>
                 ) : (
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
+                    <p className="whitespace-pre-wrap break-words text-[11px] leading-[17px]">
                         {msg.content}
                     </p>
                 )}
 
                 {(showInlineTime || showSeen) && (
-                    <div className={`text-[10px] mt-1 text-right ${isMine ? "text-sky/70" : "text-teal/50"}`}>
-                        {showInlineTime && formatMessageTime(msg.createdAt)}
-                        {showInlineTime && showSeen && " · "}
+                    <div
+                        className={`mt-1 text-right text-[9px] ${
+                            isMine
+                                ? "text-sky/70"
+                                : "text-teal/50"
+                        }`}
+                    >
+                        {showInlineTime &&
+                            formatMessageTime(msg.createdAt)}
+
+                        {showInlineTime &&
+                            showSeen &&
+                            " · "}
+
                         {showSeen && "Đã xem"}
                     </div>
                 )}
             </div>
 
-            {
-                msg.moderationStatus === "FLAGGED" && !isRevoked && (
+            {msg.moderationStatus === "FLAGGED" &&
+                !isRevoked && (
                     <div
-                        className={`mt-0.5 flex max-w-[320px] items-center gap-1 text-[11px] font-medium text-amber-600 ${isMine ? "justify-end text-right" : "justify-start text-left"
-                            }`}
+                        className={`mt-0.5 flex max-w-[280px] items-center gap-1 text-[9.5px] font-medium text-amber-600 ${
+                            isMine
+                                ? "justify-end text-right"
+                                : "justify-start text-left"
+                        }`}
                     >
-                        <TriangleAlert size={13} className="shrink-0" />
-                        <span>Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng</span>
+                        <TriangleAlert
+                            size={11}
+                            className="shrink-0"
+                        />
+
+                        <span>
+                            Cảnh báo: Tin nhắn có thể vi phạm
+                            tiêu chuẩn cộng đồng
+                        </span>
                     </div>
-                )
-            }
+                )}
         </div>
     );
 }

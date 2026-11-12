@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from "react";
 
 import {
@@ -18,9 +19,10 @@ import {
     Store,
     User,
 } from "lucide-react";
+
 import {
     getAllProvinces,
-    getCommunesByProvince
+    getCommunesByProvince,
 } from "../../api/AreaApi";
 
 import {
@@ -39,9 +41,9 @@ const DEFAULT_AVATAR =
     "https://placehold.co/200x200/CBD9E6/2F416D?text=OCEAN";
 
 const DEFAULT_COVER =
-    "https://images.unsplash.com/photo-1516734212186-a967f81ad0d7?q=80&w=1600&auto=format&fit=crop";
+    "https://placehold.co/1600x360/F5EFEB/2F416D?text=OCEAN";
 
-// ─── Dữ liệu tỉnh / xã mẫu ────────────────────────────────────────────────
+// Danh sách tỉnh / xã được tải từ AreaApi.
 
 export default function ProviderProfile() {
     const [profile, setProfile] = useState(null);
@@ -51,18 +53,31 @@ export default function ProviderProfile() {
     const [coverFile, setCoverFile] = useState(null);
     const [currentOpen, setCurrentOpen] = useState(null);
 
-    // ── Address state ──────────────────────────────────────────────
+    // =====================================================
+    // ADDRESS STATE
+    // =====================================================
+
     const [activeDropdown, setActiveDropdown] = useState("");
     const [selectedProvince, setSelectedProvince] = useState("");
     const [selectedWard, setSelectedWard] = useState("");
-    const [searchProvinceKeyword, setSearchProvinceKeyword] = useState("");
-    const [searchWardKeyword, setSearchWardKeyword] = useState("");
+
+    const [searchProvinceKeyword, setSearchProvinceKeyword] =
+        useState("");
+
+    const [searchWardKeyword, setSearchWardKeyword] =
+        useState("");
+
     const [provinces, setProvinces] = useState([]);
     const [communes, setCommunes] = useState([]);
+
     const provinceRef = useRef(null);
     const wardRef = useRef(null);
 
     const { user } = useAuth();
+
+    // =====================================================
+    // FORM DATA
+    // =====================================================
 
     const [formData, setFormData] = useState({
         shopName: "",
@@ -84,20 +99,31 @@ export default function ProviderProfile() {
         return type || "Chưa cập nhật";
     };
 
-    // ── Close dropdowns on outside click ──────────────────────────
+    // =====================================================
+    // CLOSE DROPDOWNS WHEN CLICKING OUTSIDE
+    // =====================================================
+
     useEffect(() => {
         const handler = (e) => {
             if (
-                provinceRef.current && !provinceRef.current.contains(e.target) &&
-                wardRef.current && !wardRef.current.contains(e.target)
+                provinceRef.current &&
+                !provinceRef.current.contains(e.target) &&
+                wardRef.current &&
+                !wardRef.current.contains(e.target)
             ) {
                 setActiveDropdown("");
             }
         };
+
         document.addEventListener("mousedown", handler);
-        return () => document.removeEventListener("mousedown", handler);
+
+        return () =>
+            document.removeEventListener("mousedown", handler);
     }, []);
 
+    // =====================================================
+    // LOAD PROVINCES
+    // =====================================================
 
     useEffect(() => {
         const loadProvinces = async () => {
@@ -111,6 +137,10 @@ export default function ProviderProfile() {
 
         loadProvinces();
     }, []);
+
+    // =====================================================
+    // LOAD PROVIDER PROFILE
+    // =====================================================
 
     useEffect(() => {
         if (!user?.authId) return;
@@ -139,7 +169,9 @@ export default function ProviderProfile() {
                     setSelectedProvince(data.provinceCode);
 
                     const communeData =
-                        await getCommunesByProvince(data.provinceCode);
+                        await getCommunesByProvince(
+                            data.provinceCode
+                        );
 
                     setCommunes(communeData);
                 }
@@ -147,7 +179,6 @@ export default function ProviderProfile() {
                 if (data.communeCode) {
                     setSelectedWard(data.communeCode);
                 }
-
             } finally {
                 setLoading(false);
             }
@@ -155,6 +186,10 @@ export default function ProviderProfile() {
 
         fetchProfile();
     }, [user]);
+
+    // =====================================================
+    // CURRENT OPEN STATUS
+    // =====================================================
 
     useEffect(() => {
         if (!user?.authId || !profile) return;
@@ -168,9 +203,10 @@ export default function ProviderProfile() {
 
         const fetchCurrentOpenStatus = async () => {
             try {
-                const data = await getProviderCurrentOpenStatus(
-                    user.authId
-                );
+                const data =
+                    await getProviderCurrentOpenStatus(
+                        user.authId
+                    );
 
                 if (!cancelled) {
                     setCurrentOpen(
@@ -207,23 +243,48 @@ export default function ProviderProfile() {
         profile?.status,
     ]);
 
+    // =====================================================
+    // AVATAR PREVIEW
+    // =====================================================
+
     const handleAvatarPreview = (e) => {
         const file = e.target.files?.[0];
+
         if (!file) return;
+
         setAvatarFile(file);
-        setFormData({ ...formData, avatarUrl: URL.createObjectURL(file) });
+
+        setFormData({
+            ...formData,
+            avatarUrl: URL.createObjectURL(file),
+        });
     };
+
+    // =====================================================
+    // COVER PREVIEW
+    // =====================================================
 
     const handleCoverPreview = (e) => {
         const file = e.target.files?.[0];
+
         if (!file) return;
+
         setCoverFile(file);
-        setFormData({ ...formData, coverUrl: URL.createObjectURL(file) });
+
+        setFormData({
+            ...formData,
+            coverUrl: URL.createObjectURL(file),
+        });
     };
+
+    // =====================================================
+    // SAVE PROFILE
+    // =====================================================
 
     const handleSave = async () => {
         try {
             const userId = user?.authId;
+
             await updateProviderProfile(userId, {
                 shopName: formData.shopName,
                 description: formData.description,
@@ -232,6 +293,7 @@ export default function ProviderProfile() {
                 provinceCode: selectedProvince,
                 communeCode: selectedWard,
             });
+
             await updateOwnerInfo(userId, {
                 fullName: formData.fullName,
                 email: formData.email,
@@ -239,10 +301,26 @@ export default function ProviderProfile() {
                 dateOfBirth: formData.dateOfBirth,
                 gender: formData.gender,
             });
-            if (avatarFile) await uploadProviderAvatar(userId, avatarFile);
-            if (coverFile) await uploadProviderCover(userId, coverFile);
-            const refreshed = await getProviderProfile(userId);
+
+            if (avatarFile) {
+                await uploadProviderAvatar(
+                    userId,
+                    avatarFile
+                );
+            }
+
+            if (coverFile) {
+                await uploadProviderCover(
+                    userId,
+                    coverFile
+                );
+            }
+
+            const refreshed =
+                await getProviderProfile(userId);
+
             setProfile(refreshed);
+
             setFormData({
                 shopName: refreshed.shopName || "",
                 description: refreshed.description || "",
@@ -252,13 +330,18 @@ export default function ProviderProfile() {
                 fullName: refreshed.ownerFullName || "",
                 email: refreshed.ownerEmail || "",
                 ownerPhone: refreshed.ownerPhone || "",
-                dateOfBirth: refreshed.ownerDateOfBirth || "",
+                dateOfBirth:
+                    refreshed.ownerDateOfBirth || "",
                 gender: refreshed.ownerGender || "",
-                addressDetail: refreshed.addressDetail || formData.addressDetail,
+                addressDetail:
+                    refreshed.addressDetail ||
+                    formData.addressDetail,
             });
+
             setAvatarFile(null);
             setCoverFile(null);
             setEditing(false);
+
             alert("Cập nhật hồ sơ thành công");
         } catch (error) {
             console.error(error);
@@ -266,18 +349,34 @@ export default function ProviderProfile() {
         }
     };
 
+    // =====================================================
+    // UPDATE ADDRESS LOCATION
+    // =====================================================
+
     const handleUpdateAddressLocation = async () => {
         try {
-            await updateProviderAddressLocation(user?.authId);
+            await updateProviderAddressLocation(
+                user?.authId
+            );
 
-            alert("Cập nhật tọa độ cửa hàng thành công.");
+            alert(
+                "Cập nhật tọa độ cửa hàng thành công."
+            );
         } catch (error) {
             console.error(error);
-            alert(error.response?.data || "Cập nhật tọa độ cửa hàng thất bại.");
+
+            alert(
+                error.response?.data ||
+                "Cập nhật tọa độ cửa hàng thất bại."
+            );
         }
     };
 
-    // ── Address helpers ────────────────────────────────────────────
+    
+    // =====================================================
+    // ADDRESS HELPERS
+    // =====================================================
+
     const filteredProvinces = provinces.filter((p) =>
         p.name
             .toLowerCase()
@@ -292,12 +391,12 @@ export default function ProviderProfile() {
 
     const selectedProvinceLabel =
         provinces.find(
-            p => p.code === selectedProvince
+            (p) => p.code === selectedProvince
         )?.name || "Chọn tỉnh / thành phố";
 
     const selectedWardLabel =
         communes.find(
-            c => c.code === selectedWard
+            (c) => c.code === selectedWard
         )?.name ||
         (selectedProvince
             ? "Chọn xã / phường"
@@ -305,73 +404,123 @@ export default function ProviderProfile() {
 
     const fullAddressDisplay = () => {
         const parts = [];
-        if (formData.addressDetail) parts.push(formData.addressDetail);
+
+        if (formData.addressDetail) {
+            parts.push(formData.addressDetail);
+        }
+
         if (selectedWard) {
-            const w = communes.find(x => x.code === selectedWard);
-            if (w) parts.push(w.name);
+            const ward = communes.find(
+                (item) => item.code === selectedWard
+            );
+
+            if (ward) {
+                parts.push(ward.name);
+            }
         }
+
         if (selectedProvince) {
-            const p = provinces.find(x => x.code === selectedProvince);
-            if (p) parts.push(p.name);
+            const province = provinces.find(
+                (item) => item.code === selectedProvince
+            );
+
+            if (province) {
+                parts.push(province.name);
+            }
         }
+
         return parts.join(", ") || "Chưa cập nhật";
     };
 
-    // ──────────────────────────────────────────────────────────────
+    // =====================================================
+    // LOADING STATE
+    // =====================================================
 
     if (loading) {
         return (
-            <div className="min-h-screen bg-[#F6F8FB] px-6 py-5">
-                <div className="max-w-6xl mx-auto bg-white rounded-2xl p-6 text-[#2F416D] shadow-sm">
+            <div className="min-h-screen bg-[#F5EFEB] px-4 py-4 xl:px-5">
+                <div className="max-w-[1440px] mx-auto bg-white rounded-lg border border-[#DDE5EC] p-5 text-[#2F416D] text-[11px] font-medium shadow-sm">
                     Đang tải thông tin hồ sơ...
                 </div>
             </div>
         );
     }
 
+    // =====================================================
+    // ERROR STATE
+    // =====================================================
+
     if (!profile) {
         return (
-            <div className="min-h-screen bg-[#F6F8FB] px-6 py-5">
-                <div className="max-w-6xl mx-auto bg-white rounded-2xl p-6 text-red-600 shadow-sm">
+            <div className="min-h-screen bg-[#F5EFEB] px-4 py-4 xl:px-5">
+                <div className="max-w-[1440px] mx-auto bg-white rounded-lg border border-[#DDE5EC] p-5 text-red-600 text-[11px] font-medium shadow-sm">
                     Không thể tải thông tin hồ sơ nhà cung cấp.
                 </div>
             </div>
         );
     }
 
+    // =====================================================
+    // IMAGE URL HELPERS
+    // =====================================================
+
     const getImageUrl = (url, fallback) => {
         if (!url) return fallback;
-        if (url.startsWith("blob:")) return url;
-        if (url.startsWith("http")) return url;
+
+        if (url.startsWith("blob:")) {
+            return url;
+        }
+
+        if (url.startsWith("http")) {
+            return url;
+        }
+
         return `http://localhost:8083${url}`;
     };
 
-    const avatarUrl = getImageUrl(formData.avatarUrl || profile.avatarUrl, DEFAULT_AVATAR);
-    const coverUrl = getImageUrl(formData.coverUrl || profile.coverUrl, DEFAULT_COVER);
-    const shopPhone = profile.shopPhone || "Chưa cập nhật";
-    const description = profile.description || "Chưa có mô tả cửa hàng.";
-    const serviceCategory = profile.serviceCategoryName || "Chưa cập nhật";
+    const avatarUrl = getImageUrl(
+        formData.avatarUrl || profile.avatarUrl,
+        DEFAULT_AVATAR
+    );
+
+    const coverUrl = getImageUrl(
+        formData.coverUrl || profile.coverUrl,
+        DEFAULT_COVER
+    );
+
+    const shopPhone =
+        profile.shopPhone || "Chưa cập nhật";
+
+    const description =
+        profile.description || "Chưa có mô tả cửa hàng.";
+
+    const serviceCategory =
+        profile.serviceCategoryName || "Chưa cập nhật";
+
+    // =====================================================
+    // PROVIDER ACTIVITY STATUS
+    // =====================================================
 
     const activityStatus = (() => {
         if (profile.providerType !== "ORGANIZATION") {
             return profile.isOpen
                 ? {
-                      label: "Đang hoạt động",
-                      color: "green",
-                      icon: <CircleCheck size={13} />,
-                  }
+                    label: "Đang hoạt động",
+                    color: "green",
+                    icon: <CircleCheck size={12} />,
+                }
                 : {
-                      label: "Tạm đóng",
-                      color: "amber",
-                      icon: <Clock3 size={13} />,
-                  };
+                    label: "Tạm đóng",
+                    color: "amber",
+                    icon: <Clock3 size={12} />,
+                };
         }
 
         if (profile.status !== "ACTIVE") {
             return {
                 label: "Không hoạt động",
                 color: "gray",
-                icon: <Clock3 size={13} />,
+                icon: <Clock3 size={12} />,
             };
         }
 
@@ -379,7 +528,7 @@ export default function ProviderProfile() {
             return {
                 label: "Tạm đóng cửa",
                 color: "amber",
-                icon: <Clock3 size={13} />,
+                icon: <Clock3 size={12} />,
             };
         }
 
@@ -387,7 +536,7 @@ export default function ProviderProfile() {
             return {
                 label: "Đang mở",
                 color: "green",
-                icon: <CircleCheck size={13} />,
+                icon: <CircleCheck size={12} />,
             };
         }
 
@@ -395,129 +544,214 @@ export default function ProviderProfile() {
             return {
                 label: "Đã đóng cửa",
                 color: "amber",
-                icon: <Clock3 size={13} />,
+                icon: <Clock3 size={12} />,
             };
         }
 
         return {
             label: "Đang kiểm tra trạng thái",
             color: "gray",
-            icon: <Clock3 size={13} />,
+            icon: <Clock3 size={12} />,
         };
     })();
 
+    // =====================================================
+    // MAIN UI
+    // =====================================================
+
     return (
-        <div className="min-h-screen bg-[#F6F8FB] px-5 py-5">
-            <div className="max-w-7xl mx-auto space-y-2">
-                {/* ── Header card ─────────────────────────────────────────── */}
-                <section className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-                    <div className="relative h-75 overflow-hidden rounded-t-2xl">
+        <div className="min-h-screen bg-[#F5EFEB] px-4 pt-3 pb-5 xl:px-5">
+            <div className="max-w-[1440px] mx-auto space-y-3.5">
+
+                {/* =========================================
+                    HEADER PROFILE CARD
+                ========================================= */}
+
+                <section className="bg-white rounded-lg shadow-sm border border-[#DDE5EC] overflow-hidden">
+
+                    {/* COVER IMAGE */}
+                    <div className="relative h-[190px] md:h-[220px] overflow-hidden">
                         <img
                             src={coverUrl}
-                            alt="Cover"
-                            className="
-                                        w-full
-                                        h-full
-                                        object-cover
-                                        object-center
-                                    "
+                            alt="Ảnh bìa cửa hàng"
+                            className="w-full h-full object-cover object-center"
                         />
+
                         <div className="absolute inset-0 bg-gradient-to-r from-black/10 via-black/5 to-black/25" />
+
                         {editing && (
-                            <label className="absolute right-5 bottom-4 bg-white/95 text-[#2F416D] px-4 py-2 rounded-lg text-sm font-semibold flex items-center gap-2 hover:bg-white shadow-sm cursor-pointer">
-                                <Image size={16} />
+                            <label className="absolute right-4 bottom-3 bg-white/95 text-[#2F416D] px-3 h-8 rounded-md text-[10px] font-semibold flex items-center gap-1.5 hover:bg-white shadow-sm cursor-pointer">
+                                <Image size={13} />
                                 Đổi ảnh bìa
-                                <input type="file" accept="image/*" onChange={handleCoverPreview} className="hidden" />
+
+                                <input
+                                    type="file"
+                                    accept="image/*"
+                                    onChange={handleCoverPreview}
+                                    className="hidden"
+                                />
                             </label>
                         )}
                     </div>
 
-                    <div className="px-6 py-4 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-5">
-                            <div className="relative -mt-12">
+                    {/* PROFILE SUMMARY */}
+                    <div className="px-4 md:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+
+                        <div className="flex items-center gap-3.5 min-w-0">
+
+                            {/* AVATAR */}
+                            <div className="relative -mt-9 shrink-0">
                                 <img
                                     src={avatarUrl}
-                                    alt="Avatar"
-                                    className="w-30 h-30 rounded-2xl object-cover bg-white border-4 border-white shadow-md"
+                                    alt="Ảnh đại diện nhà cung cấp"
+                                    className="w-[88px] h-[88px] rounded-lg object-cover bg-white border-[3px] border-white shadow-sm"
                                 />
+
                                 {editing && (
-                                    <label className="absolute -right-2 -bottom-2 bg-[#2F416D] text-white p-2 rounded-full shadow-md cursor-pointer">
-                                        <Image size={14} />
-                                        <input type="file" accept="image/*" onChange={handleAvatarPreview} className="hidden" />
+                                    <label className="absolute -right-1.5 -bottom-1.5 bg-[#2F416D] text-white p-1.5 rounded-full shadow-sm cursor-pointer hover:bg-[#587C8D] transition-colors">
+                                        <Image size={12} />
+
+                                        <input
+                                            type="file"
+                                            accept="image/*"
+                                            onChange={handleAvatarPreview}
+                                            className="hidden"
+                                        />
                                     </label>
                                 )}
                             </div>
 
-                            <div>
-                                <h1 className="text-2xl font-bold text-[#172B4D]">
-                                    {profile.shopName || "Chưa cập nhật tên cửa hàng"}
+                            {/* PROVIDER INFORMATION */}
+                            <div className="min-w-0">
+
+                                <h1 className="text-[18px] font-bold text-[#2F416D] leading-tight">
+                                    {profile.shopName ||
+                                        "Chưa cập nhật tên cửa hàng"}
                                 </h1>
-                                <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-[#587C8D]">
+
+                                <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] text-[#587C8D]">
+
                                     <span className="flex items-center gap-1.5">
-                                        <PawPrint size={16} />
+                                        <PawPrint size={13} />
                                         {serviceCategory}
                                     </span>
-                                    <span className="text-[#A7B2C3]">|</span>
+
+                                    <span className="text-[#A7B2C3]">
+                                        |
+                                    </span>
+
                                     <span className="flex items-center gap-1.5">
-                                        <Phone size={16} />
+                                        <Phone size={13} />
                                         {shopPhone}
                                     </span>
                                 </div>
-                                <div className="mt-3 flex flex-wrap items-center gap-2">
+
+                                {/* STATUS BADGES */}
+                                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+
                                     <StatusBadge
                                         color={activityStatus.color}
                                         icon={activityStatus.icon}
                                     >
                                         {activityStatus.label}
                                     </StatusBadge>
-                                    <StatusBadge color="blue" icon={<ShieldCheck size={13} />}>
-                                        {profile.status === "ACTIVE" ? "Đã xác thực" : profile.status}
+
+                                    <StatusBadge
+                                        color="blue"
+                                        icon={<ShieldCheck size={12} />}
+                                    >
+                                        {profile.status === "ACTIVE"
+                                            ? "Đã xác thực"
+                                            : profile.status}
                                     </StatusBadge>
+
                                 </div>
                             </div>
                         </div>
 
+                        {/* EDIT / SAVE BUTTON */}
                         <button
-                            onClick={() => { if (editing) { handleSave(); } else { setEditing(true); } }}
-                            className="bg-[#2F416D] text-white px-5 py-2.5 rounded-lg flex items-center gap-2 hover:bg-[#243456] text-sm font-semibold shadow-sm"
+                            type="button"
+                            onClick={() => {
+                                if (editing) {
+                                    handleSave();
+                                } else {
+                                    setEditing(true);
+                                }
+                            }}
+                            className="h-8 shrink-0 bg-[#2F416D] text-white px-3.5 rounded-md flex items-center justify-center gap-1.5 hover:bg-[#587C8D] text-[10px] font-semibold shadow-sm transition-colors"
                         >
-                            <Pencil size={16} />
-                            {editing ? "Lưu thay đổi" : "Chỉnh sửa hồ sơ"}
+                            <Pencil size={13} />
+
+                            {editing
+                                ? "Lưu thay đổi"
+                                : "Chỉnh sửa hồ sơ"}
                         </button>
                     </div>
                 </section>
 
-                {/* ── Main cards ──────────────────────────────────────────── */}
-                <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
-                    <Card title="Thông tin cửa hàng" icon={<Store size={21} />} tone="blue">
+                {/* =========================================
+                    MAIN INFORMATION CARDS
+                ========================================= */}
+
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
+                    
+                    {/* =========================================
+                        THÔNG TIN CỬA HÀNG
+                    ========================================= */}
+                    <Card
+                        title="Thông tin cửa hàng"
+                        icon={<Store size={17} />}
+                        tone="blue"
+                    >
+                        {/* TÊN CỬA HÀNG */}
                         <InfoGrid
                             label="Tên cửa hàng"
                             value={
                                 editing ? (
                                     <InputField
                                         value={formData.shopName}
-                                        onChange={(v) => setFormData({ ...formData, shopName: v })}
+                                        onChange={(value) =>
+                                            setFormData({
+                                                ...formData,
+                                                shopName: value,
+                                            })
+                                        }
                                     />
                                 ) : (
-                                    profile.shopName || "Chưa cập nhật"
+                                    profile.shopName ||
+                                    "Chưa cập nhật"
                                 )
                             }
                         />
 
+                        {/* LOẠI NHÀ CUNG CẤP */}
                         <InfoGrid
                             label="Loại nhà cung cấp"
-                            value={formatProviderType(profile.providerType)}
+                            value={formatProviderType(
+                                profile.providerType
+                            )}
                         />
 
-                        <InfoGrid label="Danh mục dịch vụ" value={serviceCategory} />
+                        {/* DANH MỤC DỊCH VỤ */}
+                        <InfoGrid
+                            label="Danh mục dịch vụ"
+                            value={serviceCategory}
+                        />
 
+                        {/* SỐ ĐIỆN THOẠI CỬA HÀNG */}
                         <InfoGrid
                             label="Số điện thoại"
                             value={
                                 editing ? (
                                     <InputField
                                         value={formData.shopPhone}
-                                        onChange={(v) => setFormData({ ...formData, shopPhone: v })}
+                                        onChange={(value) =>
+                                            setFormData({
+                                                ...formData,
+                                                shopPhone: value,
+                                            })
+                                        }
                                     />
                                 ) : (
                                     shopPhone
@@ -525,17 +759,35 @@ export default function ProviderProfile() {
                             }
                         />
 
-                        {/* ── ĐỊA CHỈ CỬA HÀNG ──────────────────────────────── */}
+                        {/* =====================================
+                            ĐỊA CHỈ CỬA HÀNG
+                        ===================================== */}
+
                         <InfoGrid
                             label="Địa chỉ"
                             value={
                                 editing ? (
                                     <AddressEditor
-                                        addressDetail={formData.addressDetail}
-                                        onAddressDetailChange={(v) => setFormData({ ...formData, addressDetail: v })}
-                                        selectedProvince={selectedProvince}
-                                        selectedWard={selectedWard}
-                                        onProvinceChange={async (code) => {
+                                        addressDetail={
+                                            formData.addressDetail
+                                        }
+                                        onAddressDetailChange={(
+                                            value
+                                        ) =>
+                                            setFormData({
+                                                ...formData,
+                                                addressDetail: value,
+                                            })
+                                        }
+                                        selectedProvince={
+                                            selectedProvince
+                                        }
+                                        selectedWard={
+                                            selectedWard
+                                        }
+                                        onProvinceChange={async (
+                                            code
+                                        ) => {
                                             setSelectedProvince(code);
                                             setSelectedWard("");
                                             setCommunes([]);
@@ -543,118 +795,206 @@ export default function ProviderProfile() {
                                             if (!code) return;
 
                                             try {
-                                                const data = await getCommunesByProvince(code);
+                                                const data =
+                                                    await getCommunesByProvince(
+                                                        code
+                                                    );
+
                                                 setCommunes(data);
-                                            } catch (e) {
-                                                console.error(e);
+                                            } catch (error) {
+                                                console.error(error);
                                             }
                                         }}
-                                        onWardChange={setSelectedWard}
-                                        activeDropdown={activeDropdown}
-                                        setActiveDropdown={setActiveDropdown}
-                                        searchProvinceKeyword={searchProvinceKeyword}
-                                        setSearchProvinceKeyword={setSearchProvinceKeyword}
-                                        searchWardKeyword={searchWardKeyword}
-                                        setSearchWardKeyword={setSearchWardKeyword}
-                                        filteredProvinces={filteredProvinces}
-                                        availableWards={availableWards}
-                                        selectedProvinceLabel={selectedProvinceLabel}
-                                        selectedWardLabel={selectedWardLabel}
-                                        provinceRef={provinceRef}
-                                        wardRef={wardRef}
+                                        onWardChange={
+                                            setSelectedWard
+                                        }
+                                        activeDropdown={
+                                            activeDropdown
+                                        }
+                                        setActiveDropdown={
+                                            setActiveDropdown
+                                        }
+                                        searchProvinceKeyword={
+                                            searchProvinceKeyword
+                                        }
+                                        setSearchProvinceKeyword={
+                                            setSearchProvinceKeyword
+                                        }
+                                        searchWardKeyword={
+                                            searchWardKeyword
+                                        }
+                                        setSearchWardKeyword={
+                                            setSearchWardKeyword
+                                        }
+                                        filteredProvinces={
+                                            filteredProvinces
+                                        }
+                                        availableWards={
+                                            availableWards
+                                        }
+                                        selectedProvinceLabel={
+                                            selectedProvinceLabel
+                                        }
+                                        selectedWardLabel={
+                                            selectedWardLabel
+                                        }
+                                        provinceRef={
+                                            provinceRef
+                                        }
+                                        wardRef={
+                                            wardRef
+                                        }
                                     />
                                 ) : (
                                     <span className="flex items-start gap-1.5">
-                                        <MapPin size={15} className="mt-0.5 shrink-0 text-[#587C8D]" />
+                                        <MapPin
+                                            size={13}
+                                            className="mt-0.5 shrink-0 text-[#587C8D]"
+                                        />
+
                                         {fullAddressDisplay()}
                                     </span>
                                 )
                             }
                         />
 
+                        {/* =====================================
+                            CẬP NHẬT TỌA ĐỘ CỬA HÀNG
+                        ===================================== */}
 
-                        {/*Nút cập nhật vị trí vào provider_addresses*/}
-                        {profile?.providerType === "ORGANIZATION" && (
-                            <button
-                                type="button"
-                                onClick={handleUpdateAddressLocation}
-                                className="mt-3 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition"
-                            >
-                                <MapPin size={16} />
-                                Cập nhật tọa độ cửa hàng
-                            </button>
-                        )}
+                        {profile?.providerType ===
+                            "ORGANIZATION" && (
+                                <button
+                                    type="button"
+                                    onClick={
+                                        handleUpdateAddressLocation
+                                    }
+                                    className="mt-2.5 inline-flex h-8 items-center justify-center gap-1.5 px-3 rounded-md bg-[#2F416D] text-white text-[10px] font-semibold hover:bg-[#587C8D] transition-colors shadow-sm"
+                                >
+                                    <MapPin size={13} />
+
+                                    Cập nhật tọa độ cửa hàng
+                                </button>
+                            )}
+
+                        {/* =====================================
+                            MÔ TẢ CỬA HÀNG
+                        ===================================== */}
 
                         {editing ? (
-                            <div className="mt-4 rounded-xl border border-[#D9E6F8] bg-[#EEF5FF] p-4">
-                                <p className="text-sm font-semibold mb-2 text-[#2F416D]">Mô tả cửa hàng</p>
+                            <div className="mt-3 rounded-lg border border-[#D9E6F8] bg-[#EEF5FF] p-3">
+                                <p className="text-[11px] font-semibold mb-1.5 text-[#2F416D]">
+                                    Mô tả cửa hàng
+                                </p>
+
                                 <textarea
-                                    value={formData.description}
-                                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                    value={
+                                        formData.description
+                                    }
+                                    onChange={(event) =>
+                                        setFormData({
+                                            ...formData,
+                                            description:
+                                                event.target.value,
+                                        })
+                                    }
                                     rows={4}
-                                    className="w-full rounded-lg border border-[#CBD9E6] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#587C8D]/30"
+                                    className="w-full rounded-md border border-[#CBD9E6] px-3 py-2 text-[11px] outline-none focus:ring-2 focus:ring-[#587C8D]/30 resize-y"
                                     placeholder="Nhập mô tả cửa hàng"
                                 />
                             </div>
                         ) : (
                             <HighlightBox
                                 tone="blue"
-                                icon={<FileText size={22} />}
+                                icon={<FileText size={17} />}
                                 title="Mô tả cửa hàng"
                                 content={description}
                             />
                         )}
                     </Card>
 
-                    <Card title="Thông tin chủ sở hữu" icon={<User size={21} />} tone="beige">
+                    
+                    {/* =========================================
+                        THÔNG TIN CHỦ SỞ HỮU
+                    ========================================= */}
+
+                    <Card
+                        title="Thông tin chủ sở hữu"
+                        icon={<User size={17} />}
+                        tone="beige"
+                    >
+                        {/* HỌ TÊN */}
                         <InfoGrid
                             label="Họ tên"
                             value={
                                 editing ? (
                                     <InputField
                                         value={formData.fullName}
-                                        onChange={(v) => setFormData({ ...formData, fullName: v })}
+                                        onChange={(value) =>
+                                            setFormData({
+                                                ...formData,
+                                                fullName: value,
+                                            })
+                                        }
                                     />
                                 ) : (
-                                    profile.ownerFullName || "Chưa cập nhật"
+                                    profile.ownerFullName ||
+                                    "Chưa cập nhật"
                                 )
                             }
                         />
 
+                        {/* EMAIL */}
                         <InfoGrid
                             label="Email"
                             value={
                                 editing ? (
                                     <InputField
                                         value={formData.email}
-                                        onChange={(v) => setFormData({ ...formData, email: v })}
+                                        onChange={(value) =>
+                                            setFormData({
+                                                ...formData,
+                                                email: value,
+                                            })
+                                        }
                                     />
                                 ) : (
-                                    <span className="inline-flex items-center gap-2">
-                                        <Mail size={15} />
-                                        {profile.ownerEmail || "Chưa cập nhật"}
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Mail size={13} />
+
+                                        {profile.ownerEmail ||
+                                            "Chưa cập nhật"}
                                     </span>
                                 )
                             }
                         />
 
+                        {/* SỐ ĐIỆN THOẠI */}
                         <InfoGrid
                             label="Số điện thoại"
                             value={
                                 editing ? (
                                     <InputField
                                         value={formData.ownerPhone}
-                                        onChange={(v) => setFormData({ ...formData, ownerPhone: v })}
+                                        onChange={(value) =>
+                                            setFormData({
+                                                ...formData,
+                                                ownerPhone: value,
+                                            })
+                                        }
                                     />
                                 ) : (
-                                    <span className="inline-flex items-center gap-2">
-                                        <Phone size={15} />
-                                        {profile.ownerPhone || "Chưa cập nhật"}
+                                    <span className="inline-flex items-center gap-1.5">
+                                        <Phone size={13} />
+
+                                        {profile.ownerPhone ||
+                                            "Chưa cập nhật"}
                                     </span>
                                 )
                             }
                         />
 
+                        {/* NGÀY SINH */}
                         <InfoGrid
                             label="Ngày sinh"
                             value={
@@ -662,65 +1002,109 @@ export default function ProviderProfile() {
                                     <input
                                         type="date"
                                         value={formData.dateOfBirth}
-                                        onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
-                                        className="w-full rounded-lg border border-[#CBD9E6] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#587C8D]/30"
+                                        onChange={(event) =>
+                                            setFormData({
+                                                ...formData,
+                                                dateOfBirth:
+                                                    event.target.value,
+                                            })
+                                        }
+                                        className="w-full h-8 rounded-md border border-[#CBD9E6] px-2.5 text-[11px] outline-none focus:ring-2 focus:ring-[#587C8D]/30"
                                     />
                                 ) : (
-                                    profile.ownerDateOfBirth || "Chưa cập nhật"
+                                    profile.ownerDateOfBirth ||
+                                    "Chưa cập nhật"
                                 )
                             }
                         />
 
+                        {/* GIỚI TÍNH */}
                         <InfoGrid
                             label="Giới tính"
                             value={
                                 editing ? (
                                     <select
                                         value={formData.gender}
-                                        onChange={(e) => setFormData({ ...formData, gender: e.target.value })}
-                                        className="w-full rounded-lg border border-[#CBD9E6] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#587C8D]/30"
+                                        onChange={(event) =>
+                                            setFormData({
+                                                ...formData,
+                                                gender:
+                                                    event.target.value,
+                                            })
+                                        }
+                                        className="w-full h-8 rounded-md border border-[#CBD9E6] px-2.5 text-[11px] outline-none focus:ring-2 focus:ring-[#587C8D]/30 bg-white"
                                     >
-                                        <option value="">Chọn giới tính</option>
-                                        <option value="Nam">Nam</option>
-                                        <option value="Nữ">Nữ</option>
-                                        <option value="Khác">Khác</option>
+                                        <option value="">
+                                            Chọn giới tính
+                                        </option>
+
+                                        <option value="Nam">
+                                            Nam
+                                        </option>
+
+                                        <option value="Nữ">
+                                            Nữ
+                                        </option>
+
+                                        <option value="Khác">
+                                            Khác
+                                        </option>
                                     </select>
                                 ) : (
-                                    profile.ownerGender || "Chưa cập nhật"
+                                    profile.ownerGender ||
+                                    "Chưa cập nhật"
                                 )
                             }
                         />
 
+                        {/* VAI TRÒ */}
                         <HighlightBox
                             tone="beige"
-                            icon={<BadgeCheck size={22} />}
+                            icon={<BadgeCheck size={17} />}
                             title="Vai trò"
                             content="Chủ sở hữu và người quản lý chính của hồ sơ nhà cung cấp."
                         />
                     </Card>
                 </div>
 
-                {/* ── Note banner ─────────────────────────────────────────── */}
-                <div className="relative overflow-hidden bg-gradient-to-r from-[#EEF7FB] to-[#F7FBFD] text-[#2F416D] rounded-2xl px-6 py-5 flex items-center gap-4 border border-[#CBD9E6]/80 shadow-sm">
-                    <div className="w-10 h-10 rounded-full border border-[#2F416D]/40 bg-white/60 flex items-center justify-center shrink-0 z-10">
-                        <Info size={21} />
+                {/* =========================================
+                    NOTE BANNER
+                ========================================= */}
+
+                <div className="relative overflow-hidden bg-gradient-to-r from-[#EEF7FB] to-[#F7FBFD] text-[#2F416D] rounded-lg px-4 py-3.5 flex items-center gap-3 border border-[#CBD9E6]/80 shadow-sm">
+
+                    {/* ICON */}
+                    <div className="w-8 h-8 rounded-full border border-[#2F416D]/30 bg-white/60 flex items-center justify-center shrink-0 z-10">
+                        <Info size={16} />
                     </div>
+
+                    {/* NOTE CONTENT */}
                     <div className="z-10">
-                        <h3 className="font-bold mb-1">Lưu ý</h3>
-                        <p className="text-sm leading-6">
-                            Nếu bạn muốn thay đổi thông tin quan trọng như loại nhà cung cấp hoặc danh mục dịch
-                            vụ, vui lòng liên hệ admin để được hỗ trợ.
+                        <h3 className="text-[12px] font-bold mb-0.5">
+                            Lưu ý
+                        </h3>
+
+                        <p className="text-[10px] leading-[1.6] text-[#587C8D]">
+                            Nếu bạn muốn thay đổi thông tin quan trọng
+                            như loại nhà cung cấp hoặc danh mục dịch vụ,
+                            vui lòng liên hệ admin để được hỗ trợ.
                         </p>
                     </div>
-                    <div className="absolute right-8 bottom-[-18px] w-40 h-40 rounded-full bg-[#CBD9E6]/35" />
-                    <div className="absolute right-20 bottom-5 w-20 h-14 rounded-xl bg-white/60 rotate-[-8deg] shadow-sm" />
+
+                    {/* DECORATION */}
+                    <div className="absolute right-8 bottom-[-18px] w-28 h-28 rounded-full bg-[#CBD9E6]/35" />
+
+                    <div className="absolute right-16 bottom-3 w-14 h-10 rounded-lg bg-white/60 rotate-[-8deg] shadow-sm" />
                 </div>
             </div>
         </div>
     );
 }
 
-// ─── AddressEditor component ───────────────────────────────────────────────
+
+// =====================================================
+// ADDRESS EDITOR COMPONENT
+// =====================================================
 function AddressEditor({
     addressDetail,
     onAddressDetailChange,
@@ -743,78 +1127,136 @@ function AddressEditor({
 }) {
     return (
         <div className="flex flex-col gap-2 w-full">
-            {/* Địa chỉ chi tiết */}
+
+            {/* =========================================
+                ĐỊA CHỈ CHI TIẾT
+            ========================================= */}
+
             <input
+                type="text"
                 value={addressDetail}
-                onChange={(e) => onAddressDetailChange(e.target.value)}
+                onChange={(event) =>
+                    onAddressDetailChange(event.target.value)
+                }
                 placeholder="Số nhà, tên đường, khu phố..."
-                className="w-full rounded-lg border border-[#CBD9E6] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#587C8D]/30"
+                className="w-full h-8 rounded-md border border-[#CBD9E6] px-2.5 text-[11px] text-[#2F416D] outline-none focus:ring-2 focus:ring-[#587C8D]/30 bg-white"
             />
 
-            {/* Province + Ward dropdowns side by side */}
-            <div className="grid grid-cols-2 gap-2">
-                {/* ── Tỉnh / Thành phố ── */}
-                <div className="flex flex-col gap-0.5 relative" ref={provinceRef}>
-                    <span className="text-[10px] text-[#587C8D] uppercase font-semibold tracking-wide">
+            {/* =========================================
+                TỈNH / THÀNH PHỐ VÀ XÃ / PHƯỜNG
+            ========================================= */}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+
+                {/* =====================================
+                    TỈNH / THÀNH PHỐ
+                ===================================== */}
+
+                <div
+                    className="flex flex-col gap-1 relative min-w-0"
+                    ref={provinceRef}
+                >
+                    <span className="text-[9px] text-[#587C8D] uppercase font-semibold tracking-wide">
                         Tỉnh / Thành phố
                     </span>
 
                     <button
                         type="button"
                         onClick={() =>
-                            setActiveDropdown(activeDropdown === "province" ? "" : "province")
+                            setActiveDropdown(
+                                activeDropdown === "province"
+                                    ? ""
+                                    : "province"
+                            )
                         }
-                        className={`w-full flex items-center justify-between border rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${activeDropdown === "province"
-                            ? "border-[#587C8D] bg-[#EEF5FF] text-[#2F416D]"
-                            : "border-[#CBD9E6] bg-white text-[#172B4D] hover:bg-[#F3F8FC]"
-                            }`}
+                        className={`w-full h-8 flex items-center justify-between gap-1.5 border rounded-md px-2.5 text-[10px] font-medium transition-colors ${
+                            activeDropdown === "province"
+                                ? "border-[#587C8D] bg-[#EEF5FF] text-[#2F416D]"
+                                : "border-[#CBD9E6] bg-white text-[#172B4D] hover:bg-[#F3F8FC]"
+                        }`}
                     >
-                        <span className="truncate">{selectedProvinceLabel}</span>
+                        <span className="truncate text-left">
+                            {selectedProvinceLabel}
+                        </span>
+
                         <ChevronDown
-                            size={13}
-                            className={`text-[#587C8D] transition-transform shrink-0 ml-1 ${activeDropdown === "province" ? "rotate-180" : ""
-                                }`}
+                            size={12}
+                            className={`text-[#587C8D] transition-transform shrink-0 ${
+                                activeDropdown === "province"
+                                    ? "rotate-180"
+                                    : ""
+                            }`}
                         />
                     </button>
 
+                    {/* DANH SÁCH TỈNH */}
                     {activeDropdown === "province" && (
-                        <div className="absolute left-0 top-[calc(100%+4px)] w-full min-w-[180px] bg-white border border-[#D9E6F2] rounded-xl shadow-lg z-50 p-2 flex flex-col gap-1.5">
-                            {/* Search */}
+                        <div className="absolute left-0 top-[calc(100%+4px)] w-full min-w-[180px] bg-white border border-[#D9E6F2] rounded-lg shadow-lg z-50 p-2 flex flex-col gap-1.5">
+
+                            {/* TÌM KIẾM TỈNH */}
                             <div className="relative">
-                                <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#587C8D]/60 pointer-events-none" />
+                                <Search
+                                    size={12}
+                                    className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#587C8D]/60 pointer-events-none"
+                                />
+
                                 <input
                                     type="text"
                                     autoFocus
-                                    placeholder="Tìm tỉnh..."
+                                    placeholder="Tìm tỉnh / thành phố..."
                                     value={searchProvinceKeyword}
-                                    onChange={(e) => setSearchProvinceKeyword(e.target.value)}
-                                    className="w-full bg-[#F3F8FC] text-[#2F416D] text-xs border border-[#D9E6F2] rounded-lg pl-7 pr-2 py-1.5 outline-none focus:border-[#587C8D]/50"
+                                    onChange={(event) =>
+                                        setSearchProvinceKeyword(
+                                            event.target.value
+                                        )
+                                    }
+                                    className="w-full h-8 bg-[#F3F8FC] text-[#2F416D] text-[10px] border border-[#D9E6F2] rounded-md pl-7 pr-2 outline-none focus:border-[#587C8D]/50"
                                 />
                             </div>
 
-                            {/* List */}
-                            <div className="max-h-40 overflow-y-auto flex flex-col gap-0.5 pr-0.5">
-                                <div
-                                    onClick={() => { onProvinceChange(""); setActiveDropdown(""); setSearchProvinceKeyword(""); }}
-                                    className="px-2.5 py-1.5 text-xs text-[#587C8D] hover:bg-[#F3F8FC] cursor-pointer rounded-lg"
+                            {/* DANH SÁCH */}
+                            <div className="max-h-44 overflow-y-auto flex flex-col gap-0.5 pr-0.5">
+
+                                {/* TOÀN QUỐC */}
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        onProvinceChange("");
+                                        setActiveDropdown("");
+                                        setSearchProvinceKeyword("");
+                                    }}
+                                    className="w-full text-left px-2.5 py-1.5 text-[10px] text-[#587C8D] hover:bg-[#F3F8FC] rounded-md transition-colors"
                                 >
                                     -- Toàn quốc --
-                                </div>
-                                {filteredProvinces.map((p) => (
-                                    <div
-                                        key={p.code}
-                                        onClick={() => { onProvinceChange(p.code); setActiveDropdown(""); setSearchProvinceKeyword(""); }}
-                                        className={`px-2.5 py-1.5 text-xs rounded-lg cursor-pointer transition-colors ${selectedProvince === p.code
-                                            ? "bg-[#EEF5FF] text-[#2F416D] font-semibold"
-                                            : "text-[#172B4D] hover:bg-[#F3F8FC]"
-                                            }`}
+                                </button>
+
+                                {/* PROVINCES */}
+                                {filteredProvinces.map((province) => (
+                                    <button
+                                        type="button"
+                                        key={province.code}
+                                        onClick={() => {
+                                            onProvinceChange(
+                                                province.code
+                                            );
+
+                                            setActiveDropdown("");
+                                            setSearchProvinceKeyword("");
+                                        }}
+                                        className={`w-full text-left px-2.5 py-1.5 text-[10px] rounded-md transition-colors ${
+                                            selectedProvince === province.code
+                                                ? "bg-[#EEF5FF] text-[#2F416D] font-semibold"
+                                                : "text-[#172B4D] hover:bg-[#F3F8FC]"
+                                        }`}
                                     >
-                                        {p.name}
-                                    </div>
+                                        {province.name}
+                                    </button>
                                 ))}
+
+                                {/* KHÔNG CÓ KẾT QUẢ */}
                                 {filteredProvinces.length === 0 && (
-                                    <span className="text-[10px] text-[#587C8D]/60 p-2 text-center">
-                                        Không tìm thấy tỉnh
+                                    <span className="text-[10px] text-[#587C8D]/70 p-2 text-center">
+                                        Không tìm thấy tỉnh / thành phố
                                     </span>
                                 )}
                             </div>
@@ -822,9 +1264,15 @@ function AddressEditor({
                     )}
                 </div>
 
-                {/* ── Xã / Phường ── */}
-                <div className="flex flex-col gap-0.5 relative" ref={wardRef}>
-                    <span className="text-[10px] text-[#587C8D] uppercase font-semibold tracking-wide">
+                {/* =====================================
+                    XÃ / PHƯỜNG
+                ===================================== */}
+
+                <div
+                    className="flex flex-col gap-1 relative min-w-0"
+                    ref={wardRef}
+                >
+                    <span className="text-[9px] text-[#587C8D] uppercase font-semibold tracking-wide">
                         Xã / Phường
                     </span>
 
@@ -833,74 +1281,114 @@ function AddressEditor({
                         disabled={!selectedProvince}
                         onClick={() =>
                             selectedProvince &&
-                            setActiveDropdown(activeDropdown === "ward" ? "" : "ward")
+                            setActiveDropdown(
+                                activeDropdown === "ward"
+                                    ? ""
+                                    : "ward"
+                            )
                         }
-                        className={`w-full flex items-center justify-between border rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${!selectedProvince
-                            ? "border-[#E8EFF5] bg-[#F6F8FB] text-[#A7B2C3] cursor-not-allowed"
-                            : activeDropdown === "ward"
-                                ? "border-[#587C8D] bg-[#EEF5FF] text-[#2F416D]"
-                                : "border-[#CBD9E6] bg-white text-[#172B4D] hover:bg-[#F3F8FC] cursor-pointer"
-                            }`}
+                        className={`w-full h-8 flex items-center justify-between gap-1.5 border rounded-md px-2.5 text-[10px] font-medium transition-colors ${
+                            !selectedProvince
+                                ? "border-[#E8EFF5] bg-[#F6F8FB] text-[#A7B2C3] cursor-not-allowed"
+                                : activeDropdown === "ward"
+                                    ? "border-[#587C8D] bg-[#EEF5FF] text-[#2F416D]"
+                                    : "border-[#CBD9E6] bg-white text-[#172B4D] hover:bg-[#F3F8FC]"
+                        }`}
                     >
-                        <span className="truncate">{selectedWardLabel}</span>
+                        <span className="truncate text-left">
+                            {selectedWardLabel}
+                        </span>
+
                         <ChevronDown
-                            size={13}
-                            className={`text-[#587C8D] transition-transform shrink-0 ml-1 ${activeDropdown === "ward" ? "rotate-180" : ""
-                                }`}
+                            size={12}
+                            className={`text-[#587C8D] transition-transform shrink-0 ${
+                                activeDropdown === "ward"
+                                    ? "rotate-180"
+                                    : ""
+                            }`}
                         />
                     </button>
 
-                    {selectedProvince && activeDropdown === "ward" && (
-                        <div className="absolute left-0 top-[calc(100%+4px)] w-full min-w-[180px] bg-white border border-[#D9E6F2] rounded-xl shadow-lg z-50 p-2 flex flex-col gap-1.5">
-                            {/* Search */}
-                            <div className="relative">
-                                <Search size={11} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#587C8D]/60 pointer-events-none" />
-                                <input
-                                    type="text"
-                                    autoFocus
-                                    placeholder="Tìm xã / phường..."
-                                    value={searchWardKeyword}
-                                    onChange={(e) => setSearchWardKeyword(e.target.value)}
-                                    className="w-full bg-[#F3F8FC] text-[#2F416D] text-xs border border-[#D9E6F2] rounded-lg pl-7 pr-2 py-1.5 outline-none focus:border-[#587C8D]/50"
-                                />
-                            </div>
+                    {/* DANH SÁCH XÃ / PHƯỜNG */}
+                    {selectedProvince &&
+                        activeDropdown === "ward" && (
+                            <div className="absolute left-0 top-[calc(100%+4px)] w-full min-w-[180px] bg-white border border-[#D9E6F2] rounded-lg shadow-lg z-50 p-2 flex flex-col gap-1.5">
 
-                            {/* List */}
-                            <div className="max-h-40 overflow-y-auto flex flex-col gap-0.5 pr-0.5">
-                                <div
-                                    onClick={() => { onWardChange(""); setActiveDropdown(""); setSearchWardKeyword(""); }}
-                                    className="px-2.5 py-1.5 text-xs text-[#587C8D] hover:bg-[#F3F8FC] cursor-pointer rounded-lg"
-                                >
-                                    -- Tất cả --
+                                {/* TÌM KIẾM */}
+                                <div className="relative">
+                                    <Search
+                                        size={12}
+                                        className="absolute left-2.5 top-1/2 -translate-y-1/2 text-[#587C8D]/60 pointer-events-none"
+                                    />
+
+                                    <input
+                                        type="text"
+                                        autoFocus
+                                        placeholder="Tìm xã / phường..."
+                                        value={searchWardKeyword}
+                                        onChange={(event) =>
+                                            setSearchWardKeyword(
+                                                event.target.value
+                                            )
+                                        }
+                                        className="w-full h-8 bg-[#F3F8FC] text-[#2F416D] text-[10px] border border-[#D9E6F2] rounded-md pl-7 pr-2 outline-none focus:border-[#587C8D]/50"
+                                    />
                                 </div>
-                                {availableWards.map((w) => (
-                                    <div
-                                        key={w.code}
-                                        onClick={() => { onWardChange(w.code); setActiveDropdown(""); setSearchWardKeyword(""); }}
-                                        className={`px-2.5 py-1.5 text-xs rounded-lg cursor-pointer transition-colors ${selectedWard === w.code
-                                            ? "bg-[#EEF5FF] text-[#2F416D] font-semibold"
-                                            : "text-[#172B4D] hover:bg-[#F3F8FC]"
-                                            }`}
+
+                                {/* DANH SÁCH */}
+                                <div className="max-h-44 overflow-y-auto flex flex-col gap-0.5 pr-0.5">
+
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            onWardChange("");
+                                            setActiveDropdown("");
+                                            setSearchWardKeyword("");
+                                        }}
+                                        className="w-full text-left px-2.5 py-1.5 text-[10px] text-[#587C8D] hover:bg-[#F3F8FC] rounded-md transition-colors"
                                     >
-                                        {w.name}
-                                    </div>
-                                ))}
-                                {availableWards.length === 0 && (
-                                    <span className="text-[10px] text-[#587C8D]/60 p-2 text-center">
-                                        Không tìm thấy khu vực
-                                    </span>
-                                )}
+                                        -- Tất cả --
+                                    </button>
+
+                                    {availableWards.map((ward) => (
+                                        <button
+                                            type="button"
+                                            key={ward.code}
+                                            onClick={() => {
+                                                onWardChange(ward.code);
+                                                setActiveDropdown("");
+                                                setSearchWardKeyword("");
+                                            }}
+                                            className={`w-full text-left px-2.5 py-1.5 text-[10px] rounded-md transition-colors ${
+                                                selectedWard === ward.code
+                                                    ? "bg-[#EEF5FF] text-[#2F416D] font-semibold"
+                                                    : "text-[#172B4D] hover:bg-[#F3F8FC]"
+                                            }`}
+                                        >
+                                            {ward.name}
+                                        </button>
+                                    ))}
+
+                                    {availableWards.length === 0 && (
+                                        <span className="text-[10px] text-[#587C8D]/70 p-2 text-center">
+                                            Không tìm thấy khu vực
+                                        </span>
+                                    )}
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        )}
                 </div>
             </div>
         </div>
     );
 }
 
-// ─── Shared sub-components (unchanged) ────────────────────────────────────
-function Card({ title, icon, children, tone = "blue" }) {
+function Card({
+    title,
+    icon,
+    children,
+    tone = "blue",
+}) {
     const toneStyle = {
         blue: {
             card: "bg-gradient-to-br from-white via-white to-[#F3F8FC]",
@@ -913,64 +1401,137 @@ function Card({ title, icon, children, tone = "blue" }) {
             border: "border-[#EADDD4]",
         },
     };
+
     const current = toneStyle[tone];
+
     return (
-        <section className={`${current.card} rounded-2xl shadow-sm border ${current.border} p-5`}>
-            <div className="flex items-center gap-3 text-[#2F416D] mb-5">
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${current.iconBox}`}>
+        <section
+            className={`${current.card} rounded-lg shadow-sm border ${current.border} p-4`}
+        >
+            {/* CARD HEADER */}
+            <div className="flex items-center gap-2.5 text-[#2F416D] mb-3.5">
+
+                <div
+                    className={`w-8 h-8 rounded-md flex items-center justify-center shrink-0 ${current.iconBox}`}
+                >
                     {icon}
                 </div>
-                <h2 className="text-lg font-bold">{title}</h2>
+
+                <h2 className="text-[13px] font-bold text-[#2F416D]">
+                    {title}
+                </h2>
             </div>
-            <div className="space-y-1">{children}</div>
+
+            {/* CARD CONTENT */}
+            <div className="space-y-0.5">
+                {children}
+            </div>
         </section>
     );
 }
 
-function InfoGrid({ label, value }) {
-    return (
-        <div className="grid grid-cols-[145px_1fr] items-start gap-4 px-1 py-2.5 border-b border-[#DDE5EE]/80 last:border-b-0">
-            <span className="text-sm text-[#587C8D] pt-0.5">{label}</span>
-            <span className="text-sm font-semibold text-[#172B4D]">{value}</span>
-        </div>
-    );
-}
+// =====================================================
+// INFO GRID
+// =====================================================
 
-function HighlightBox({ tone = "blue", icon, title, content }) {
-    const toneStyle = {
-        blue: "bg-[#EEF5FF] border-[#D9E6F8] text-[#2F416D]",
-        beige: "bg-[#F7EFE8] border-[#EADDD4] text-[#7A552E]",
-    };
+function InfoGrid({
+    label,
+    value,
+}) {
     return (
-        <div className={`mt-4 rounded-xl border ${toneStyle[tone]} p-4 flex gap-3`}>
-            <div className="mt-0.5 shrink-0">{icon}</div>
-            <div>
-                <p className="text-sm font-semibold mb-1">{title}</p>
-                <p className="text-sm leading-6 text-[#172B4D]">{content}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-[125px_minmax(0,1fr)] items-start gap-1 sm:gap-3 px-0.5 py-2 border-b border-[#DDE5EE]/80 last:border-b-0">
+
+            {/* LABEL */}
+            <span className="text-[10px] text-[#587C8D] pt-0.5 font-medium">
+                {label}
+            </span>
+
+            {/* VALUE */}
+            <div className="min-w-0 text-[11px] font-semibold text-[#172B4D] break-words">
+                {value}
             </div>
         </div>
     );
 }
 
-function InputField({ value, onChange }) {
+// =====================================================
+// HIGHLIGHT BOX
+// =====================================================
+
+function HighlightBox({
+    tone = "blue",
+    icon,
+    title,
+    content,
+}) {
+    const toneStyle = {
+        blue: "bg-[#EEF5FF] border-[#D9E6F8] text-[#2F416D]",
+        beige: "bg-[#F7EFE8] border-[#EADDD4] text-[#7A552E]",
+    };
+
+    return (
+        <div
+            className={`mt-3 rounded-lg border ${toneStyle[tone]} p-3 flex gap-2.5`}
+        >
+            {/* ICON */}
+            <div className="mt-0.5 shrink-0">
+                {icon}
+            </div>
+
+            {/* CONTENT */}
+            <div className="min-w-0">
+                <p className="text-[11px] font-semibold mb-1">
+                    {title}
+                </p>
+
+                <p className="text-[10px] leading-[1.65] text-[#172B4D] whitespace-pre-wrap break-words">
+                    {content}
+                </p>
+            </div>
+        </div>
+    );
+}
+
+// =====================================================
+// INPUT FIELD
+// =====================================================
+
+function InputField({
+    value,
+    onChange,
+}) {
     return (
         <input
+            type="text"
             value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className="w-full rounded-lg border border-[#CBD9E6] px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-[#587C8D]/30"
+            onChange={(event) =>
+                onChange(event.target.value)
+            }
+            className="w-full h-8 rounded-md border border-[#CBD9E6] px-2.5 text-[11px] text-[#172B4D] bg-white outline-none focus:ring-2 focus:ring-[#587C8D]/30 transition-colors"
         />
     );
 }
 
-function StatusBadge({ children, icon, color = "green" }) {
+// =====================================================
+// STATUS BADGE
+// =====================================================
+
+function StatusBadge({
+    children,
+    icon,
+    color = "green",
+}) {
     const style = {
         green: "bg-green-100 text-green-700",
         blue: "bg-[#EEF3FF] text-[#2F416D]",
         amber: "bg-[#FFF4E8] text-[#C97A2B]",
         gray: "bg-[#F1F3F5] text-[#66747D]",
     };
+
     return (
-        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${style[color]}`}>
+        <span
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9px] font-semibold ${style[color]}`}
+        >
             {icon}
             {children}
         </span>

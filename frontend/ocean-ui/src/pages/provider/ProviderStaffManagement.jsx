@@ -1,34 +1,44 @@
+
+import { useEffect, useMemo, useState } from "react";
 import {
-    Eye,
+    CalendarDays,
+    Check,
     Lock,
     Mail,
+    MoreHorizontal,
     Pencil,
     Phone,
     Plus,
     Search,
     Unlock,
     Users,
+    X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+
 import {
     createProviderEmployee,
     deleteProviderEmployee,
     getProviderEmployees,
     toggleProviderEmployeeStatus,
     updateProviderEmployee,
-    uploadEmployeeAvatar
+    uploadEmployeeAvatar,
 } from "../../api/ProviderApi";
 
 import { API_BASE_URL } from "../../api/apiClient";
-
 import { useAuth } from "../../context/AuthContext";
+
+// =====================================================
+// HELPERS
+// =====================================================
 
 const getAvatarUrl = (avatarUrl) => {
     if (!avatarUrl) return "";
 
-    if (avatarUrl.startsWith("blob:")) return avatarUrl;
-
-    if (avatarUrl.startsWith("http://") || avatarUrl.startsWith("https://")) {
+    if (
+        avatarUrl.startsWith("blob:") ||
+        avatarUrl.startsWith("http://") ||
+        avatarUrl.startsWith("https://")
+    ) {
         return avatarUrl;
     }
 
@@ -39,27 +49,34 @@ const getAvatarUrl = (avatarUrl) => {
     return avatarUrl;
 };
 
-const getInitials = (name = "NV") => {
-    return (name || "NV")
+const getInitials = (name = "NV") =>
+    (name || "NV")
         .trim()
-        .split(" ")
+        .split(/\s+/)
         .map((word) => word[0])
         .join("")
         .slice(-2)
         .toUpperCase();
-};
 
 const formatDate = (date) => {
     if (!date) return "Chưa cập nhật";
     if (date.includes("/")) return date;
-    return new Date(date).toLocaleDateString("vi-VN");
+
+    const parsed = new Date(date);
+
+    return Number.isNaN(parsed.getTime())
+        ? "Chưa cập nhật"
+        : parsed.toLocaleDateString("vi-VN");
 };
 
 const mapEmployeeToStaff = (employee) => ({
     id: `NV${String(employee.employeeId).padStart(3, "0")}`,
     employeeId: employee.employeeId,
     userId: employee.userId,
-    name: employee.fullName || employee.displayName || "Chưa cập nhật",
+    name:
+        employee.fullName ||
+        employee.displayName ||
+        "Chưa cập nhật",
     phone: employee.phone || "Chưa cập nhật",
     email: employee.email || "Chưa cập nhật",
     gender: employee.gender || "Chưa cập nhật",
@@ -67,8 +84,9 @@ const mapEmployeeToStaff = (employee) => ({
     joinDate: employee.joinedAt
         ? new Date(employee.joinedAt).toLocaleDateString("vi-VN")
         : "Chưa cập nhật",
-    status: employee.isActive ? "Đang hoạt động" : "Tạm khóa",
-    completedOrders: 0,
+    status: employee.isActive
+        ? "Đang hoạt động"
+        : "Tạm khóa",
     lastLoginAt: employee.lastLoginAt
         ? new Date(employee.lastLoginAt).toLocaleString("vi-VN")
         : "Chưa đăng nhập",
@@ -78,55 +96,95 @@ const mapEmployeeToStaff = (employee) => ({
     avatar: employee.avatarUrl || "",
 });
 
+// =====================================================
+// MAIN COMPONENT
+// =====================================================
+
 export default function ProviderStaffManagement() {
+    const { user } = useAuth();
+
     const [staffs, setStaffs] = useState([]);
+    const [loading, setLoading] = useState(true);
+
     const [statusFilter, setStatusFilter] = useState("Tất cả");
     const [search, setSearch] = useState("");
+
     const [selectedStaff, setSelectedStaff] = useState(null);
     const [editingStaff, setEditingStaff] = useState(null);
     const [showForm, setShowForm] = useState(false);
-    const { user } = useAuth();
+
+    // =================================================
+    // LOAD EMPLOYEES
+    // =================================================
 
     useEffect(() => {
-    const loadEmployees = async () => {
-        try {
-            const providerUserId = user?.authId;
-
-            if (!providerUserId) {
-                console.log("Chưa có authId");
-                return;
-            }
-
-            console.log("providerUserId:", providerUserId);
-
-            const data = await getProviderEmployees(providerUserId);
-
-            console.log("Employees:", data);
-
-            setStaffs(data.map(mapEmployeeToStaff));
-        } catch (error) {
-            console.error("Lỗi tải danh sách nhân viên:", error);
+        if (!user?.authId) {
+            setLoading(false);
+            return;
         }
-    };
 
-    loadEmployees();
-}, [user]);
+        let cancelled = false;
+
+        const loadEmployees = async () => {
+            try {
+                setLoading(true);
+
+                const data = await getProviderEmployees(
+                    user.authId
+                );
+
+                if (!cancelled) {
+                    setStaffs(data.map(mapEmployeeToStaff));
+                }
+            } catch (error) {
+                console.error(
+                    "Lỗi tải danh sách nhân viên:",
+                    error
+                );
+            } finally {
+                if (!cancelled) {
+                    setLoading(false);
+                }
+            }
+        };
+
+        loadEmployees();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [user?.authId]);
+
+    // =================================================
+    // FILTER
+    // =================================================
 
     const filteredStaffs = useMemo(() => {
+        const keyword = search.trim().toLowerCase();
+
         return staffs.filter((staff) => {
             const matchStatus =
-                statusFilter === "Tất cả" || staff.status === statusFilter;
-
-            const keyword = search.toLowerCase();
+                statusFilter === "Tất cả" ||
+                staff.status === statusFilter;
 
             const matchSearch =
-                (staff.name || "").toLowerCase().includes(keyword) ||
-                (staff.phone || "").toLowerCase().includes(keyword) ||
-                (staff.email || "").toLowerCase().includes(keyword);
+                staff.name.toLowerCase().includes(keyword) ||
+                staff.phone.toLowerCase().includes(keyword) ||
+                staff.email.toLowerCase().includes(keyword);
 
             return matchStatus && matchSearch;
         });
     }, [staffs, statusFilter, search]);
+
+    const activeCount = staffs.filter(
+        (staff) => staff.status === "Đang hoạt động"
+    ).length;
+
+    const lockedCount = staffs.length - activeCount;
+
+    // =================================================
+    // FORM ACTIONS
+    // =================================================
 
     const handleOpenCreate = () => {
         setEditingStaff(null);
@@ -161,7 +219,9 @@ export default function ProviderStaffManagement() {
 
                 updatedStaff = {
                     ...updatedStaff,
-                    avatar: uploadedUser.avatarUrl || updatedStaff.avatar,
+                    avatar:
+                        uploadedUser.avatarUrl ||
+                        updatedStaff.avatar,
                 };
             }
 
@@ -173,20 +233,26 @@ export default function ProviderStaffManagement() {
                 )
             );
 
-            if (selectedStaff?.employeeId === editingStaff.employeeId) {
+            if (
+                selectedStaff?.employeeId ===
+                editingStaff.employeeId
+            ) {
                 setSelectedStaff(updatedStaff);
             }
         } else {
-             const providerUserId = user?.authId;
+            const providerUserId = user?.authId;
 
-            const savedEmployee = await createProviderEmployee(providerUserId, {
-                fullName: formData.name,
-                email: formData.email,
-                phone: formData.phone,
-                password: formData.password,
-                gender: formData.gender,
-                dateOfBirth: formData.dateOfBirth,
-            });
+            const savedEmployee = await createProviderEmployee(
+                providerUserId,
+                {
+                    fullName: formData.name,
+                    email: formData.email,
+                    phone: formData.phone,
+                    password: formData.password,
+                    gender: formData.gender,
+                    dateOfBirth: formData.dateOfBirth,
+                }
+            );
 
             let newStaff = mapEmployeeToStaff(savedEmployee);
 
@@ -198,7 +264,9 @@ export default function ProviderStaffManagement() {
 
                 newStaff = {
                     ...newStaff,
-                    avatar: uploadedUser.avatarUrl || newStaff.avatar,
+                    avatar:
+                        uploadedUser.avatarUrl ||
+                        newStaff.avatar,
                 };
             }
 
@@ -209,18 +277,33 @@ export default function ProviderStaffManagement() {
         setEditingStaff(null);
     };
 
+    // =================================================
+    // DELETE
+    // =================================================
+
     const handleDelete = async (staffId) => {
-        const staff = staffs.find((item) => item.id === staffId);
+        const staff = staffs.find(
+            (item) => item.id === staffId
+        );
 
         if (!staff) return;
 
-        if (!window.confirm("Bạn có chắc muốn xóa nhân viên này không?")) return;
+        if (
+            !window.confirm(
+                "Bạn có chắc muốn xóa nhân viên này không?"
+            )
+        ) {
+            return;
+        }
 
         try {
             await deleteProviderEmployee(staff.employeeId);
 
             setStaffs((prev) =>
-                prev.filter((item) => item.employeeId !== staff.employeeId)
+                prev.filter(
+                    (item) =>
+                        item.employeeId !== staff.employeeId
+                )
             );
 
             setSelectedStaff(null);
@@ -234,9 +317,12 @@ export default function ProviderStaffManagement() {
             );
         }
     };
-    const handleToggleLock = async (staff) => {
-        console.log("Đã bấm khóa/mở khóa nhân viên:", staff);
 
+    // =================================================
+    // LOCK / UNLOCK
+    // =================================================
+
+    const handleToggleLock = async (staff) => {
         const confirmMessage =
             staff.status === "Đang hoạt động"
                 ? "Bạn có chắc muốn tạm khóa tài khoản nhân viên này không?"
@@ -245,27 +331,33 @@ export default function ProviderStaffManagement() {
         if (!window.confirm(confirmMessage)) return;
 
         try {
-            console.log("Gọi API toggle employeeId:", staff.employeeId);
+            const updatedEmployee =
+                await toggleProviderEmployeeStatus(
+                    staff.employeeId
+                );
 
-            const updatedEmployee = await toggleProviderEmployeeStatus(
-                staff.employeeId
-            );
-
-            console.log("Kết quả toggle:", updatedEmployee);
-
-            const updatedStaff = mapEmployeeToStaff(updatedEmployee);
+            const updatedStaff =
+                mapEmployeeToStaff(updatedEmployee);
 
             setStaffs((prev) =>
                 prev.map((item) =>
-                    item.employeeId === staff.employeeId ? updatedStaff : item
+                    item.employeeId === staff.employeeId
+                        ? updatedStaff
+                        : item
                 )
             );
 
-            if (selectedStaff?.employeeId === staff.employeeId) {
+            if (
+                selectedStaff?.employeeId ===
+                staff.employeeId
+            ) {
                 setSelectedStaff(updatedStaff);
             }
         } catch (error) {
-            console.error("Lỗi đổi trạng thái nhân viên:", error);
+            console.error(
+                "Lỗi đổi trạng thái nhân viên:",
+                error
+            );
 
             alert(
                 error.response?.data?.message ||
@@ -275,123 +367,211 @@ export default function ProviderStaffManagement() {
         }
     };
 
-    return (
-        <div className="space-y-2 max-w-7xl mx-auto pt-0 px-2 pb-2 bg-[#F5EFEB] rounded-xl min-h-screen text-navy">
-            <div className="space-y-3">
-                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between border-b border-sky pb-2.5">
-                    <div>
-                        <h1 className="text-base font-extrabold text-navy tracking-tight uppercase">
-                            Quản lý nhân viên
-                        </h1>
+    // =================================================
+    // RENDER
+    // =================================================
 
-                        <p className="text-[11px] text-teal mt-0.5">
-                            Danh sách nhân viên, trạng thái hoạt động và thông tin làm việc.
+    return (
+        <div className="min-h-full bg-[#F5EFEB] px-4 pt-3 pb-5 xl:px-5">
+            <div className="mx-auto max-w-[1440px] space-y-3.5">
+
+                {/* PAGE HEADER */}
+
+                <div className="flex flex-col gap-3 border-b border-[#CBD9E6] pb-3 md:flex-row md:items-center md:justify-between">
+                    <div>
+                        <div className="flex items-center gap-2">
+                            <Users
+                                size={17}
+                                className="text-[#587C8D]"
+                            />
+
+                            <h1 className="text-[18px] font-bold leading-tight text-[#2F416D]">
+                                Quản lý nhân viên
+                            </h1>
+                        </div>
+
+                        <p className="mt-1 text-[10px] leading-relaxed text-[#587C8D]">
+                            Quản lý thông tin, tài khoản và trạng thái
+                            hoạt động của nhân viên.
                         </p>
                     </div>
 
                     <button
+                        type="button"
                         onClick={handleOpenCreate}
-                        className="h-8 px-3 rounded-lg bg-navy text-white text-xs font-bold flex items-center gap-1.5 hover:bg-[#44598A] transition self-start md:self-auto"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 self-start rounded-md bg-[#2F416D] px-3.5 text-[10px] font-semibold text-white shadow-sm transition-colors hover:bg-[#587C8D] md:self-auto"
                     >
                         <Plus size={14} />
                         Thêm nhân viên
                     </button>
                 </div>
 
-                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+                {/* FILTER AND SEARCH */}
 
-                    {/* BỘ LỌC */}
-                    <section className="flex items-center gap-2 flex-wrap">
-                        {["Tất cả", "Đang hoạt động", "Tạm khóa"].map((item) => (
-                            <button
-                                key={item}
-                                onClick={() => setStatusFilter(item)}
-                                className={`px-2.5 h-8 rounded-lg border text-[11px] font-bold transition ${
-                                    statusFilter === item
-                                        ? "bg-navy border-navy text-white"
-                                        : "bg-white border-sky text-navy hover:bg-beige"
-                                }`}
-                            >
-                                {item}
-                                <span className="ml-1">
-                                    (
-                                    {item === "Tất cả"
-                                        ? staffs.length
-                                        : staffs.filter(
-                                            (staff) => staff.status === item
-                                        ).length}
-                                    )
-                                </span>
-                            </button>
-                        ))}
-                    </section>
+                <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                        {[
+                            {
+                                label: "Tất cả",
+                                count: staffs.length,
+                            },
+                            {
+                                label: "Đang hoạt động",
+                                count: activeCount,
+                            },
+                            {
+                                label: "Tạm khóa",
+                                count: lockedCount,
+                            },
+                        ].map((item) => {
+                            const active =
+                                statusFilter === item.label;
 
-                    {/* TÌM KIẾM */}
-                    <div className="flex h-8 w-full md:w-[330px] items-center gap-2 rounded-lg border border-[#D9E6F2] bg-white px-3">
+                            return (
+                                <button
+                                    key={item.label}
+                                    type="button"
+                                    onClick={() =>
+                                        setStatusFilter(item.label)
+                                    }
+                                    className={`
+                                        inline-flex h-8 items-center
+                                        gap-1.5 rounded-md border
+                                        px-3 text-[10px] font-semibold
+                                        transition-colors
+                                        ${
+                                            active
+                                                ? "border-[#2F416D] bg-[#2F416D] text-white"
+                                                : "border-[#DDE5EC] bg-white text-[#587C8D] hover:border-[#CBD9E6] hover:bg-[#F8FAFC]"
+                                        }
+                                    `}
+                                >
+                                    {item.label}
+
+                                    <span
+                                        className={`
+                                            rounded px-1.5 py-0.5
+                                            text-[9px]
+                                            ${
+                                                active
+                                                    ? "bg-white/15 text-white"
+                                                    : "bg-[#EEF3F7] text-[#587C8D]"
+                                            }
+                                        `}
+                                    >
+                                        {item.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+
+                    <div className="flex h-8 w-full items-center gap-2 rounded-md border border-[#DDE5EC] bg-white px-3 transition-colors focus-within:border-[#587C8D] lg:w-[300px]">
                         <Search
                             size={14}
-                            className="shrink-0 text-[#7895A5]"
+                            className="shrink-0 text-[#587C8D]"
                         />
 
                         <input
+                            type="text"
                             value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Tìm nhân viên..."
-                            className="h-full flex-1 bg-transparent text-[11px] text-[#2F416D] outline-none placeholder:text-[#9AAEB8]"
+                            onChange={(event) =>
+                                setSearch(event.target.value)
+                            }
+                            placeholder="Tìm tên, số điện thoại, email..."
+                            className="h-full min-w-0 flex-1 bg-transparent text-[10px] text-[#2F416D] outline-none placeholder:text-[#9AAEB8]"
                         />
+
+                        {search && (
+                            <button
+                                type="button"
+                                onClick={() => setSearch("")}
+                                className="text-[#8AA0AC] hover:text-[#2F416D]"
+                                aria-label="Xóa từ khóa"
+                            >
+                                <X size={13} />
+                            </button>
+                        )}
                     </div>
                 </div>
 
-                <div className="mt-4 flex items-start gap-4">
+                {/* MAIN CONTENT */}
 
-                    {/* DANH SÁCH NHÂN VIÊN */}
-                    <div className="min-w-0 flex-1">
-                        {filteredStaffs.length === 0 ? (
-                            <div className="flex min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#C9D9E5] bg-white/70 px-5 text-center">
-                                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EEF5FB] text-[#587C8D]">
-                                    <Users size={21} />
+                <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-[minmax(0,1fr)_350px]">
+
+                    {/* EMPLOYEE LIST */}
+
+                    <section className="min-w-0">
+                        {loading ? (
+                            <div className="rounded-lg border border-[#DDE5EC] bg-white px-4 py-12 text-center text-[11px] text-[#587C8D]">
+                                Đang tải danh sách nhân viên...
+                            </div>
+                        ) : filteredStaffs.length === 0 ? (
+                            <div className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-dashed border-[#CBD9E6] bg-white px-5 text-center">
+                                <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#EEF5FB] text-[#587C8D]">
+                                    <Users size={20} />
                                 </div>
 
-                                <h3 className="mt-3 text-[13px] font-bold text-[#2F416D]">
+                                <h3 className="mt-3 text-[12px] font-semibold text-[#2F416D]">
                                     Không tìm thấy nhân viên
                                 </h3>
 
-                                <p className="mt-1 text-[11px] text-[#7895A5]">
-                                    Thử thay đổi từ khóa tìm kiếm hoặc trạng thái lọc.
+                                <p className="mt-1 text-[10px] leading-relaxed text-[#587C8D]">
+                                    Thử thay đổi từ khóa hoặc bộ lọc trạng thái.
                                 </p>
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                 {filteredStaffs.map((staff) => (
                                     <EmployeeCard
-                                        key={staff.id}
+                                        key={staff.employeeId}
                                         staff={staff}
-                                        selected={selectedStaff?.employeeId === staff.employeeId}
-                                        onView={() => setSelectedStaff(staff)}
-                                        onEdit={() => handleOpenEdit(staff)}
-                                        onToggleLock={() => handleToggleLock(staff)}
+                                        selected={
+                                            selectedStaff?.employeeId ===
+                                            staff.employeeId
+                                        }
+                                        onView={() =>
+                                            setSelectedStaff(staff)
+                                        }
+                                        onEdit={() =>
+                                            handleOpenEdit(staff)
+                                        }
+                                        onToggleLock={() =>
+                                            handleToggleLock(staff)
+                                        }
                                     />
                                 ))}
                             </div>
                         )}
-                    </div>
+                    </section>
 
-                    {/* PANEL CHI TIẾT */}
-                    <div className="w-[390px] shrink-0">
+                    {/* DETAIL PANEL */}
+
+                    <aside className="min-w-0">
                         {selectedStaff ? (
                             <StaffDetailPanel
                                 staff={selectedStaff}
-                                onClose={() => setSelectedStaff(null)}
-                                onEdit={() => handleOpenEdit(selectedStaff)}
-                                onDelete={() => handleDelete(selectedStaff.id)}
-                                onToggleLock={() => handleToggleLock(selectedStaff)}
+                                onClose={() =>
+                                    setSelectedStaff(null)
+                                }
+                                onEdit={() =>
+                                    handleOpenEdit(selectedStaff)
+                                }
+                                onDelete={() =>
+                                    handleDelete(selectedStaff.id)
+                                }
+                                onToggleLock={() =>
+                                    handleToggleLock(selectedStaff)
+                                }
                             />
                         ) : (
                             <StaffDetailEmpty />
                         )}
-                    </div>
+                    </aside>
                 </div>
             </div>
+
+            {/* CREATE / EDIT MODAL */}
 
             {showForm && (
                 <StaffFormModal
@@ -407,6 +587,10 @@ export default function ProviderStaffManagement() {
     );
 }
 
+// =====================================================
+// EMPLOYEE CARD
+// =====================================================
+
 function EmployeeCard({
     staff,
     selected,
@@ -419,28 +603,33 @@ function EmployeeCard({
     return (
         <div
             onClick={onView}
-            className={`group relative cursor-pointer rounded-2xl border bg-white p-3 transition duration-200 hover:-translate-y-[1px] hover:shadow-[0_7px_20px_rgba(47,65,109,0.08)] ${
-                selected
-                    ? "border-[#7FA6C4] ring-2 ring-[#DCEAF4]"
-                    : "border-[#D9E6F2] hover:border-[#BCD0E0]"
-            }`}
+            className={`
+                group relative cursor-pointer
+                rounded-lg border bg-white
+                p-3.5 shadow-sm
+                transition-all duration-200
+                hover:border-[#B9CBD9]
+                hover:shadow-md
+                ${
+                    selected
+                        ? "border-[#587C8D] ring-1 ring-[#CBD9E6]"
+                        : "border-[#DDE5EC]"
+                }
+            `}
         >
-            <div className="flex items-center gap-3">
-                <Avatar
-                    staff={staff}
-                    size="card"
-                />
+            <div className="flex items-start gap-3">
+                <Avatar staff={staff} size="card" />
 
                 <div className="min-w-0 flex-1">
-                    <h3 className="truncate text-[13px] font-extrabold text-[#2F416D]">
+                    <h3 className="truncate text-[12px] font-semibold text-[#2F416D]">
                         {staff.name}
                     </h3>
 
-                    <p className="mt-0.5 text-[10px] font-semibold text-[#8AA0AC]">
+                    <p className="mt-0.5 text-[10px] text-[#8AA0AC]">
                         {staff.id}
                     </p>
 
-                    <div className="mt-1.5">
+                    <div className="mt-2">
                         <StatusBadge status={staff.status} />
                     </div>
                 </div>
@@ -448,30 +637,31 @@ function EmployeeCard({
                 <div className="relative shrink-0">
                     <button
                         type="button"
-                        onClick={(e) => {
-                            e.stopPropagation();
+                        onClick={(event) => {
+                            event.stopPropagation();
                             setShowMenu((prev) => !prev);
                         }}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#7895A5] transition hover:bg-[#EEF4F8] hover:text-[#2F416D]"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-[#587C8D] transition hover:bg-[#EEF4F8]"
+                        aria-label="Tùy chọn nhân viên"
                     >
-                        <span className="text-[18px] leading-none">
-                            ⋯
-                        </span>
+                        <MoreHorizontal size={17} />
                     </button>
 
                     {showMenu && (
                         <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute right-0 top-9 z-30 w-[150px] rounded-xl border border-[#D9E6F2] bg-white p-1.5 shadow-xl"
+                            onClick={(event) =>
+                                event.stopPropagation()
+                            }
+                            className="absolute right-0 top-8 z-30 w-[155px] rounded-lg border border-[#DDE5EC] bg-white p-1 shadow-lg"
                         >
                             <button
                                 type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
+                                onClick={(event) => {
+                                    event.stopPropagation();
                                     setShowMenu(false);
                                     onEdit();
                                 }}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#2F416D] transition hover:bg-[#F5F8FB]"
+                                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] font-medium text-[#2F416D] hover:bg-[#F3F7FA]"
                             >
                                 <Pencil size={13} />
                                 Sửa thông tin
@@ -479,12 +669,12 @@ function EmployeeCard({
 
                             <button
                                 type="button"
-                                onClick={(e) => {
-                                    e.stopPropagation();
+                                onClick={(event) => {
+                                    event.stopPropagation();
                                     setShowMenu(false);
                                     onToggleLock();
                                 }}
-                                className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[11px] font-semibold text-[#2F416D] transition hover:bg-[#F5F8FB]"
+                                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[10px] font-medium text-[#2F416D] hover:bg-[#F3F7FA]"
                             >
                                 {staff.status === "Đang hoạt động" ? (
                                     <Lock size={13} />
@@ -500,27 +690,52 @@ function EmployeeCard({
                     )}
                 </div>
             </div>
+
+            <div className="mt-3 space-y-1.5 border-t border-[#EDF2F6] pt-2.5">
+                <div className="flex min-w-0 items-center gap-2 text-[10px] text-[#587C8D]">
+                    <Phone size={12} className="shrink-0" />
+                    <span className="truncate">
+                        {staff.phone}
+                    </span>
+                </div>
+
+                <div className="flex min-w-0 items-center gap-2 text-[10px] text-[#587C8D]">
+                    <Mail size={12} className="shrink-0" />
+                    <span className="truncate">
+                        {staff.email}
+                    </span>
+                </div>
+            </div>
         </div>
     );
 }
 
+// =====================================================
+// EMPTY DETAIL
+// =====================================================
+
 function StaffDetailEmpty() {
     return (
-        <div className="flex min-h-[520px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#C9D9E5] bg-white/70 px-6 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#EEF5FB] text-[#587C8D]">
-                <Users size={22} />
+        <div className="flex min-h-[360px] flex-col items-center justify-center rounded-lg border border-dashed border-[#CBD9E6] bg-white px-5 text-center xl:min-h-[470px]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#EEF5FB] text-[#587C8D]">
+                <Users size={21} />
             </div>
 
-            <h3 className="mt-4 text-[13px] font-extrabold text-[#2F416D]">
+            <h3 className="mt-3 text-[12px] font-semibold text-[#2F416D]">
                 Chọn một nhân viên
             </h3>
 
-            <p className="mt-1.5 max-w-[220px] text-[11px] leading-5 text-[#7895A5]">
-                Chọn một nhân viên trong danh sách để xem thông tin chi tiết.
+            <p className="mt-1.5 max-w-[220px] text-[10px] leading-relaxed text-[#587C8D]">
+                Chọn nhân viên trong danh sách để xem
+                thông tin chi tiết và thực hiện quản lý.
             </p>
         </div>
     );
 }
+
+// =====================================================
+// STAFF DETAIL PANEL
+// =====================================================
 
 function StaffDetailPanel({
     staff,
@@ -530,17 +745,18 @@ function StaffDetailPanel({
     onToggleLock,
 }) {
     return (
-        <div className="sticky top-4 overflow-hidden rounded-2xl border border-[#D9E6F2] bg-[#FAFCFE] shadow-[0_8px_24px_rgba(47,65,109,0.06)]">
-            <div className="flex max-h-[calc(100vh-120px)] flex-col">
+        <div className="overflow-hidden rounded-lg border border-[#DDE5EC] bg-white shadow-sm xl:sticky xl:top-4">
+            <div className="flex flex-col xl:max-h-[calc(100vh-100px)]">
 
                 {/* HEADER */}
-                <div className="flex h-[64px] shrink-0 items-center justify-between border-b border-[#D9E6F2] bg-white px-5">
+
+                <div className="flex items-center justify-between border-b border-[#DDE5EC] bg-[#F8FAFC] px-4 py-3">
                     <div>
-                        <h2 className="text-[14px] font-extrabold text-[#2F416D]">
+                        <h2 className="text-[13px] font-semibold text-[#2F416D]">
                             Hồ sơ nhân viên
                         </h2>
 
-                        <p className="mt-0.5 text-[10px] text-[#7895A5]">
+                        <p className="mt-0.5 text-[10px] text-[#587C8D]">
                             Thông tin và trạng thái làm việc
                         </p>
                     </div>
@@ -548,26 +764,27 @@ function StaffDetailPanel({
                     <button
                         type="button"
                         onClick={onClose}
-                        className="flex h-8 w-8 items-center justify-center rounded-lg text-[#587C8D] transition hover:bg-[#EEF4F8]"
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-[#587C8D] hover:bg-[#E8EFF5]"
+                        aria-label="Đóng chi tiết"
                     >
-                        ✕
+                        <X size={16} />
                     </button>
                 </div>
 
                 {/* CONTENT */}
-                <div className="flex-1 overflow-y-auto px-4 py-4">
 
-                    <div className="flex flex-col items-center text-center">
+                <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3.5">
+                    <div className="flex flex-col items-center border-b border-[#EDF2F6] pb-3 text-center">
                         <Avatar
                             staff={staff}
-                            size="xlarge"
+                            size="detail"
                         />
 
-                        <h3 className="mt-3 text-[16px] font-extrabold text-[#2F416D]">
+                        <h3 className="mt-2 text-[14px] font-semibold text-[#2F416D]">
                             {staff.name}
                         </h3>
 
-                        <p className="mt-0.5 text-[10px] font-semibold text-[#8AA0AC]">
+                        <p className="mt-0.5 text-[10px] text-[#8AA0AC]">
                             {staff.id}
                         </p>
 
@@ -576,56 +793,46 @@ function StaffDetailPanel({
                         </div>
                     </div>
 
-                    {/* THÔNG TIN CÁ NHÂN */}
                     <DrawerSection title="Thông tin cá nhân">
                         <DrawerRow
                             label="Họ và tên"
                             value={staff.name}
                         />
-
                         <DrawerRow
                             label="Số điện thoại"
                             value={staff.phone}
                         />
-
                         <DrawerRow
                             label="Email"
                             value={staff.email}
                         />
-
                         <DrawerRow
                             label="Giới tính"
                             value={staff.gender}
                         />
-
                         <DrawerRow
                             label="Ngày sinh"
                             value={formatDate(staff.dateOfBirth)}
                         />
                     </DrawerSection>
 
-                    {/* THÔNG TIN LÀM VIỆC */}
                     <DrawerSection title="Thông tin làm việc">
                         <DrawerRow
                             label="Mã nhân viên"
                             value={staff.id}
                         />
-
                         <DrawerRow
                             label="Ngày vào làm"
                             value={staff.joinDate}
                         />
-
                         <DrawerRow
                             label="Trạng thái"
                             value={staff.status}
                         />
-
                         <DrawerRow
                             label="Đăng nhập gần nhất"
                             value={staff.lastLoginAt}
                         />
-
                         <DrawerRow
                             label="Cập nhật gần nhất"
                             value={staff.updatedAt}
@@ -633,23 +840,30 @@ function StaffDetailPanel({
                     </DrawerSection>
                 </div>
 
-                {/* FOOTER */}
-                <div className="shrink-0 border-t border-[#D9E6F2] bg-white p-4">
+                {/* ACTIONS */}
 
+                <div className="shrink-0 border-t border-[#DDE5EC] bg-white p-3">
                     <div className="grid grid-cols-2 gap-2">
                         <button
                             type="button"
                             onClick={onEdit}
-                            className="h-9 rounded-xl border border-[#C9D9E5] bg-white text-[11px] font-bold text-[#2F416D] transition hover:bg-[#F5F8FB]"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-[#CBD9E6] bg-white px-2 text-[10px] font-semibold text-[#2F416D] transition hover:bg-[#F3F7FA]"
                         >
+                            <Pencil size={12} />
                             Sửa thông tin
                         </button>
 
                         <button
                             type="button"
                             onClick={onToggleLock}
-                            className="h-9 rounded-xl border border-[#C9D9E5] bg-white text-[11px] font-bold text-[#2F416D] transition hover:bg-[#F5F8FB]"
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-[#CBD9E6] bg-white px-2 text-[10px] font-semibold text-[#2F416D] transition hover:bg-[#F3F7FA]"
                         >
+                            {staff.status === "Đang hoạt động" ? (
+                                <Lock size={12} />
+                            ) : (
+                                <Unlock size={12} />
+                            )}
+
                             {staff.status === "Đang hoạt động"
                                 ? "Tạm khóa"
                                 : "Mở khóa"}
@@ -659,7 +873,7 @@ function StaffDetailPanel({
                     <button
                         type="button"
                         onClick={onDelete}
-                        className="mt-2 h-9 w-full rounded-xl bg-red-50 text-[11px] font-bold text-red-500 transition hover:bg-red-100"
+                        className="mt-2 h-8 w-full rounded-md border border-red-100 bg-red-50 text-[10px] font-semibold text-red-500 transition hover:bg-red-100"
                     >
                         Xóa nhân viên
                     </button>
@@ -669,61 +883,45 @@ function StaffDetailPanel({
     );
 }
 
-function DrawerSection({
-    title,
-    children,
-}) {
+// =====================================================
+// DETAIL SECTION
+// =====================================================
+
+function DrawerSection({ title, children }) {
     return (
-        <div className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
-            <div className="border-b border-[#E6EEF4] px-4 py-3">
-                <h4 className="text-[12px] font-extrabold text-[#2F416D]">
+        <div className="mt-3 overflow-hidden rounded-md border border-[#DDE5EC] bg-white">
+            <div className="border-b border-[#EDF2F6] bg-[#FAFCFD] px-3 py-2">
+                <h4 className="text-[11px] font-semibold text-[#2F416D]">
                     {title}
                 </h4>
             </div>
 
-            <div className="px-4 py-1">
+            <div className="px-3 py-0.5">
                 {children}
             </div>
         </div>
     );
 }
 
-function DrawerRow({
-    label,
-    value,
-}) {
+function DrawerRow({ label, value }) {
     return (
-        <div className="grid grid-cols-[125px_1fr] gap-3 border-b border-[#EDF2F6] py-2.5 last:border-b-0">
-            <span className="text-[10.5px] font-semibold text-[#7895A5]">
+        <div className="grid grid-cols-[115px_minmax(0,1fr)] gap-2 border-b border-[#EDF2F6] py-2 last:border-b-0">
+            <span className="text-[10px] text-[#587C8D]">
                 {label}
             </span>
 
-            <span className="break-words text-[11px] font-bold text-[#344B63]">
+            <span className="break-words text-[10px] font-semibold text-[#2F416D]">
                 {value || "Chưa cập nhật"}
             </span>
         </div>
     );
 }
 
-function DetailRow({ label, value }) {
-    return (
-        <div className="flex items-center py-2 border-b border-sky/20 last:border-b-0">
-            <div className="w-36 shrink-0">
-                <span className="text-[11px] font-bold text-teal">
-                    {label}
-                </span>
-            </div>
+// =====================================================
+// AVATAR
+// =====================================================
 
-            <div className="flex-1 min-w-0">
-                <span className="text-xs font-semibold text-navy break-words">
-                    {value || "Chưa cập nhật"}
-                </span>
-            </div>
-        </div>
-    );
-}
-
-function Avatar({ staff, size = "small" }) {
+function Avatar({ staff, size = "card" }) {
     const [imageError, setImageError] = useState(false);
 
     const avatarSrc = getAvatarUrl(staff.avatar);
@@ -732,36 +930,29 @@ function Avatar({ staff, size = "small" }) {
         setImageError(false);
     }, [avatarSrc]);
 
-    const sizeClass = {
-        small: "w-10 h-10 text-xs",
-        card: "w-12 h-12 text-xs",
-        large: "w-40 h-40 text-5xl",
-        xlarge: "w-24 h-24 text-2xl",
+    const sizes = {
+        card: "h-12 w-12 text-[13px]",
+        detail: "h-[76px] w-[76px] text-[20px]",
+        form: "h-[76px] w-[76px] text-[20px]",
     };
 
     return (
         <div
             className={`
-                ${sizeClass[size] || sizeClass.small}
-                rounded-full
-                bg-[#EEF5FB]
-                border-[3px]
-                border-white
+                flex shrink-0 items-center justify-center
+                overflow-hidden rounded-full
+                border-2 border-white
+                bg-[#E8F0F6]
+                font-semibold text-[#2F416D]
                 shadow-sm
-                text-navy
-                font-extrabold
-                flex
-                items-center
-                justify-center
-                overflow-hidden
-                shrink-0
+                ${sizes[size] || sizes.card}
             `}
         >
             {avatarSrc && !imageError ? (
                 <img
                     src={avatarSrc}
-                    alt={staff.name || "Avatar"}
-                    className="w-full h-full object-cover"
+                    alt={staff.name || "Ảnh nhân viên"}
+                    className="h-full w-full object-cover"
                     onError={() => setImageError(true)}
                 />
             ) : (
@@ -771,22 +962,38 @@ function Avatar({ staff, size = "small" }) {
     );
 }
 
-function StaffFormModal({ initialData, onClose, onSave }) {
+// =====================================================
+// CREATE / EDIT FORM MODAL
+// =====================================================
+
+function StaffFormModal({
+    initialData,
+    onClose,
+    onSave,
+}) {
     const [form, setForm] = useState({
         name: initialData?.name || "",
         phone: initialData?.phone || "",
         email: initialData?.email || "",
         password: "",
-        gender: initialData?.gender || "",
+        gender:
+            initialData?.gender === "Chưa cập nhật"
+                ? ""
+                : initialData?.gender || "",
         dateOfBirth: initialData?.dateOfBirth || "",
         avatar: initialData?.avatar || "",
         avatarFile: null,
     });
 
     const [errorMessage, setErrorMessage] = useState("");
+    const [submitting, setSubmitting] = useState(false);
 
-    const handleChange = (e) => {
-        const { name, value } = e.target;
+    // =================================================
+    // INPUT CHANGES
+    // =================================================
+
+    const handleChange = (event) => {
+        const { name, value } = event.target;
 
         setForm((prev) => ({
             ...prev,
@@ -794,8 +1001,9 @@ function StaffFormModal({ initialData, onClose, onSave }) {
         }));
     };
 
-    const handleAvatarChange = (e) => {
-        const file = e.target.files?.[0];
+    const handleAvatarChange = (event) => {
+        const file = event.target.files?.[0];
+
         if (!file) return;
 
         setForm((prev) => ({
@@ -805,8 +1013,14 @@ function StaffFormModal({ initialData, onClose, onSave }) {
         }));
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    // =================================================
+    // SUBMIT
+    // =================================================
+
+    const handleSubmit = async (event) => {
+        event.preventDefault();
+
+        if (submitting) return;
 
         const name = form.name || "";
         const email = form.email || "";
@@ -847,6 +1061,8 @@ function StaffFormModal({ initialData, onClose, onSave }) {
 
         try {
             setErrorMessage("");
+            setSubmitting(true);
+
             await onSave(form);
         } catch (error) {
             const data = error.response?.data;
@@ -858,116 +1074,189 @@ function StaffFormModal({ initialData, onClose, onSave }) {
                     error.message ||
                     "Có lỗi xảy ra khi lưu nhân viên"
             );
+        } finally {
+            setSubmitting(false);
         }
     };
 
+    // =================================================
+    // MODAL UI
+    // =================================================
+
     return (
-        <div className="fixed inset-0 bg-black/30 z-50 flex items-center justify-center p-4">
-            <div className="w-full max-w-2xl bg-white rounded-xl border border-sky shadow-xl overflow-hidden">
-                <div className="p-4 border-b border-sky bg-[#EEF5FB]">
-                    <h2 className="text-sm font-extrabold text-navy">
-                        {initialData ? "Cập nhật nhân viên" : "Thêm nhân viên"}
-                    </h2>
-                    <p className="text-[11px] text-teal mt-0.5">
-                        Cập nhật thông tin cơ bản và ảnh đại diện nhân viên.
-                    </p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#172B4D]/45 p-3 sm:p-4">
+            <div className="flex max-h-[92vh] w-full max-w-[620px] flex-col overflow-hidden rounded-lg border border-[#DDE5EC] bg-white shadow-xl">
+
+                {/* HEADER */}
+
+                <div className="flex shrink-0 items-center justify-between border-b border-[#DDE5EC] bg-[#F8FAFC] px-4 py-3">
+                    <div>
+                        <h2 className="text-[14px] font-semibold text-[#2F416D]">
+                            {initialData
+                                ? "Cập nhật nhân viên"
+                                : "Thêm nhân viên"}
+                        </h2>
+
+                        <p className="mt-0.5 text-[10px] text-[#587C8D]">
+                            Thông tin cơ bản và ảnh đại diện nhân viên.
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        disabled={submitting}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-[#587C8D] hover:bg-[#E8EFF5] disabled:opacity-50"
+                        aria-label="Đóng biểu mẫu"
+                    >
+                        <X size={16} />
+                    </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="p-4 space-y-3">
-                    <div className="flex items-center gap-4 pb-3 border-b border-sky/40">
-                        <Avatar staff={form} size="large" />
+                {/* FORM */}
 
-                        <div>
-                            <label className="inline-flex items-center justify-center h-8 px-3 rounded-lg bg-navy text-white text-xs font-bold cursor-pointer hover:bg-[#44598A] transition">
-                                Chọn ảnh đại diện
-                                <input
-                                    type="file"
-                                    accept="image/*"
-                                    onChange={handleAvatarChange}
-                                    className="hidden"
-                                />
-                            </label>
+                <form
+                    onSubmit={handleSubmit}
+                    className="min-h-0 flex-1 overflow-y-auto"
+                >
+                    <div className="space-y-4 p-4">
 
-                            <p className="text-[10px] text-teal mt-1">
-                                Ảnh sẽ hiển thị trước khi lưu.
-                            </p>
+                        {/* AVATAR */}
+
+                        <div className="flex items-center gap-3 rounded-md border border-[#DDE5EC] bg-[#FAFCFD] p-3">
+                            <Avatar staff={form} size="form" />
+
+                            <div className="min-w-0">
+                                <p className="text-[11px] font-semibold text-[#2F416D]">
+                                    Ảnh đại diện
+                                </p>
+
+                                <p className="mt-0.5 text-[10px] text-[#587C8D]">
+                                    Chọn ảnh để cập nhật hình đại diện nhân viên.
+                                </p>
+
+                                <label className="mt-2 inline-flex h-7 cursor-pointer items-center justify-center rounded-md border border-[#CBD9E6] bg-white px-3 text-[10px] font-semibold text-[#2F416D] transition hover:bg-[#F3F7FA]">
+                                    Chọn ảnh
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleAvatarChange}
+                                        disabled={submitting}
+                                        className="hidden"
+                                    />
+                                </label>
+                            </div>
                         </div>
-                    </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <Input
-                            label="Họ tên"
-                            name="name"
-                            value={form.name}
-                            onChange={handleChange}
-                        />
+                        {/* INPUTS */}
 
-                        <Input
-                            label="Số điện thoại"
-                            name="phone"
-                            value={form.phone}
-                            onChange={handleChange}
-                        />
-
-                        <Input
-                            label="Email"
-                            name="email"
-                            type="email"
-                            value={form.email}
-                            onChange={handleChange}
-                        />
-
-                        {!initialData && (
-                            <Input
-                                label="Mật khẩu"
-                                name="password"
-                                type="password"
-                                value={form.password}
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <InputField
+                                label="Họ và tên"
+                                name="name"
+                                value={form.name}
                                 onChange={handleChange}
+                                disabled={submitting}
                             />
+
+                            <InputField
+                                label="Số điện thoại"
+                                name="phone"
+                                value={form.phone}
+                                onChange={handleChange}
+                                disabled={submitting}
+                            />
+
+                            <InputField
+                                label="Email"
+                                name="email"
+                                type="email"
+                                value={form.email}
+                                onChange={handleChange}
+                                disabled={submitting}
+                            />
+
+                            {!initialData && (
+                                <InputField
+                                    label="Mật khẩu"
+                                    name="password"
+                                    type="password"
+                                    value={form.password}
+                                    onChange={handleChange}
+                                    disabled={submitting}
+                                />
+                            )}
+
+                            <SelectField
+                                label="Giới tính"
+                                name="gender"
+                                value={form.gender}
+                                onChange={handleChange}
+                                disabled={submitting}
+                                options={[
+                                    {
+                                        value: "",
+                                        label: "Chọn giới tính",
+                                    },
+                                    {
+                                        value: "Nam",
+                                        label: "Nam",
+                                    },
+                                    {
+                                        value: "Nữ",
+                                        label: "Nữ",
+                                    },
+                                    {
+                                        value: "Khác",
+                                        label: "Khác",
+                                    },
+                                ]}
+                            />
+
+                            <InputField
+                                label="Ngày sinh"
+                                name="dateOfBirth"
+                                type="date"
+                                value={form.dateOfBirth}
+                                onChange={handleChange}
+                                disabled={submitting}
+                            />
+                        </div>
+
+                        {errorMessage && (
+                            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-[10px] font-medium text-red-600">
+                                {errorMessage}
+                            </div>
                         )}
-
-                        <Select
-                            label="Giới tính"
-                            name="gender"
-                            value={form.gender}
-                            onChange={handleChange}
-                            options={[
-                                { value: "", label: "Chọn giới tính" },
-                                { value: "Nam", label: "Nam" },
-                                { value: "Nữ", label: "Nữ" },
-                                { value: "Khác", label: "Khác" },
-                            ]}
-                        />
-
-                        <DateInput
-                            label="Ngày sinh"
-                            name="dateOfBirth"
-                            value={form.dateOfBirth}
-                            onChange={handleChange}
-                        />
                     </div>
 
-                    {errorMessage && (
-                        <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-600">
-                            {errorMessage}
-                        </div>
-                    )}
+                    {/* FOOTER */}
 
-                    <div className="pt-3 border-t border-sky flex justify-end gap-2">
+                    <div className="sticky bottom-0 flex justify-end gap-2 border-t border-[#DDE5EC] bg-white px-4 py-3">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="h-8 px-3 rounded-lg border border-sky text-navy text-xs font-bold hover:bg-beige transition"
+                            disabled={submitting}
+                            className="h-8 rounded-md border border-[#CBD9E6] bg-white px-3.5 text-[10px] font-semibold text-[#587C8D] transition hover:bg-[#F3F7FA] disabled:opacity-50"
                         >
                             Hủy
                         </button>
 
                         <button
                             type="submit"
-                            className="h-8 px-4 rounded-lg bg-navy text-white text-xs font-bold hover:bg-[#44598A] transition"
+                            disabled={submitting}
+                            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-[#2F416D] px-4 text-[10px] font-semibold text-white transition hover:bg-[#587C8D] disabled:cursor-not-allowed disabled:opacity-60"
                         >
-                            {initialData ? "Lưu thay đổi" : "Thêm nhân viên"}
+                            {submitting ? (
+                                "Đang lưu..."
+                            ) : (
+                                <>
+                                    <Check size={13} />
+                                    {initialData
+                                        ? "Lưu thay đổi"
+                                        : "Thêm nhân viên"}
+                                </>
+                            )}
                         </button>
                     </div>
                 </form>
@@ -976,34 +1265,45 @@ function StaffFormModal({ initialData, onClose, onSave }) {
     );
 }
 
-function Input({ label, ...props }) {
+// =====================================================
+// FORM FIELDS
+// =====================================================
+
+function InputField({ label, ...props }) {
     return (
-        <div>
-            <label className="text-xs font-bold text-navy mb-1.5 block">
+        <div className="min-w-0">
+            <label className="mb-1.5 block text-[10px] font-semibold text-[#2F416D]">
                 {label}
             </label>
 
             <input
                 {...props}
-                className="w-full h-9 rounded-lg border border-sky px-3 outline-none text-xs text-navy focus:border-navy"
+                className="h-9 w-full rounded-md border border-[#CBD9E6] bg-white px-3 text-[11px] text-[#2F416D] outline-none transition focus:border-[#587C8D] focus:ring-2 focus:ring-[#587C8D]/10 disabled:bg-[#F4F6F8]"
             />
         </div>
     );
 }
 
-function Select({ label, options = [], ...props }) {
+function SelectField({
+    label,
+    options = [],
+    ...props
+}) {
     return (
-        <div>
-            <label className="text-xs font-bold text-navy mb-1.5 block">
+        <div className="min-w-0">
+            <label className="mb-1.5 block text-[10px] font-semibold text-[#2F416D]">
                 {label}
             </label>
 
             <select
                 {...props}
-                className="w-full h-9 rounded-lg border border-sky px-3 outline-none text-xs text-navy bg-white focus:border-navy"
+                className="h-9 w-full rounded-md border border-[#CBD9E6] bg-white px-3 text-[11px] text-[#2F416D] outline-none transition focus:border-[#587C8D] focus:ring-2 focus:ring-[#587C8D]/10 disabled:bg-[#F4F6F8]"
             >
                 {options.map((option) => (
-                    <option key={option.value} value={option.value}>
+                    <option
+                        key={option.value}
+                        value={option.value}
+                    >
                         {option.label}
                     </option>
                 ))}
@@ -1012,34 +1312,37 @@ function Select({ label, options = [], ...props }) {
     );
 }
 
-function DateInput({ label, ...props }) {
-    return (
-        <div>
-            <label className="text-xs font-bold text-navy mb-1.5 block">
-                {label}
-            </label>
-
-            <input
-                type="date"
-                {...props}
-                className="w-full h-9 rounded-lg border border-sky px-3 outline-none text-xs text-navy bg-white focus:border-navy"
-            />
-        </div>
-    );
-}
+// =====================================================
+// STATUS BADGE
+// =====================================================
 
 function StatusBadge({ status }) {
-    const styles = {
-        "Đang hoạt động": "bg-green-50 text-green-600",
-        "Tạm khóa": "bg-orange-50 text-orange-500",
-    };
+    const active = status === "Đang hoạt động";
 
     return (
         <span
-            className={`inline-flex items-center justify-center px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                styles[status] || "bg-sky/40 text-navy"
-            }`}
+            className={`
+                inline-flex items-center gap-1.5
+                rounded-full px-2.5 py-1
+                text-[9px] font-semibold
+                ${
+                    active
+                        ? "bg-[#EAF7F0] text-[#32835B]"
+                        : "bg-[#FFF4E8] text-[#B97936]"
+                }
+            `}
         >
+            <span
+                className={`
+                    h-1.5 w-1.5 rounded-full
+                    ${
+                        active
+                            ? "bg-[#32835B]"
+                            : "bg-[#B97936]"
+                    }
+                `}
+            />
+
             {status}
         </span>
     );
