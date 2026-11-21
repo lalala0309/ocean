@@ -34,7 +34,7 @@ const money = (value) =>
     currencyFormatter.format(Number(value) || 0);
 
 const cardStyle =
-    "rounded-[13px] border border-[#D9E6F2] bg-white shadow-sm";
+    "rounded-[14px] border border-[#D9E6F2] bg-white shadow-sm";
 
 // =====================================================
 // DATE HELPERS
@@ -320,10 +320,10 @@ function Metric({
 }) {
     return (
         <div
-            className={`${cardStyle} flex min-w-0 items-center gap-2.5 px-3 py-2.5`}
+            className={`${cardStyle} flex min-w-0 items-center gap-2.5 p-4`}
         >
             <div
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${color}`}
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] ${color}`}
             >
                 <Icon
                     size={15}
@@ -339,7 +339,7 @@ function Metric({
                 </p>
 
                 <p
-                    className="mt-0.5 truncate text-[17px] font-extrabold leading-tight text-[#2F416D]"
+                    className="mt-0.5 truncate text-[19px] font-bold leading-tight text-[#2F416D]"
                     title={String(
                         value
                     )}
@@ -572,7 +572,7 @@ function TeamStatus({
 
     return (
         <section
-            className={`${cardStyle} flex h-full min-w-0 flex-col p-3.5`}
+            className={`${cardStyle} flex h-full min-w-0 flex-col p-4`}
         >
             <div className="flex items-center gap-2">
                 <Users
@@ -581,7 +581,7 @@ function TeamStatus({
                 />
 
                 <div>
-                    <h2 className="text-[12px] font-bold text-[#2F416D]">
+                    <h2 className="text-[13px] font-bold text-[#2F416D]">
                         Tình hình
                         nhân sự
                     </h2>
@@ -1229,7 +1229,7 @@ export default function EmployeeStatistics() {
     // =================================================
 
     return (
-        <div className="mx-auto w-full max-w-[1440px] space-y-3.5 px-4 pb-6 pt-3 xl:px-5">
+        <div className="mx-auto w-full max-w-[1440px] space-y-3.5 px-4 pb-5 pt-3 xl:px-5">
             {/* HEADER */}
             <header className="flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -1263,7 +1263,7 @@ export default function EmployeeStatistics() {
                                 1
                         )
                     }
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9E6F2] bg-white px-3 py-2 text-[10px] font-semibold text-[#587C8D] hover:bg-[#F4F8FB] disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#D9E6F2] bg-white h-8 px-3 text-[10px] font-semibold text-[#587C8D] hover:bg-[#F4F8FB] disabled:opacity-50"
                 >
                     <RefreshCw
                         size={
@@ -1282,7 +1282,7 @@ export default function EmployeeStatistics() {
 
             {/* TIME FILTER */}
             <section
-                className={`${cardStyle} flex flex-wrap items-center gap-2 px-3 py-2.5`}
+                className={`${cardStyle} flex flex-wrap items-center gap-2 px-3.5 py-3`}
             >
                 <CalendarDays
                     size={
@@ -1497,7 +1497,7 @@ export default function EmployeeStatistics() {
                 !error && (
                     <>
                         {/* SUMMARY */}
-                        <section className="grid grid-cols-2 gap-2.5 xl:grid-cols-4">
+                        <section className="grid grid-cols-2 gap-3.5 xl:grid-cols-4">
                             <Metric
                                 icon={
                                     ClipboardList
@@ -1546,10 +1546,10 @@ export default function EmployeeStatistics() {
                         </section>
 
                         {/* CHART AREA */}
-                        <section className="grid grid-cols-1 items-stretch gap-3 lg:grid-cols-5">
+                        <section className="grid grid-cols-1 items-stretch gap-3.5 lg:grid-cols-5">
                             {/* TOP 5 */}
                             <section
-                                className={`${cardStyle} flex h-full min-w-0 flex-col p-3.5 lg:col-span-3`}
+                                className={`${cardStyle} flex h-full min-w-0 flex-col p-4 lg:col-span-3`}
                             >
                                 <div className="mb-3 flex items-center justify-between gap-2">
                                     <div className="flex items-center gap-2">
@@ -1561,7 +1561,7 @@ export default function EmployeeStatistics() {
                                         />
 
                                         <div>
-                                            <h2 className="text-[12px] font-bold text-[#2F416D]">
+                                            <h2 className="text-[13px] font-bold text-[#2F416D]">
                                                 Xếp
                                                 hạng
                                                 nhân
@@ -1686,7 +1686,7 @@ export default function EmployeeStatistics() {
                         <section
                             className={`${cardStyle} overflow-hidden`}
                         >
-                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7EEF3] bg-[#FAFCFD] px-3.5 py-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7EEF3] bg-[#FAFCFD] px-4 py-3">
                                 <button
                                     type="button"
                                     onClick={() =>
@@ -1702,7 +1702,7 @@ export default function EmployeeStatistics() {
                                     }
                                     className="flex items-center gap-2 text-left"
                                 >
-                                    <span className="text-[12px] font-bold text-[#2F416D]">
+                                    <span className="text-[13px] font-bold text-[#2F416D]">
                                         Chi
                                         tiết
                                         hiệu

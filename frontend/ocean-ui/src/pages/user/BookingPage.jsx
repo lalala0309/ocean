@@ -36,9 +36,11 @@ import {
     getPaymentByBookingId,
     getCustomerReputation,
     getProviderAvailableSlots,
+    getInstantAvailability,
 } from "../../api/BookingApi";
 
 import { getCurrentBookingTerms } from "../../api/BookingTermsApi";
+import { getProviderCurrentOpenStatus } from "../../api/ProviderApi";
 import { reverseGeocode } from "../../api/GeocodingApi";
 import BookingLocationModal from "../../components/booking/BookingLocationModal";
 import BookingTermsModal from "../../components/booking/BookingTermsModal";
@@ -874,6 +876,232 @@ export default function BookingPage() {
     const normalizedProviderType = String(providerType || "").toUpperCase();
     const scheduleProviderId = Number(providerUserId);
 
+    const isIndividualProvider =
+        normalizedProviderType === "INDIVIDUAL";
+
+    const [instantAvailability, setInstantAvailability] = useState(null);
+    const [instantAvailabilityLoading, setInstantAvailabilityLoading] =
+        useState(true);
+
+    useEffect(() => {
+        if (!isIndividualProvider) {
+            setInstantAvailability(null);
+            setInstantAvailabilityLoading(false);
+            return;
+        }
+
+        let active = true;
+
+        const checkAvailability = async () => {
+            if (
+                !providerId ||
+                !Number.isInteger(Number(durationMinutes)) ||
+                Number(durationMinutes) <= 0
+            ) {
+                setInstantAvailability(null);
+                setInstantAvailabilityLoading(false);
+                return;
+            }
+
+            try {
+                const result = await getInstantAvailability(
+                    providerId,
+                    Number(durationMinutes)
+                );
+
+                if (!active) return;
+
+                const available = result?.available === true;
+
+                setInstantAvailability({
+                    ...result,
+                    available,
+                });
+
+                // Nếu đang chọn Đặt ngay mà Provider bận,
+                // tự chuyển sang Đặt lịch trước.
+                if (!available) {
+                    setBookingType(current =>
+                        current === "INSTANT"
+                            ? "SCHEDULED"
+                            : current
+                    );
+                }
+            } catch (error) {
+                if (!active) return;
+
+                console.error("INSTANT AVAILABILITY ERROR:", error);
+
+                setInstantAvailability({
+                    available: false,
+                    reason: "Không thể kiểm tra lịch bận. Vui lòng thử lại.",
+                });
+
+                setBookingType(current =>
+                    current === "INSTANT"
+                        ? "SCHEDULED"
+                        : current
+                );
+            } finally {
+                if (active) {
+                    setInstantAvailabilityLoading(false);
+                }
+            }
+        };
+
+        setInstantAvailability(null);
+        setInstantAvailabilityLoading(true);
+
+        void checkAvailability();
+
+        const intervalId = window.setInterval(
+            checkAvailability,
+            15000
+        );
+
+        const handleFocus = () => {
+            void checkAvailability();
+        };
+
+        window.addEventListener("focus", handleFocus);
+
+        return () => {
+            active = false;
+            window.clearInterval(intervalId);
+            window.removeEventListener("focus", handleFocus);
+        };
+    }, [
+        providerId,
+        durationMinutes,
+        isIndividualProvider,
+    ]);
+
+    const isInstantBlocked =
+        isIndividualProvider &&
+        (
+            instantAvailabilityLoading ||
+            instantAvailability?.available !== true
+        );
+
+    
+    // =====================================================
+    // PROVIDER TỔ CHỨC - KIỂM TRA GIỜ HOẠT ĐỘNG
+    // =====================================================
+
+    const isOrganizationProvider =
+        normalizedProviderType === "ORGANIZATION";
+
+    const [organizationCurrentOpen, setOrganizationCurrentOpen] =
+        useState(null);
+
+    const [organizationOpenLoading, setOrganizationOpenLoading] =
+        useState(false);
+
+    useEffect(() => {
+        if (!isOrganizationProvider) {
+            setOrganizationCurrentOpen(null);
+            setOrganizationOpenLoading(false);
+            return;
+        }
+
+        let active = true;
+        let requestVersion = 0;
+
+        const checkOrganizationOpen = async () => {
+            const currentRequest = ++requestVersion;
+
+            if (!Number.isInteger(scheduleProviderId) ||
+                scheduleProviderId <= 0) {
+                setOrganizationCurrentOpen(null);
+                setOrganizationOpenLoading(false);
+                return;
+            }
+
+            try {
+                setOrganizationOpenLoading(true);
+
+                const result = await getProviderCurrentOpenStatus(
+                    scheduleProviderId
+                );
+
+                if (!active || currentRequest !== requestVersion) {
+                    return;
+                }
+
+                const isOpen =
+                    result === true || result === "true";
+
+                setOrganizationCurrentOpen(isOpen);
+
+                if (!isOpen) {
+                    setBookingType(current =>
+                        current === "INSTANT"
+                            ? "SCHEDULED"
+                            : current
+                    );
+                }
+            } catch (error) {
+                if (!active || currentRequest !== requestVersion) {
+                    return;
+                }
+
+                console.error(
+                    "CHECK ORGANIZATION OPEN ERROR:",
+                    error
+                );
+
+                setOrganizationCurrentOpen(null);
+
+                setBookingType(current =>
+                    current === "INSTANT"
+                        ? "SCHEDULED"
+                        : current
+                );
+            } finally {
+                if (active && currentRequest === requestVersion) {
+                    setOrganizationOpenLoading(false);
+                }
+            }
+        };
+
+        setOrganizationCurrentOpen(null);
+        setOrganizationOpenLoading(true);
+
+        void checkOrganizationOpen();
+
+        const intervalId = window.setInterval(
+            checkOrganizationOpen,
+            30000
+        );
+
+        const handleFocus = () => {
+            void checkOrganizationOpen();
+        };
+
+        window.addEventListener("focus", handleFocus);
+
+        return () => {
+            active = false;
+            requestVersion++;
+            window.clearInterval(intervalId);
+            window.removeEventListener("focus", handleFocus);
+        };
+    }, [isOrganizationProvider, scheduleProviderId]);
+
+    // Provider tổ chức chỉ được Đặt ngay khi đang mở cửa.
+    const isOrganizationInstantBlocked =
+        isOrganizationProvider &&
+        (
+            organizationOpenLoading ||
+            organizationCurrentOpen !== true
+        );
+
+    // Hai loại Provider có điều kiện riêng.
+    const isInstantBookingUnavailable =
+        isInstantBlocked ||
+        isOrganizationInstantBlocked;
+
+
     const isValidSlotLocally = (dateKey, time) => {
         if (!dateKey || !Number.isFinite(Number(durationMinutes)) ||
             Number(durationMinutes) <= 0) return false;
@@ -1089,6 +1317,7 @@ export default function BookingPage() {
         hasValidLocation &&
         hasAcceptedTerms &&
         hasValidSchedule &&
+        (bookingType !== "INSTANT" || !isInstantBookingUnavailable) &&
         (bookingType !== "SCHEDULED" || normalizedProviderType !== "ORGANIZATION" ||
             (slotCheck.key === slotCheckKey && !slotCheck.loading &&
                 slotCheck.values[selectedTime] === "available")) &&
@@ -1196,6 +1425,56 @@ export default function BookingPage() {
 
         try {
             setSubmitting(true);
+
+            if (bookingType === "INSTANT" && isIndividualProvider) {
+                const latest = await getInstantAvailability(
+                    providerId,
+                    Number(durationMinutes)
+                );
+
+                if (latest?.available !== true) {
+                    setInstantAvailability({
+                        ...latest,
+                        available: false,
+                    });
+
+                    setBookingType("SCHEDULED");
+
+                    alert(
+                        latest?.reason ||
+                        "Nhà cung cấp hiện đang bận. Vui lòng đặt lịch trước."
+                    );
+
+                    return;
+                }
+            }
+
+            // =====================================================
+            // KIỂM TRA LẠI GIỜ HOẠT ĐỘNG PROVIDER TỔ CHỨC
+            // =====================================================
+
+            if (bookingType === "INSTANT" && isOrganizationProvider) {
+                const latestOpen =
+                    await getProviderCurrentOpenStatus(
+                        scheduleProviderId
+                    );
+
+                const isOpen =
+                    latestOpen === true ||
+                    latestOpen === "true";
+
+                if (!isOpen) {
+                    setOrganizationCurrentOpen(false);
+                    setBookingType("SCHEDULED");
+
+                    alert(
+                        "Nhà cung cấp hiện đã đóng cửa. " +
+                        "Vui lòng chọn Đặt lịch trước."
+                    );
+
+                    return;
+                }
+            }
 
             const payload = {
                 // =================================
@@ -1678,23 +1957,79 @@ export default function BookingPage() {
                             <BookingSectionTitle icon={CalendarDays}>Hình thức đặt dịch vụ</BookingSectionTitle>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {[
-                                    { value: "INSTANT", title: "Đặt ngay", desc: "Yêu cầu thực hiện sớm nhất", icon: Zap },
-                                    { value: "SCHEDULED", title: "Đặt lịch trước", desc: "Chọn ngày và giờ phù hợp", icon: CalendarDays },
-                                ].map(({ value, title, desc, icon: Icon }) => (
-                                    <button key={value} type="button" onClick={() => setBookingType(value)}
-                                        className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${bookingType === value
-                                            ? "border-[#3B82F6] bg-[#F0F6FF] ring-1 ring-[#BFDBFE]"
-                                            : "border-[#DFE7F1] hover:bg-[#F8FAFD]"}`}>
-                                        <Icon size={19} className={bookingType === value ? "text-[#2563EB]" : "text-[#71829E]"} />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block text-[12px] font-bold text-[#203257]">{title}</span>
-                                            <span className="mt-0.5 block text-[10px] text-[#71829E]">{desc}</span>
-                                        </span>
-                                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${bookingType === value ? "border-[#2563EB]" : "border-[#CBD5E1]"}`}>
-                                            {bookingType === value && <span className="h-2 w-2 rounded-full bg-[#2563EB]" />}
-                                        </span>
-                                    </button>
-                                ))}
+                                    {
+                                        value: "INSTANT",
+                                        title: "Đặt ngay",
+                                        desc: "Yêu cầu thực hiện sớm nhất",
+                                        icon: Zap,
+                                    },
+                                    {
+                                        value: "SCHEDULED",
+                                        title: "Đặt lịch trước",
+                                        desc: "Chọn ngày và giờ phù hợp",
+                                        icon: CalendarDays,
+                                    },
+                                ].map(({ value, title, desc, icon: Icon }) => {
+                                    // Khóa Đặt ngay theo điều kiện riêng của từng loại Provider.
+                                    const disabled =
+                                        value === "INSTANT" && isInstantBookingUnavailable;
+
+                                    const selected =
+                                        bookingType === value && !disabled;
+
+                                    return (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            disabled={disabled}
+                                            onClick={() => {
+                                                if (!disabled) {
+                                                    setBookingType(value);
+                                                }
+                                            }}
+                                            className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${
+                                                disabled
+                                                    ? "cursor-not-allowed border-[#DFE7F1] bg-gray-100 opacity-50"
+                                                    : selected
+                                                        ? "border-[#3B82F6] bg-[#F0F6FF] ring-1 ring-[#BFDBFE]"
+                                                        : "border-[#DFE7F1] hover:bg-[#F8FAFD]"
+                                            }`}
+                                        >
+                                            <Icon
+                                                size={19}
+                                                className={
+                                                    disabled
+                                                        ? "text-gray-400"
+                                                        : selected
+                                                            ? "text-[#2563EB]"
+                                                            : "text-[#71829E]"
+                                                }
+                                            />
+
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-[12px] font-bold text-[#203257]">
+                                                    {title}
+                                                </span>
+
+                                                <span className="mt-0.5 block text-[10px] text-[#71829E]">
+                                                    {desc}
+                                                </span>
+                                            </span>
+
+                                            <span
+                                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                                                    selected
+                                                        ? "border-[#2563EB]"
+                                                        : "border-[#CBD5E1]"
+                                                }`}
+                                            >
+                                                {selected && (
+                                                    <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                                                )}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                             {bookingType === "SCHEDULED" && (
                                 <div className="mt-3 rounded-xl border border-[#E3EAF4] bg-[#FAFCFF] p-3">
