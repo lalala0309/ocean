@@ -2,6 +2,7 @@ package com.provider_service.service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +13,9 @@ import com.provider_service.entity.ProviderEmployee;
 import com.provider_service.entity.ProviderProfile;
 import com.provider_service.repository.ProviderEmployeeRepository;
 import com.provider_service.repository.ProviderProfileRepository;
+import com.provider_service.entity.ProviderStatisticEvent;
+import com.provider_service.enums.ProviderStatisticEventType;
+import com.provider_service.repository.ProviderStatisticEventRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,7 +25,7 @@ public class ProviderStatisticInternalService {
 
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderEmployeeRepository providerEmployeeRepository;
-
+        private final ProviderStatisticEventRepository statisticEventRepository;
     /**
      * Booking hoàn thành:
      * - tăng lượt đặt của nhà cung cấp
@@ -33,8 +37,18 @@ public class ProviderStatisticInternalService {
 
         validateBookingCompletedRequest(request);
 
+        // Chống cộng trùng khi booking-service retry
+        boolean alreadyProcessed = statisticEventRepository
+                .existsByEventTypeAndReferenceId(
+                        ProviderStatisticEventType.BOOKING_COMPLETED,
+                        request.getBookingId());
+
+        if (alreadyProcessed) {
+            return;
+        }
+
         ProviderProfile provider = providerProfileRepository
-                .findById(request.getProviderId())
+                .findByIdForUpdate(request.getProviderId())
                 .orElseThrow(() -> new RuntimeException(
                         "Không tìm thấy nhà cung cấp: "
                                 + request.getProviderId()));
@@ -46,7 +60,7 @@ public class ProviderStatisticInternalService {
 
         if (request.getEmployeeId() != null) {
             ProviderEmployee employee = providerEmployeeRepository
-                    .findById(request.getEmployeeId())
+                    .findByIdForUpdate(request.getEmployeeId())
                     .orElseThrow(() -> new RuntimeException(
                             "Không tìm thấy nhân viên: "
                                     + request.getEmployeeId()));
@@ -60,6 +74,15 @@ public class ProviderStatisticInternalService {
 
             providerEmployeeRepository.save(employee);
         }
+
+        statisticEventRepository.save(
+                ProviderStatisticEvent.builder()
+                        .eventType(ProviderStatisticEventType.BOOKING_COMPLETED)
+                        .referenceId(request.getBookingId())
+                        .providerId(request.getProviderId())
+                        .employeeId(request.getEmployeeId())
+                        .createdAt(LocalDateTime.now())
+                        .build());
     }
 
     /**
@@ -75,8 +98,18 @@ public class ProviderStatisticInternalService {
 
         validateReviewRequest(request);
 
+        // Chống cộng trùng khi review-service gửi lại
+        boolean alreadyProcessed = statisticEventRepository
+                .existsByEventTypeAndReferenceId(
+                        ProviderStatisticEventType.REVIEW_CREATED,
+                        request.getReviewId());
+
+        if (alreadyProcessed) {
+            return;
+        }
+
         ProviderProfile provider = providerProfileRepository
-                .findById(request.getProviderId())
+                .findByIdForUpdate(request.getProviderId())
                 .orElseThrow(() -> new RuntimeException(
                         "Không tìm thấy nhà cung cấp: "
                                 + request.getProviderId()));
@@ -86,7 +119,7 @@ public class ProviderStatisticInternalService {
 
         if (request.getEmployeeId() != null) {
             ProviderEmployee employee = providerEmployeeRepository
-                    .findById(request.getEmployeeId())
+                    .findByIdForUpdate(request.getEmployeeId())
                     .orElseThrow(() -> new RuntimeException(
                             "Không tìm thấy nhân viên: "
                                     + request.getEmployeeId()));
@@ -98,6 +131,15 @@ public class ProviderStatisticInternalService {
             updateEmployeeRating(employee, request.getRating());
             providerEmployeeRepository.save(employee);
         }
+
+        statisticEventRepository.save(
+                ProviderStatisticEvent.builder()
+                        .eventType(ProviderStatisticEventType.REVIEW_CREATED)
+                        .referenceId(request.getReviewId())
+                        .providerId(request.getProviderId())
+                        .employeeId(request.getEmployeeId())
+                        .createdAt(LocalDateTime.now())
+                        .build());
     }
 
     private void updateProviderRating(

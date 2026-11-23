@@ -5,6 +5,8 @@ import java.util.Optional;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
 import com.provider_service.entity.ProviderEmployee;
@@ -31,4 +33,16 @@ public interface ProviderEmployeeRepository
     Optional<ProviderEmployee> findByProvider_ProfileIdAndUserId(
             Long providerId,
             Long userId);
+
+    /**
+     * Khóa dòng nhân viên khi cập nhật thống kê.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT e
+            FROM ProviderEmployee e
+            WHERE e.employeeId = :employeeId
+            """)
+    Optional<ProviderEmployee> findByIdForUpdate(
+            @Param("employeeId") Long employeeId);
 }
