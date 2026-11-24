@@ -2,21 +2,21 @@
 import {
     ArrowLeft,
     ArrowRight,
+    BadgeCheck,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
     Clock3,
     Heart,
+    House,
+    LayoutGrid,
+    MapPin,
     MessageCircle,
     Search,
     SlidersHorizontal,
     Star,
     Tag,
     X,
-    House,
-    LayoutGrid,
-    ChevronDown,
-    BadgeCheck,
-    MapPin,
 } from "lucide-react";
 
 import {
@@ -27,23 +27,23 @@ import {
     useState,
 } from "react";
 
-import { useNavigate, useParams } from "react-router-dom";
 import { createPortal } from "react-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import {
     getStoreCategoriesByProvider,
     getStoreServicesByCategory,
 } from "../../api/StoreApi";
 
-import { getPublicProviderProfile } from "../../api/ProviderApi";
 import { getPublicProviderCompletedCount } from "../../api/BookingApi";
 import { createStoreCustomerRoom } from "../../api/ChatApi";
+import { getPublicProviderProfile } from "../../api/ProviderApi";
 
 import {
     addFavoriteService,
     getFavoriteServices,
     removeFavoriteService,
-} from "../../api/FavoriteApi";
+} from "../../api/favoriteApi";
 
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
@@ -238,19 +238,19 @@ function ShopServiceCard({
 
     const rating =
         rawRating != null &&
-        Number.isFinite(Number(rawRating))
+            Number.isFinite(Number(rawRating))
             ? Number(rawRating)
             : null;
 
     const reviews =
         rawReviews != null &&
-        Number.isFinite(Number(rawReviews))
+            Number.isFinite(Number(rawReviews))
             ? Number(rawReviews)
             : null;
 
     const bookings =
         rawBookings != null &&
-        Number.isFinite(Number(rawBookings))
+            Number.isFinite(Number(rawBookings))
             ? Number(rawBookings)
             : null;
 
@@ -379,10 +379,9 @@ function ShopServiceCard({
                 border-[#CBD9E6] bg-white
                 transition-all duration-200
                 hover:scale-110 active:scale-95
-                ${
-                    isFavorite
-                        ? "text-[#E12D43]"
-                        : "text-[#587C8D]"
+                ${isFavorite
+                    ? "text-[#E12D43]"
+                    : "text-[#587C8D]"
                 }
             `}
         >
@@ -551,10 +550,9 @@ function ShopServiceCard({
                 hover:-translate-y-0.5
                 hover:border-[#587C8D]
                 hover:shadow-[0_8px_20px_rgba(47,65,109,0.12)]
-                ${
-                    horizontal
-                        ? "flex-col p-2 sm:flex-row sm:gap-3"
-                        : "flex-col"
+                ${horizontal
+                    ? "flex-col p-2 sm:flex-row sm:gap-3"
+                    : "flex-col"
                 }
             `}
         >
@@ -563,10 +561,9 @@ function ShopServiceCard({
                 className={`
                     relative shrink-0 overflow-hidden
                     bg-[#F5EFEB]
-                    ${
-                        horizontal
-                            ? "h-[150px] w-full rounded-[10px] sm:w-[150px]"
-                            : "h-[170px] w-full"
+                    ${horizontal
+                        ? "h-[150px] w-full rounded-[10px] sm:w-[150px]"
+                        : "h-[170px] w-full"
                     }
                 `}
             >
@@ -745,10 +742,9 @@ function ServiceCarousel({
                             h-auto shrink-0 snap-start
                             w-[82%]
                             sm:w-[calc((100%_-_8px)/2)]
-                            ${
-                                columns === 3
-                                    ? "lg:w-[calc((100%_-_16px)/3)]"
-                                    : "lg:w-[calc((100%_-_16px)/3)] xl:w-[calc((100%_-_24px)/4)]"
+                            ${columns === 3
+                                ? "lg:w-[calc((100%_-_16px)/3)]"
+                                : "lg:w-[calc((100%_-_16px)/3)] xl:w-[calc((100%_-_24px)/4)]"
                             }
                         `}
                     >
@@ -1087,7 +1083,7 @@ export default function ProviderStore() {
         categories.forEach((category) => {
             const items = toArray(
                 categoryServices[
-                    String(category.categoryId)
+                String(category.categoryId)
                 ]
             );
 
@@ -1182,7 +1178,7 @@ export default function ProviderStore() {
                 .sort(
                     (a, b) =>
                         getPriceInfo(b).percent -
-                            getPriceInfo(a).percent ||
+                        getPriceInfo(a).percent ||
                         bookingOf(b) - bookingOf(a)
                 ),
         [visibleServices]
@@ -1231,8 +1227,7 @@ export default function ProviderStore() {
 
     const searchMatches = (service) =>
         normalize(
-            `${service.name ?? ""} ${
-                service.description ?? ""
+            `${service.name ?? ""} ${service.description ?? ""
             }`
         ).includes(normalize(search));
 
@@ -1322,7 +1317,7 @@ export default function ProviderStore() {
                 return (
                     dateB - dateA ||
                     Number(b.serviceId ?? 0) -
-                        Number(a.serviceId ?? 0)
+                    Number(a.serviceId ?? 0)
                 );
             });
         } else if (sort === "low") {
@@ -1381,8 +1376,7 @@ export default function ProviderStore() {
 
             items = items.filter((service) =>
                 normalize(
-                    `${service.name ?? ""} ${
-                        service.description ?? ""
+                    `${service.name ?? ""} ${service.description ?? ""
                     }`
                 ).includes(keyword)
             );
@@ -1407,7 +1401,7 @@ export default function ProviderStore() {
                 return (
                     dateB - dateA ||
                     Number(b.serviceId ?? 0) -
-                        Number(a.serviceId ?? 0)
+                    Number(a.serviceId ?? 0)
                 );
             });
         } else if (sort === "low") {
@@ -1633,10 +1627,9 @@ export default function ProviderStore() {
         <div
             className={`
                 grid gap-2
-                ${
-                    variant === "horizontal"
-                        ? "grid-cols-1 lg:grid-cols-2"
-                        : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+                ${variant === "horizontal"
+                    ? "grid-cols-1 lg:grid-cols-2"
+                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
                 }
             `}
         >
@@ -1726,17 +1719,15 @@ export default function ProviderStore() {
 
             <input
                 type="search"
-                aria-label={`Tìm kiếm dịch vụ trong ${
-                    store?.shopName || "cửa hàng"
-                }`}
+                aria-label={`Tìm kiếm dịch vụ trong ${store?.shopName || "cửa hàng"
+                    }`}
                 value={search}
                 onChange={(event) => {
                     setSearch(event.target.value);
                     setPage(1);
                 }}
-                placeholder={`Tìm kiếm dịch vụ trong ${
-                    store?.shopName || "cửa hàng"
-                }`}
+                placeholder={`Tìm kiếm dịch vụ trong ${store?.shopName || "cửa hàng"
+                    }`}
                 className="
                     min-w-0 flex-1 bg-transparent
                     text-[11px] text-[#2F416D]
@@ -1816,7 +1807,7 @@ export default function ProviderStore() {
             ? "Dịch vụ đang giảm giá"
             : selectedGroup
                 ? selectedChild &&
-                  selectedGroup.categories.length > 1
+                    selectedGroup.categories.length > 1
                     ? `${selectedGroup.name} · ${selectedChild.name}`
                     : selectedGroup.name
                 : "Danh sách dịch vụ";
@@ -1974,7 +1965,7 @@ export default function ProviderStore() {
                                             "transition-all duration-200 " +
                                             (
                                                 store?.status === "SUSPENDED" ||
-                                                store?.isOpen === false
+                                                    store?.isOpen === false
                                                     ? "bg-amber-50 text-amber-700"
                                                     : "bg-[#DCFCE7] text-[#15803D]"
                                             )
@@ -1985,7 +1976,7 @@ export default function ProviderStore() {
                                                 "h-[6px] w-[6px] shrink-0 rounded-full " +
                                                 (
                                                     store?.status === "SUSPENDED" ||
-                                                    store?.isOpen === false
+                                                        store?.isOpen === false
                                                         ? "bg-amber-500"
                                                         : "bg-[#22C55E]"
                                                 )
@@ -2073,10 +2064,9 @@ export default function ProviderStore() {
                                 transition-all duration-200 ease-out
                                 hover:translate-x-0.5
                                 active:scale-[0.99]
-                                ${
-                                    view === "home"
-                                        ? "bg-[#E8F0F8] text-[#2F416D]"
-                                        : "text-[#2F416D] hover:bg-[#F5EFEB]"
+                                ${view === "home"
+                                    ? "bg-[#E8F0F8] text-[#2F416D]"
+                                    : "text-[#2F416D] hover:bg-[#F5EFEB]"
                                 }
                             `}
                         >
@@ -2108,10 +2098,9 @@ export default function ProviderStore() {
                                 hover:translate-x-0.5
                                 hover:bg-[#CBD9E6]
                                 active:scale-[0.99]
-                                ${
-                                    categoriesOpen
-                                        ? "bg-[#F5EFEB]"
-                                        : "bg-white"
+                                ${categoriesOpen
+                                    ? "bg-[#F5EFEB]"
+                                    : "bg-white"
                                 }
                             `}
                         >
@@ -2132,10 +2121,9 @@ export default function ProviderStore() {
                                 className={`
                                     shrink-0 transition-transform
                                     duration-300 ease-in-out
-                                    ${
-                                        categoriesOpen
-                                            ? "rotate-180"
-                                            : "rotate-0"
+                                    ${categoriesOpen
+                                        ? "rotate-180"
+                                        : "rotate-0"
                                     }
                                 `}
                             />
@@ -2149,10 +2137,9 @@ export default function ProviderStore() {
                                 grid
                                 transition-[grid-template-rows,opacity]
                                 duration-300 ease-in-out
-                                ${
-                                    categoriesOpen
-                                        ? "grid-rows-[1fr] opacity-100"
-                                        : "grid-rows-[0fr] opacity-0"
+                                ${categoriesOpen
+                                    ? "grid-rows-[1fr] opacity-100"
+                                    : "grid-rows-[0fr] opacity-0"
                                 }
                             `}
                         >
@@ -2167,7 +2154,7 @@ export default function ProviderStore() {
                                         }
                                         aria-current={
                                             view === "catalog" &&
-                                            !selectedGroupKey
+                                                !selectedGroupKey
                                                 ? "page"
                                                 : undefined
                                         }
@@ -2178,11 +2165,10 @@ export default function ProviderStore() {
                                             text-[11px] font-semibold
                                             transition-all duration-200
                                             hover:translate-x-0.5
-                                            ${
-                                                view === "catalog" &&
+                                            ${view === "catalog" &&
                                                 !selectedGroupKey
-                                                    ? "bg-[#E8F0F7] text-[#2F416D]"
-                                                    : "text-[#587C8D] hover:bg-[#F5EFEB]"
+                                                ? "bg-[#E8F0F7] text-[#2F416D]"
+                                                : "text-[#587C8D] hover:bg-[#F5EFEB]"
                                             }
                                         `}
                                     >
@@ -2210,7 +2196,7 @@ export default function ProviderStore() {
                                                     }
                                                     aria-current={
                                                         active &&
-                                                        !selectedCategoryId
+                                                            !selectedCategoryId
                                                             ? "page"
                                                             : undefined
                                                     }
@@ -2225,10 +2211,9 @@ export default function ProviderStore() {
                                                         text-left text-[11px]
                                                         transition-all duration-200
                                                         hover:translate-x-0.5
-                                                        ${
-                                                            active
-                                                                ? "bg-[#E8F0F7] font-bold text-[#2F416D]"
-                                                                : "font-medium text-[#2F416D] hover:bg-[#F5EFEB]"
+                                                        ${active
+                                                            ? "bg-[#E8F0F7] font-bold text-[#2F416D]"
+                                                            : "font-medium text-[#2F416D] hover:bg-[#F5EFEB]"
                                                         }
                                                     `}
                                                 >
@@ -2242,10 +2227,9 @@ export default function ProviderStore() {
                                                             className={`
                                                                 shrink-0 text-[#587C8D]
                                                                 transition-transform duration-200
-                                                                ${
-                                                                    showChildren
-                                                                        ? "rotate-90"
-                                                                        : ""
+                                                                ${showChildren
+                                                                    ? "rotate-90"
+                                                                    : ""
                                                                 }
                                                             `}
                                                         />
@@ -2283,10 +2267,9 @@ export default function ProviderStore() {
                                                                             text-left text-[10px]
                                                                             transition-all duration-200
                                                                             hover:translate-x-0.5
-                                                                            ${
-                                                                                childActive
-                                                                                    ? "bg-[#CBD9E6] font-semibold text-[#2F416D]"
-                                                                                    : "text-[#587C8D] hover:bg-[#F5EFEB]"
+                                                                            ${childActive
+                                                                                ? "bg-[#CBD9E6] font-semibold text-[#2F416D]"
+                                                                                : "text-[#587C8D] hover:bg-[#F5EFEB]"
                                                                             }
                                                                         `}
                                                                     >
@@ -2756,10 +2739,9 @@ export default function ProviderStore() {
                                                 focus-visible:outline-none
                                                 focus-visible:ring-2
                                                 focus-visible:ring-[#2F416D]/30
-                                                ${
-                                                    saleOnly
-                                                        ? "border-[#2F416D] bg-[#2F416D] text-white"
-                                                        : "border-[#CBD9E6] bg-white text-[#2F416D] hover:border-[#587C8D] hover:bg-[#F5EFEB]"
+                                                ${saleOnly
+                                                    ? "border-[#2F416D] bg-[#2F416D] text-white"
+                                                    : "border-[#CBD9E6] bg-white text-[#2F416D] hover:border-[#587C8D] hover:bg-[#F5EFEB]"
                                                 }
                                             `}
                                         >
@@ -2862,19 +2844,19 @@ export default function ProviderStore() {
                 const completedRaw = completedBookingCount;
                 const completedCount =
                     completedRaw !== null &&
-                    completedRaw !== "" &&
-                    Number.isFinite(Number(completedRaw))
+                        completedRaw !== "" &&
+                        Number.isFinite(Number(completedRaw))
                         ? Number(completedRaw)
                         : null;
 
                 const rating =
                     store?.ratingAvg != null &&
-                    Number.isFinite(Number(store.ratingAvg))
+                        Number.isFinite(Number(store.ratingAvg))
                         ? Number(store.ratingAvg).toFixed(1)
                         : "—";
                 const reviewCount =
                     store?.ratingCount != null &&
-                    Number.isFinite(Number(store.ratingCount))
+                        Number.isFinite(Number(store.ratingCount))
                         ? formatNumber(store.ratingCount)
                         : null;
 
@@ -2919,11 +2901,10 @@ export default function ProviderStore() {
 
                 return (
                     <div
-                        className={`fixed inset-0 z-[9999] flex items-stretch justify-end ${
-                            providerInfoOpen
+                        className={`fixed inset-0 z-[9999] flex items-stretch justify-end ${providerInfoOpen
                                 ? "animate-[oceanOverlayIn_220ms_ease-out_both]"
                                 : "animate-[oceanOverlayOut_220ms_ease-in_both]"
-                        }`}
+                            }`}
                         onMouseDown={(event) => {
                             if (event.target === event.currentTarget) {
                                 setProviderInfoOpen(false);
@@ -2956,11 +2937,10 @@ export default function ProviderStore() {
                             role="dialog"
                             aria-modal="true"
                             aria-label="Thông tin nhà cung cấp"
-                            className={`ocean-provider-modal flex h-full min-h-0 w-full max-w-[440px] flex-col overflow-hidden rounded-none border-l border-[#E1E8F0] bg-white shadow-[-18px_0_55px_rgba(20,33,58,0.24)] sm:rounded-l-[20px] ${
-                                providerInfoOpen
+                            className={`ocean-provider-modal flex h-full min-h-0 w-full max-w-[440px] flex-col overflow-hidden rounded-none border-l border-[#E1E8F0] bg-white shadow-[-18px_0_55px_rgba(20,33,58,0.24)] sm:rounded-l-[20px] ${providerInfoOpen
                                     ? "animate-[oceanModalIn_260ms_cubic-bezier(0.2,0.8,0.2,1)_both]"
                                     : "animate-[oceanModalOut_200ms_ease-in_both]"
-                            }`}
+                                }`}
                         >
                             {/* TIÊU ĐỀ NGĂN THÔNG TIN */}
                             <div className="flex shrink-0 items-center justify-between border-b border-[#E9EFF5] px-4 py-3.5 sm:px-5">
@@ -2997,18 +2977,16 @@ export default function ProviderStore() {
                                                     ? "Nhà cung cấp cá nhân"
                                                     : "Nhà cung cấp dịch vụ"}
                                         </p>
-                                        <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
-                                            !statusKnown
+                                        <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${!statusKnown
                                                 ? "bg-[#F1F4F8] text-[#71839A]"
                                                 : inactive
                                                     ? "bg-amber-50 text-amber-700"
                                                     : "bg-[#E7F8ED] text-[#15803D]"
-                                        }`}>
-                                            <span className={`h-1.5 w-1.5 rounded-full ${
-                                                !statusKnown
+                                            }`}>
+                                            <span className={`h-1.5 w-1.5 rounded-full ${!statusKnown
                                                     ? "bg-[#9CA9B9]"
                                                     : inactive ? "bg-amber-500" : "bg-[#22C55E]"
-                                            }`} />
+                                                }`} />
                                             {statusLabel}
                                         </span>
                                     </div>

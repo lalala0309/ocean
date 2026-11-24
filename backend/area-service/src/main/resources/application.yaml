@@ -1,13 +1,13 @@
 server:
-  port: 8086
-  address: 0.0.0.0
+  port: ${SERVER_PORT}
+  address: ${SERVER_ADDRESS}
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: AREA-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
 
   datasource:
     url: ${DB_URL}
@@ -16,20 +16,24 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${JPA_DDL_AUTO}
+    show-sql: ${JPA_SHOW_SQL}
 
 jwt:
   secret: ${JWT_SECRET}
-  expiration-ms: 86400000
+  expiration-ms: ${JWT_EXPIRATION_MS}
 
 eureka:
   client:
-    register-with-eureka: true
-    fetch-registry: true
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY}
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
-    prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+    instance-id: ${SPRING_APPLICATION_NAME}:${SERVER_PORT}
+
+area:
+  boundaries:
+    directory: ${AREA_BOUNDARIES_DIR}

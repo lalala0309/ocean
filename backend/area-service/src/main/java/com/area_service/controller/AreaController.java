@@ -14,9 +14,11 @@ import com.area_service.dto.AddressBatchRequest;
 import com.area_service.dto.AddressLookupResponse;
 import com.area_service.dto.AddressResponse;
 import com.area_service.dto.CommuneResponse;
+import com.area_service.dto.CoordinateAreaResponseDTO;
 import com.area_service.dto.ProvinceResponse;
 import com.area_service.dto.ProvinceWithCommunesResponse;
 import com.area_service.service.AreaService;
+import com.area_service.service.CommuneBoundaryService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -26,6 +28,7 @@ import lombok.RequiredArgsConstructor;
 public class AreaController {
 
     private final AreaService areaService;
+    private final CommuneBoundaryService communeBoundaryService;
 
     /*
      * ==========================
@@ -104,11 +107,32 @@ public class AreaController {
 
     @PostMapping("/addresses/by-commune-codes")
     public List<AddressLookupResponse> getAddresses(
-            @RequestBody AddressBatchRequest request) {
-
+            @RequestBody(required = false) AddressBatchRequest request) {
         return areaService.getAddresses(
-                request != null
+                request != null && request.getCommuneCodes() != null
                         ? request.getCommuneCodes()
                         : List.of());
+    }
+
+    /*
+     * ==========================================
+     * XÁC ĐỊNH KHU VỰC TỪ TỌA ĐỘ GPS
+     * ==========================================
+     *
+     * GET /api/areas/coordinates/resolve
+     *
+     * Ví dụ:
+     * /api/areas/coordinates/resolve
+     * ?latitude=21.035
+     * &longitude=105.823
+     */
+
+    @GetMapping("/coordinates/resolve")
+    public CoordinateAreaResponseDTO resolveCoordinates(
+            @RequestParam Double latitude,
+            @RequestParam Double longitude) {
+        return communeBoundaryService.resolve(
+                latitude,
+                longitude);
     }
 }

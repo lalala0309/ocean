@@ -1,24 +1,25 @@
+
 server:
-  port: 8087
-  address: 0.0.0.0
+  port: ${SERVER_PORT}
+  address: ${SERVER_ADDRESS}
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: BOOKING-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
 
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
+      max-file-size: ${SPRING_MULTIPART_MAX_FILE_SIZE}
+      max-request-size: ${SPRING_MULTIPART_MAX_REQUEST_SIZE}
 
   web:
     resources:
       static-locations:
-        - classpath:/static/
-        - file:./
+        - ${SPRING_STATIC_CLASSPATH_LOCATION}
+        - ${SPRING_STATIC_FILE_LOCATION}
 
   datasource:
     url: ${DB_URL}
@@ -27,30 +28,30 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${JPA_DDL_AUTO}
+    show-sql: ${JPA_SHOW_SQL}
 
   devtools:
     restart:
-      enabled: false
+      enabled: ${DEVTOOLS_RESTART_ENABLED}
 
 jwt:
   secret: ${JWT_SECRET}
-  expiration-ms: 86400000
+  expiration-ms: ${JWT_EXPIRATION_MS}
 
 services:
   gateway-url: ${GATEWAY_URL}
 
 eureka:
   client:
-    register-with-eureka: true
-    fetch-registry: true
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY}
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
-    prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+    instance-id: ${EUREKA_INSTANCE_ID}
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
@@ -58,21 +59,21 @@ internal:
 
 app:
   upload:
-    completion-dir: ${BOOKING_COMPLETION_UPLOAD_DIR:uploads/bookings/completions}
-    proof-dir: ${BOOKING_PROOF_UPLOAD_DIR:uploads/booking-proofs}
-    completed-dir: ${BOOKING_COMPLETED_UPLOAD_DIR:uploads/booking-completions}
+    completion-dir: ${BOOKING_COMPLETION_UPLOAD_DIR}
+    proof-dir: ${BOOKING_PROOF_UPLOAD_DIR}
+    completed-dir: ${BOOKING_COMPLETED_UPLOAD_DIR}
 
 notification:
   internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
 
   outbox:
-    poll-delay-ms: ${NOTIFICATION_OUTBOX_POLL_DELAY_MS:2000}
-    batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE:30}
-    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS:8}
-    stale-seconds: ${NOTIFICATION_OUTBOX_STALE_SECONDS:120}
+    poll-delay-ms: ${NOTIFICATION_OUTBOX_POLL_DELAY_MS}
+    batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE}
+    max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS}
+    stale-seconds: ${NOTIFICATION_OUTBOX_STALE_SECONDS}
 
 booking:
   refund-outbox:
-    enabled: ${BOOKING_REFUND_OUTBOX_ENABLED:false}
-    poll-ms: ${BOOKING_REFUND_OUTBOX_POLL_MS:5000}
-    batch-size: ${BOOKING_REFUND_OUTBOX_BATCH_SIZE:20}
+    enabled: ${BOOKING_REFUND_OUTBOX_ENABLED}
+    poll-ms: ${BOOKING_REFUND_OUTBOX_POLL_MS}
+    batch-size: ${BOOKING_REFUND_OUTBOX_BATCH_SIZE}

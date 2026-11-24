@@ -32,7 +32,7 @@ public class MapProviderSearchService {
         private final ServiceClient serviceClient;
         private final ProviderClient providerClient;
         private final AuthClient authClient;
-    
+        private final MapRouteDistanceEnricher mapRouteDistanceEnricher;
 
     public List<MapProviderSearchResponseDTO> search(MapProviderSearchRequestDTO request) {
         validateRequest(request);
@@ -153,34 +153,51 @@ public class MapProviderSearchService {
                                 (oldValue, newValue) -> oldValue
                         ));
 
-        return providers.stream()
-                .map(provider -> buildProviderResult(
-                        provider,
-                        request,
-                        radiusKm,
-                        authLocationMap,
-                        providerMinPriceMap,
-                        packageMap
-                ))
-                .filter(item -> item != null)
-                .filter(item -> {
-                    if (request.getMinRating() == null) {
-                        return true;
-                    }
 
-                    if (item.getRatingAvg() == null) {
-                        return false;
-                    }
+        List<MapProviderSearchResponseDTO> results =
+                providers.stream()
+                        .map(provider -> buildProviderResult(
+                                provider,
+                                request,
+                                radiusKm,
+                                authLocationMap,
+                                providerMinPriceMap,
+                                packageMap
+                        ))
+                        .filter(item -> item != null)
+                        .filter(item -> {
+                            if (request.getMinRating() == null) {
+                                return true;
+                            }
 
-                    return item.getRatingAvg() >= request.getMinRating();
-                })
-                .sorted(resolveComparator(
-                request.getSort(),
-                keyword,
-                packageMap
-        ))
-        .limit(resolveLimit(request.getLimit()))
-        .toList();
+                            if (item.getRatingAvg() == null) {
+                                return false;
+                            }
+
+                            return item.getRatingAvg()
+                                    >= request.getMinRating();
+                        })
+                        .sorted(resolveComparator(
+                                request.getSort(),
+                                keyword,
+                                packageMap
+                        ))
+                        .limit(resolveLimit(request.getLimit()))
+                        .toList();
+
+        // BỔ SUNG MỚI:
+        // Chỉ tính tuyến đường cho Provider đã qua
+        // toàn bộ lọc, sắp xếp và giới hạn hiện tại.
+        //
+        // Không thay đổi distanceKm hoặc thứ tự kết quả.
+        mapRouteDistanceEnricher.enrich(
+                results,
+                request.getLatitude(),
+                request.getLongitude()
+        );
+
+        return results;
+
     }
 
     private MapProviderSearchResponseDTO buildProviderResult(

@@ -1,13 +1,13 @@
 server:
-  port: 8080
-  address: 0.0.0.0
+  port: ${SERVER_PORT:8080}
+  address: ${SERVER_ADDRESS:0.0.0.0}
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: api-gateway
+    name: ${SPRING_APPLICATION_NAME:api-gateway}
 
   main:
     web-application-type: reactive
@@ -16,25 +16,8 @@ spring:
     gateway:
       discovery:
         locator:
-          enabled: true
-          lower-case-service-id: true
-
-      # globalcors:
-      #   add-to-simple-url-handler-mapping: true
-      #   cors-configurations:
-      #     "[/**]":
-      #       allowed-origins:
-      #         - "http://localhost:5173"
-      #       allowed-methods:
-      #         - GET
-      #         - POST
-      #         - PUT
-      #         - DELETE
-      #         - OPTIONS
-      #       allowed-headers:
-      #         - "*"
-      #       allow-credentials: true
-      #       max-age: 3600
+          enabled: ${GATEWAY_DISCOVERY_ENABLED:true}
+          lower-case-service-id: ${GATEWAY_LOWERCASE_SERVICE_ID:true}
 
       routes:
         # =====================================================
@@ -267,25 +250,28 @@ spring:
           predicates:
             - Path=/ws-notifications-native,/ws-notifications-native/**
 
+
 # =========================================================
 # EUREKA
 # =========================================================
 eureka:
   client:
-    register-with-eureka: true
-    fetch-registry: true
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
+
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
   instance:
-    prefer-ip-address: true
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
     instance-id: ${spring.application.name}:${server.port}
+
 
 # =========================================================
 # LOGGING
 # =========================================================
 logging:
   level:
-    org.springframework.cloud.gateway: DEBUG
-    reactor.netty.http.client: DEBUG
-    reactor.netty.http.server: DEBUG
+    org.springframework.cloud.gateway: ${GATEWAY_LOG_LEVEL:DEBUG}
+    reactor.netty.http.client: ${REACTOR_NETTY_CLIENT_LOG_LEVEL:DEBUG}
+    reactor.netty.http.server: ${REACTOR_NETTY_SERVER_LOG_LEVEL:DEBUG}

@@ -38,7 +38,6 @@ import com.search_service.dto.SearchRequestDTO;
 import com.search_service.dto.SearchResultDTO;
 import com.search_service.dto.ServiceMinPriceDTO;
 import com.search_service.dto.external.ProviderProfileResponseDTO;
-import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
 import com.search_service.entity.PopularSearch;
 import com.search_service.entity.SearchHistory;
@@ -46,7 +45,7 @@ import com.search_service.entity.SearchHistoryFilter;
 import com.search_service.repository.PopularSearchRepository;
 import com.search_service.repository.SearchHistoryFilterRepository;
 import com.search_service.repository.SearchHistoryRepository;
-
+import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -691,35 +690,6 @@ public class SearchService {
                 .distanceKm(null)
 
                 .build();
-    }
-
-    /**
-     * Build map categoryId → providerId từ danh sách services.
-     * Dùng provider categories đã fetch ở bước trước.
-     */
-    private Map<Long, Long> buildCategoryToProviderMap(
-            List<Long> providerIds,
-            List<ServiceResponseDTO> services) {
-
-        if (providerIds.isEmpty())
-            return Collections.emptyMap();
-
-        try {
-            List<ServiceCategoryProviderDTO> cats = serviceClient.getCategoriesByProviderIds(providerIds);
-            return cats.stream()
-                    .collect(Collectors.toMap(
-                            ServiceCategoryProviderDTO::getCategoryId,
-                            ServiceCategoryProviderDTO::getProviderId,
-                            (a, b) -> a)); // giữ giá trị đầu nếu trùng key
-        } catch (Exception e) {
-            log.warn("Không thể build categoryToProviderMap: {}", e.getMessage());
-            return Collections.emptyMap();
-        }
-    }
-
-    private Long resolveProviderIdFromCategory(ServiceResponseDTO s, List<Long> providerIds) {
-        // placeholder — providerId thật được giải quyết qua categoryToProviderMap
-        return null;
     }
 
     // ── Ghi lịch sử async ────────────────────────────────────────────────────

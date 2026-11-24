@@ -14,22 +14,22 @@ import {
     useState,
 } from "react";
 
+import {
+    clearMapAddressHistory,
+    clearMapServiceHistory,
+    deleteMapAddressHistory,
+    deleteMapServiceHistory,
+    getMapSearchCategories,
+    getRecentMapAddressHistory,
+    getRecentMapServiceHistory,
+    saveMapAddressHistory,
+    saveMapServiceHistory,
+    searchMapCategories,
+    searchProvidersForMap,
+} from "../../api/SearchApi";
 import RadarMap from "../../components/map/RadarMap";
 import ServiceSheet from "../../components/ServiceSheet";
 import { resolveApiUrl } from "../../utils/apiUrl";
-import {
-    getMapSearchCategories,
-    searchMapCategories,
-    searchProvidersForMap,
-    getRecentMapServiceHistory,
-    saveMapServiceHistory,
-    deleteMapServiceHistory,
-    clearMapServiceHistory,
-    getRecentMapAddressHistory,
-    saveMapAddressHistory,
-    deleteMapAddressHistory,
-    clearMapAddressHistory,
-} from "../../api/searchApi";
 
 import {
     autocompleteAddress,
@@ -110,9 +110,8 @@ const FilterSelect = ({
     return (
         <div
             ref={dropdownRef}
-            className={`relative min-w-0 ${
-                isOpen ? "z-[100]" : "z-auto"
-            } ${className}`}
+            className={`relative min-w-0 ${isOpen ? "z-[100]" : "z-auto"
+                } ${className}`}
             onKeyDown={(event) => {
                 if (event.key === "Escape") {
                     setIsOpen(false);
@@ -137,10 +136,9 @@ const FilterSelect = ({
                     transition-all duration-200
                     hover:border-[#AFC2CC]
                     focus-visible:ring-2 focus-visible:ring-[#587C8D]/20
-                    ${
-                        isOpen
-                            ? "border-[#587C8D] ring-2 ring-[#587C8D]/10"
-                            : "border-[#D9E2E8]"
+                    ${isOpen
+                        ? "border-[#587C8D] ring-2 ring-[#587C8D]/10"
+                        : "border-[#D9E2E8]"
                     }
                 `}
             >
@@ -190,10 +188,9 @@ const FilterSelect = ({
                                     gap-2 rounded-lg px-3 py-2.5
                                     text-left text-[12px]
                                     transition-colors
-                                    ${
-                                        isSelected
-                                            ? "bg-[#EEF3FA] font-semibold text-[#2F416D]"
-                                            : "font-medium text-[#425777] hover:bg-[#F5F7FA]"
+                                    ${isSelected
+                                        ? "bg-[#EEF3FA] font-semibold text-[#2F416D]"
+                                        : "font-medium text-[#425777] hover:bg-[#F5F7FA]"
                                     }
                                 `}
                             >
@@ -234,7 +231,7 @@ const RadiusSlider = ({
             min,
             Math.min(
                 Number(value) ||
-                    min,
+                min,
                 max
             )
         );
@@ -532,34 +529,34 @@ const calculateDistanceMeters = (
     const dLat =
         toRadians(
             lat2 -
-                lat1
+            lat1
         );
 
     const dLon =
         toRadians(
             lon2 -
-                lon1
+            lon1
         );
 
     const a =
         Math.sin(
             dLat / 2
         ) **
-            2 +
+        2 +
         Math.cos(
             toRadians(
                 lat1
             )
         ) *
-            Math.cos(
-                toRadians(
-                    lat2
-                )
-            ) *
-            Math.sin(
-                dLon / 2
-            ) **
-                2;
+        Math.cos(
+            toRadians(
+                lat2
+            )
+        ) *
+        Math.sin(
+            dLon / 2
+        ) **
+        2;
 
     const c =
         2 *
@@ -614,22 +611,22 @@ const getCurrentBrowserLocation =
                             position.coords;
 
                         const gps =
-                            {
-                                longitude:
-                                    Number(
-                                        longitude
-                                    ),
+                        {
+                            longitude:
+                                Number(
+                                    longitude
+                                ),
 
-                                latitude:
-                                    Number(
-                                        latitude
-                                    ),
+                            latitude:
+                                Number(
+                                    latitude
+                                ),
 
-                                accuracy:
-                                    Number(
-                                        accuracy
-                                    ),
-                            };
+                            accuracy:
+                                Number(
+                                    accuracy
+                                ),
+                        };
 
                         console.log(
                             "===== GPS RESULT =====",
@@ -753,32 +750,32 @@ const normalizeServicePackage = (
     const imageUrl =
         resolveApiUrl(
             pkg.serviceImageUrl ||
-                pkg.service
-                    ?.imageUrl ||
-                pkg.imageUrl ||
-                pkg.packageImageUrl ||
-                provider.serviceImageUrl
+            pkg.service
+                ?.imageUrl ||
+            pkg.imageUrl ||
+            pkg.packageImageUrl ||
+            provider.serviceImageUrl
         ) ||
         DEFAULT_SERVICE_IMAGE;
 
     const priceValue =
         Number(
             pkg.basePrice ??
-                pkg.price ??
-                pkg.minPrice ??
-                provider.minPrice ??
-                0
+            pkg.price ??
+            pkg.minPrice ??
+            provider.minPrice ??
+            0
         );
 
     const distanceKm =
         Number(
             provider.distanceKm ??
-                0
+            0
         );
 
     const categoryName =
         categoryMap[
-            pkg.categoryId
+        pkg.categoryId
         ] ||
         "Dịch vụ";
 
@@ -839,12 +836,12 @@ const normalizeServicePackage = (
         rating:
             Number(
                 pkg.ratingAvg ??
-                    provider.ratingAvg ??
-                    0
+                provider.ratingAvg ??
+                0
             ).toFixed(1),
         bookingCount:
             pkg.bookingCount != null &&
-            Number.isFinite(Number(pkg.bookingCount))
+                Number.isFinite(Number(pkg.bookingCount))
                 ? Number(pkg.bookingCount)
                 : null,
 
@@ -855,8 +852,8 @@ const normalizeServicePackage = (
         price:
             priceValue
                 ? `${priceValue.toLocaleString(
-                      "vi-VN"
-                  )}đ`
+                    "vi-VN"
+                )}đ`
                 : "Liên hệ",
 
         basePrice:
@@ -905,15 +902,14 @@ const groupServicesByLowestPrice =
                 service
             ) => {
                 const key =
-                    `${service.providerId}-${
-                        service.serviceId ||
-                        service.serviceName
+                    `${service.providerId}-${service.serviceId ||
+                    service.serviceName
                     }`;
 
                 const currentPrice =
                     Number(
                         service.basePrice ||
-                            0
+                        0
                     );
 
                 const oldService =
@@ -925,18 +921,18 @@ const groupServicesByLowestPrice =
                     Number(
                         oldService
                             ?.basePrice ||
-                            0
+                        0
                     );
 
                 if (
                     !oldService ||
                     oldPrice ===
-                        0 ||
+                    0 ||
                     (
                         currentPrice >
-                            0 &&
+                        0 &&
                         currentPrice <
-                            oldPrice
+                        oldPrice
                     )
                 ) {
                     map.set(
@@ -953,8 +949,8 @@ const groupServicesByLowestPrice =
                             price:
                                 currentPrice
                                     ? `${currentPrice.toLocaleString(
-                                          "vi-VN"
-                                      )}đ`
+                                        "vi-VN"
+                                    )}đ`
                                     : "Liên hệ",
 
                             basePrice:
@@ -1010,7 +1006,7 @@ export default function ServiceBookingMap() {
     const searchInputRef =
         useRef(null);
 
-        // Tránh kết quả gợi ý cũ ghi đè gợi ý mới
+    // Tránh kết quả gợi ý cũ ghi đè gợi ý mới
     const categoryRequestIdRef = useRef(0);
 
     // Không tải gợi ý lại khi khách vừa chọn danh mục
@@ -1309,7 +1305,7 @@ export default function ServiceBookingMap() {
     ] =
         useState({});
 
-    
+
     useEffect(() => {
         try {
             if (isSearching) return;
@@ -1514,7 +1510,7 @@ export default function ServiceBookingMap() {
                     displayAddress
                 );
             } catch (
-                error
+            error
             ) {
                 console.error(
                     "REVERSE CURRENT LOCATION ERROR:",
@@ -1571,15 +1567,15 @@ export default function ServiceBookingMap() {
                 )}`;
 
             const normalizedLocation =
-                {
-                    ...location,
+            {
+                ...location,
 
-                    longitude,
+                longitude,
 
-                    latitude,
+                latitude,
 
-                    formattedAddress,
-                };
+                formattedAddress,
+            };
 
             setRadarCenterOverride(
                 null
@@ -1725,8 +1721,8 @@ export default function ServiceBookingMap() {
                                 location
                             )
                                 ? location[
-                                      1
-                                  ]
+                                1
+                                ]
                                 : null;
 
                         const longitude =
@@ -1734,8 +1730,8 @@ export default function ServiceBookingMap() {
                                 location
                             )
                                 ? location[
-                                      0
-                                  ]
+                                0
+                                ]
                                 : null;
                         const data = await autocompleteAddress({
                             input: keyword,
@@ -1758,18 +1754,18 @@ export default function ServiceBookingMap() {
                         );
 
                     } catch (
-                        error
+                    error
                     ) {
                         if (
                             error
                                 ?.name ===
-                                "CanceledError" ||
+                            "CanceledError" ||
                             error
                                 ?.name ===
-                                "AbortError" ||
+                            "AbortError" ||
                             error
                                 ?.code ===
-                                "ERR_CANCELED"
+                            "ERR_CANCELED"
                         ) {
                             return;
                         }
@@ -1788,7 +1784,7 @@ export default function ServiceBookingMap() {
                                 ?.response
                                 ?.data
                                 ?.message ||
-                                "Không lấy được gợi ý địa chỉ."
+                            "Không lấy được gợi ý địa chỉ."
                         );
                     } finally {
                         if (
@@ -1958,7 +1954,7 @@ export default function ServiceBookingMap() {
                             ) =>
                                 item &&
                                 item.parentId ==
-                                    null
+                                null
                         )
                         .map(
                             (
@@ -1996,7 +1992,7 @@ export default function ServiceBookingMap() {
                         if (
                             item &&
                             item.categoryId !=
-                                null
+                            null
                         ) {
                             map[
                                 item.categoryId
@@ -2010,7 +2006,7 @@ export default function ServiceBookingMap() {
                     map
                 );
             } catch (
-                error
+            error
             ) {
                 console.error(
                     "Lỗi tải danh mục dịch vụ:",
@@ -2040,7 +2036,7 @@ export default function ServiceBookingMap() {
         setShowSuggestions(true);
     };
 
-    
+
     useEffect(() => {
         if (skipNextCategorySuggestionRef.current) {
             skipNextCategorySuggestionRef.current = false;
@@ -2252,7 +2248,7 @@ export default function ServiceBookingMap() {
                         accuracy
                     ) &&
                     accuracy >
-                        MAX_ACCEPTED_ACCURACY_METERS
+                    MAX_ACCEPTED_ACCURACY_METERS
                 ) {
                     console.warn(
                         "Bỏ GPS vì accuracy quá thấp:",
@@ -2296,12 +2292,12 @@ export default function ServiceBookingMap() {
 
                     if (
                         movedMeters >
-                            SUSPICIOUS_JUMP_METERS &&
+                        SUSPICIOUS_JUMP_METERS &&
                         Number.isFinite(
                             accuracy
                         ) &&
                         accuracy >
-                            MAX_ACCURACY_FOR_BIG_JUMP
+                        MAX_ACCURACY_FOR_BIG_JUMP
                     ) {
                         console.warn(
                             "Bỏ GPS nhảy bất thường:",
@@ -2379,7 +2375,7 @@ export default function ServiceBookingMap() {
                     acceptedLocation
                 );
             } catch (
-                error
+            error
             ) {
                 console.error(
                     "Không lấy được vị trí hiện tại:",
@@ -2544,7 +2540,7 @@ export default function ServiceBookingMap() {
                     "Vị trí hiện tại"
                 );
             } catch (
-                error
+            error
             ) {
                 console.error(
                     "USE CURRENT LOCATION ERROR:",
@@ -2598,18 +2594,18 @@ export default function ServiceBookingMap() {
                     suggestion.description
                 );
             } catch (
-                error
+            error
             ) {
                 if (
                     error
                         ?.name ===
-                        "CanceledError" ||
+                    "CanceledError" ||
                     error
                         ?.name ===
-                        "AbortError" ||
+                    "AbortError" ||
                     error
                         ?.code ===
-                        "ERR_CANCELED"
+                    "ERR_CANCELED"
                 ) {
                     return;
                 }
@@ -2624,7 +2620,7 @@ export default function ServiceBookingMap() {
                         ?.response
                         ?.data
                         ?.message ||
-                        "Không lấy được chi tiết địa chỉ."
+                    "Không lấy được chi tiết địa chỉ."
                 );
             } finally {
                 setIsResolvingAddress(
@@ -2678,7 +2674,7 @@ export default function ServiceBookingMap() {
                 ) {
                     const firstSuggestion =
                         addressSuggestions[
-                            0
+                        0
                         ];
 
                     const location =
@@ -2708,18 +2704,18 @@ export default function ServiceBookingMap() {
                     keyword
                 );
             } catch (
-                error
+            error
             ) {
                 if (
                     error
                         ?.name ===
-                        "CanceledError" ||
+                    "CanceledError" ||
                     error
                         ?.name ===
-                        "AbortError" ||
+                    "AbortError" ||
                     error
                         ?.code ===
-                        "ERR_CANCELED"
+                    "ERR_CANCELED"
                 ) {
                     return;
                 }
@@ -2734,7 +2730,7 @@ export default function ServiceBookingMap() {
                         ?.response
                         ?.data
                         ?.message ||
-                        "Không tìm thấy địa chỉ phù hợp."
+                    "Không tìm thấy địa chỉ phù hợp."
                 );
             } finally {
                 setIsResolvingAddress(
@@ -2827,8 +2823,8 @@ export default function ServiceBookingMap() {
             const fallbackAddress =
                 fallbackLocation
                     ? getLocationDisplayText(
-                          fallbackLocation
-                      )
+                        fallbackLocation
+                    )
                     : currentAddress;
 
             skipNextAddressAutocompleteRef.current =
@@ -2960,20 +2956,20 @@ export default function ServiceBookingMap() {
                 controller;
 
             const rawLocation =
-                {
-                    longitude:
-                        safeLongitude,
+            {
+                longitude:
+                    safeLongitude,
 
-                    latitude:
-                        safeLatitude,
+                latitude:
+                    safeLatitude,
 
-                    formattedAddress:
-                        `${safeLatitude.toFixed(
-                            6
-                        )}, ${safeLongitude.toFixed(
-                            6
-                        )}`,
-                };
+                formattedAddress:
+                    `${safeLatitude.toFixed(
+                        6
+                    )}, ${safeLongitude.toFixed(
+                        6
+                    )}`,
+            };
 
             /*
              * Đặt marker ngay để UI phản hồi tức thì.
@@ -3017,18 +3013,18 @@ export default function ServiceBookingMap() {
                     false
                 );
             } catch (
-                error
+            error
             ) {
                 if (
                     error
                         ?.name ===
-                        "CanceledError" ||
+                    "CanceledError" ||
                     error
                         ?.name ===
-                        "AbortError" ||
+                    "AbortError" ||
                     error
                         ?.code ===
-                        "ERR_CANCELED"
+                    "ERR_CANCELED"
                 ) {
                     return;
                 }
@@ -3115,431 +3111,431 @@ export default function ServiceBookingMap() {
             // bắt đầu từ setRadarCenterOverride(null)
 
 
-                setRadarCenterOverride(
-                    null
-                );
-
-                setIsSearching(
-                    true
-                );
-
-                setSelectedItem(
-                    null
-                );
-
-                setErrorMessage(
-                    ""
-                );
-
-                setShowSuggestions(
-                    false
-                );
-
-                setShowAddressSuggestions(
-                    false
-                );
-
-                // =================================================
-                // XÁC ĐỊNH TÂM TÌM KIẾM
-                // =================================================
-
-                if (
-                    isAddressDirty
-                ) {
-                    setHasSearched(
-                        true
-                    );
-
-                    setErrorMessage(
-                        "Bạn đã nhập địa chỉ nhưng chưa chọn một địa chỉ phù hợp."
-                    );
-
-                    return;
-                }
-
-                if (
-                    draftSearchLocation
-                ) {
-                    setHasSearched(
-                        true
-                    );
-
-                    setErrorMessage(
-                        'Vui lòng bấm "Chọn vị trí này" trước khi tìm nhà cung cấp.'
-                    );
-
-                    return;
-                }
-
-                let currentLocation =
-                    null;
-
-                /*
-                 * Ưu tiên vị trí đã được khách xác nhận.
-                 */
-                if (
-                    confirmedSearchLocation
-                ) {
-                    currentLocation =
-                        [
-                            Number(
-                                confirmedSearchLocation.longitude
-                            ),
-
-                            Number(
-                                confirmedSearchLocation.latitude
-                            ),
-                        ];
-                } else {
-                    /*
-                     * Không chọn địa chỉ khác:
-                     * giữ hành vi cũ và dùng GPS thật.
-                     */
-                    currentLocation =
-                        await requestCurrentLocation(
-                            false
-                        );
-
-                    if (
-                        !currentLocation &&
-                        userLocationRef.current
-                    ) {
-                        currentLocation =
-                            userLocationRef.current;
-                    }
-                }
-
-                if (
-                    !currentLocation
-                ) {
-                    setHasSearched(
-                        true
-                    );
-
-                    setErrorMessage(
-                        "Không xác định được vị trí tìm kiếm."
-                    );
-
-                    return;
-                }
-
-                const [
-                    longitude,
-                    latitude,
-                ] =
-                    currentLocation;
-
-                const {
-                    minPrice,
-                    maxPrice,
-                } =
-                    getPriceFilter(
-                        priceRange
-                    );
-
-                // =================================================
-                // PAYLOAD
-                // =================================================
-
-                const payload = {
-                    longitude,
-                    latitude,
-
-                    serviceCategoryId: serviceType
-                        ? Number(serviceType)
-                        : null,
-
-                    keyword: serviceType
-                        ? null
-                        : serviceKeyword.trim() || null,
-
-                    radiusKm: Number(radius),
-
-                    minPrice,
-                    maxPrice,
-
-                    // Ưu tiên kết quả phù hợp nhất
-                    sort: "BEST_MATCH",
-                };
-                const result =
-                    await searchProvidersForMap(
-                        payload
-                    );
-
-                const resultList =
-                    Array.isArray(
-                        result
-                    )
-                        ? result
-                        : [];
-
-                // =================================================
-                // NORMALIZE SERVICES
-                // =================================================
-
-                const rawServices =
-                    resultList.flatMap(
-                        (
-                            provider
-                        ) =>
-                            getProviderPackages(
-                                provider
-                            ).map(
-                                (
-                                    pkg
-                                ) =>
-                                    normalizeServicePackage(
-                                        pkg,
-                                        provider,
-                                        categoryMap
-                                    )
-                            )
-                    );
-
-                const groupedServices =
-                    groupServicesByLowestPrice(
-                        rawServices
-                    );
-
-                // =================================================
-                // NORMALIZE PROVIDERS
-                // =================================================
-
-                const providers =
-                    resultList
-                        .filter(
-                            (
-                                item
-                            ) =>
-                                item.longitude !=
-                                    null &&
-                                item.latitude !=
-                                    null
-                        )
-                        .map(
-                            (
-                                item
-                            ) => {
-                                const rawProviderServices =
-                                    getProviderPackages(
-                                        item
-                                    ).map(
-                                        (
-                                            pkg
-                                        ) =>
-                                            normalizeServicePackage(
-                                                pkg,
-                                                item,
-                                                categoryMap
-                                            )
-                                    );
-
-                                const providerServices =
-                                    groupServicesByLowestPrice(
-                                        rawProviderServices
-                                    );
-
-                                return {
-                                    id:
-                                        item.providerId,
-
-                                    providerId:
-                                        item.providerId,
-
-                                    userId:
-                                        item.userId,
-                                    providerType: item.providerType ?? null,
-                                    name:
-                                        item.shopName ||
-                                        "Nhà cung cấp",
-
-                                    shopName:
-                                        item.shopName ||
-                                        "Nhà cung cấp",
-
-                                    lon:
-                                        Number(
-                                            item.longitude
-                                        ),
-
-                                    lat:
-                                        Number(
-                                            item.latitude
-                                        ),
-
-                                    longitude:
-                                        Number(
-                                            item.longitude
-                                        ),
-
-                                    latitude:
-                                        Number(
-                                            item.latitude
-                                        ),
-
-                                    distance:
-                                        Number(
-                                            item.distanceKm ??
-                                                0
-                                        ),
-
-                                    distanceKm:
-                                        Number(
-                                            item.distanceKm ??
-                                                0
-                                        ),
-
-                                    priceMin:
-                                        Number(
-                                            item.minPrice ??
-                                                0
-                                        ),
-
-                                    minPrice:
-                                        Number(
-                                            item.minPrice ??
-                                                0
-                                        ),
-
-                                    rating:
-                                        Number(
-                                            item.ratingAvg ??
-                                                0
-                                        ),
-
-                                    ratingAvg:
-                                        Number(
-                                            item.ratingAvg ??
-                                                0
-                                        ),
-
-                                    ratingCount:
-                                        Number(
-                                            item.ratingCount ??
-                                                0
-                                        ),
-
-                                    avatar:
-                                        resolveApiUrl(
-                                            item.avatarUrl
-                                        ) ||
-                                        DEFAULT_AVATAR,
-
-                                    avatarUrl:
-                                        resolveApiUrl(
-                                            item.avatarUrl
-                                        ) ||
-                                        DEFAULT_AVATAR,
-
-                                    // =========================================
-                                    // PROVIDER MAP STATUS
-                                    // =========================================
-
-                                    isOpen:
-                                        Boolean(
-                                            item.isOpen
-                                        ),
-
-                                    address:
-                                        item.address ||
-                                        "Nhà cung cấp dịch vụ",
-
-                                    services:
-                                        providerServices,
-
-                                    serviceCount:
-                                        providerServices.length,
-
-                                    type:
-                                        "provider",
-
-                                    verified:
-                                        true,
-                                };
-                            }
-                        );
-
-                // =================================================
-                // UPDATE UI
-                // =================================================
-
-                setFilteredProviders(
-                    providers
-                );
-
-                setFilteredServices(
-                    groupedServices
-                );
-
-                setHasSearched(
-                    true
-                );
-
-                if (
-                    providers.length ===
-                        0 &&
-                    groupedServices.length ===
-                        0
-                ) {
-                    setErrorMessage(
-                        "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
-                    );
-                }
-
-                // Tìm kiếm thành công (kể cả 0 kết quả): lưu lịch sử riêng.
-                // Lỗi API lịch sử không làm ảnh hưởng kết quả tìm kiếm bản đồ.
-                const tokenAtSearch = historyTokenForSearch;
-                if (tokenAtSearch && tokenAtSearch === getHistoryToken()) {
-                    const selectedCategoryId = serviceType ? Number(serviceType) : null;
-                    saveMapServiceHistory({
-                        keyword: selectedCategoryId ? null : serviceKeyword.trim(),
-                        categoryId: selectedCategoryId,
-                        categoryName: selectedCategoryId
-                            ? (categoryMap[selectedCategoryId] || serviceKeyword.trim())
-                            : null,
-                        resultCount: groupedServices.length,
-                    }).then(() => {
-                        if (tokenAtSearch === getHistoryToken()) return loadServiceHistory();
-                    }).catch((error) => {
-                        console.warn("Không thể lưu lịch sử dịch vụ:", error);
-                    });
-                }
-            } catch (
-                error
+            setRadarCenterOverride(
+                null
+            );
+
+            setIsSearching(
+                true
+            );
+
+            setSelectedItem(
+                null
+            );
+
+            setErrorMessage(
+                ""
+            );
+
+            setShowSuggestions(
+                false
+            );
+
+            setShowAddressSuggestions(
+                false
+            );
+
+            // =================================================
+            // XÁC ĐỊNH TÂM TÌM KIẾM
+            // =================================================
+
+            if (
+                isAddressDirty
             ) {
-                console.error(
-                    "Lỗi quét nhà cung cấp:",
-                    error
-                );
-
-                console.error(
-                    "Response:",
-                    error
-                        ?.response
-                        ?.data
-                );
-
-                setFilteredProviders(
-                    []
-                );
-
-                setFilteredServices(
-                    []
-                );
-
                 setHasSearched(
                     true
                 );
 
                 setErrorMessage(
-                    "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại."
+                    "Bạn đã nhập địa chỉ nhưng chưa chọn một địa chỉ phù hợp."
                 );
-            } finally {
-                setIsSearching(
-                    false
+
+                return;
+            }
+
+            if (
+                draftSearchLocation
+            ) {
+                setHasSearched(
+                    true
+                );
+
+                setErrorMessage(
+                    'Vui lòng bấm "Chọn vị trí này" trước khi tìm nhà cung cấp.'
+                );
+
+                return;
+            }
+
+            let currentLocation =
+                null;
+
+            /*
+             * Ưu tiên vị trí đã được khách xác nhận.
+             */
+            if (
+                confirmedSearchLocation
+            ) {
+                currentLocation =
+                    [
+                        Number(
+                            confirmedSearchLocation.longitude
+                        ),
+
+                        Number(
+                            confirmedSearchLocation.latitude
+                        ),
+                    ];
+            } else {
+                /*
+                 * Không chọn địa chỉ khác:
+                 * giữ hành vi cũ và dùng GPS thật.
+                 */
+                currentLocation =
+                    await requestCurrentLocation(
+                        false
+                    );
+
+                if (
+                    !currentLocation &&
+                    userLocationRef.current
+                ) {
+                    currentLocation =
+                        userLocationRef.current;
+                }
+            }
+
+            if (
+                !currentLocation
+            ) {
+                setHasSearched(
+                    true
+                );
+
+                setErrorMessage(
+                    "Không xác định được vị trí tìm kiếm."
+                );
+
+                return;
+            }
+
+            const [
+                longitude,
+                latitude,
+            ] =
+                currentLocation;
+
+            const {
+                minPrice,
+                maxPrice,
+            } =
+                getPriceFilter(
+                    priceRange
+                );
+
+            // =================================================
+            // PAYLOAD
+            // =================================================
+
+            const payload = {
+                longitude,
+                latitude,
+
+                serviceCategoryId: serviceType
+                    ? Number(serviceType)
+                    : null,
+
+                keyword: serviceType
+                    ? null
+                    : serviceKeyword.trim() || null,
+
+                radiusKm: Number(radius),
+
+                minPrice,
+                maxPrice,
+
+                // Ưu tiên kết quả phù hợp nhất
+                sort: "BEST_MATCH",
+            };
+            const result =
+                await searchProvidersForMap(
+                    payload
+                );
+
+            const resultList =
+                Array.isArray(
+                    result
+                )
+                    ? result
+                    : [];
+
+            // =================================================
+            // NORMALIZE SERVICES
+            // =================================================
+
+            const rawServices =
+                resultList.flatMap(
+                    (
+                        provider
+                    ) =>
+                        getProviderPackages(
+                            provider
+                        ).map(
+                            (
+                                pkg
+                            ) =>
+                                normalizeServicePackage(
+                                    pkg,
+                                    provider,
+                                    categoryMap
+                                )
+                        )
+                );
+
+            const groupedServices =
+                groupServicesByLowestPrice(
+                    rawServices
+                );
+
+            // =================================================
+            // NORMALIZE PROVIDERS
+            // =================================================
+
+            const providers =
+                resultList
+                    .filter(
+                        (
+                            item
+                        ) =>
+                            item.longitude !=
+                            null &&
+                            item.latitude !=
+                            null
+                    )
+                    .map(
+                        (
+                            item
+                        ) => {
+                            const rawProviderServices =
+                                getProviderPackages(
+                                    item
+                                ).map(
+                                    (
+                                        pkg
+                                    ) =>
+                                        normalizeServicePackage(
+                                            pkg,
+                                            item,
+                                            categoryMap
+                                        )
+                                );
+
+                            const providerServices =
+                                groupServicesByLowestPrice(
+                                    rawProviderServices
+                                );
+
+                            return {
+                                id:
+                                    item.providerId,
+
+                                providerId:
+                                    item.providerId,
+
+                                userId:
+                                    item.userId,
+                                providerType: item.providerType ?? null,
+                                name:
+                                    item.shopName ||
+                                    "Nhà cung cấp",
+
+                                shopName:
+                                    item.shopName ||
+                                    "Nhà cung cấp",
+
+                                lon:
+                                    Number(
+                                        item.longitude
+                                    ),
+
+                                lat:
+                                    Number(
+                                        item.latitude
+                                    ),
+
+                                longitude:
+                                    Number(
+                                        item.longitude
+                                    ),
+
+                                latitude:
+                                    Number(
+                                        item.latitude
+                                    ),
+
+                                distance:
+                                    Number(
+                                        item.distanceKm ??
+                                        0
+                                    ),
+
+                                distanceKm:
+                                    Number(
+                                        item.distanceKm ??
+                                        0
+                                    ),
+
+                                priceMin:
+                                    Number(
+                                        item.minPrice ??
+                                        0
+                                    ),
+
+                                minPrice:
+                                    Number(
+                                        item.minPrice ??
+                                        0
+                                    ),
+
+                                rating:
+                                    Number(
+                                        item.ratingAvg ??
+                                        0
+                                    ),
+
+                                ratingAvg:
+                                    Number(
+                                        item.ratingAvg ??
+                                        0
+                                    ),
+
+                                ratingCount:
+                                    Number(
+                                        item.ratingCount ??
+                                        0
+                                    ),
+
+                                avatar:
+                                    resolveApiUrl(
+                                        item.avatarUrl
+                                    ) ||
+                                    DEFAULT_AVATAR,
+
+                                avatarUrl:
+                                    resolveApiUrl(
+                                        item.avatarUrl
+                                    ) ||
+                                    DEFAULT_AVATAR,
+
+                                // =========================================
+                                // PROVIDER MAP STATUS
+                                // =========================================
+
+                                isOpen:
+                                    Boolean(
+                                        item.isOpen
+                                    ),
+
+                                address:
+                                    item.address ||
+                                    "Nhà cung cấp dịch vụ",
+
+                                services:
+                                    providerServices,
+
+                                serviceCount:
+                                    providerServices.length,
+
+                                type:
+                                    "provider",
+
+                                verified:
+                                    true,
+                            };
+                        }
+                    );
+
+            // =================================================
+            // UPDATE UI
+            // =================================================
+
+            setFilteredProviders(
+                providers
+            );
+
+            setFilteredServices(
+                groupedServices
+            );
+
+            setHasSearched(
+                true
+            );
+
+            if (
+                providers.length ===
+                0 &&
+                groupedServices.length ===
+                0
+            ) {
+                setErrorMessage(
+                    "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
                 );
             }
-        };
+
+            // Tìm kiếm thành công (kể cả 0 kết quả): lưu lịch sử riêng.
+            // Lỗi API lịch sử không làm ảnh hưởng kết quả tìm kiếm bản đồ.
+            const tokenAtSearch = historyTokenForSearch;
+            if (tokenAtSearch && tokenAtSearch === getHistoryToken()) {
+                const selectedCategoryId = serviceType ? Number(serviceType) : null;
+                saveMapServiceHistory({
+                    keyword: selectedCategoryId ? null : serviceKeyword.trim(),
+                    categoryId: selectedCategoryId,
+                    categoryName: selectedCategoryId
+                        ? (categoryMap[selectedCategoryId] || serviceKeyword.trim())
+                        : null,
+                    resultCount: groupedServices.length,
+                }).then(() => {
+                    if (tokenAtSearch === getHistoryToken()) return loadServiceHistory();
+                }).catch((error) => {
+                    console.warn("Không thể lưu lịch sử dịch vụ:", error);
+                });
+            }
+        } catch (
+        error
+        ) {
+            console.error(
+                "Lỗi quét nhà cung cấp:",
+                error
+            );
+
+            console.error(
+                "Response:",
+                error
+                    ?.response
+                    ?.data
+            );
+
+            setFilteredProviders(
+                []
+            );
+
+            setFilteredServices(
+                []
+            );
+
+            setHasSearched(
+                true
+            );
+
+            setErrorMessage(
+                "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại."
+            );
+        } finally {
+            setIsSearching(
+                false
+            );
+        }
+    };
 
     // =====================================================
     // SELECT CARD
@@ -3561,13 +3557,13 @@ export default function ServiceBookingMap() {
 
             if (
                 item.type ===
-                    "provider" &&
+                "provider" &&
                 mapInstanceRef.current &&
                 window.ol &&
                 item.lon !=
-                    null &&
+                null &&
                 item.lat !=
-                    null
+                null
             ) {
                 mapInstanceRef.current
                     .getView()
@@ -3693,7 +3689,7 @@ export default function ServiceBookingMap() {
 
             setAddressKeyword(
                 currentAddress ||
-                    "Vị trí hiện tại"
+                "Vị trí hiện tại"
             );
 
             /*
@@ -3756,18 +3752,18 @@ export default function ServiceBookingMap() {
                         radarCenterOverride
                     ) &&
                     radarCenterOverride.length >=
-                        2
+                    2
                 ) {
                     return [
                         Number(
                             radarCenterOverride[
-                                0
+                            0
                             ]
                         ),
 
                         Number(
                             radarCenterOverride[
-                                1
+                            1
                             ]
                         ),
                     ];
@@ -3775,14 +3771,14 @@ export default function ServiceBookingMap() {
 
                 return activeSearchLocation
                     ? [
-                          Number(
-                              activeSearchLocation.longitude
-                          ),
+                        Number(
+                            activeSearchLocation.longitude
+                        ),
 
-                          Number(
-                              activeSearchLocation.latitude
-                          ),
-                      ]
+                        Number(
+                            activeSearchLocation.latitude
+                        ),
+                    ]
                     : null;
             },
 
@@ -3857,7 +3853,7 @@ export default function ServiceBookingMap() {
                             >
                                 Tìm dịch vụ quanh bạn
                             </h1>
-{/* 
+                            {/*
                             <p
                                 className="
                                     hidden
@@ -4191,7 +4187,7 @@ export default function ServiceBookingMap() {
 
                                     {isAddressDirty && !isLoadingAddressSuggestions &&
                                         addressSuggestions.length >
-                                            0 && (
+                                        0 && (
                                             <div
                                                 className="
                                                     max-h-64
@@ -4272,25 +4268,25 @@ export default function ServiceBookingMap() {
 
                                                                     {suggestion.distanceMeters !=
                                                                         null && (
-                                                                        <p
-                                                                            className="
+                                                                            <p
+                                                                                className="
                                                                                 mt-1
                                                                                 text-[10px]
                                                                                 text-[#587C8D]
                                                                             "
-                                                                        >
-                                                                            Cách vị trí hiện tại khoảng{" "}
-                                                                            {(
-                                                                                Number(
-                                                                                    suggestion.distanceMeters
-                                                                                ) /
-                                                                                1000
-                                                                            ).toFixed(
-                                                                                1
-                                                                            )}{" "}
-                                                                            km
-                                                                        </p>
-                                                                    )}
+                                                                            >
+                                                                                Cách vị trí hiện tại khoảng{" "}
+                                                                                {(
+                                                                                    Number(
+                                                                                        suggestion.distanceMeters
+                                                                                    ) /
+                                                                                    1000
+                                                                                ).toFixed(
+                                                                                    1
+                                                                                )}{" "}
+                                                                                km
+                                                                            </p>
+                                                                        )}
                                                                 </div>
                                                             </div>
                                                         </button>
@@ -4302,9 +4298,9 @@ export default function ServiceBookingMap() {
                                     {isAddressDirty && !isLoadingAddressSuggestions &&
                                         addressKeyword.trim()
                                             .length >=
-                                            3 &&
+                                        3 &&
                                         addressSuggestions.length ===
-                                            0 &&
+                                        0 &&
                                         !addressError && (
                                             <div
                                                 className="
@@ -4512,43 +4508,43 @@ export default function ServiceBookingMap() {
                                         </div>
                                     ) : (
                                         <>
-                                    {isLoadingSuggestions ? (
-                                        <div
-                                            className="
+                                            {isLoadingSuggestions ? (
+                                                <div
+                                                    className="
                                                 px-3
                                                 py-3
                                                 text-xs
                                                 text-[#587C8D]
                                                 font-semibold
                                             "
-                                        >
-                                            Đang tìm gợi ý...
-                                        </div>
-                                    ) : categorySuggestions.length >
-                                      0 ? (
-                                        <div
-                                            className="
+                                                >
+                                                    Đang tìm gợi ý...
+                                                </div>
+                                            ) : categorySuggestions.length >
+                                                0 ? (
+                                                <div
+                                                    className="
                                                 max-h-64
                                                 overflow-y-auto
                                             "
-                                        >
-                                            {categorySuggestions.map(
-                                                (
-                                                    category,
-                                                    index
-                                                ) => (
-                                                    <button
-                                                        type="button"
-                                                        key={
-                                                            category.categoryId ??
+                                                >
+                                                    {categorySuggestions.map(
+                                                        (
+                                                            category,
                                                             index
-                                                        }
-                                                        onClick={() =>
-                                                            handleSelectCategory(
-                                                                category
-                                                            )
-                                                        }
-                                                        className="
+                                                        ) => (
+                                                            <button
+                                                                type="button"
+                                                                key={
+                                                                    category.categoryId ??
+                                                                    index
+                                                                }
+                                                                onClick={() =>
+                                                                    handleSelectCategory(
+                                                                        category
+                                                                    )
+                                                                }
+                                                                className="
                                                             w-full
                                                             text-left
                                                             px-3
@@ -4559,16 +4555,16 @@ export default function ServiceBookingMap() {
                                                             border-gray-100
                                                             last:border-b-0
                                                         "
-                                                    >
-                                                        <div
-                                                            className="
+                                                            >
+                                                                <div
+                                                                    className="
                                                                 flex
                                                                 items-center
                                                                 gap-2
                                                             "
-                                                        >
-                                                            <div
-                                                                className="
+                                                                >
+                                                                    <div
+                                                                        className="
                                                                     w-7
                                                                     h-7
                                                                     rounded-lg
@@ -4578,62 +4574,62 @@ export default function ServiceBookingMap() {
                                                                     justify-center
                                                                     shrink-0
                                                                 "
-                                                            >
-                                                                <Search
-                                                                    size={
-                                                                        13
-                                                                    }
-                                                                    className="text-[#2F416D]"
-                                                                />
-                                                            </div>
+                                                                    >
+                                                                        <Search
+                                                                            size={
+                                                                                13
+                                                                            }
+                                                                            className="text-[#2F416D]"
+                                                                        />
+                                                                    </div>
 
-                                                            <div className="min-w-0">
-                                                                <p
-                                                                    className="
+                                                                    <div className="min-w-0">
+                                                                        <p
+                                                                            className="
                                                                         text-xs
                                                                         font-bold
                                                                         text-[#2F416D]
                                                                         truncate
                                                                     "
-                                                                >
-                                                                    {
-                                                                        category.name
-                                                                    }
-                                                                </p>
+                                                                        >
+                                                                            {
+                                                                                category.name
+                                                                            }
+                                                                        </p>
 
-                                                                {category.parentName && (
-                                                                    <p
-                                                                        className="
+                                                                        {category.parentName && (
+                                                                            <p
+                                                                                className="
                                                                             text-[10px]
                                                                             text-[#8FA2AD]
                                                                             truncate
                                                                         "
-                                                                    >
-                                                                        {
-                                                                            category.parentName
-                                                                        }
-                                                                    </p>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </button>
-                                                )
-                                            )}
-                                        </div>
-                                    ) : (
-                                        <div
-                                            className="
+                                                                            >
+                                                                                {
+                                                                                    category.parentName
+                                                                                }
+                                                                            </p>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </button>
+                                                        )
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <div
+                                                    className="
                                                 px-3
                                                 py-3
                                                 text-xs
                                                 text-gray-400
                                                 font-semibold
                                             "
-                                        >
-                                            Không tìm thấy loại
-                                            dịch vụ phù hợp
-                                        </div>
-                                    )}
+                                                >
+                                                    Không tìm thấy loại
+                                                    dịch vụ phù hợp
+                                                </div>
+                                            )}
                                         </>
                                     )}
                                 </div>

@@ -57,23 +57,86 @@ public class MessageService {
     private final ChatRoomRepository chatRoomRepository;
     private final ChatRoomMemberRepository chatRoomMemberRepository;
     private final MessageReadRepository messageReadRepository;
+
     private final BookingClient bookingClient;
     private final ModerationClient moderationClient;
 
     private final SimpMessagingTemplate messagingTemplate;
 
-    @Value("${chat.upload-dir:uploads/chat/images}")
+    /*
+     * ============================================================
+     * CHAT FILE STORAGE
+     * ============================================================
+     *
+     * uploadDir:
+     * Thư mục vật lý dùng để lưu file.
+     *
+     * Local:
+     * uploads/chat/images
+     *
+     * Kubernetes:
+     * /data/chat/images
+     *
+     * uploadPublicPath:
+     * Public URL được lưu vào database và trả về frontend.
+     *
+     * Ví dụ:
+     * /uploads/chat/images
+     * ============================================================
+     */
+
+    @Value("${chat.upload-dir}")
     private String uploadDir;
 
+    @Value("${chat.upload-public-path}")
+    private String uploadPublicPath;
+
+    /*
+     * ============================================================
+     * WEBSOCKET TOPIC
+     * ============================================================
+     *
+     * Prefix chung cho toàn bộ topic của Chat Service.
+     *
+     * Ví dụ:
+     *
+     * /topic/chat
+     *
+     * Không hardcode /topic/chat trong business logic.
+     * ============================================================
+     */
+
+    @Value("${websocket.topic-prefix}")
+    private String topicPrefix;
+
+    /*
+     * ============================================================
+     * SEND TEXT MESSAGE
+     * ============================================================
+     */
     @Transactional
-    public MessageResponse sendMessage(SendMessageRequest request) {
+    public MessageResponse sendMessage(
+            SendMessageRequest request) {
 
-        ChatRoom room = chatRoomRepository.findById(request.getRoomId())
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng chat"));
+        ChatRoom room = chatRoomRepository
+                .findById(request.getRoomId())
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Không tìm thấy phòng chat"));
 
-        ChatRoomMember sender = validateCanSendMessage(room, request.getSenderId());
-        Message replyToMessage = resolveReplyMessage(room.getRoomId(), request.getReplyToMessageId());
+        ChatRoomMember sender = validateCanSendMessage(
+                room,
+                request.getSenderId());
 
+        Message replyToMessage = resolveReplyMessage(
+                room.getRoomId(),
+                request.getReplyToMessageId());
+
+        /*
+         * ========================================================
+         * MODERATION
+         * ========================================================
+         */
         ChatModerationResponse moderation = moderationClient.moderateChat(
                 ChatModerationRequest.builder()
                         .roomId(room.getRoomId())
@@ -81,7 +144,14 @@ public class MessageService {
                         .content(request.getContent())
                         .build());
 
-        ModerationStatus moderationStatus = resolveModerationStatus(moderation);
+        ModerationStatus moderationStatus = resolveModerationStatus(
+                moderation);
+
+        /*
+         * ========================================================
+         * SAVE MESSAGE
+         * ========================================================
+         */
         Message message = Message.builder()
                 .roomId(room.getRoomId())
                 .senderId(request.getSenderId())
@@ -93,44 +163,84 @@ public class MessageService {
                 .isDeleted(false)
                 .build();
 
-        Message savedMessage = messageRepository.save(message);
+        Message savedMessage = messageRepository.save(
+                message);
 
-        room.setLastMessageAt(savedMessage.getCreatedAt());
-        chatRoomRepository.save(room);
+        room.setLastMessageAt(
+                savedMessage.getCreatedAt());
 
-        return toResponse(savedMessage, sender);
+        chatRoomRepository.save(
+                room);
+
+        return toResponse(
+                savedMessage,
+                sender);
     }
 
-    public List<MessageResponse> getRoomMessages(Long roomId, Long userId) {
+    /*
+     * ============================================================
+     * GET ROOM MESSAGES
+     * ============================================================
+     */
+    public List<MessageResponse> getRoomMessages(
+            Long roomId,
+            Long userId) {
 
         chatRoomMemberRepository
-                .findByRoomIdAndUserIdAndIsActiveTrue(roomId, userId)
-                .orElseThrow(() -> new RuntimeException("Bạn không có quyền xem phòng chat này"));
+                .findByRoomIdAndUserIdAndIsActiveTrue(
+                        roomId,
+                        userId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Bạn không có quyền xem phòng chat này"));
 
-        return messageRepository.findByRoomIdOrderByCreatedAtAsc(roomId)
+        return messageRepository
+                .findByRoomIdOrderByCreatedAtAsc(
+                        roomId)
                 .stream()
-                .map(message -> {
-                    ChatRoomMember sender = chatRoomMemberRepository
-                            .findByRoomIdAndUserIdAndIsActiveTrue(roomId, message.getSenderId())
-                            .orElse(null);
+                .map(
+                        message -> {
 
-                    return toResponse(message, sender);
-                })
+                            ChatRoomMember sender = chatRoomMemberRepository
+                                    .findByRoomIdAndUserIdAndIsActiveTrue(
+                                            roomId,
+                                            message.getSenderId())
+                                    .orElse(null);
+
+                            return toResponse(
+                                    message,
+                                    sender);
+                        })
                 .toList();
     }
 
-    private MessageResponse toResponse(Message message, ChatRoomMember sender) {
+    /*
+     * ============================================================
+     * MAP MESSAGE RESPONSE
+     * ============================================================
+     */
+    private MessageResponse toResponse(
+            Message message,
+            ChatRoomMember sender) {
 
         List<MessageAttachmentResponse> attachments = messageAttachmentRepository
-                .findByMessageId(message.getMessageId())
+                .findByMessageId(
+                        message.getMessageId())
                 .stream()
-                .map(attachment -> MessageAttachmentResponse.builder()
-                        .attachmentId(attachment.getAttachmentId())
-                        .fileUrl(attachment.getFileUrl())
-                        .fileType(attachment.getFileType())
-                        .fileName(attachment.getFileName())
-                        .fileSize(attachment.getFileSize())
-                        .build())
+                .map(
+                        attachment -> MessageAttachmentResponse
+                                .builder()
+                                .attachmentId(
+                                        attachment.getAttachmentId())
+                                .fileUrl(
+                                        attachment.getFileUrl())
+                                .fileType(
+                                        attachment.getFileType())
+                                .fileName(
+                                        attachment.getFileName())
+                                .fileSize(
+                                        attachment.getFileSize())
+                                .build())
                 .toList();
 
         Message reply = message.getReplyToMessage();
@@ -138,61 +248,118 @@ public class MessageService {
         ChatRoomMember replySender = null;
 
         if (reply != null) {
+
             replySender = chatRoomMemberRepository
-                    .findByRoomIdAndUserIdAndIsActiveTrue(reply.getRoomId(), reply.getSenderId())
+                    .findByRoomIdAndUserIdAndIsActiveTrue(
+                            reply.getRoomId(),
+                            reply.getSenderId())
                     .orElse(null);
         }
 
         return MessageResponse.builder()
-                .messageId(message.getMessageId())
-                .roomId(message.getRoomId())
-                .senderId(message.getSenderId())
-                .senderRole(message.getSenderRole().name())
-                .senderName(sender != null ? sender.getDisplayName() : "Người dùng")
-                .senderAvatar(sender != null ? sender.getAvatarUrl() : null)
-                .messageType(message.getMessageType().name())
-                .content(message.getContent())
-                .moderationStatus(message.getModerationStatus().name())
-                .isDeleted(message.getIsDeleted())
-                .createdAt(message.getCreatedAt())
-                .replyToMessageId(reply != null ? reply.getMessageId() : null)
-                .replyToSenderId(reply != null ? reply.getSenderId() : null)
-                .replyToSenderName(replySender != null ? replySender.getDisplayName() : null)
-                .replyToContent(reply != null ? reply.getContent() : null)
-                .replyToType(reply != null && reply.getMessageType() != null ? reply.getMessageType().name() : null)
-                .replyToRevoked(reply != null ? reply.getIsDeleted() : null)
-                .attachments(attachments)
+                .messageId(
+                        message.getMessageId())
+                .roomId(
+                        message.getRoomId())
+                .senderId(
+                        message.getSenderId())
+                .senderRole(
+                        message.getSenderRole().name())
+                .senderName(
+                        sender != null
+                                ? sender.getDisplayName()
+                                : "Người dùng")
+                .senderAvatar(
+                        sender != null
+                                ? sender.getAvatarUrl()
+                                : null)
+                .messageType(
+                        message.getMessageType().name())
+                .content(
+                        message.getContent())
+                .moderationStatus(
+                        message.getModerationStatus().name())
+                .isDeleted(
+                        message.getIsDeleted())
+                .createdAt(
+                        message.getCreatedAt())
+                .replyToMessageId(
+                        reply != null
+                                ? reply.getMessageId()
+                                : null)
+                .replyToSenderId(
+                        reply != null
+                                ? reply.getSenderId()
+                                : null)
+                .replyToSenderName(
+                        replySender != null
+                                ? replySender.getDisplayName()
+                                : null)
+                .replyToContent(
+                        reply != null
+                                ? reply.getContent()
+                                : null)
+                .replyToType(
+                        reply != null
+                                && reply.getMessageType() != null
+                                        ? reply.getMessageType().name()
+                                        : null)
+                .replyToRevoked(
+                        reply != null
+                                ? reply.getIsDeleted()
+                                : null)
+                .attachments(
+                        attachments)
                 .build();
     }
 
+    /*
+     * ============================================================
+     * MARK ROOM AS READ
+     * ============================================================
+     */
     @Transactional
-    public void markRoomAsRead(Long roomId, Long userId) {
+    public void markRoomAsRead(
+            Long roomId,
+            Long userId) {
 
         chatRoomMemberRepository
-                .findByRoomIdAndUserIdAndIsActiveTrue(roomId, userId)
-                .orElseThrow(() -> new RuntimeException("Bạn không có quyền đọc phòng chat này"));
+                .findByRoomIdAndUserIdAndIsActiveTrue(
+                        roomId,
+                        userId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Bạn không có quyền đọc phòng chat này"));
 
         List<Message> messages = messageRepository
-                .findByRoomIdAndIsDeletedFalseOrderByCreatedAtAsc(roomId);
+                .findByRoomIdAndIsDeletedFalseOrderByCreatedAtAsc(
+                        roomId);
 
         for (Message message : messages) {
 
-            if (message.getSenderId().equals(userId)) {
+            if (message.getSenderId()
+                    .equals(userId)) {
                 continue;
             }
 
             boolean alreadyRead = messageReadRepository
-                    .existsByIdMessageIdAndIdUserId(message.getMessageId(), userId);
+                    .existsByIdMessageIdAndIdUserId(
+                            message.getMessageId(),
+                            userId);
 
             if (alreadyRead) {
                 continue;
             }
 
             MessageRead read = MessageRead.builder()
-                    .id(new MessageReadId(message.getMessageId(), userId))
+                    .id(
+                            new MessageReadId(
+                                    message.getMessageId(),
+                                    userId))
                     .build();
 
-            messageReadRepository.save(read);
+            messageReadRepository.save(
+                    read);
         }
 
         ChatReadEvent event = ChatReadEvent.builder()
@@ -201,21 +368,46 @@ public class MessageService {
                 .readAt(LocalDateTime.now())
                 .build();
 
+        /*
+         * Không hardcode /topic/chat.
+         */
         messagingTemplate.convertAndSend(
-                "/topic/chat/rooms/" + roomId + "/read",
+                topicPrefix
+                        + "/rooms/"
+                        + roomId
+                        + "/read",
                 event);
     }
 
-    private ChatRoomMember validateCanSendMessage(ChatRoom room, Long senderId) {
+    /*
+     * ============================================================
+     * VALIDATE SEND MESSAGE
+     * ============================================================
+     */
+    private ChatRoomMember validateCanSendMessage(
+            ChatRoom room,
+            Long senderId) {
 
-        if (room.getStatus() == null || !"ACTIVE".equals(room.getStatus().name())) {
-            throw new RuntimeException("Phòng chat không còn hoạt động");
+        if (room.getStatus() == null
+                || !"ACTIVE".equals(
+                        room.getStatus().name())) {
+
+            throw new RuntimeException(
+                    "Phòng chat không còn hoạt động");
         }
 
         ChatRoomMember sender = chatRoomMemberRepository
-                .findByRoomIdAndUserIdAndIsActiveTrue(room.getRoomId(), senderId)
-                .orElseThrow(() -> new RuntimeException("Bạn không phải thành viên phòng chat này"));
+                .findByRoomIdAndUserIdAndIsActiveTrue(
+                        room.getRoomId(),
+                        senderId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Bạn không phải thành viên phòng chat này"));
 
+        /*
+         * Phòng booking chỉ cho phép chat khi
+         * Booking Service xác nhận còn quyền chat.
+         */
         if (room.getRoomType() == RoomType.BOOKING_STAFF_CUSTOMER) {
 
             BookingChatPermissionResponse permission = bookingClient.checkChatPermission(
@@ -223,14 +415,22 @@ public class MessageService {
                     room.getCustomerId(),
                     room.getStaffUserId());
 
-            if (permission.getAllowed() == null || !permission.getAllowed()) {
-                throw new RuntimeException(permission.getReason());
+            if (permission.getAllowed() == null
+                    || !permission.getAllowed()) {
+
+                throw new RuntimeException(
+                        permission.getReason());
             }
         }
 
         return sender;
     }
 
+    /*
+     * ============================================================
+     * SEND IMAGE MESSAGE
+     * ============================================================
+     */
     @Transactional
     public MessageResponse sendImageMessage(
             Long roomId,
@@ -238,227 +438,477 @@ public class MessageService {
             Long replyToMessageId,
             List<MultipartFile> files) {
 
-        ChatRoom room = chatRoomRepository.findById(roomId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy phòng chat"));
+        ChatRoom room = chatRoomRepository
+                .findById(roomId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Không tìm thấy phòng chat"));
 
-        ChatRoomMember sender = validateCanSendMessage(room, senderId);
+        ChatRoomMember sender = validateCanSendMessage(
+                room,
+                senderId);
 
-        if (files == null || files.isEmpty()) {
-            throw new RuntimeException("Vui lòng chọn ít nhất một ảnh");
+        if (files == null
+                || files.isEmpty()) {
+
+            throw new RuntimeException(
+                    "Vui lòng chọn ít nhất một ảnh");
         }
 
-        Message replyToMessage = resolveReplyMessage(room.getRoomId(), replyToMessageId);
+        Message replyToMessage = resolveReplyMessage(
+                room.getRoomId(),
+                replyToMessageId);
 
         List<String> uploadedImageUrls = new ArrayList<>();
+
         List<MultipartFile> validFiles = new ArrayList<>();
 
+        /*
+         * ========================================================
+         * SAVE IMAGE FILES
+         * ========================================================
+         */
         for (MultipartFile file : files) {
+
             if (file.isEmpty()) {
                 continue;
             }
 
             String fileType = file.getContentType();
 
-            if (fileType == null || !fileType.startsWith("image/")) {
-                throw new RuntimeException("Chỉ cho phép upload ảnh");
+            if (fileType == null
+                    || !fileType.startsWith("image/")) {
+
+                throw new RuntimeException(
+                        "Chỉ cho phép upload ảnh");
             }
 
-            validFiles.add(file);
+            validFiles.add(
+                    file);
 
             String originalName = file.getOriginalFilename();
-            String safeName = originalName == null ? "image" : originalName.replaceAll("[^a-zA-Z0-9._-]", "_");
-            String storedName = UUID.randomUUID() + "_" + safeName;
+
+            String safeName = originalName == null
+                    ? "image"
+                    : originalName.replaceAll(
+                            "[^a-zA-Z0-9._-]",
+                            "_");
+
+            String storedName = UUID.randomUUID()
+                    + "_"
+                    + safeName;
 
             try {
-                Path folderPath = Paths.get(uploadDir);
-                Files.createDirectories(folderPath);
 
-                Path filePath = folderPath.resolve(storedName);
-                Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
+                /*
+                 * ====================================================
+                 * PHYSICAL STORAGE
+                 * ====================================================
+                 *
+                 * Local:
+                 *
+                 * uploads/chat/images
+                 *
+                 * Kubernetes:
+                 *
+                 * /data/chat/images
+                 */
+                Path folderPath = Paths.get(
+                        uploadDir);
 
-                String fileUrl = "/" + uploadDir.replace("\\", "/") + "/" + storedName;
-                uploadedImageUrls.add(fileUrl);
+                Files.createDirectories(
+                        folderPath);
+
+                Path filePath = folderPath.resolve(
+                        storedName);
+
+                Files.copy(
+                        file.getInputStream(),
+                        filePath,
+                        StandardCopyOption.REPLACE_EXISTING);
+
+                /*
+                 * ====================================================
+                 * PUBLIC URL
+                 * ====================================================
+                 *
+                 * Không dùng uploadDir để tạo URL.
+                 *
+                 * Ví dụ:
+                 *
+                 * /uploads/chat/images/abc.jpg
+                 */
+                String fileUrl = uploadPublicPath
+                        + "/"
+                        + storedName;
+
+                uploadedImageUrls.add(
+                        fileUrl);
 
             } catch (IOException e) {
-                deleteUploadedFiles(uploadedImageUrls);
-                throw new RuntimeException("Upload ảnh thất bại");
+
+                deleteUploadedFiles(
+                        uploadedImageUrls);
+
+                throw new RuntimeException(
+                        "Upload ảnh thất bại");
             }
         }
 
         if (uploadedImageUrls.isEmpty()) {
-            throw new RuntimeException("Vui lòng chọn ít nhất một ảnh hợp lệ");
+
+            throw new RuntimeException(
+                    "Vui lòng chọn ít nhất một ảnh hợp lệ");
         }
 
+        /*
+         * ========================================================
+         * MODERATE IMAGES
+         * ========================================================
+         */
         ChatModerationResponse moderation;
 
         try {
+
             moderation = moderationClient.moderateChat(
                     ChatModerationRequest.builder()
-                            .roomId(room.getRoomId())
-                            .senderId(senderId)
-                            .imageUrls(uploadedImageUrls)
+                            .roomId(
+                                    room.getRoomId())
+                            .senderId(
+                                    senderId)
+                            .imageUrls(
+                                    uploadedImageUrls)
                             .build());
+
         } catch (Exception e) {
-            deleteUploadedFiles(uploadedImageUrls);
-            throw new RuntimeException("Không thể kiểm duyệt ảnh chat");
+
+            deleteUploadedFiles(
+                    uploadedImageUrls);
+
+            throw new RuntimeException(
+                    "Không thể kiểm duyệt ảnh chat");
         }
 
         ModerationStatus moderationStatus;
 
         try {
-            moderationStatus = resolveModerationStatus(moderation);
+
+            moderationStatus = resolveModerationStatus(
+                    moderation);
+
         } catch (RuntimeException e) {
-            deleteUploadedFiles(uploadedImageUrls);
+
+            deleteUploadedFiles(
+                    uploadedImageUrls);
+
             throw e;
         }
 
+        /*
+         * ========================================================
+         * SAVE IMAGE MESSAGE
+         * ========================================================
+         */
         Message message = Message.builder()
-                .roomId(room.getRoomId())
-                .senderId(senderId)
-                .senderRole(sender.getMemberRole())
-                .messageType(MessageType.IMAGE)
-                .content(null)
-                .replyToMessage(replyToMessage)
-                .moderationStatus(moderationStatus)
-                .isDeleted(false)
+                .roomId(
+                        room.getRoomId())
+                .senderId(
+                        senderId)
+                .senderRole(
+                        sender.getMemberRole())
+                .messageType(
+                        MessageType.IMAGE)
+                .content(
+                        null)
+                .replyToMessage(
+                        replyToMessage)
+                .moderationStatus(
+                        moderationStatus)
+                .isDeleted(
+                        false)
                 .build();
 
-        Message savedMessage = messageRepository.save(message);
+        Message savedMessage = messageRepository.save(
+                message);
 
+        /*
+         * ========================================================
+         * SAVE ATTACHMENTS
+         * ========================================================
+         */
         for (int i = 0; i < uploadedImageUrls.size(); i++) {
+
             MultipartFile file = validFiles.get(i);
+
             String fileUrl = uploadedImageUrls.get(i);
 
             MessageAttachment attachment = MessageAttachment.builder()
-                    .messageId(savedMessage.getMessageId())
-                    .fileUrl(fileUrl)
-                    .fileType(file.getContentType())
-                    .fileName(file.getOriginalFilename())
-                    .fileSize(file.getSize())
+                    .messageId(
+                            savedMessage.getMessageId())
+                    .fileUrl(
+                            fileUrl)
+                    .fileType(
+                            file.getContentType())
+                    .fileName(
+                            file.getOriginalFilename())
+                    .fileSize(
+                            file.getSize())
                     .build();
 
-            messageAttachmentRepository.save(attachment);
+            messageAttachmentRepository.save(
+                    attachment);
         }
 
-        room.setLastMessageAt(LocalDateTime.now());
-        chatRoomRepository.save(room);
+        /*
+         * ========================================================
+         * UPDATE ROOM
+         * ========================================================
+         */
+        room.setLastMessageAt(
+                LocalDateTime.now());
 
-        MessageResponse response = toResponse(savedMessage, sender);
+        chatRoomRepository.save(
+                room);
 
+        MessageResponse response = toResponse(
+                savedMessage,
+                sender);
+
+        /*
+         * ========================================================
+         * BROADCAST MESSAGE
+         * ========================================================
+         */
         ChatMessageEvent event = ChatMessageEvent.builder()
-                .eventType(ChatEventType.NEW_MESSAGE)
-                .message(response)
+                .eventType(
+                        ChatEventType.NEW_MESSAGE)
+                .message(
+                        response)
                 .build();
 
         messagingTemplate.convertAndSend(
-                "/topic/chat/rooms/" + roomId,
+                topicPrefix
+                        + "/rooms/"
+                        + roomId,
                 event);
 
+        /*
+         * ========================================================
+         * UPDATE ROOM LIST
+         * ========================================================
+         */
         ChatRoomUpdateEvent roomUpdateEvent = ChatRoomUpdateEvent.builder()
-                .roomId(roomId)
-                .senderId(response.getSenderId())
-                .lastMessage("[Hình ảnh]")
-                .lastMessageAt(response.getCreatedAt())
-                .messageType(response.getMessageType())
+                .roomId(
+                        roomId)
+                .senderId(
+                        response.getSenderId())
+                .lastMessage(
+                        "[Hình ảnh]")
+                .lastMessageAt(
+                        response.getCreatedAt())
+                .messageType(
+                        response.getMessageType())
                 .build();
 
-        List<ChatRoomMember> members = chatRoomMemberRepository.findByRoomId(roomId);
+        List<ChatRoomMember> members = chatRoomMemberRepository
+                .findByRoomId(
+                        roomId);
 
         for (ChatRoomMember member : members) {
-            if (Boolean.FALSE.equals(member.getIsActive())) {
+
+            if (Boolean.FALSE.equals(
+                    member.getIsActive())) {
                 continue;
             }
 
             messagingTemplate.convertAndSend(
-                    "/topic/chat/users/" + member.getUserId() + "/rooms",
+                    topicPrefix
+                            + "/users/"
+                            + member.getUserId()
+                            + "/rooms",
                     roomUpdateEvent);
         }
 
         return response;
     }
 
+    /*
+     * ============================================================
+     * REVOKE MESSAGE
+     * ============================================================
+     */
     @Transactional
-    public MessageResponse revokeMessage(Long messageId, Long userId) {
+    public MessageResponse revokeMessage(
+            Long messageId,
+            Long userId) {
 
-        Message message = messageRepository.findById(messageId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy tin nhắn"));
+        Message message = messageRepository
+                .findById(
+                        messageId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Không tìm thấy tin nhắn"));
 
-        if (!message.getSenderId().equals(userId)) {
-            throw new RuntimeException("Bạn chỉ có thể thu hồi tin nhắn của chính mình");
+        if (!message.getSenderId()
+                .equals(userId)) {
+
+            throw new RuntimeException(
+                    "Bạn chỉ có thể thu hồi tin nhắn của chính mình");
         }
 
-        if (message.getCreatedAt().plusMinutes(5).isBefore(LocalDateTime.now())) {
-            throw new RuntimeException("Tin nhắn chỉ có thể thu hồi trong vòng 5 phút");
+        /*
+         * Chỉ cho phép thu hồi trong vòng 5 phút.
+         */
+        if (message.getCreatedAt()
+                .plusMinutes(5)
+                .isBefore(
+                        LocalDateTime.now())) {
+
+            throw new RuntimeException(
+                    "Tin nhắn chỉ có thể thu hồi trong vòng 5 phút");
         }
 
         ChatRoomMember sender = chatRoomMemberRepository
-                .findByRoomIdAndUserIdAndIsActiveTrue(message.getRoomId(), userId)
+                .findByRoomIdAndUserIdAndIsActiveTrue(
+                        message.getRoomId(),
+                        userId)
                 .orElse(null);
 
-        message.setIsDeleted(true);
-        message.setContent("Tin nhắn đã được thu hồi");
+        message.setIsDeleted(
+                true);
 
-        Message savedMessage = messageRepository.save(message);
+        message.setContent(
+                "Tin nhắn đã được thu hồi");
 
-        MessageResponse response = toResponse(savedMessage, sender);
+        Message savedMessage = messageRepository.save(
+                message);
 
+        MessageResponse response = toResponse(
+                savedMessage,
+                sender);
+
+        /*
+         * ========================================================
+         * BROADCAST REVOKED MESSAGE
+         * ========================================================
+         */
         ChatMessageEvent event = ChatMessageEvent.builder()
-                .eventType(ChatEventType.REVOKED_MESSAGE)
-                .message(response)
+                .eventType(
+                        ChatEventType.REVOKED_MESSAGE)
+                .message(
+                        response)
                 .build();
 
         messagingTemplate.convertAndSend(
-                "/topic/chat/rooms/" + message.getRoomId(),
+                topicPrefix
+                        + "/rooms/"
+                        + message.getRoomId(),
                 event);
 
-        // cập nhật hàng đợi bên trái cho tất cả thành viên
+        /*
+         * ========================================================
+         * UPDATE ROOM LIST
+         * ========================================================
+         */
         ChatRoomUpdateEvent roomUpdateEvent = ChatRoomUpdateEvent.builder()
-                .roomId(message.getRoomId())
-                .senderId(response.getSenderId())
-                .lastMessage("Tin nhắn đã được thu hồi")
-                .lastMessageAt(response.getCreatedAt())
-                .messageType(response.getMessageType())
+                .roomId(
+                        message.getRoomId())
+                .senderId(
+                        response.getSenderId())
+                .lastMessage(
+                        "Tin nhắn đã được thu hồi")
+                .lastMessageAt(
+                        response.getCreatedAt())
+                .messageType(
+                        response.getMessageType())
                 .build();
 
-        List<ChatRoomMember> members = chatRoomMemberRepository.findByRoomId(message.getRoomId());
+        List<ChatRoomMember> members = chatRoomMemberRepository
+                .findByRoomId(
+                        message.getRoomId());
 
         for (ChatRoomMember member : members) {
-            if (Boolean.FALSE.equals(member.getIsActive())) {
+
+            if (Boolean.FALSE.equals(
+                    member.getIsActive())) {
                 continue;
             }
 
             messagingTemplate.convertAndSend(
-                    "/topic/chat/users/" + member.getUserId() + "/rooms",
+                    topicPrefix
+                            + "/users/"
+                            + member.getUserId()
+                            + "/rooms",
                     roomUpdateEvent);
         }
 
         return response;
     }
 
+    /*
+     * ============================================================
+     * DELETE MESSAGE
+     * ============================================================
+     */
     @Transactional
-    public void deleteMessage(Long messageId, Long userId) {
-        revokeMessage(messageId, userId);
+    public void deleteMessage(
+            Long messageId,
+            Long userId) {
+
+        revokeMessage(
+                messageId,
+                userId);
     }
 
-    private Message resolveReplyMessage(Long roomId, Long replyToMessageId) {
+    /*
+     * ============================================================
+     * RESOLVE REPLY MESSAGE
+     * ============================================================
+     */
+    private Message resolveReplyMessage(
+            Long roomId,
+            Long replyToMessageId) {
+
         if (replyToMessageId == null) {
             return null;
         }
 
-        Message replyMessage = messageRepository.findById(replyToMessageId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy tin nhắn được trả lời"));
+        Message replyMessage = messageRepository
+                .findById(
+                        replyToMessageId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Không tìm thấy tin nhắn được trả lời"));
 
-        if (!replyMessage.getRoomId().equals(roomId)) {
-            throw new RuntimeException("Không thể trả lời tin nhắn thuộc phòng khác");
+        if (!replyMessage.getRoomId()
+                .equals(roomId)) {
+
+            throw new RuntimeException(
+                    "Không thể trả lời tin nhắn thuộc phòng khác");
         }
 
         return replyMessage;
     }
 
-    public MessageResponse toResponseForSearch(Message message, ChatRoomMember sender) {
-        return toResponse(message, sender);
+    /*
+     * ============================================================
+     * RESPONSE FOR SEARCH
+     * ============================================================
+     */
+    public MessageResponse toResponseForSearch(
+            Message message,
+            ChatRoomMember sender) {
+
+        return toResponse(
+                message,
+                sender);
     }
 
+    /*
+     * ============================================================
+     * PAGINATED MESSAGES
+     * ============================================================
+     */
     public MessagePageResponse getRoomMessagesPage(
             Long roomId,
             Long userId,
@@ -466,19 +916,35 @@ public class MessageService {
             Integer size) {
 
         chatRoomMemberRepository
-                .findByRoomIdAndUserIdAndIsActiveTrue(roomId, userId)
-                .orElseThrow(() -> new RuntimeException("Bạn không có quyền xem phòng chat này"));
+                .findByRoomIdAndUserIdAndIsActiveTrue(
+                        roomId,
+                        userId)
+                .orElseThrow(
+                        () -> new RuntimeException(
+                                "Bạn không có quyền xem phòng chat này"));
 
-        int limit = size == null || size <= 0 ? 30 : Math.min(size, 50);
+        int limit = size == null
+                || size <= 0
+                        ? 30
+                        : Math.min(
+                                size,
+                                50);
 
-        Pageable pageable = PageRequest.of(0, limit + 1);
+        Pageable pageable = PageRequest.of(
+                0,
+                limit + 1);
 
         List<Message> rawMessages;
 
         if (beforeMessageId == null) {
+
             rawMessages = messageRepository
-                    .findByRoomIdAndIsDeletedFalseOrderByMessageIdDesc(roomId, pageable);
+                    .findByRoomIdAndIsDeletedFalseOrderByMessageIdDesc(
+                            roomId,
+                            pageable);
+
         } else {
+
             rawMessages = messageRepository
                     .findByRoomIdAndIsDeletedFalseAndMessageIdLessThanOrderByMessageIdDesc(
                             roomId,
@@ -488,53 +954,133 @@ public class MessageService {
 
         boolean hasMore = rawMessages.size() > limit;
 
-        List<Message> pageMessages = rawMessages.stream()
-                .limit(limit)
-                .sorted((a, b) -> a.getMessageId().compareTo(b.getMessageId()))
+        List<Message> pageMessages = rawMessages
+                .stream()
+                .limit(
+                        limit)
+                .sorted(
+                        (a, b) -> a.getMessageId()
+                                .compareTo(
+                                        b.getMessageId()))
                 .toList();
 
-        List<MessageResponse> responses = pageMessages.stream()
-                .map(message -> {
-                    ChatRoomMember sender = chatRoomMemberRepository
-                            .findByRoomIdAndUserIdAndIsActiveTrue(roomId, message.getSenderId())
-                            .orElse(null);
+        List<MessageResponse> responses = pageMessages
+                .stream()
+                .map(
+                        message -> {
 
-                    return toResponseForSearch(message, sender);
-                })
+                            ChatRoomMember sender = chatRoomMemberRepository
+                                    .findByRoomIdAndUserIdAndIsActiveTrue(
+                                            roomId,
+                                            message.getSenderId())
+                                    .orElse(null);
+
+                            return toResponseForSearch(
+                                    message,
+                                    sender);
+                        })
                 .toList();
 
         Long nextBeforeMessageId = pageMessages.isEmpty()
                 ? null
-                : pageMessages.get(0).getMessageId();
+                : pageMessages
+                        .get(0)
+                        .getMessageId();
 
         return MessagePageResponse.builder()
-                .messages(responses)
-                .hasMore(hasMore)
-                .nextBeforeMessageId(nextBeforeMessageId)
+                .messages(
+                        responses)
+                .hasMore(
+                        hasMore)
+                .nextBeforeMessageId(
+                        nextBeforeMessageId)
                 .build();
     }
 
-    private ModerationStatus resolveModerationStatus(ChatModerationResponse moderation) {
-        if (moderation == null || moderation.getAllowed() == null || !moderation.getAllowed()) {
-            throw new RuntimeException("Nội dung chat vi phạm tiêu chuẩn cộng đồng");
+    /*
+     * ============================================================
+     * RESOLVE MODERATION STATUS
+     * ============================================================
+     */
+    private ModerationStatus resolveModerationStatus(
+            ChatModerationResponse moderation) {
+
+        if (moderation == null
+                || moderation.getAllowed() == null
+                || !moderation.getAllowed()) {
+
+            throw new RuntimeException(
+                    "Nội dung chat vi phạm tiêu chuẩn cộng đồng");
         }
 
-        if ("FLAGGED".equalsIgnoreCase(moderation.getDecision())) {
+        if ("FLAGGED".equalsIgnoreCase(
+                moderation.getDecision())) {
+
             return ModerationStatus.FLAGGED;
         }
 
         return ModerationStatus.APPROVED;
     }
 
-    private void deleteUploadedFiles(List<String> fileUrls) {
-        if (fileUrls == null || fileUrls.isEmpty()) {
+    /*
+     * ============================================================
+     * DELETE UPLOADED FILES
+     * ============================================================
+     *
+     * Public URL:
+     *
+     * /uploads/chat/images/abc.jpg
+     *
+     * Filesystem:
+     *
+     * Local:
+     * uploads/chat/images/abc.jpg
+     *
+     * Kubernetes:
+     * /data/chat/images/abc.jpg
+     *
+     * Không dùng public URL làm filesystem path.
+     * ============================================================
+     */
+    private void deleteUploadedFiles(
+            List<String> fileUrls) {
+
+        if (fileUrls == null
+                || fileUrls.isEmpty()) {
             return;
         }
 
         for (String fileUrl : fileUrls) {
+
             try {
-                String relativePath = fileUrl.startsWith("/") ? fileUrl.substring(1) : fileUrl;
-                Files.deleteIfExists(Paths.get(relativePath));
+
+                /*
+                 * Chỉ lấy filename cuối cùng từ public URL.
+                 *
+                 * Ví dụ:
+                 *
+                 * /uploads/chat/images/abc.jpg
+                 *
+                 * ->
+                 *
+                 * abc.jpg
+                 */
+                String fileName = Paths.get(
+                        fileUrl)
+                        .getFileName()
+                        .toString();
+
+                /*
+                 * Resolve filename với storage directory thật.
+                 */
+                Path filePath = Paths.get(
+                        uploadDir)
+                        .resolve(
+                                fileName);
+
+                Files.deleteIfExists(
+                        filePath);
+
             } catch (IOException ignored) {
             }
         }

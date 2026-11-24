@@ -20,6 +20,7 @@ public class MapProviderSearchResponseDTO {
     private Double longitude;
     private Double latitude;
     private Double distanceKm;
+    private Double routeDistanceKm;
 
     private Long minPrice;
     private Double ratingAvg;

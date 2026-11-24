@@ -25,8 +25,17 @@ import { API_BASE_URL } from "../api/apiClient";
  * trong STOMP CONNECT headers.
  */
 
-const NOTIFICATION_SOCKET_URL =
-    `${API_BASE_URL}/ws-notifications`;
+const getNotificationSocketUrl = () => {
+    const baseUrl = String(API_BASE_URL || "")
+        .trim()
+        .replace(/\/+$/, "");
+
+    if (!baseUrl) {
+        return "/ws-notifications";
+    }
+
+    return `${baseUrl}/ws-notifications`;
+};
 
 /*
  * =========================================================
@@ -56,11 +65,10 @@ export function connectCustomerNotificationSocket({
 
     const client = new Client({
         /*
-         * SockJS tự tạo kết nối WebSocket
-         * hoặc sử dụng fallback transport.
+         * Tạo URL tại thời điểm socket thực sự kết nối.
          */
         webSocketFactory: () =>
-            new SockJS(NOTIFICATION_SOCKET_URL),
+            new SockJS(getNotificationSocketUrl()),
 
         /*
          * NotificationJwtStompChannelInterceptor
@@ -79,8 +87,7 @@ export function connectCustomerNotificationSocket({
         heartbeatOutgoing: 10000,
 
         /*
-         * Không log STOMP frame,
-         * tránh lộ Authorization header.
+         * Không log STOMP frame để tránh lộ token.
          */
         debug: () => { },
 
@@ -92,16 +99,14 @@ export function connectCustomerNotificationSocket({
         onConnect: () => {
             if (stopped) return;
 
-            /*
-             * Nếu kết nối lại,
-             * tránh giữ subscription cũ.
-             */
             if (subscription) {
                 try {
                     subscription.unsubscribe();
                 } catch {
-                    // Subscription cũ đã không còn hiệu lực.
+                    // Subscription cũ đã mất hiệu lực.
                 }
+
+                subscription = null;
             }
 
             subscription = client.subscribe(
@@ -112,13 +117,6 @@ export function connectCustomerNotificationSocket({
                             message.body
                         );
 
-                        /*
-                         * Backend hiện gửi trực tiếp
-                         * NotificationResponseDTO.
-                         *
-                         * Đoạn này vẫn hỗ trợ payload
-                         * có dạng { notification: ... }.
-                         */
                         const notification =
                             payload?.notification ??
                             payload;
@@ -206,11 +204,6 @@ export function connectCustomerNotificationSocket({
      * =========================================================
      * CLEANUP
      * =========================================================
-     *
-     * Hàm trả về dùng để:
-     * - Ngắt kết nối khi logout.
-     * - Cleanup khi component unmount.
-     * - Tránh tạo nhiều socket trùng nhau.
      */
     return () => {
         stopped = true;
@@ -219,7 +212,7 @@ export function connectCustomerNotificationSocket({
             try {
                 subscription.unsubscribe();
             } catch {
-                // Socket có thể đã ngắt.
+                // Socket có thể đã ngắt trước đó.
             }
 
             subscription = null;

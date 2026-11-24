@@ -1,57 +1,159 @@
+# ============================================================
+# SERVER
+# ============================================================
 server:
-  port: 8090
+  port: ${SERVER_PORT}
 
+
+# ============================================================
+# JWT
+# ============================================================
 jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS}
 
+
+# ============================================================
+# CHAT FILE STORAGE
+# ============================================================
 chat:
-  upload-dir: ${CHAT_UPLOAD_DIR:uploads/chat/images}
 
+  # Thư mục vật lý lưu ảnh chat.
+  upload-dir: ${CHAT_UPLOAD_DIR}
+
+  # Public URL prefix trả về frontend và lưu DB.
+  upload-public-path: ${CHAT_UPLOAD_PUBLIC_PATH}
+
+  # Spring ResourceHandler pattern.
+  upload-url-path: ${CHAT_UPLOAD_URL_PATH}
+
+  # Filesystem resource location.
+  upload-resource-location: ${CHAT_UPLOAD_RESOURCE_LOCATION}
+
+
+# ============================================================
+# WEBSOCKET
+# ============================================================
+websocket:
+
+  # SockJS endpoint.
+  endpoint: ${CHAT_WEBSOCKET_ENDPOINT}
+
+  # Native WebSocket endpoint.
+  native-endpoint: ${CHAT_WEBSOCKET_NATIVE_ENDPOINT}
+
+  # Spring message broker prefix.
+  broker-prefix: ${CHAT_WEBSOCKET_BROKER_PREFIX}
+
+  # Client gửi message vào prefix này.
+  application-prefix: ${CHAT_WEBSOCKET_APPLICATION_PREFIX}
+
+  # Prefix chung cho các topic của Chat Service.
+  topic-prefix: ${CHAT_WEBSOCKET_TOPIC_PREFIX}
+
+  # Allowed Origin Pattern.
+  allowed-origin-pattern: ${CHAT_WEBSOCKET_ALLOWED_ORIGIN_PATTERN}
+
+# ============================================================
+# SPRING
+# ============================================================
 spring:
+
+  # ==========================================================
+  # ENV FILE
+  # ==========================================================
   config:
     import: optional:file:.env[.properties]
 
-  application:
-    name: CHAT-SERVICE
 
+  # ==========================================================
+  # APPLICATION
+  # ==========================================================
+  application:
+    name: ${SPRING_APPLICATION_NAME}
+
+
+  # ==========================================================
+  # MULTIPART
+  # ==========================================================
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
+      max-file-size: ${CHAT_MAX_FILE_SIZE}
+      max-request-size: ${CHAT_MAX_REQUEST_SIZE}
 
+
+  # ==========================================================
+  # STATIC RESOURCES
+  # ==========================================================
+  #
+  # Chỉ expose static resource nằm trong application.
+  #
+  # Ảnh chat KHÔNG cấu hình ở đây.
+  # Ảnh chat được expose riêng thông qua StaticResourceConfig.
+  #
   web:
     resources:
       static-locations:
-        - classpath:/static/
-        - file:./
+        - ${SPRING_STATIC_LOCATION_CLASSPATH}
 
+
+  # ==========================================================
+  # DATABASE
+  # ==========================================================
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+
+  # ==========================================================
+  # JPA
+  # ==========================================================
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${JPA_DDL_AUTO}
 
+    show-sql: ${JPA_SHOW_SQL}
+
+
+  # ==========================================================
+  # DEVTOOLS
+  # ==========================================================
   devtools:
     restart:
-      enabled: false
+      enabled: ${DEVTOOLS_RESTART_ENABLED}
 
+# ============================================================
+# EUREKA
+# ============================================================
 eureka:
+
   client:
+
     service-url:
       defaultZone: ${EUREKA_URL}
-    register-with-eureka: true
-    fetch-registry: true
+
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+
+    fetch-registry: ${EUREKA_FETCH_REGISTRY}
+
+
   instance:
-    prefer-ip-address: true
+
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+
     instance-id: ${spring.application.name}:${server.port}
 
+
+# ============================================================
+# LOGGING
+# ============================================================
 logging:
+
   level:
-    org.springframework.web.socket: DEBUG
-    org.springframework.messaging: DEBUG
-    org.springframework.messaging.simp.stomp: TRACE
+
+    org.springframework.web.socket: ${LOG_WEBSOCKET_LEVEL}
+
+    org.springframework.messaging: ${LOG_MESSAGING_LEVEL}
+
+    org.springframework.messaging.simp.stomp: ${LOG_STOMP_LEVEL}

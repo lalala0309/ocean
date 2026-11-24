@@ -1,28 +1,38 @@
 import axios from "axios";
 
-const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+import {
+    API_BASE_URL as RUNTIME_API_BASE_URL,
+} from "../config/runtimeConfig";
 
-if (!rawApiBaseUrl) {
-    throw new Error(
-        "Missing required environment variable: VITE_API_BASE_URL"
-    );
-}
 
-export const API_BASE_URL = String(rawApiBaseUrl)
-    .trim()
-    .replace(/\/+$/, "");
+// =====================================================
+// API BASE URL
+// =====================================================
+//
+// Giữ export này để toàn bộ code cũ vẫn dùng được:
+//
+// import { API_BASE_URL } from "./apiClient";
+//
+export const API_BASE_URL =
+    RUNTIME_API_BASE_URL;
 
-if (!API_BASE_URL) {
-    throw new Error(
-        "VITE_API_BASE_URL must not be empty"
-    );
-}
+
+// =====================================================
+// AXIOS CLIENT
+// =====================================================
 
 const apiClient = axios.create({
-    baseURL: API_BASE_URL,
+    baseURL:
+        API_BASE_URL || undefined,
 });
 
+
+// =====================================================
+// AUTH HEADER
+// =====================================================
+
 export const authHeaders = (token) => {
+
     if (!token) {
         return {};
     }
@@ -32,37 +42,89 @@ export const authHeaders = (token) => {
     };
 };
 
+
+// =====================================================
+// RESOLVE API URL
+// =====================================================
+
 export const resolveApiUrl = (url) => {
+
     if (!url) {
         return "";
     }
 
-    const value = String(url).trim();
+    const value =
+        String(url).trim();
 
-    if (value.startsWith("http://")) {
+
+    // URL tuyệt đối thì giữ nguyên
+    if (
+        value.startsWith("http://")
+        || value.startsWith("https://")
+        || value.startsWith("blob:")
+        || value.startsWith("data:")
+    ) {
         return value;
     }
 
-    if (value.startsWith("https://")) {
-        return value;
+
+    const path =
+        value.startsWith("/")
+            ? value
+            : `/${value}`;
+
+
+    // Kubernetes:
+    //
+    // API_BASE_URL=""
+    //
+    // => giữ relative URL:
+    //
+    // /api/...
+    // /uploads/...
+    //
+    // Browser gọi cùng origin ocean-web,
+    // Nginx sẽ proxy sang ocean-api-gateway.
+    if (!API_BASE_URL) {
+        return path;
     }
 
-    if (value.startsWith("blob:")) {
-        return value;
-    }
 
-    if (value.startsWith("data:")) {
-        return value;
-    }
-
-    const path = value.startsWith("/")
-        ? value
-        : `/${value}`;
-
+    // Local:
+    //
+    // API_BASE_URL=http://localhost:8080
     return `${API_BASE_URL}${path}`;
 };
 
+
+// =====================================================
+// WEBSOCKET BASE URL
+// =====================================================
+//
+// Local:
+// http://localhost:8080
+//      ↓
+// ws://localhost:8080
+//
+// Kubernetes:
+// API_BASE_URL=""
+//      ↓
+// window.location.origin
+// http://172.20.10.6:30080
+//      ↓
+// ws://172.20.10.6:30080
+//
+const websocketHttpBase =
+    API_BASE_URL
+        ? API_BASE_URL
+        : window.location.origin;
+
+
 export const WS_BASE_URL =
-    API_BASE_URL.replace(/^http/, "ws");
+    websocketHttpBase.replace(
+        /^http/,
+        "ws"
+    );
+
 
 export default apiClient;

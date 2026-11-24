@@ -1,36 +1,100 @@
+# =========================
+# SERVER
+# =========================
 server:
-  port: 8089
+  # Lấy port từ .env
+  port: ${SERVER_PORT}
 
-jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
 
+# =========================
+# SPRING
+# =========================
 spring:
+
+  # Đọc biến môi trường từ file .env khi chạy local
   config:
     import: optional:file:.env[.properties]
 
+  # Tên service đăng ký với Eureka
   application:
-    name: MODERATION-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
 
+
+  # =========================
+  # DATABASE
+  # =========================
   datasource:
+
+    # URL MySQL
     url: ${DB_URL}
+
+    # Username MySQL
     username: ${DB_USERNAME}
+
+    # Password MySQL
     password: ${DB_PASSWORD}
 
+
+  # =========================
+  # JPA
+  # =========================
   jpa:
+
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      # Local hiện dùng update
+      ddl-auto: ${JPA_DDL_AUTO}
 
+    # Bật/tắt SQL log bằng .env
+    show-sql: ${JPA_SHOW_SQL}
+
+
+# =========================
+# JWT
+# =========================
+jwt:
+
+  # Secret JWT lấy từ biến môi trường
+  secret: ${JWT_SECRET}
+
+  # Thời gian hết hạn token
+  expiration-ms: ${JWT_EXPIRATION_MS}
+
+
+# =========================
+# AI MODERATION
+# =========================
 ai-moderation:
-  url: ${AI_MODERATION_URL:http://ai-moderation:9000}
 
+  # Local:
+  # http://localhost:9000
+  #
+  # Kubernetes:
+  # http://ai-moderation:9000
+  url: ${AI_MODERATION_URL}
+
+
+# =========================
+# EUREKA
+# =========================
 eureka:
+
   client:
+
     service-url:
+
+      # Eureka Server
       defaultZone: ${EUREKA_URL}
+
+    # Đăng ký MODERATION-SERVICE lên Eureka
     register-with-eureka: true
+
+    # Lấy registry của các service khác
     fetch-registry: true
+
   instance:
+
+    # Dùng IP thay hostname
     prefer-ip-address: true
+
+    # Instance ID hiển thị trên Eureka
     instance-id: ${spring.application.name}:${server.port}

@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
 
@@ -18,14 +19,41 @@ public class PresenceService {
 
     private final SimpMessagingTemplate messagingTemplate;
 
+    /*
+     * ========================================================
+     * WEBSOCKET TOPIC PREFIX
+     * ========================================================
+     */
+
+    @Value("${websocket.topic-prefix}")
+    private String topicPrefix;
+
+    /*
+     * ========================================================
+     * ACTIVE SESSION STORAGE
+     * ========================================================
+     */
+
     private final Map<String, Long> sessionUsers = new ConcurrentHashMap<>();
+
     private final Map<Long, Set<String>> userSessions = new ConcurrentHashMap<>();
+
     private final Map<Long, LocalDateTime> lastActiveTimes = new ConcurrentHashMap<>();
 
-    public void connect(String sessionId, Long userId) {
+    /*
+     * ========================================================
+     * CONNECT
+     * ========================================================
+     */
+    public void connect(
+            String sessionId,
+            Long userId) {
+
         LocalDateTime now = LocalDateTime.now();
 
-        sessionUsers.put(sessionId, userId);
+        sessionUsers.put(
+                sessionId,
+                userId);
 
         Set<String> sessions = userSessions.computeIfAbsent(
                 userId,
@@ -33,75 +61,162 @@ public class PresenceService {
 
         boolean wasOffline = sessions.isEmpty();
 
-        sessions.add(sessionId);
-        lastActiveTimes.put(userId, now);
+        sessions.add(
+                sessionId);
+
+        lastActiveTimes.put(
+                userId,
+                now);
 
         if (wasOffline) {
-            sendPresenceEvent(userId, "ONLINE", now);
+
+            sendPresenceEvent(
+                    userId,
+                    "ONLINE",
+                    now);
         }
     }
 
-    public void disconnect(String sessionId) {
-        Long userId = sessionUsers.remove(sessionId);
+    /*
+     * ========================================================
+     * DISCONNECT
+     * ========================================================
+     */
+    public void disconnect(
+            String sessionId) {
+
+        Long userId = sessionUsers.remove(
+                sessionId);
 
         if (userId == null) {
             return;
         }
 
-        Set<String> sessions = userSessions.get(userId);
+        Set<String> sessions = userSessions.get(
+                userId);
 
         if (sessions == null) {
             return;
         }
 
-        sessions.remove(sessionId);
+        sessions.remove(
+                sessionId);
 
         LocalDateTime now = LocalDateTime.now();
-        lastActiveTimes.put(userId, now);
+
+        lastActiveTimes.put(
+                userId,
+                now);
 
         if (sessions.isEmpty()) {
-            userSessions.remove(userId);
-            sendPresenceEvent(userId, "OFFLINE", now);
+
+            userSessions.remove(
+                    userId);
+
+            sendPresenceEvent(
+                    userId,
+                    "OFFLINE",
+                    now);
         }
     }
 
-    public void userOnline(Long userId) {
+    /*
+     * ========================================================
+     * FORCE ONLINE
+     * ========================================================
+     */
+    public void userOnline(
+            Long userId) {
+
         LocalDateTime now = LocalDateTime.now();
-        lastActiveTimes.put(userId, now);
-        sendPresenceEvent(userId, "ONLINE", now);
+
+        lastActiveTimes.put(
+                userId,
+                now);
+
+        sendPresenceEvent(
+                userId,
+                "ONLINE",
+                now);
     }
 
-    public void userOffline(Long userId) {
+    /*
+     * ========================================================
+     * FORCE OFFLINE
+     * ========================================================
+     */
+    public void userOffline(
+            Long userId) {
+
         LocalDateTime now = LocalDateTime.now();
 
-        Set<String> sessions = userSessions.remove(userId);
+        Set<String> sessions = userSessions.remove(
+                userId);
 
         if (sessions != null) {
+
             for (String sessionId : sessions) {
-                sessionUsers.remove(sessionId);
+
+                sessionUsers.remove(
+                        sessionId);
             }
         }
 
-        lastActiveTimes.put(userId, now);
-        sendPresenceEvent(userId, "OFFLINE", now);
+        lastActiveTimes.put(
+                userId,
+                now);
+
+        sendPresenceEvent(
+                userId,
+                "OFFLINE",
+                now);
     }
 
-    public boolean isOnline(Long userId) {
-        Set<String> sessions = userSessions.get(userId);
-        return sessions != null && !sessions.isEmpty();
+    /*
+     * ========================================================
+     * ONLINE STATUS
+     * ========================================================
+     */
+    public boolean isOnline(
+            Long userId) {
+
+        Set<String> sessions = userSessions.get(
+                userId);
+
+        return sessions != null
+                && !sessions.isEmpty();
     }
 
-    private void sendPresenceEvent(Long userId, String status, LocalDateTime time) {
+    /*
+     * ========================================================
+     * SEND PRESENCE EVENT
+     * ========================================================
+     */
+    private void sendPresenceEvent(
+            Long userId,
+            String status,
+            LocalDateTime time) {
+
         ChatPresenceEvent event = ChatPresenceEvent.builder()
                 .userId(userId)
                 .status(status)
                 .lastActiveAt(time)
                 .build();
 
-        messagingTemplate.convertAndSend("/topic/chat/presence", event);
+        messagingTemplate.convertAndSend(
+                topicPrefix + "/presence",
+                event);
     }
 
-    public LocalDateTime getLastActiveAt(Long userId) {
-        return lastActiveTimes.get(userId);
+    /*
+     * ========================================================
+     * LAST ACTIVE
+     * ========================================================
+     */
+    public LocalDateTime getLastActiveAt(
+            Long userId) {
+
+        return lastActiveTimes.get(
+                userId);
     }
 }
