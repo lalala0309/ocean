@@ -1,3 +1,1 @@
-window.__OCEAN_CONFIG__ = {
-    VITE_API_BASE_URL: "http://172.20.10.6:30080"
-};
+window.__OCEAN_CONFIG__ = {};

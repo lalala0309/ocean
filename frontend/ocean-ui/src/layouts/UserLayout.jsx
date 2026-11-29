@@ -1,32 +1,52 @@
+import { lazy, Suspense } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
-import AiChatWidget from "../components/ai/AiChatWidget";
 import ChatToastContainer from "../components/chat/ChatToastContainer";
 import Footer from "../components/layouts/public/Footer";
 import Topbar from "../components/layouts/user/Topbar";
 
-const UserLayout = () => {
-    const location = useLocation();
+import { useAuth } from "../context/AuthContext";
+import { isChatPath } from "../utils/chatPaths";
 
-    const isChatPage = location.pathname === "/user/chat";
-    const hideFooter = isChatPage;
+// Chỉ tải AI Chat Widget khi cần sử dụng.
+const AiChatWidget = lazy(
+    () => import("../components/ai/AiChatWidget")
+);
+
+export default function UserLayout() {
+    const { pathname } = useLocation();
+    const { user } = useAuth();
+
+    const isChatPage = isChatPath(pathname);
 
     return (
-        <div className="relative min-h-screen overflow-x-clip bg-white">
+        <div
+            className={`relative bg-white ${isChatPage
+                ? "flex h-dvh min-w-0 flex-col overflow-hidden"
+                : "min-h-screen overflow-x-clip"
+                }`}
+        >
             <Topbar />
 
-            <main>
-                <Outlet />
+            <main
+                className={
+                    isChatPage
+                        ? "flex-1 min-w-0 min-h-0 overflow-hidden"
+                        : "min-w-0"
+                }
+            >
+                <Outlet key={user?.authId} />
             </main>
 
             <ChatToastContainer />
 
+            {!isChatPage && (
+                <Suspense fallback={null}>
+                    <AiChatWidget mode="user" />
+                </Suspense>
+            )}
 
-            {!isChatPage && <AiChatWidget mode="user" />}
-
-            {!hideFooter && <Footer />}
+            {!isChatPage && <Footer />}
         </div>
     );
-};
-
-export default UserLayout;
+}

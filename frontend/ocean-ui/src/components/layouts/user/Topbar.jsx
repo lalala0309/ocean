@@ -1,3 +1,4 @@
+import useChatTopbar from "../../../hooks/useChatTopbar";
 
 import {
     Bell,
@@ -33,9 +34,6 @@ import {
     getCommunesByProvince,
 } from "../../../api/AreaApi";
 
-import {
-    getMyChatRooms,
-} from "../../../api/ChatApi";
 
 import { API_BASE_URL } from "../../../api/apiClient";
 
@@ -48,9 +46,6 @@ import {
 
 import Logo from "../../../assets/images/logo.png";
 
-import {
-    createChatClient,
-} from "../../../websocket/chatSocket";
 
 import useCustomerNotifications from "../../../hooks/useCustomerNotifications";
 
@@ -185,10 +180,7 @@ export default function Topbar() {
     // CHAT
     // =====================================================
 
-    const [unreadChatCount, setUnreadChatCount] =
-        useState(0);
 
-    const chatClientRef = useRef(null);
 
     // =====================================================
     // FAVORITES
@@ -247,6 +239,40 @@ export default function Topbar() {
     // ĐỒNG BỘ SEARCH BAR VỚI URL TRANG KẾT QUẢ
     // =====================================================
 
+    // Cache và đồng bộ badge Chat dùng chung.
+    const unreadChatCount = useChatTopbar((room, event) => ({
+        ...room,
+        ...event,
+
+        roomId:
+            event.roomId ||
+            room?.roomId,
+
+        lastMessage:
+            event.lastMessage ||
+            room?.lastMessage,
+
+        lastMessageAt:
+            event.lastMessageAt ||
+            room?.lastMessageAt,
+
+        senderName:
+            room?.roomType ===
+                "BOOKING_STAFF_CUSTOMER"
+                ? room?.targetDisplayName
+                : room?.providerName ||
+                room?.targetDisplayName,
+
+        senderAvatar:
+            room?.roomType ===
+                "BOOKING_STAFF_CUSTOMER"
+                ? room?.targetAvatarUrl
+                : room?.providerAvatarUrl ||
+                room?.targetAvatarUrl ||
+                room?.roomAvatar ||
+                room?.avatarUrl,
+    }));
+
     useEffect(() => {
         // Chỉ đồng bộ khi đang ở trang kết quả.
         // Không xóa lựa chọn khi khách chuyển sang trang khác.
@@ -281,143 +307,6 @@ export default function Topbar() {
     // =====================================================
     // LOAD CHAT UNREAD COUNT
     // =====================================================
-
-    const loadUnreadChatCount = useCallback(async () => {
-        try {
-            const token = localStorage.getItem("token");
-            const authId = localStorage.getItem("authId");
-
-            if (!token || !authId) return [];
-
-            const response =
-                await getMyChatRooms(token, authId);
-
-            const rooms = response.data || [];
-
-            const totalUnread = rooms.reduce(
-                (sum, room) =>
-                    sum + Number(room.unreadCount || 0),
-                0
-            );
-
-            setUnreadChatCount(totalUnread);
-
-            return rooms;
-        } catch (error) {
-            console.error(
-                "LOAD UNREAD CHAT COUNT ERROR:",
-                error
-            );
-
-            return [];
-        }
-    }, []);
-
-    // =====================================================
-    // CHAT WEBSOCKET
-    // =====================================================
-
-    useEffect(() => {
-        const authId = localStorage.getItem("authId");
-
-        if (!authId) return;
-
-        let disposed = false;
-
-        void loadUnreadChatCount();
-
-        const client = createChatClient(authId);
-
-        client.onConnect = () => {
-            if (disposed) return;
-
-            client.subscribe(
-                `/topic/chat/users/${authId}/rooms`,
-                async (frame) => {
-                    try {
-                        const event = JSON.parse(frame.body);
-
-                        if (
-                            String(event.senderId) ===
-                            String(authId)
-                        ) {
-                            await loadUnreadChatCount();
-                            return;
-                        }
-
-                        const rooms =
-                            await loadUnreadChatCount();
-
-                        if (disposed) return;
-
-                        const room = rooms.find(
-                            (item) =>
-                                String(item.roomId) ===
-                                String(event.roomId)
-                        );
-
-                        window.dispatchEvent(
-                            new CustomEvent(
-                                "ocean-chat-toast",
-                                {
-                                    detail: {
-                                        ...room,
-                                        ...event,
-
-                                        roomId:
-                                            event.roomId ||
-                                            room?.roomId,
-
-                                        lastMessage:
-                                            event.lastMessage ||
-                                            room?.lastMessage,
-
-                                        lastMessageAt:
-                                            event.lastMessageAt ||
-                                            room?.lastMessageAt,
-
-                                        senderName:
-                                            room?.roomType ===
-                                                "BOOKING_STAFF_CUSTOMER"
-                                                ? room?.targetDisplayName
-                                                : room?.providerName ||
-                                                room?.targetDisplayName,
-
-                                        senderAvatar:
-                                            room?.roomType ===
-                                                "BOOKING_STAFF_CUSTOMER"
-                                                ? room?.targetAvatarUrl
-                                                : room?.providerAvatarUrl ||
-                                                room?.targetAvatarUrl ||
-                                                room?.roomAvatar ||
-                                                room?.avatarUrl,
-                                    },
-                                }
-                            )
-                        );
-                    } catch (error) {
-                        console.error(
-                            "CHAT TOAST EVENT ERROR:",
-                            error
-                        );
-                    }
-                }
-            );
-        };
-
-        client.activate();
-        chatClientRef.current = client;
-
-        return () => {
-            disposed = true;
-
-            client.deactivate();
-
-            if (chatClientRef.current === client) {
-                chatClientRef.current = null;
-            }
-        };
-    }, [loadUnreadChatCount]);
 
     // Goi API sau 300ms; bo qua ket qua cu khi nguoi dung go tiep.
     useEffect(() => {
@@ -524,9 +413,6 @@ export default function Topbar() {
     );
 
     useEffect(() => {
-        const handleChatRead = () => {
-            void loadUnreadChatCount();
-        };
 
         const handleSearchHistoryUpdated = () => {
             if (!localStorage.getItem("authId")) return;
@@ -540,10 +426,7 @@ export default function Topbar() {
             });
         };
 
-        window.addEventListener(
-            "ocean-chat-read",
-            handleChatRead
-        );
+
 
         window.addEventListener(
             "search-history-updated",
@@ -551,17 +434,14 @@ export default function Topbar() {
         );
 
         return () => {
-            window.removeEventListener(
-                "ocean-chat-read",
-                handleChatRead
-            );
+
 
             window.removeEventListener(
                 "search-history-updated",
                 handleSearchHistoryUpdated
             );
         };
-    }, [loadUnreadChatCount, loadSearchHistory]);
+    }, [loadSearchHistory]);
 
     const handleSearchHistoryScroll = (event) => {
         const element = event.currentTarget;
@@ -1379,7 +1259,6 @@ export default function Topbar() {
     // =====================================================
 
     const handleLogout = () => {
-        chatClientRef.current?.deactivate();
 
         logout();
         navigate("/login");
@@ -1634,7 +1513,7 @@ export default function Topbar() {
     // =====================================================
 
     return (
-        <header className="sticky top-0 z-[2000] w-full select-none border-b border-sky/20 shadow-lg">
+        <header className="sticky top-0 z-[2000] w-full shrink-0 select-none border-b border-sky/20 shadow-lg">
             {/* =================================================
                 MAIN TOPBAR
             ================================================= */}
@@ -1769,7 +1648,7 @@ export default function Topbar() {
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setUnreadChatCount(0);
+
                                     navigate("/user/chat");
                                 }}
                                 className={`

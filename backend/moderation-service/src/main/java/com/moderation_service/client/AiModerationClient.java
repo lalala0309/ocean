@@ -1,6 +1,7 @@
 package com.moderation_service.client;
 
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -9,87 +10,66 @@ import com.moderation_service.dto.ai.AiImageScanResponseDTO;
 import com.moderation_service.dto.ai.AiTextScanRequestDTO;
 import com.moderation_service.dto.ai.AiTextScanResponseDTO;
 
-/*
- * ============================================================
- * FEIGN CLIENT GỌI AI MODERATION SERVICE
- * ============================================================
+/**
+ * FEIGN CLIENT - AI MODERATION SERVICE
  *
- * URL được lấy từ:
+ * Các kỹ thuật tối ưu:
  *
- * ai-moderation:
- *   url: ${AI_MODERATION_URL}
+ * BE04 - HTTP Connection Pooling.
+ * BE05 - HTTP Keep-Alive.
+ * BE15 - Timeout / Resilience.
+ * BE16 - Performance Monitoring.
+ *
+ * Connection Pool và Timeout được quản lý tập trung
+ * thông qua application.yml và biến môi trường.
+ *
+ * Không tạo HTTP Client mới cho từng request.
+ * Không tự động retry khi AI xử lý thất bại.
+ * Không mặc định trả SAFE khi AI gặp lỗi.
  *
  * Local:
- *   http://localhost:9000
+ * http://localhost:9000
  *
  * Kubernetes:
- *   http://ai-moderation:9000
- *
- * "ai-moderation" chính là Kubernetes Service
- * mà mình vừa tạo trước đó.
+ * Sử dụng DNS và port của Kubernetes Service.
  */
 @FeignClient(name = "ai-moderation-service", url = "${ai-moderation.url}")
 public interface AiModerationClient {
 
-    /*
-     * ========================================================
-     * TEXT MODERATION
-     * ========================================================
+    // ========================================================
+    // TEXT MODERATION
+    // ========================================================
+
+    /**
+     * Kiểm duyệt nội dung văn bản.
      *
-     * Gửi nội dung text sang AI service.
+     * Python AI sử dụng PhoBERT và Detoxify.
      *
-     * AI endpoint:
-     * POST /ai/moderation/text/scan
+     * Model đã được nạp trước bằng cơ chế Warm-up.
      *
-     * Ví dụ:
-     *
-     * {
-     * "text": "đụ mẹ mày"
-     * }
-     *
-     * AI sẽ trả:
-     *
-     * toxicityScore
-     * spamScore
-     * hateSpeechScore
-     * confidenceScore
-     * isSafe
-     * decision
-     * detectedLanguage
-     * reason
+     * Giữ nguyên toàn bộ request và response DTO.
+     * Không thay đổi hợp đồng API hiện tại.
      */
-    @PostMapping("/ai/moderation/text/scan")
+    @PostMapping(value = "/ai/moderation/text/scan", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     AiTextScanResponseDTO scanText(
             @RequestBody AiTextScanRequestDTO request);
 
-    /*
-     * ========================================================
-     * IMAGE MODERATION
-     * ========================================================
+    // ========================================================
+    // IMAGE MODERATION
+    // ========================================================
+
+    /**
+     * Kiểm duyệt hình ảnh thông qua URL.
      *
-     * Gửi URL ảnh sang AI service để kiểm tra.
+     * Python AI sử dụng NudeNet và CLIP.
      *
-     * AI endpoint:
-     * POST /ai/moderation/image/url
+     * Chỉ truyền URL, không tải và gửi lại toàn bộ
+     * dữ liệu hình ảnh từ Java sang Python.
      *
-     * Request ví dụ:
-     *
-     * {
-     * "imageUrl": "https://..."
-     * }
-     *
-     * AI sẽ phân tích:
-     *
-     * violence
-     * blood
-     * gore
-     * dead body
-     * weapon
-     * horror
-     * adult content
-     * nudity
+     * Giảm dữ liệu truyền tải và bộ nhớ sử dụng
+     * tại Moderation Service.
      */
-    @PostMapping("/ai/moderation/image/url")
+    @PostMapping(value = "/ai/moderation/image/url", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
     AiImageScanResponseDTO scanImage(
             @RequestBody AiImageScanRequestDTO request);
 }

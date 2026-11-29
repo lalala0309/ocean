@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import {
     BrowserRouter,
     Route,
@@ -10,92 +11,102 @@ import PublicLayout from "../layouts/PublicLayout";
 import StaffLayout from "../layouts/StaffLayout";
 import UserLayout from "../layouts/UserLayout";
 
-import ChatReportDetailPage from "../pages/admin/support/chat/ChatReportDetailPage";
-import ChatReportsPage from "../pages/admin/support/chat/ChatReportsPage";
-import ChatResolutionHistoryPage from "../pages/admin/support/chat/ChatResolutionHistoryPage";
-import ChatRoomDetailPage from "../pages/admin/support/chat/ChatRoomDetailPage";
-import ChatRoomsPage from "../pages/admin/support/chat/ChatRoomsPage";
+const ChatReportDetailPage = lazy(() => import("../pages/admin/support/chat/ChatReportDetailPage"));
+const ChatReportsPage = lazy(() => import("../pages/admin/support/chat/ChatReportsPage"));
+const ChatResolutionHistoryPage = lazy(() => import("../pages/admin/support/chat/ChatResolutionHistoryPage"));
+const ChatRoomDetailPage = lazy(() => import("../pages/admin/support/chat/ChatRoomDetailPage"));
+const ChatRoomsPage = lazy(() => import("../pages/admin/support/chat/ChatRoomsPage"));
 // =========================
 // USER
 // =========================
-import BookingHistory from "../pages/user/BookingHistory";
-import BookingMap from "../pages/user/BookingMap";
-import UserHome from "../pages/user/Home";
-import ProviderStore from "../pages/user/ProviderStore";
-import BookingDetailPage from "../pages/user/BookingDetailPage";
-import BookingPage from "../pages/user/BookingPage";
-import Chat from "../pages/user/ChatPage";
-import Favorites from "../pages/user/Favorites";
-import SearchResult from "../pages/user/SearchResult";
-import ServiceDetail from "../pages/user/ServiceDetail";
-import ServiceGroupPage from "../pages/user/ServiceGroupPage";
-import UserProfile from "../pages/user/UserProfile";
-import CustomerNotificationRealtimeTest from "../pages/user/CustomerNotificationRealtimeTest";
+const BookingHistory = lazy(() => import("../pages/user/BookingHistory"));
+const BookingMap = lazy(() => import("../pages/user/BookingMap"));
+const UserHome = lazy(() => import("../pages/user/Home"));
+const ProviderStore = lazy(() => import("../pages/user/ProviderStore"));
+const BookingDetailPage = lazy(() => import("../pages/user/BookingDetailPage"));
+const BookingPage = lazy(() => import("../pages/user/BookingPage"));
+const Chat = lazy(() => import("../pages/user/ChatPage"));
+const Favorites = lazy(() => import("../pages/user/Favorites"));
+const SearchResult = lazy(() => import("../pages/user/SearchResult"));
+const ServiceDetail = lazy(() => import("../pages/user/ServiceDetail"));
+const ServiceGroupPage = lazy(() => import("../pages/user/ServiceGroupPage"));
+const UserProfile = lazy(() => import("../pages/user/UserProfile"));
+const CustomerNotificationRealtimeTest = lazy(() => import("../pages/user/CustomerNotificationRealtimeTest"));
 // =========================
 // ADMIN - USERS
 // =========================
 
-import UsersPage from "../pages/admin/business/users/UsersPage";
+const UsersPage = lazy(() => import("../pages/admin/business/users/UsersPage"));
 // =========================
 // ADMIN - PROVIDERS
 // =========================
-import ProviderCategoryServicesPage from "../pages/admin/business/providers/ProviderCategoryServicesPage";
-import ProviderDetailPage from "../pages/admin/business/providers/ProviderDetailPage";
-import ProvidersPage from "../pages/admin/business/providers/ProvidersPage";
-import ProviderApproval from "../pages/admin/business/registrations/ProviderApproval";
-import ServiceCategoryManagement from "../pages/admin/business/service-categories/ServiceCategoryManagement";
-import ServiceDetailPage from "../pages/admin/business/services/ServiceDetailPage";
-import ServiceManagement from "../pages/admin/business/services/ServiceManagement";
-import DashboardManagement from "../pages/admin/dashboard/DashboardManagement";
-import ModerationTest from "../pages/admin/ModerationTest";
-import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
-import ComplaintManagement from "../pages/admin/support/complaints/ComplaintManagement";
+const ProviderCategoryServicesPage = lazy(() => import("../pages/admin/business/providers/ProviderCategoryServicesPage"));
+const ProviderDetailPage = lazy(() => import("../pages/admin/business/providers/ProviderDetailPage"));
+const ProvidersPage = lazy(() => import("../pages/admin/business/providers/ProvidersPage"));
+const ProviderApproval = lazy(() => import("../pages/admin/business/registrations/ProviderApproval"));
+const ServiceCategoryManagement = lazy(() => import("../pages/admin/business/service-categories/ServiceCategoryManagement"));
+const ServiceDetailPage = lazy(() => import("../pages/admin/business/services/ServiceDetailPage"));
+const ServiceManagement = lazy(() => import("../pages/admin/business/services/ServiceManagement"));
+const DashboardManagement = lazy(() => import("../pages/admin/dashboard/DashboardManagement"));
+const ModerationTest = lazy(() => import("../pages/admin/ModerationTest"));
+const PaymentRefundManagement = lazy(() => import("../pages/admin/PaymentRefundManagement"));
+const ComplaintManagement = lazy(() => import("../pages/admin/support/complaints/ComplaintManagement"));
 
 // =========================
 // PUBLIC
 // =========================
-import ForgotPassword from "../pages/public/ForgotPassword";
-import Index from "../pages/public/Index";
-import Login from "../pages/public/Login";
-import Register from "../pages/public/Register";
-import Search from "../pages/public/Search";
-import ServiceCatalog from "../pages/public/ServiceCatalog";
-import ServiceRegistration from "../pages/public/ServiceRegistration";
+const ForgotPassword = lazy(() => import("../pages/public/ForgotPassword"));
+const Index = lazy(() => import("../pages/public/Index"));
+const Login = lazy(() => import("../pages/public/Login"));
+const Register = lazy(() => import("../pages/public/Register"));
+const Search = lazy(() => import("../pages/public/Search"));
+const ServiceCatalog = lazy(() => import("../pages/public/ServiceCatalog"));
+const ServiceRegistration = lazy(() => import("../pages/public/ServiceRegistration"));
 
 // =========================
 // PROVIDER
 // =========================
-import IndividualMessages from "../pages/provider/IndividualMessages";
-import OrderConfirmationIndividual from "../pages/provider/OrderConfirmationIndividual";
-import OrderConfirmationOrganization from "../pages/provider/OrderConfirmationOranization";
-import OrganizationMessages from "../pages/provider/OrganizationMessages";
-import ProviderComplaints from "../pages/provider/ProviderComplaints";
-import ProviderDashboard from "../pages/provider/ProviderDashboard";
-import ProviderEmployeeTracking from "../pages/provider/ProviderEmployeeTracking";
-import ProviderLiveMapPage from "../pages/provider/ProviderLiveMapPage";
-import ProviderProfile from "../pages/provider/ProviderProfile";
-import ProviderWorkingHours from "../pages/provider/ProviderWorkingHours";
-import ProviderStaffManagement from "../pages/provider/ProviderStaffManagement";
-import ProviderLeaveRequests from "../pages/provider/ProviderLeaveRequests";
-import RevenueStatistics from "../pages/provider/RevenueStatistics";
-import EmployeeStatistics from "../pages/provider/EmployeeStatistics";
-import ServicePackages from "../pages/provider/ServicePackages";
+const IndividualMessages = lazy(() => import("../pages/provider/IndividualMessages"));
+const OrderConfirmationIndividual = lazy(() => import("../pages/provider/OrderConfirmationIndividual"));
+const OrderConfirmationOrganization = lazy(() => import("../pages/provider/OrderConfirmationOranization"));
+const OrganizationMessages = lazy(() => import("../pages/provider/OrganizationMessages"));
+const ProviderComplaints = lazy(() => import("../pages/provider/ProviderComplaints"));
+const ProviderDashboard = lazy(() => import("../pages/provider/ProviderDashboard"));
+const ProviderEmployeeTracking = lazy(() => import("../pages/provider/ProviderEmployeeTracking"));
+const ProviderLiveMapPage = lazy(() => import("../pages/provider/ProviderLiveMapPage"));
+const ProviderProfile = lazy(() => import("../pages/provider/ProviderProfile"));
+const ProviderWorkingHours = lazy(() => import("../pages/provider/ProviderWorkingHours"));
+const ProviderStaffManagement = lazy(() => import("../pages/provider/ProviderStaffManagement"));
+const ProviderLeaveRequests = lazy(() => import("../pages/provider/ProviderLeaveRequests"));
+const RevenueStatistics = lazy(() => import("../pages/provider/RevenueStatistics"));
+const EmployeeStatistics = lazy(() => import("../pages/provider/EmployeeStatistics"));
+const ServicePackages = lazy(() => import("../pages/provider/ServicePackages"));
 
 // =========================
 // STAFF
 // =========================
-import StaffComplaints from "../pages/staff/StaffComplaints";
-import StaffDashboard from "../pages/staff/StaffDashboard";
-import StaffLeaveRequests from "../pages/staff/StaffLeaveRequests";
-import StaffMessages from "../pages/staff/StaffMessages";
-import StaffOrders from "../pages/staff/StaffOrders";
-import StaffPackages from "../pages/staff/StaffPackages";
-import StaffProfile from "../pages/staff/StaffProfile";
-import StaffReviews from "../pages/staff/StaffReviews";
+const StaffComplaints = lazy(() => import("../pages/staff/StaffComplaints"));
+const StaffDashboard = lazy(() => import("../pages/staff/StaffDashboard"));
+const StaffLeaveRequests = lazy(() => import("../pages/staff/StaffLeaveRequests"));
+const StaffMessages = lazy(() => import("../pages/staff/StaffMessages"));
+const StaffOrders = lazy(() => import("../pages/staff/StaffOrders"));
+const StaffPackages = lazy(() => import("../pages/staff/StaffPackages"));
+const StaffProfile = lazy(() => import("../pages/staff/StaffProfile"));
+const StaffReviews = lazy(() => import("../pages/staff/StaffReviews"));
 
 // =========================
 // TEST
 // =========================
+
+// FE12 / FE13: chỉ tải module trang khi route được truy cập.
+// Giữ layout bên ngoài Suspense để không mất thanh điều hướng khi tải trang.
+function renderPage(Page) {
+    return (
+        <Suspense fallback={<div role="status" aria-live="polite">Đang tải...</div>}>
+            <Page />
+        </Suspense>
+    );
+}
 
 const AppRouter = () => {
     return (
@@ -107,17 +118,17 @@ const AppRouter = () => {
 
                 <Route
                     path="/login"
-                    element={<Login />}
+                    element={renderPage(Login)}
                 />
 
                 <Route
                     path="/register"
-                    element={<Register />}
+                    element={renderPage(Register)}
                 />
 
                 <Route
                     path="/forgot-password"
-                    element={<ForgotPassword />}
+                    element={renderPage(ForgotPassword)}
                 />
 
 
@@ -128,22 +139,22 @@ const AppRouter = () => {
                 <Route element={<PublicLayout />}>
                     <Route
                         path="/"
-                        element={<Index />}
+                        element={renderPage(Index)}
                     />
 
                     <Route
                         path="/search"
-                        element={<Search />}
+                        element={renderPage(Search)}
                     />
 
                     <Route
                         path="/service-catalog"
-                        element={<ServiceCatalog />}
+                        element={renderPage(ServiceCatalog)}
                     />
 
                     <Route
                         path="/service-registration"
-                        element={<ServiceRegistration />}
+                        element={renderPage(ServiceRegistration)}
                     />
                 </Route>
 
@@ -157,74 +168,74 @@ const AppRouter = () => {
                 >
                     <Route
                         index
-                        element={<UserHome />}
+                        element={renderPage(UserHome)}
                     />
 
                     {/* XEM TẤT CẢ THEO NHÓM */}
                     <Route
                         path="services/group/:categoryKey"
-                        element={<ServiceGroupPage />}
+                        element={renderPage(ServiceGroupPage)}
                     />
 
                     <Route
                         path="booking-map"
-                        element={<BookingMap />}
+                        element={renderPage(BookingMap)}
                     />
 
                     <Route
                         path="booking-history"
-                        element={<BookingHistory />}
+                        element={renderPage(BookingHistory)}
                     />
 
                     <Route
                         path="favorites"
-                        element={<Favorites />}
+                        element={renderPage(Favorites)}
                     />
 
                     <Route
                         path="profile"
-                        element={<UserProfile />}
+                        element={renderPage(UserProfile)}
                     />
 
                     <Route
                         path="chat"
-                        element={<Chat />}
+                        element={renderPage(Chat)}
                     />
 
                     <Route
                         path="service/:id"
-                        element={<ServiceDetail />}
+                        element={renderPage(ServiceDetail)}
                     />
 
                     <Route
                         path="search-result"
-                        element={<SearchResult />}
+                        element={renderPage(SearchResult)}
                     />
 
                     <Route
                         path="provider-store/:profileId"
-                        element={<ProviderStore />}
+                        element={renderPage(ProviderStore)}
                     />
 
                     <Route
                         path="booking/:id"
-                        element={<BookingPage />}
+                        element={renderPage(BookingPage)}
                     />
 
                     <Route
                         path="booking-detail/:bookingId"
-                        element={<BookingDetailPage />}
+                        element={renderPage(BookingDetailPage)}
                     />
 
                     <Route
                         path="provider-store/:profileId/service/:serviceId"
-                        element={<ServiceDetail />}
+                        element={renderPage(ServiceDetail)}
                     />
-{/* CUSTOMER NOTIFICATION REALTIME TEST */}
-<Route
-    path="notification-realtime-test"
-    element={<CustomerNotificationRealtimeTest />}
-/>
+                    {/* CUSTOMER NOTIFICATION REALTIME TEST */}
+                    <Route
+                        path="notification-realtime-test"
+                        element={renderPage(CustomerNotificationRealtimeTest)}
+                    />
                 </Route>
 
                 {/* =========================
@@ -238,7 +249,7 @@ const AppRouter = () => {
                     {/* DASHBOARD */}
                     <Route
                         index
-                        element={<DashboardManagement />}
+                        element={renderPage(DashboardManagement)}
                     />
 
                     {/* =========================
@@ -247,7 +258,7 @@ const AppRouter = () => {
 
                     <Route
                         path="users"
-                        element={<UsersPage />}
+                        element={renderPage(UsersPage)}
                     />
 
                     {/* =========================
@@ -256,22 +267,22 @@ const AppRouter = () => {
 
                     <Route
                         path="providers"
-                        element={<ProvidersPage />}
+                        element={renderPage(ProvidersPage)}
                     />
 
                     <Route
                         path="business/providers/:providerId"
-                        element={<ProviderDetailPage />}
+                        element={renderPage(ProviderDetailPage)}
                     />
 
                     <Route
                         path="business/providers/:providerId/categories/:categoryId"
-                        element={<ProviderCategoryServicesPage />}
+                        element={renderPage(ProviderCategoryServicesPage)}
                     />
 
                     <Route
                         path="business/providers/:providerId/services/:serviceId"
-                        element={<ServiceDetailPage />}
+                        element={renderPage(ServiceDetailPage)}
                     />
 
                     {/* =========================
@@ -280,13 +291,13 @@ const AppRouter = () => {
 
                     <Route
                         path="business/service-categories"
-                        element={<ServiceCategoryManagement />}
+                        element={renderPage(ServiceCategoryManagement)}
                     />
 
 
                     <Route
                         path="business/services"
-                        element={<ServiceManagement />}
+                        element={renderPage(ServiceManagement)}
                     />
                     {/* =========================
                         ĐĂNG KÝ KINH DOANH
@@ -294,7 +305,7 @@ const AppRouter = () => {
 
                     <Route
                         path="business/registrations"
-                        element={<ProviderApproval />}
+                        element={renderPage(ProviderApproval)}
                     />
 
                     {/* =========================
@@ -303,7 +314,7 @@ const AppRouter = () => {
 
                     <Route
                         path="complaints"
-                        element={<ComplaintManagement />}
+                        element={renderPage(ComplaintManagement)}
                     />
                     {/* =========================
                         MODERATION
@@ -311,7 +322,7 @@ const AppRouter = () => {
 
                     <Route
                         path="moderation-test"
-                        element={<ModerationTest />}
+                        element={renderPage(ModerationTest)}
                     />
 
                     {/* =========================
@@ -320,17 +331,17 @@ const AppRouter = () => {
 
                     <Route
                         path="refunds"
-                        element={<PaymentRefundManagement />}
+                        element={renderPage(PaymentRefundManagement)}
                     />
 
                     {/* =========================
                         CHAT
                     ========================= */}
-                    <Route path="support/chat/rooms" element={<ChatRoomsPage />} />
-                    <Route path="support/chat/rooms/:roomId" element={<ChatRoomDetailPage />} />
-                    <Route path="support/chat/reports" element={<ChatReportsPage />} />
-                    <Route path="support/chat/reports/:reportId" element={<ChatReportDetailPage />} />
-                    <Route path="support/chat/history" element={<ChatResolutionHistoryPage />} />
+                    <Route path="support/chat/rooms" element={renderPage(ChatRoomsPage)} />
+                    <Route path="support/chat/rooms/:roomId" element={renderPage(ChatRoomDetailPage)} />
+                    <Route path="support/chat/reports" element={renderPage(ChatReportsPage)} />
+                    <Route path="support/chat/reports/:reportId" element={renderPage(ChatReportDetailPage)} />
+                    <Route path="support/chat/history" element={renderPage(ChatResolutionHistoryPage)} />
                 </Route>
 
                 {/* =========================
@@ -343,77 +354,77 @@ const AppRouter = () => {
                 >
                     <Route
                         index
-                        element={<ProviderDashboard />}
+                        element={renderPage(ProviderDashboard)}
                     />
 
                     <Route
                         path="order-individual"
-                        element={<OrderConfirmationIndividual />}
+                        element={renderPage(OrderConfirmationIndividual)}
                     />
 
                     <Route
                         path="order-organization"
-                        element={<OrderConfirmationOrganization />}
+                        element={renderPage(OrderConfirmationOrganization)}
                     />
 
                     <Route
                         path="live-map/:bookingId"
-                        element={<ProviderLiveMapPage />}
+                        element={renderPage(ProviderLiveMapPage)}
                     />
 
                     <Route
                         path="service-packages"
-                        element={<ServicePackages />}
+                        element={renderPage(ServicePackages)}
                     />
 
                     <Route
                         path="revenue"
-                        element={<RevenueStatistics />}
+                        element={renderPage(RevenueStatistics)}
                     />
 
                     <Route
                         path="employee-statistics"
-                        element={<EmployeeStatistics />}
+                        element={renderPage(EmployeeStatistics)}
                     />
 
                     <Route
                         path="messages"
-                        element={<OrganizationMessages />}
+                        element={renderPage(OrganizationMessages)}
                     />
 
                     <Route
                         path="messages-individual"
-                        element={<IndividualMessages />}
+                        element={renderPage(IndividualMessages)}
                     />
 
                     <Route
                         path="complaints"
-                        element={<ProviderComplaints />}
+                        element={renderPage(ProviderComplaints)}
                     />
 
                     <Route
                         path="staffs"
-                        element={<ProviderStaffManagement />}
+                        element={renderPage(ProviderStaffManagement)}
                     />
 
                     <Route
                         path="leave-requests"
-                        element={<ProviderLeaveRequests />}
+                        element={renderPage(ProviderLeaveRequests)}
                     />
 
                     <Route
                         path="employee-tracking"
-                        element={<ProviderEmployeeTracking />}
+                        element={renderPage(ProviderEmployeeTracking)}
                     />
 
                     <Route
                         path="profile"
-                        element={<ProviderProfile />}
+                        element={renderPage(ProviderProfile)}
                     />
 
                     <Route
                         path="working-hours"
-                        element={<ProviderWorkingHours />}
+                        element={renderPage(ProviderWorkingHours)}
                     />
                 </Route>
 
@@ -427,42 +438,42 @@ const AppRouter = () => {
                 >
                     <Route
                         index
-                        element={<StaffDashboard />}
+                        element={renderPage(StaffDashboard)}
                     />
 
                     <Route
                         path="orders"
-                        element={<StaffOrders />}
+                        element={renderPage(StaffOrders)}
                     />
 
                     <Route
                         path="leave-requests"
-                        element={<StaffLeaveRequests />}
+                        element={renderPage(StaffLeaveRequests)}
                     />
 
                     <Route
                         path="complaints"
-                        element={<StaffComplaints />}
+                        element={renderPage(StaffComplaints)}
                     />
 
                     <Route
                         path="profile"
-                        element={<StaffProfile />}
+                        element={renderPage(StaffProfile)}
                     />
 
                     <Route
                         path="reviews"
-                        element={<StaffReviews />}
+                        element={renderPage(StaffReviews)}
                     />
 
                     <Route
                         path="packages"
-                        element={<StaffPackages />}
+                        element={renderPage(StaffPackages)}
                     />
 
                     <Route
                         path="messages"
-                        element={<StaffMessages />}
+                        element={renderPage(StaffMessages)}
                     />
                 </Route>
             </Routes>

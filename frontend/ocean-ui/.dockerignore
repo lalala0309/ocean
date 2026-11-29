@@ -1,3 +1,28 @@
+# Dependencies
 node_modules
+
+# Build output
+dist
+
+# Git
 .git
 .gitignore
+
+# Không đóng gói cấu hình Local vào Docker Image
+.env
+.env.*
+
+# IDE
+.vscode
+.idea
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testing
+coverage
+
+# OS
+.DS_Store
+Thumbs.db

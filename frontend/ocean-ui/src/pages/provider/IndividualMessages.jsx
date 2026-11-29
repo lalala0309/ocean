@@ -1,7 +1,8 @@
+import { useLocation, useNavigate } from "react-router-dom";
 
-import EmojiPicker, { EmojiStyle } from "emoji-picker-react";
 import {
     AlertCircle,
+    ArrowLeft,
     Copy,
     Download,
     Image,
@@ -15,21 +16,24 @@ import {
     Undo2,
     X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-    getMyChatRooms,
-    getRoomMessagesPage,
-    markRoomAsRead,
     revokeMessage,
-    searchRoomMessages,
     uploadChatImages,
 } from "../../api/ChatApi";
-import { API_BASE_URL } from "../../api/apiClient";
+import { resolveApiUrl } from "../../api/apiClient";
+import ChatEmojiPicker from "../../components/chat/ChatEmojiPicker";
+import ChatFilePreview from "../../components/chat/ChatFilePreview";
+import ChatSafeAvatar from "../../components/chat/ChatSafeAvatar";
 import { useAuth } from "../../context/AuthContext";
+import useChatPaneVisible from "../../hooks/useChatPaneVisible";
+import useChatRequests, { isChatCanceled, mergeChatMessages, sameChatId } from "../../hooks/useChatRequests";
 import { createChatClient } from "../../websocket/chatSocket";
 
 export default function MessagesIndividual() {
     const { user, token } = useAuth();
+    const location = useLocation();
+    const navigate = useNavigate();
 
     const [subFilter, setSubFilter] = useState("all");
     const [rooms, setRooms] = useState([]);
@@ -46,7 +50,6 @@ export default function MessagesIndividual() {
 
     const clientRef = useRef(null);
     const bottomRef = useRef(null);
-    const roomListSubscriptionRef = useRef(null);
     const messageListRef = useRef(null);
     const skipAutoScrollRef = useRef(false);
     const isNearBottomRef = useRef(true);
@@ -74,26 +77,158 @@ export default function MessagesIndividual() {
     const [hasSearchedMessages, setHasSearchedMessages] = useState(false);
     const [highlightMessageId, setHighlightMessageId] = useState(null);
 
+    // FE01/02/08/09: mọi GET và read của trang được điều phối theo phiên/phòng.
+    const chat = useChatRequests(token, user?.authId, selectedChat?.roomId);
+    const roomsRef = useRef(rooms);
+    const activeRoomRef = useRef(selectedChat?.roomId);
+    const roomLoadRef = useRef(null);
+    const latestLoadRef = useRef(null);
+    const olderLoadRef = useRef(null);
+    const searchRunRef = useRef(null);
+    const moderationTimerRef = useRef(null);
+    const highlightTimerRef = useRef(null);
+    const scrollAnchorRef = useRef(null);
+    const pendingHighlightRef = useRef(null);
+    const hasConnectedRef = useRef(false);
+    const [roomLoadError, setRoomLoadError] = useState("");
+    const [messageLoadError, setMessageLoadError] = useState("");
+    const [mobileView, setMobileView] = useState("list");
+    const sendRequestRef = useRef(null);
+
+    const paneVisible = useChatPaneVisible(mobileView, 1024);
+    const paneVisibleRef = useRef(paneVisible);
+    const seenRealtimeRef = useRef(new Set());
+    const initialMessagesLoadedRef = useRef(false);
+    useLayoutEffect(() => { paneVisibleRef.current = paneVisible; }, [paneVisible]);
+
+    useLayoutEffect(() => { roomsRef.current = rooms; }, [rooms]);
+    useLayoutEffect(() => {
+        activeRoomRef.current = selectedChat?.roomId;
+        latestLoadRef.current = null;
+        initialMessagesLoadedRef.current = false;
+        seenRealtimeRef.current.clear();
+        olderLoadRef.current = null;
+        searchRunRef.current = null;
+        scrollAnchorRef.current = null;
+        pendingHighlightRef.current = null;
+        skipAutoScrollRef.current = false;
+        isNearBottomRef.current = true;
+        // callback refs remove DOM nodes during commit; do not clear the whole map here.
+        clearTimeout(incomingTypingTimeoutRef.current);
+        clearTimeout(highlightTimerRef.current);
+        clearTimeout(moderationTimerRef.current);
+        setMessages([]);
+        setTypingUser(null);
+        setLastReadByOtherAt(null);
+        setHasMoreMessages(false);
+        setNextBeforeMessageId(null);
+        setLoadingOlderMessages(false);
+        setMessageSearchResults([]);
+        setSearchingMessages(false);
+        setHasSearchedMessages(false);
+        setMessageSearchKeyword("");
+        setShowMessageSearch(false);
+        setHighlightMessageId(null);
+        setMenuMessageId(null);
+        setReplyingTo(null);
+        setSelectedImages([]);
+        setMessageLoadError("");
+        setModerationNotice(null);
+        clearTimeout(outgoingTypingTimeoutRef.current);
+        isTypingRef.current = false;
+        setMessageInput("");
+        setShowEmoji(false);
+        sendRequestRef.current = null;
+        return () => {
+            latestLoadRef.current = null;
+            olderLoadRef.current = null;
+            searchRunRef.current = null;
+            clearTimeout(incomingTypingTimeoutRef.current);
+            clearTimeout(highlightTimerRef.current);
+            clearTimeout(moderationTimerRef.current);
+            clearTimeout(outgoingTypingTimeoutRef.current);
+            sendRequestRef.current = null;
+        };
+    }, [token, user?.authId, selectedChat?.roomId]);
+
+    useEffect(() => {
+        // Hủy tìm kiếm cũ ngay khi từ khóa thay đổi hoặc panel đóng.
+        chat.cancelSearch();
+        searchRunRef.current = null;
+        setSearchingMessages(false);
+        setMessageSearchResults([]);
+        setHasSearchedMessages(false);
+    }, [messageSearchKeyword, showMessageSearch, selectedChat?.roomId, chat.cancelSearch]);
+
+    // Đọc deep-link của toast/booking kể cả khi vẫn đang ở cùng route.
+    useEffect(() => {
+        const target = location.state?.openedRoomId;
+        if (target != null) {
+            if (!roomsRef.current.some(r => sameChatId(r.roomId, target))) {
+                void loadRooms({ force: true });
+            }
+        }
+    }, [location.key, token, user?.authId]);
+
+    useEffect(() => {
+        const target = location.state?.openedRoomId;
+        if (target == null) return;
+        const found = rooms.find(r => sameChatId(r.roomId, target));
+        if (!found) return;
+        setSelectedChat(found);
+        setMobileView("chat");
+        navigate("/provider/messages-individual", { replace: true, state: null });
+    }, [rooms, location.state?.openedRoomId]);
+
+    function notifyRead(id, incoming = false) {
+        // REST là nguồn duy nhất; không gửi thêm /app/chat.read cho cùng lần đọc.
+        if (!paneVisibleRef.current) return;
+        return chat.read(id, roomId => { if (paneVisibleRef.current) clearUnreadRoom(roomId); }, incoming);
+    }
+
+    function roomUpdate(list, event) {
+        return list.map(item => {
+            if (!sameChatId(item.roomId, event.roomId)) return item;
+            const previousAt = Date.parse(item.lastMessageAt || "");
+            const eventAt = Date.parse(event.lastMessageAt || "");
+            if (Number.isFinite(previousAt) && Number.isFinite(eventAt) && eventAt < previousAt) return item;
+            // Room-update DTO chưa có messageId; tránh tăng lại cùng preview.
+            // Đồng bộ lại số unread từ server sau reconnect.
+            const samePreview = item.lastMessageAt === event.lastMessageAt &&
+                sameChatId(item.lastSenderId, event.senderId) && item.lastMessage === event.lastMessage;
+            const own = sameChatId(event.senderId, user?.authId);
+            return {
+                ...item, lastMessage: event.lastMessage, lastMessageAt: event.lastMessageAt,
+                lastSenderId: event.senderId,
+                unreadCount: own ? 0 :
+                    (item.unreadCount || 0) + (samePreview ? 0 : 1),
+            };
+        }).sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
+    }
+
     useEffect(() => {
         if (!token || !user?.authId) return;
-        loadRooms();
+        void loadRooms();
+        return () => { roomLoadRef.current = null; };
     }, [token, user?.authId]);
 
     useEffect(() => {
-        if (!user?.authId) return;
-
+        if (!token || !user?.authId) return;
+        let active = true;
+        setWsConnected(false);
         const client = createChatClient(user.authId);
-
-        client.onConnect = () => setWsConnected(true);
-        client.onDisconnect = () => setWsConnected(false);
-        client.onStompError = (frame) =>
-            console.error("STOMP error:", frame);
-
-        client.activate();
+        hasConnectedRef.current = false;
         clientRef.current = client;
-
-        return () => client.deactivate();
-    }, [user?.authId]);
+        client.onConnect = () => { if (active) setWsConnected(true); };
+        client.onDisconnect = client.onWebSocketClose = () => { if (active) setWsConnected(false); };
+        client.onStompError = (frame) => { if (active) console.error("Chat STOMP error:", frame.headers?.message); };
+        client.activate();
+        return () => {
+            active = false;
+            if (clientRef.current === client) clientRef.current = null;
+            void client.deactivate();
+        };
+    }, [token, user?.authId]);
 
     useEffect(() => {
         const handleClickOutsideMenu = () => setMenuMessageId(null);
@@ -106,60 +241,39 @@ export default function MessagesIndividual() {
     }, []);
 
     useEffect(() => {
-        if (!wsConnected || !clientRef.current || !user?.authId) return;
-
-        roomListSubscriptionRef.current?.unsubscribe();
-
-        roomListSubscriptionRef.current = clientRef.current.subscribe(
-            `/topic/chat/users/${user.authId}/rooms`,
-            (frame) => {
-                const event = JSON.parse(frame.body);
-
-                setRooms((prev) => {
-                    const exists = prev.some(
-                        (room) => room.roomId === event.roomId
-                    );
-
-                    if (!exists) {
-                        loadRooms({ keepSelected: true });
-                        return prev;
-                    }
-
-                    return prev
-                        .map((room) =>
-                            room.roomId === event.roomId
-                                ? {
-                                      ...room,
-                                      lastMessage: event.lastMessage,
-                                      lastMessageAt: event.lastMessageAt,
-                                      lastSenderId: event.senderId,
-                                      unreadCount:
-                                          selectedChat?.roomId === event.roomId ||
-                                          event.senderId === user.authId
-                                              ? 0
-                                              : (room.unreadCount || 0) + 1,
-                                  }
-                                : room
-                        )
-                        .sort(
-                            (a, b) =>
-                                new Date(b.lastMessageAt || 0) -
-                                new Date(a.lastMessageAt || 0)
-                        );
-                });
+        const client = clientRef.current;
+        if (!wsConnected || !client?.connected || !user?.authId || !token) return;
+        const sub = client.subscribe(`/topic/chat/users/${user.authId}/rooms`, (frame) => {
+            let event;
+            try { event = JSON.parse(frame.body); } catch { return; }
+            if (!event?.roomId || !chat.isCurrentSession()) return;
+            const request = roomLoadRef.current;
+            if (request) request.events.push(event);
+            const exists = roomsRef.current.some(item => sameChatId(item.roomId, event.roomId));
+            chat.invalidateRooms();
+            if (exists) {
+                chat.updateCachedRooms(previous => roomUpdate(previous, event));
+                setRooms(prev => roomUpdate(prev, event));
+            } else if (request) {
+                request.reload = true;
+            } else {
+                void loadRooms({ force: true, showLoading: false });
             }
-        );
-
-        return () => roomListSubscriptionRef.current?.unsubscribe();
-    }, [wsConnected, user?.authId, selectedChat?.roomId]);
+            // NEW_MESSAGE room subscription handles read for the open conversation.
+        });
+        return () => { if (client.connected) sub.unsubscribe(); };
+    }, [wsConnected, token, user?.authId]);
 
     useEffect(() => {
-        if (!wsConnected || !clientRef.current || !user?.authId) return;
+        const client = clientRef.current;
+        if (!wsConnected || !client?.connected || !user?.authId || !token) return;
 
-        const moderationSub = clientRef.current.subscribe(
+        const moderationSub = client.subscribe(
             `/topic/chat/users/${user.authId}/moderation-errors`,
             (frame) => {
-                const event = JSON.parse(frame.body);
+                if (!chat.isCurrentSession()) return;
+                let event;
+                try { event = JSON.parse(frame.body); } catch { return; }
 
                 setModerationNotice({
                     type: event.decision,
@@ -169,58 +283,70 @@ export default function MessagesIndividual() {
                             : "Cảnh báo: Tin nhắn có thể vi phạm tiêu chuẩn cộng đồng.",
                 });
 
-                setTimeout(() => {
+                clearTimeout(moderationTimerRef.current);
+                moderationTimerRef.current = setTimeout(() => {
                     setModerationNotice(null);
                 }, 4000);
             }
         );
 
-        return () => moderationSub.unsubscribe();
-    }, [wsConnected, user?.authId]);
+        return () => {
+            if (client.connected) moderationSub.unsubscribe();
+            clearTimeout(moderationTimerRef.current);
+        };
+    }, [wsConnected, token, user?.authId]);
 
     useEffect(() => {
         if (!selectedChat?.roomId || !token || !user?.authId) return;
+        void loadMessages(selectedChat.roomId);
+    }, [token, user?.authId, selectedChat?.roomId]);
 
-        loadMessages(selectedChat.roomId);
-        markRoomAsRead(token, selectedChat.roomId, user.authId);
-        clearUnreadRoom(selectedChat.roomId);
+    useEffect(() => {
+        if (paneVisible && selectedChat?.roomId && token && user?.authId) void notifyRead(selectedChat.roomId);
+    }, [paneVisible, token, user?.authId, selectedChat?.roomId]);
 
-        if (!wsConnected || !clientRef.current) return;
+    useEffect(() => {
+        if (!selectedChat?.roomId || !token || !user?.authId) return;
+        const subscribedRoomId = selectedChat.roomId;
+        const subscribedClient = clientRef.current;
+        if (!wsConnected || !subscribedClient?.connected) return;
 
-        const messageSubscription = clientRef.current.subscribe(
-            `/topic/chat/rooms/${selectedChat.roomId}`,
+        const messageSubscription = subscribedClient.subscribe(
+            `/topic/chat/rooms/${subscribedRoomId}`,
             (frame) => {
-                const event = JSON.parse(frame.body);
-
-                if (event.eventType === "NEW_MESSAGE") {
-                    setMessages((prev) => {
-                        const exists = prev.some(
-                            (m) => m.messageId === event.message.messageId
-                        );
-
-                        if (exists) return prev;
-                        return [...prev, event.message];
-                    });
-                }
-
-                if (event.eventType === "REVOKED_MESSAGE") {
-                    setMessages((prev) =>
-                        prev.map((m) =>
-                            m.messageId === event.message.messageId
-                                ? event.message
-                                : m
-                        )
-                    );
+                if (!chat.isCurrentRoom(subscribedRoomId)) return;
+                let event;
+                try { event = JSON.parse(frame.body); } catch { return; }
+                if (!event?.message?.messageId) return;
+                const incoming = event.message;
+                if (incoming.roomId != null && !sameChatId(incoming.roomId, subscribedRoomId)) return;
+                if (event.eventType === "NEW_MESSAGE" || event.eventType === "REVOKED_MESSAGE") {
+                    const eventKey = `${event.eventType}:${incoming.messageId}`;
+                    const seen = seenRealtimeRef.current;
+                    if (seen.has(eventKey)) return;
+                    seen.add(eventKey);
+                    if (seen.size > 512) seen.delete(seen.values().next().value);
+                    if (latestLoadRef.current) latestLoadRef.current.events.push(event);
+                    if (olderLoadRef.current) olderLoadRef.current.events.push(event);
+                    setMessages(prev => event.eventType === "NEW_MESSAGE"
+                        ? mergeChatMessages(prev, [incoming])
+                        : prev.map(m => sameChatId(m.messageId, incoming.messageId) ? incoming : m));
+                    if (event.eventType === "NEW_MESSAGE" && !sameChatId(incoming.senderId, user.authId)) {
+                        void notifyRead(subscribedRoomId, true);
+                    }
+                    chat.invalidateRooms();
                 }
             }
         );
 
-        const typingSubscription = clientRef.current.subscribe(
+        const typingSubscription = subscribedClient.subscribe(
             `/topic/chat/rooms/${selectedChat.roomId}/typing`,
             (frame) => {
-                const event = JSON.parse(frame.body);
+                if (!chat.isCurrentRoom(subscribedRoomId)) return;
+                let event;
+                try { event = JSON.parse(frame.body); } catch { return; }
 
-                if (event.userId === user.authId) return;
+                if (sameChatId(event.userId, user.authId)) return;
 
                 if (event.typing) {
                     setTypingUser(event.displayName);
@@ -236,47 +362,70 @@ export default function MessagesIndividual() {
             }
         );
 
-        const readSubscription = clientRef.current.subscribe(
+        const readSubscription = subscribedClient.subscribe(
             `/topic/chat/rooms/${selectedChat.roomId}/read`,
             (frame) => {
-                const event = JSON.parse(frame.body);
+                if (!chat.isCurrentRoom(subscribedRoomId)) return;
+                let event;
+                try { event = JSON.parse(frame.body); } catch { return; }
 
-                if (event.userId === user.authId) return;
+                if (sameChatId(event.userId, user.authId)) return;
 
                 setLastReadByOtherAt(event.readAt);
             }
         );
 
         return () => {
-            messageSubscription.unsubscribe();
-            typingSubscription.unsubscribe();
-            readSubscription.unsubscribe();
+            if (subscribedClient.connected) {
+                messageSubscription.unsubscribe();
+                typingSubscription.unsubscribe();
+                readSubscription.unsubscribe();
+            }
+            clearTimeout(incomingTypingTimeoutRef.current);
         };
-    }, [selectedChat?.roomId, wsConnected]);
+    }, [selectedChat?.roomId, wsConnected, token, user?.authId]);
 
     useEffect(() => {
-        if (!messages.length) return;
+        if (!wsConnected) return;
+        if (hasConnectedRef.current) {
+            void loadRooms({ force: true, showLoading: false });
+            if (activeRoomRef.current) {
+                void loadMessages(activeRoomRef.current, true);
+                void notifyRead(activeRoomRef.current);
+            }
+        } else if (activeRoomRef.current && initialMessagesLoadedRef.current) {
+            // Lần đầu kết nối sau khi HTTP hoàn tất: lấy snapshot để lấp khoảng trống trước SUBSCRIBE.
+            void loadMessages(activeRoomRef.current, true);
+        }
+        hasConnectedRef.current = true;
+    }, [wsConnected, token, user?.authId]);
 
-        if (skipAutoScrollRef.current) {
+    // Giữ scroll anchor khi prepend; không cuộn document/outer layout.
+    useLayoutEffect(() => {
+        const container = messageListRef.current;
+        if (!container) return;
+        if (pendingHighlightRef.current != null) {
+            const id = pendingHighlightRef.current;
+            if (messageRefs.current[id]) {
+                pendingHighlightRef.current = null;
+                scrollAnchorRef.current = null;
+                skipAutoScrollRef.current = false;
+                scrollToMessage(id);
+                return;
+            }
+        }
+        const anchor = scrollAnchorRef.current;
+        if (anchor) {
+            scrollAnchorRef.current = null;
             skipAutoScrollRef.current = false;
+            container.scrollTop = anchor.top + container.scrollHeight - anchor.height;
             return;
         }
-
-        if (!isNearBottomRef.current) return;
-
-        requestAnimationFrame(() => {
-            bottomRef.current?.scrollIntoView({
-                behavior: "smooth",
-                block: "end",
-            });
-        });
+        if (skipAutoScrollRef.current) { skipAutoScrollRef.current = false; return; }
+        if (messages.length && isNearBottomRef.current) container.scrollTop = container.scrollHeight;
     }, [messages]);
 
-    const getImageUrl = (url) => {
-        if (!url) return null;
-        if (url.startsWith("http")) return url;
-        return `${API_BASE_URL}${url}`;
-    };
+    const getImageUrl = resolveApiUrl;
 
     const handleEmojiClick = (emojiData) => {
         setMessageInput((prev) => prev + emojiData.emoji);
@@ -296,108 +445,110 @@ export default function MessagesIndividual() {
         );
     };
 
-    const loadRooms = async ({ keepSelected = true } = {}) => {
-        const res = await getMyChatRooms(token, user.authId);
-        const data = res.data || [];
-
-        const customerRooms = data
-            .filter(
-                (room) =>
-                    room.roomType === "STORE_CUSTOMER" ||
-                    room.roomType === "BOOKING_STAFF_CUSTOMER"
-            )
-            .filter(hasRealMessage);
-
-        setRooms(customerRooms);
-
-        setSelectedChat((current) => {
-            if (keepSelected && current) {
-                const stillExists = customerRooms.find(
-                    (room) => room.roomId === current.roomId
-                );
-
-                return stillExists || current;
+    const loadRooms = async ({ force = false, keepSelected = true } = {}) => {
+        if (!chat.isCurrentSession()) return;
+        if (roomLoadRef.current) {
+            if (force) roomLoadRef.current.reload = true;
+            return;
+        }
+        const request = { events: [], reload: false };
+        roomLoadRef.current = request;
+        setRoomLoadError("");
+        try {
+            const result = await chat.fetchRooms({ force });
+            if (result == null || roomLoadRef.current !== request || !chat.isCurrentSession()) return;
+            let data = result;
+            for (const event of request.events) data = roomUpdate(data, event);
+            if (request.events.length) chat.updateCachedRooms(() => data);
+            data = data.filter(room => room.roomType === "STORE_CUSTOMER" || room.roomType === "BOOKING_STAFF_CUSTOMER").filter(hasRealMessage);
+            setRooms(data);
+            setSelectedChat(current => keepSelected && current ? data.find(r => sameChatId(r.roomId, current.roomId)) || current : null);
+        } catch (error) {
+            if (!isChatCanceled(error) && chat.isCurrentSession() && roomLoadRef.current === request) setRoomLoadError("Không thể tải danh sách phòng chat.");
+        } finally {
+            if (roomLoadRef.current === request) {
+                roomLoadRef.current = null;
+                if (request.reload && chat.isCurrentSession()) void loadRooms({ force: true, showLoading: false });
             }
-
-            return null;
-        });
+        }
     };
 
-    const loadMessages = async (roomId) => {
-        const res = await getRoomMessagesPage(
-            token,
-            roomId,
-            user.authId,
-            null,
-            15
-        );
-
-        setMessages(res.data?.messages || []);
-        setHasMoreMessages(res.data?.hasMore || false);
-        setNextBeforeMessageId(res.data?.nextBeforeMessageId || null);
+    const loadMessages = async (roomId, refresh = false) => {
+        if (!chat.isCurrentRoom(roomId)) return;
+        if (latestLoadRef.current) {
+            if (refresh) latestLoadRef.current.refresh = true;
+            return;
+        }
+        // Reconnect invalidates older cursors; ignore their in-flight responses.
+        if (refresh) {
+            olderLoadRef.current = null;
+            setLoadingOlderMessages(false);
+            scrollAnchorRef.current = null;
+            pendingHighlightRef.current = null;
+            isNearBottomRef.current = true;
+        }
+        const request = { events: [], refresh: false };
+        latestLoadRef.current = request;
+        setMessageLoadError("");
+        try {
+            const page = await chat.fetchMessages(roomId, null, 15);
+            if (!page || latestLoadRef.current !== request || !chat.isCurrentRoom(roomId)) return;
+            const events = request.events.slice();
+            setMessages(prev => {
+                let next = refresh ? mergeChatMessages(page.messages || []) : mergeChatMessages(prev, page.messages || []);
+                for (const event of events) {
+                    if (event.eventType === "NEW_MESSAGE") next = mergeChatMessages(next, [event.message]);
+                    else next = next.map(m => sameChatId(m.messageId, event.message.messageId) ? event.message : m);
+                }
+                return next;
+            });
+            // Snapshot mới giữ cursor liền mạch và loại dữ liệu đã thu hồi khi offline.
+            initialMessagesLoadedRef.current = true;
+            setHasMoreMessages(Boolean(page.hasMore));
+            setNextBeforeMessageId(page.nextBeforeMessageId ?? null);
+        } catch (error) {
+            if (!isChatCanceled(error) && chat.isCurrentRoom(roomId) && latestLoadRef.current === request) setMessageLoadError("Không thể tải tin nhắn.");
+        } finally {
+            if (latestLoadRef.current === request) {
+                latestLoadRef.current = null;
+                if (request.refresh && chat.isCurrentRoom(roomId)) void loadMessages(roomId, true);
+            }
+        }
     };
 
     const loadOlderMessages = async () => {
-        if (!selectedChat?.roomId) return;
-        if (!hasMoreMessages) return;
-        if (!nextBeforeMessageId) return;
-        if (loadingOlderMessages) return;
-
+        const roomId = selectedChat?.roomId;
+        if (!roomId || !hasMoreMessages || nextBeforeMessageId == null || olderLoadRef.current || latestLoadRef.current) return;
         const container = messageListRef.current;
-        if (!container) return;
-
-        const previousScrollHeight = container.scrollHeight;
-
+        if (!container || !chat.isCurrentRoom(roomId)) return;
+        const request = { events: [] };
+        olderLoadRef.current = request;
+        setLoadingOlderMessages(true);
+        setMessageLoadError("");
         try {
-            setLoadingOlderMessages(true);
-
-            const res = await getRoomMessagesPage(
-                token,
-                selectedChat.roomId,
-                user.authId,
-                nextBeforeMessageId,
-                15
-            );
-
-            const olderMessages = res.data?.messages || [];
-
-            skipAutoScrollRef.current = true;
-
-            setMessages((prev) => {
-                const existingIds = new Set(
-                    prev.map((m) => m.messageId)
-                );
-
-                const uniqueOlder = olderMessages.filter(
-                    (m) => !existingIds.has(m.messageId)
-                );
-
-                return [...uniqueOlder, ...prev];
+            const page = await chat.fetchMessages(roomId, nextBeforeMessageId, 15);
+            if (!page || olderLoadRef.current !== request || !chat.isCurrentRoom(roomId)) return;
+            // Đo ngay trước khi prepend, không dùng scrollTop từ lúc bắt đầu HTTP.
+            scrollAnchorRef.current = { top: container.scrollTop, height: container.scrollHeight };
+            const events = request.events.slice();
+            setMessages(prev => {
+                let next = mergeChatMessages(page.messages || [], prev);
+                for (const event of events) if (event.eventType === "REVOKED_MESSAGE")
+                    next = next.map(m => sameChatId(m.messageId, event.message.messageId) ? event.message : m);
+                return next;
             });
-
-            setHasMoreMessages(res.data?.hasMore || false);
-            setNextBeforeMessageId(
-                res.data?.nextBeforeMessageId || null
-            );
-
-            requestAnimationFrame(() => {
-                const newScrollHeight = container.scrollHeight;
-                container.scrollTop =
-                    newScrollHeight - previousScrollHeight;
-            });
+            const nextCursor = page.nextBeforeMessageId ?? null;
+            setHasMoreMessages(Boolean(page.hasMore) && !sameChatId(nextBeforeMessageId, nextCursor));
+            setNextBeforeMessageId(nextCursor);
+        } catch (error) {
+            if (!isChatCanceled(error) && olderLoadRef.current === request && chat.isCurrentRoom(roomId)) setMessageLoadError("Không thể tải tin nhắn cũ.");
         } finally {
-            setLoadingOlderMessages(false);
+            if (olderLoadRef.current === request) { olderLoadRef.current = null; setLoadingOlderMessages(false); }
         }
     };
 
     const clearUnreadRoom = (roomId) => {
-        setRooms((prev) =>
-            prev.map((room) =>
-                room.roomId === roomId
-                    ? { ...room, unreadCount: 0 }
-                    : room
-            )
-        );
+        setRooms(prev => prev.map(room => sameChatId(room.roomId, roomId) && room.unreadCount ? { ...room, unreadCount: 0 } : room));
     };
 
     const isMessageRevoked = (msg) => {
@@ -604,21 +755,10 @@ export default function MessagesIndividual() {
     });
 
     const handleSelectChat = (room) => {
+        if (!room?.roomId) return;
+        if (sameChatId(selectedChat?.roomId, room.roomId)) void notifyRead(room.roomId);
         setSelectedChat(room);
-        clearUnreadRoom(room.roomId);
-
-        markRoomAsRead(token, room.roomId, user.authId).then(() => {
-            window.dispatchEvent(
-                new CustomEvent("ocean-chat-read")
-            );
-        });
-
-        setShowMessageSearch(false);
-        setMessageSearchKeyword("");
-        setMessageSearchResults([]);
-        setHasSearchedMessages(false);
-        setReplyingTo(null);
-        setSelectedImages([]);
+        setMobileView("chat");
     };
 
     const sendTypingStatus = (typing) => {
@@ -673,6 +813,8 @@ export default function MessagesIndividual() {
     };
 
     const handleRevokeMessage = async (msg) => {
+        const roomId = selectedChat?.roomId;
+        if (!chat.isCurrentRoom(roomId)) return;
         try {
             const res = await revokeMessage(
                 token,
@@ -680,17 +822,21 @@ export default function MessagesIndividual() {
                 user.authId
             );
 
+            if (!chat.isCurrentRoom(roomId)) return;
+            chat.invalidateRooms();
             const revokedMessage = res.data;
+            if (latestLoadRef.current) latestLoadRef.current.events.push({ eventType: "REVOKED_MESSAGE", message: { ...msg, ...revokedMessage, isDeleted: true, content: null } });
+            if (olderLoadRef.current) olderLoadRef.current.events.push({ eventType: "REVOKED_MESSAGE", message: { ...msg, ...revokedMessage, isDeleted: true, content: null } });
 
             setMessages((prev) =>
                 prev.map((m) =>
-                    m.messageId === msg.messageId
+                    sameChatId(m.messageId, msg.messageId)
                         ? {
-                              ...m,
-                              ...revokedMessage,
-                              isDeleted: true,
-                              content: null,
-                          }
+                            ...m,
+                            ...revokedMessage,
+                            isDeleted: true,
+                            content: null,
+                        }
                         : m
                 )
             );
@@ -713,112 +859,77 @@ export default function MessagesIndividual() {
             return;
         }
 
-        el.scrollIntoView({
-            behavior: "smooth",
-            block: "center",
-        });
+        const container = messageListRef.current;
+        if (container) {
+            const top = container.scrollTop + el.getBoundingClientRect().top - container.getBoundingClientRect().top;
+            container.scrollTo({ top: Math.max(0, top - (container.clientHeight - el.clientHeight) / 2), behavior: "smooth" });
+        }
 
         setHighlightMessageId(messageId);
 
-        setTimeout(() => {
+        clearTimeout(highlightTimerRef.current);
+        highlightTimerRef.current = setTimeout(() => {
             setHighlightMessageId(null);
         }, 2000);
     };
 
     const scrollToSearchResult = async (messageId) => {
-        if (messageRefs.current[messageId]) {
-            scrollToMessage(messageId);
-            return;
-        }
-
-        let currentBeforeId = nextBeforeMessageId;
-        let currentHasMore = hasMoreMessages;
-        let safetyCount = 0;
-
-        while (
-            currentHasMore &&
-            currentBeforeId &&
-            safetyCount < 10
-        ) {
-            const res = await getRoomMessagesPage(
-                token,
-                selectedChat.roomId,
-                user.authId,
-                currentBeforeId,
-                20
-            );
-
-            const olderMessages = res.data?.messages || [];
-
-            skipAutoScrollRef.current = true;
-
-            setMessages((prev) => {
-                const existingIds = new Set(
-                    prev.map((m) => m.messageId)
-                );
-
-                const uniqueOlder = olderMessages.filter(
-                    (m) => !existingIds.has(m.messageId)
-                );
-
-                return [...uniqueOlder, ...prev];
-            });
-
-            currentHasMore = res.data?.hasMore || false;
-            currentBeforeId =
-                res.data?.nextBeforeMessageId || null;
-
-            setHasMoreMessages(currentHasMore);
-            setNextBeforeMessageId(currentBeforeId);
-
-            await new Promise((resolve) =>
-                setTimeout(resolve, 80)
-            );
-
-            if (
-                olderMessages.some(
-                    (m) => m.messageId === messageId
-                )
-            ) {
-                setTimeout(
-                    () => scrollToMessage(messageId),
-                    100
-                );
-                return;
+        if (messageRefs.current[messageId]) { scrollToMessage(messageId); return; }
+        const roomId = selectedChat?.roomId;
+        if (!roomId || olderLoadRef.current || latestLoadRef.current) return;
+        const request = { events: [] };
+        olderLoadRef.current = request;
+        setLoadingOlderMessages(true);
+        let cursor = nextBeforeMessageId;
+        let more = hasMoreMessages;
+        try {
+            // Đây là thao tác người dùng chủ động bấm kết quả, không tự tải tất cả
+            // lịch sử khi mở phòng. Giữ giới hạn 10 trang như code cũ.
+            for (let n = 0; more && cursor != null && n < 10; n++) {
+                const page = await chat.fetchMessages(roomId, cursor, 15);
+                if (!page || olderLoadRef.current !== request || !chat.isCurrentRoom(roomId)) return;
+                const older = page.messages || [];
+                const found = older.some(m => sameChatId(m.messageId, messageId));
+                if (found) pendingHighlightRef.current = messageId;
+                skipAutoScrollRef.current = true;
+                const events = request.events.slice();
+                setMessages(prev => {
+                    let next = mergeChatMessages(older, prev);
+                    for (const event of events) if (event.eventType === "REVOKED_MESSAGE")
+                        next = next.map(m => sameChatId(m.messageId, event.message.messageId) ? event.message : m);
+                    return next;
+                });
+                more = Boolean(page.hasMore);
+                const nextCursor = page.nextBeforeMessageId ?? null;
+                setHasMoreMessages(more);
+                setNextBeforeMessageId(nextCursor);
+                if (found) return;
+                if (sameChatId(cursor, nextCursor)) break;
+                cursor = nextCursor;
             }
-
-            safetyCount++;
+            if (chat.isCurrentRoom(roomId)) alert("Tin nhắn này quá cũ, cần tải thêm lịch sử.");
+        } catch (error) {
+            if (!isChatCanceled(error) && chat.isCurrentRoom(roomId)) alert("Không thể tải tin nhắn cũ.");
+        } finally {
+            if (olderLoadRef.current === request) { olderLoadRef.current = null; setLoadingOlderMessages(false); }
         }
-
-        alert("Tin nhắn này quá cũ, cần tải thêm lịch sử.");
     };
 
     const handleSearchMessages = async () => {
-        if (
-            !selectedChat?.roomId ||
-            !messageSearchKeyword.trim()
-        ) {
-            setMessageSearchResults([]);
-            return;
-        }
-
+        const roomId = selectedChat?.roomId;
+        const keyword = messageSearchKeyword.trim();
+        if (!roomId || !keyword) { chat.cancelSearch(); setMessageSearchResults([]); return; }
+        const request = { roomId, keyword };
+        searchRunRef.current = request;
         try {
             setSearchingMessages(true);
             setHasSearchedMessages(true);
-
-            const res = await searchRoomMessages(
-                token,
-                selectedChat.roomId,
-                user.authId,
-                messageSearchKeyword.trim()
-            );
-
-            setMessageSearchResults(res.data || []);
+            const result = await chat.fetchSearch(roomId, keyword);
+            if (result != null && searchRunRef.current === request && chat.isCurrentRoom(roomId)) setMessageSearchResults(result);
         } catch (error) {
-            console.error(error);
-            alert("Không thể tìm kiếm tin nhắn");
+            if (!isChatCanceled(error) && searchRunRef.current === request && chat.isCurrentRoom(roomId)) alert("Không thể tìm kiếm tin nhắn");
         } finally {
-            setSearchingMessages(false);
+            if (searchRunRef.current === request) { searchRunRef.current = null; setSearchingMessages(false); }
         }
     };
 
@@ -829,6 +940,14 @@ export default function MessagesIndividual() {
         const hasImages = selectedImages.length > 0;
 
         if (!hasText && !hasImages) return;
+        if (sendRequestRef.current) return;
+        const roomId = selectedChat.roomId;
+        if (hasText && !clientRef.current?.connected) {
+            alert("WebSocket chưa kết nối, vui lòng thử lại.");
+            return;
+        }
+        const request = {};
+        sendRequestRef.current = request;
 
         try {
             if (hasImages) {
@@ -840,24 +959,20 @@ export default function MessagesIndividual() {
                     replyingTo?.messageId || null
                 );
 
+                if (!(chat.isCurrentRoom(roomId)) || sendRequestRef.current !== request) return;
+                chat.invalidateRooms();
                 const imageMessage = res.data;
+                if (imageMessage?.messageId && latestLoadRef.current) latestLoadRef.current.events.push({ eventType: "NEW_MESSAGE", message: imageMessage });
+                if (imageMessage?.messageId && olderLoadRef.current) olderLoadRef.current.events.push({ eventType: "NEW_MESSAGE", message: imageMessage });
 
-                setMessages((prev) => {
-                    const exists = prev.some(
-                        (m) =>
-                            m.messageId === imageMessage.messageId
-                    );
-
-                    if (exists) return prev;
-
-                    return [...prev, imageMessage];
-                });
+                setMessages(prev => mergeChatMessages(prev, [imageMessage]));
 
                 setSelectedImages([]);
                 setReplyingTo(null);
             }
 
             if (hasText) {
+                if (!(chat.isCurrentRoom(roomId)) || sendRequestRef.current !== request) return;
                 if (!clientRef.current?.connected) {
                     alert(
                         "WebSocket chưa kết nối, vui lòng thử lại."
@@ -886,24 +1001,26 @@ export default function MessagesIndividual() {
             clearTimeout(outgoingTypingTimeoutRef.current);
             sendTypingStatus(false);
         } catch (error) {
-            console.error(error);
+            if (!(chat.isCurrentRoom(roomId)) || sendRequestRef.current !== request) return;
 
             setModerationNotice({
-                type: "BLOCKED",
-                message:
-                    "Hình ảnh vi phạm tiêu chuẩn cộng đồng.",
+                type: typeof error?.response?.data?.message === "string" && error.response.data.message.includes("vi phạm") ? "BLOCKED" : "REVIEW_REQUIRED",
+                message: typeof error?.response?.data?.message === "string" ? error.response.data.message : "Không thể gửi tin nhắn. Vui lòng thử lại.",
             });
 
-            setTimeout(() => {
+            clearTimeout(moderationTimerRef.current);
+            moderationTimerRef.current = setTimeout(() => {
                 setModerationNotice(null);
             }, 4000);
+        } finally {
+            if (sendRequestRef.current === request) sendRequestRef.current = null;
         }
     };
 
     return (
-        <div className="flex h-[calc(100dvh-170px)] min-h-[480px] w-full min-w-0 overflow-hidden rounded-[14px] border border-[#DDE5EC] bg-white shadow-sm">
+        <div className="flex h-full min-h-0 w-full min-w-0 overflow-hidden rounded-[14px] border border-[#DDE5EC] bg-white shadow-sm">
             {/* DANH SÁCH CUỘC TRÒ CHUYỆN */}
-            <div className="flex w-[290px] shrink-0 flex-col border-r border-[#DDE5EC] bg-white xl:w-[310px]">
+            <div className={`w-full lg:w-[260px] xl:w-[310px] min-h-0 shrink-0 flex-col border-r border-[#DDE5EC] bg-white ${mobileView === "list" ? "flex" : "hidden lg:flex"}`}>
                 <div className="border-b border-[#DDE5EC] px-3 py-2.5">
                     <div className="relative">
                         <Search
@@ -928,22 +1045,22 @@ export default function MessagesIndividual() {
                         <button
                             key={filter}
                             onClick={() => setSubFilter(filter)}
-                            className={`border-b-2 pb-2 text-[11px] font-medium transition ${
-                                subFilter === filter
-                                    ? "border-[#2F416D] text-[#2F416D]"
-                                    : "border-transparent text-[#587C8D] hover:text-[#2F416D]"
-                            }`}
+                            className={`border-b-2 pb-2 text-[11px] font-medium transition ${subFilter === filter
+                                ? "border-[#2F416D] text-[#2F416D]"
+                                : "border-transparent text-[#587C8D] hover:text-[#2F416D]"
+                                }`}
                         >
                             {filter === "all"
                                 ? "Tất cả"
                                 : filter === "unread"
-                                ? "Chưa đọc"
-                                : "Đã đọc"}
+                                    ? "Chưa đọc"
+                                    : "Đã đọc"}
                         </button>
                     ))}
                 </div>
 
-                <div className="min-h-0 flex-1 overflow-y-auto">
+                <div className="min-h-0 overscroll-contain min-h-0 flex-1 overflow-y-auto">
+                    {roomLoadError && <div className="p-3 text-xs text-red-600">{roomLoadError} <button type="button" className="underline" onClick={() => loadRooms({ force: true })}>Thử lại</button></div>}
                     <div className="px-4 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[#587C8D]">
                         Tin nhắn khách hàng
                     </div>
@@ -955,21 +1072,20 @@ export default function MessagesIndividual() {
                                 onClick={() =>
                                     handleSelectChat(chat)
                                 }
-                                className={`flex cursor-pointer items-center gap-2.5 border-b border-[#DDE5EC]/60 px-3 py-2.5 transition-colors ${
-                                    selectedChat?.roomId ===
+                                className={`flex cursor-pointer items-center gap-2.5 border-b border-[#DDE5EC]/60 px-3 py-2.5 transition-colors ${selectedChat?.roomId ===
                                     chat.roomId
-                                        ? "bg-[#CBD9E6]/40"
-                                        : "hover:bg-[#F5EFEB]/60"
-                                }`}
+                                    ? "bg-[#CBD9E6]/40"
+                                    : "hover:bg-[#F5EFEB]/60"
+                                    }`}
                             >
                                 {getImageUrl(
                                     chat.targetAvatarUrl ||
-                                        chat.avatarUrl
+                                    chat.avatarUrl
                                 ) ? (
-                                    <img
+                                    <ChatSafeAvatar loading="lazy"
                                         src={getImageUrl(
                                             chat.targetAvatarUrl ||
-                                                chat.avatarUrl
+                                            chat.avatarUrl
                                         )}
                                         alt={getRoomName(chat)}
                                         className="h-8 w-8 shrink-0 rounded-full border border-[#DDE5EC] object-cover"
@@ -983,11 +1099,10 @@ export default function MessagesIndividual() {
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-2">
                                         <h4
-                                            className={`truncate text-[11px] ${
-                                                chat.unreadCount > 0
-                                                    ? "font-semibold text-[#2F416D]"
-                                                    : "font-medium text-[#2F416D]"
-                                            }`}
+                                            className={`truncate text-[11px] ${chat.unreadCount > 0
+                                                ? "font-semibold text-[#2F416D]"
+                                                : "font-medium text-[#2F416D]"
+                                                }`}
                                         >
                                             {getRoomName(chat)}
                                         </h4>
@@ -1001,11 +1116,10 @@ export default function MessagesIndividual() {
 
                                     <div className="mt-1 flex items-center gap-2">
                                         <p
-                                            className={`min-w-0 flex-1 truncate text-[10px] ${
-                                                chat.unreadCount > 0
-                                                    ? "font-semibold text-[#2F416D]"
-                                                    : "text-[#587C8D]"
-                                            }`}
+                                            className={`min-w-0 flex-1 truncate text-[10px] ${chat.unreadCount > 0
+                                                ? "font-semibold text-[#2F416D]"
+                                                : "text-[#587C8D]"
+                                                }`}
                                         >
                                             {getRoomPreview(chat)}
                                         </p>
@@ -1033,20 +1147,21 @@ export default function MessagesIndividual() {
             </div>
 
             {/* KHU VỰC NHẮN TIN */}
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#F5EFEB]/20">
+            <div className={`min-h-0 min-w-0 flex-1 flex-col bg-[#F5EFEB]/20 ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}>
                 {selectedChat ? (
                     <>
                         {/* HEADER CUỘC TRÒ CHUYỆN */}
                         <div className="flex h-[54px] shrink-0 items-center justify-between border-b border-[#DDE5EC] bg-white px-4">
                             <div className="flex min-w-0 items-center gap-2.5">
+                                <button type="button" onClick={() => setMobileView("list")} className="lg:hidden shrink-0 rounded-lg p-2 text-teal hover:bg-beige" aria-label="Quay lại danh sách"><ArrowLeft size={18} /></button>
                                 {getImageUrl(
                                     selectedChat.targetAvatarUrl ||
-                                        selectedChat.avatarUrl
+                                    selectedChat.avatarUrl
                                 ) ? (
-                                    <img
+                                    <ChatSafeAvatar
                                         src={getImageUrl(
                                             selectedChat.targetAvatarUrl ||
-                                                selectedChat.avatarUrl
+                                            selectedChat.avatarUrl
                                         )}
                                         alt={getRoomName(selectedChat)}
                                         className="h-8 w-8 shrink-0 rounded-full border border-[#DDE5EC] object-cover"
@@ -1072,17 +1187,8 @@ export default function MessagesIndividual() {
                                 type="button"
                                 title="Tìm trong cuộc trò chuyện"
                                 onClick={() => {
-                                    setShowMessageSearch((prev) => {
-                                        const next = !prev;
-
-                                        if (next) {
-                                            setHasSearchedMessages(false);
-                                            setMessageSearchKeyword("");
-                                            setMessageSearchResults([]);
-                                        }
-
-                                        return next;
-                                    });
+                                    setShowMessageSearch(!showMessageSearch);
+                                    setMessageSearchKeyword("");
                                 }}
                                 className="rounded-lg p-2 text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D]"
                             >
@@ -1109,7 +1215,7 @@ export default function MessagesIndividual() {
                                                 )
                                             }
                                             onKeyDown={(e) => {
-                                                if (e.key === "Enter") {
+                                                if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
                                                     handleSearchMessages();
                                                 }
                                             }}
@@ -1145,7 +1251,7 @@ export default function MessagesIndividual() {
                                         Đang tìm...
                                     </p>
                                 ) : hasSearchedMessages &&
-                                  messageSearchResults.length === 0 ? (
+                                    messageSearchResults.length === 0 ? (
                                     <p className="text-[10px] text-slate-500">
                                         Không có kết quả phù hợp.
                                     </p>
@@ -1188,7 +1294,7 @@ export default function MessagesIndividual() {
 
                                                         <p className="mt-1 truncate text-[11px] text-[#587C8D]">
                                                             {msg.messageType ===
-                                                            "IMAGE"
+                                                                "IMAGE"
                                                                 ? "Hình ảnh"
                                                                 : msg.content}
                                                         </p>
@@ -1219,8 +1325,9 @@ export default function MessagesIndividual() {
                                     loadOlderMessages();
                                 }
                             }}
-                            className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3"
+                            className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overscroll-contain overflow-y-auto px-3 py-3"
                         >
+                            {messageLoadError && <div className="p-2 text-xs text-red-600">{messageLoadError} <button type="button" className="underline" onClick={() => loadMessages(selectedChat?.roomId, true)}>Thử lại</button></div>}
                             {loadingOlderMessages && (
                                 <div className="space-y-2 py-2">
                                     <div className="flex justify-start">
@@ -1274,18 +1381,15 @@ export default function MessagesIndividual() {
                                         isLastMessage &&
                                         lastReadByOtherAt &&
                                         new Date(lastReadByOtherAt) >=
-                                            new Date(msg.createdAt) &&
+                                        new Date(msg.createdAt) &&
                                         !isRevoked;
 
                                     return (
                                         <div
                                             key={msg.messageId}
                                             ref={(el) => {
-                                                if (el) {
-                                                    messageRefs.current[
-                                                        msg.messageId
-                                                    ] = el;
-                                                }
+                                                if (el) messageRefs.current[msg.messageId] = el;
+                                                else delete messageRefs.current[msg.messageId];
                                             }}
                                             className="w-full"
                                         >
@@ -1300,18 +1404,17 @@ export default function MessagesIndividual() {
                                             )}
 
                                             <div
-                                                className={`group flex max-w-[80%] gap-1.5 ${
-                                                    isMine
-                                                        ? "ml-auto justify-end"
-                                                        : ""
-                                                }`}
+                                                className={`group flex max-w-[80%] gap-1.5 ${isMine
+                                                    ? "ml-auto justify-end"
+                                                    : ""
+                                                    }`}
                                             >
                                                 {!isMine &&
                                                     (showAvatar ? (
                                                         getImageUrl(
                                                             senderAvatar
                                                         ) ? (
-                                                            <img
+                                                            <ChatSafeAvatar
                                                                 src={getImageUrl(
                                                                     senderAvatar
                                                                 )}
@@ -1440,10 +1543,10 @@ export default function MessagesIndividual() {
                                             {isMessageRevoked(replyingTo)
                                                 ? "Tin nhắn đã được thu hồi"
                                                 : replyingTo.messageType ===
-                                                  "IMAGE"
-                                                ? "Hình ảnh"
-                                                : replyingTo.content ||
-                                                  "Tin nhắn"}
+                                                    "IMAGE"
+                                                    ? "Hình ảnh"
+                                                    : replyingTo.content ||
+                                                    "Tin nhắn"}
                                         </p>
                                     </div>
 
@@ -1468,8 +1571,8 @@ export default function MessagesIndividual() {
                                         key={index}
                                         className="relative shrink-0"
                                     >
-                                        <img
-                                            src={URL.createObjectURL(file)}
+                                        <ChatFilePreview
+                                            file={file}
                                             alt="preview"
                                             className="h-12 w-12 rounded-lg border border-[#DDE5EC] object-cover"
                                         />
@@ -1495,11 +1598,10 @@ export default function MessagesIndividual() {
                         {/* THÔNG BÁO KIỂM DUYỆT */}
                         {moderationNotice && (
                             <div
-                                className={`mx-3 mb-2 rounded-lg border px-3 py-2 text-[10px] font-medium ${
-                                    moderationNotice.type === "BLOCKED"
-                                        ? "border-red-200 bg-red-50 text-red-600"
-                                        : "border-amber-200 bg-amber-50 text-amber-700"
-                                }`}
+                                className={`mx-3 mb-2 rounded-lg border px-3 py-2 text-[10px] font-medium ${moderationNotice.type === "BLOCKED"
+                                    ? "border-red-200 bg-red-50 text-red-600"
+                                    : "border-amber-200 bg-amber-50 text-amber-700"
+                                    }`}
                             >
                                 {moderationNotice.message}
                             </div>
@@ -1531,9 +1633,9 @@ export default function MessagesIndividual() {
 
                                 {showEmoji && (
                                     <div className="absolute bottom-10 left-0 z-50 shadow-xl">
-                                        <EmojiPicker
+                                        <ChatEmojiPicker
                                             onEmojiClick={handleEmojiClick}
-                                            emojiStyle={EmojiStyle.NATIVE}
+
                                             width={300}
                                             height={370}
                                             previewConfig={{
@@ -1590,7 +1692,7 @@ export default function MessagesIndividual() {
                                         }, 1500);
                                 }}
                                 onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
+                                    if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
                                         handleSendMessage();
                                     }
                                 }}
@@ -1637,11 +1739,10 @@ function MessageMenu({
 }) {
     return (
         <div
-            className={`relative transition-opacity ${
-                menuMessageId === msg.messageId
-                    ? "opacity-100"
-                    : "opacity-0 group-hover:opacity-100"
-            }`}
+            className={`relative transition-opacity ${menuMessageId === msg.messageId
+                ? "opacity-100"
+                : "opacity-0 group-hover:opacity-100"
+                }`}
         >
             <button
                 onClick={(e) => {
@@ -1759,23 +1860,21 @@ function MessageBubble({
 
     return (
         <div
-            className={`flex max-w-full flex-col ${
-                isMine ? "items-end" : "items-start"
-            }`}
+            className={`flex max-w-full flex-col ${isMine ? "items-end" : "items-start"
+                }`}
         >
             <div
                 className={
-                    `w-fit max-w-[280px] ${
-                        highlightMessageId === msg.messageId
-                            ? "ring-2 ring-amber-300"
-                            : ""
+                    `w-fit max-w-[280px] ${highlightMessageId === msg.messageId
+                        ? "ring-2 ring-amber-300"
+                        : ""
                     } ` +
                     `${getBubbleRadius()} ` +
                     (isRevoked
                         ? "border border-dashed border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-500 italic shadow-sm"
                         : isMine
-                        ? "bg-teal px-2.5 py-1.5 text-white shadow-sm"
-                        : "border border-sky/20 bg-white px-2.5 py-1.5 shadow-sm")
+                            ? "bg-teal px-2.5 py-1.5 text-white shadow-sm"
+                            : "border border-sky/20 bg-white px-2.5 py-1.5 shadow-sm")
                 }
             >
                 {msg.replyToMessageId && !isRevoked && (
@@ -1787,11 +1886,10 @@ function MessageBubble({
                                 msg.replyToMessageId
                             );
                         }}
-                        className={`mb-1.5 cursor-pointer rounded-md border-l-[3px] px-2 py-1.5 text-[10px] leading-[15px] hover:opacity-80 ${
-                            isMine
-                                ? "border-white/70 bg-white/15 text-white"
-                                : "border-teal bg-beige/40 text-navy"
-                        }`}
+                        className={`mb-1.5 cursor-pointer rounded-md border-l-[3px] px-2 py-1.5 text-[10px] leading-[15px] hover:opacity-80 ${isMine
+                            ? "border-white/70 bg-white/15 text-white"
+                            : "border-teal bg-beige/40 text-navy"
+                            }`}
                     >
                         <div className="truncate font-semibold">
                             {msg.replyToSenderName ||
@@ -1799,18 +1897,17 @@ function MessageBubble({
                         </div>
 
                         <div
-                            className={`truncate ${
-                                isMine
-                                    ? "text-white/80"
-                                    : "text-teal/80"
-                            }`}
+                            className={`truncate ${isMine
+                                ? "text-white/80"
+                                : "text-teal/80"
+                                }`}
                         >
                             {msg.replyToRevoked
                                 ? "Tin nhắn đã được thu hồi"
                                 : msg.replyToType === "IMAGE"
-                                ? "Hình ảnh"
-                                : msg.replyToContent ||
-                                  "Tin nhắn"}
+                                    ? "Hình ảnh"
+                                    : msg.replyToContent ||
+                                    "Tin nhắn"}
                         </div>
                     </div>
                 )}
@@ -1837,7 +1934,7 @@ function MessageBubble({
                             <img
                                 key={att.attachmentId}
                                 src={getImageUrl(att.fileUrl)}
-                                alt="chat"
+                                alt="chat" loading="lazy" decoding="async"
                                 className={
                                     msg.attachments?.length >= 2
                                         ? "h-[105px] w-[105px] rounded-md object-cover"
@@ -1854,11 +1951,10 @@ function MessageBubble({
 
                 {(showInlineTime || showSeen) && (
                     <div
-                        className={`mt-1 text-right text-[9px] ${
-                            isMine
-                                ? "text-sky/70"
-                                : "text-teal/50"
-                        }`}
+                        className={`mt-1 text-right text-[9px] ${isMine
+                            ? "text-sky/70"
+                            : "text-teal/50"
+                            }`}
                     >
                         {showInlineTime &&
                             formatMessageTime(msg.createdAt)}
@@ -1875,11 +1971,10 @@ function MessageBubble({
             {msg.moderationStatus === "FLAGGED" &&
                 !isRevoked && (
                     <div
-                        className={`mt-0.5 flex max-w-[280px] items-center gap-1 text-[9.5px] font-medium text-amber-600 ${
-                            isMine
-                                ? "justify-end text-right"
-                                : "justify-start text-left"
-                        }`}
+                        className={`mt-0.5 flex max-w-[280px] items-center gap-1 text-[9.5px] font-medium text-amber-600 ${isMine
+                            ? "justify-end text-right"
+                            : "justify-start text-left"
+                            }`}
                     >
                         <TriangleAlert
                             size={11}

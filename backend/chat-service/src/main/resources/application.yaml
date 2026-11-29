@@ -1,159 +1,162 @@
 # ============================================================
-# SERVER
+# SERVER / JWT
 # ============================================================
 server:
   port: ${SERVER_PORT}
 
-
-# ============================================================
-# JWT
-# ============================================================
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS}
 
-
 # ============================================================
-# CHAT FILE STORAGE
+# CHAT FILE STORAGE / PERFORMANCE
 # ============================================================
 chat:
-
-  # Thư mục vật lý lưu ảnh chat.
   upload-dir: ${CHAT_UPLOAD_DIR}
-
-  # Public URL prefix trả về frontend và lưu DB.
   upload-public-path: ${CHAT_UPLOAD_PUBLIC_PATH}
-
-  # Spring ResourceHandler pattern.
   upload-url-path: ${CHAT_UPLOAD_URL_PATH}
-
-  # Filesystem resource location.
   upload-resource-location: ${CHAT_UPLOAD_RESOURCE_LOCATION}
-
+  performance:
+    # BE02: TTL tính bằng giây; maximum-size áp dụng cho từng cache.
+    cache:
+      maximum-size: ${CHAT_CACHE_MAXIMUM_SIZE:2000}
+      user-ttl-seconds: ${CHAT_CACHE_USER_TTL_SECONDS:180}
+      provider-ttl-seconds: ${CHAT_CACHE_PROVIDER_TTL_SECONDS:180}
+      employee-ttl-seconds: ${CHAT_CACHE_EMPLOYEE_TTL_SECONDS:120}
+    # BE01: executor giới hạn; chưa bật song song khi chưa xác minh xác thực.
+    executor:
+      core-pool-size: ${CHAT_EXECUTOR_CORE_POOL_SIZE:2}
+      max-pool-size: ${CHAT_EXECUTOR_MAX_POOL_SIZE:4}
+      queue-capacity: ${CHAT_EXECUTOR_QUEUE_CAPACITY:32}
+      keep-alive-seconds: ${CHAT_EXECUTOR_KEEP_ALIVE_SECONDS:60}
+      parallel-enabled: ${CHAT_PARALLEL_ENABLED:false}
+    # BE12: giới hạn số bản ghi lấy từ DB.
+    pagination:
+      room-page-size: ${CHAT_ROOM_PAGE_SIZE:20}
+      message-page-size: ${CHAT_MESSAGE_PAGE_SIZE:15}
+      max-page-size: ${CHAT_MAX_PAGE_SIZE:50}
 
 # ============================================================
 # WEBSOCKET
 # ============================================================
 websocket:
-
-  # SockJS endpoint.
   endpoint: ${CHAT_WEBSOCKET_ENDPOINT}
-
-  # Native WebSocket endpoint.
   native-endpoint: ${CHAT_WEBSOCKET_NATIVE_ENDPOINT}
-
-  # Spring message broker prefix.
   broker-prefix: ${CHAT_WEBSOCKET_BROKER_PREFIX}
-
-  # Client gửi message vào prefix này.
   application-prefix: ${CHAT_WEBSOCKET_APPLICATION_PREFIX}
-
-  # Prefix chung cho các topic của Chat Service.
   topic-prefix: ${CHAT_WEBSOCKET_TOPIC_PREFIX}
-
-  # Allowed Origin Pattern.
   allowed-origin-pattern: ${CHAT_WEBSOCKET_ALLOWED_ORIGIN_PATTERN}
 
-# ============================================================
-# SPRING
-# ============================================================
 spring:
-
-  # ==========================================================
-  # ENV FILE
-  # ==========================================================
   config:
     import: optional:file:.env[.properties]
-
-
-  # ==========================================================
-  # APPLICATION
-  # ==========================================================
   application:
     name: ${SPRING_APPLICATION_NAME}
-
-
-  # ==========================================================
-  # MULTIPART
-  # ==========================================================
   servlet:
     multipart:
       max-file-size: ${CHAT_MAX_FILE_SIZE}
       max-request-size: ${CHAT_MAX_REQUEST_SIZE}
-
-
-  # ==========================================================
-  # STATIC RESOURCES
-  # ==========================================================
-  #
-  # Chỉ expose static resource nằm trong application.
-  #
-  # Ảnh chat KHÔNG cấu hình ở đây.
-  # Ảnh chat được expose riêng thông qua StaticResourceConfig.
-  #
   web:
     resources:
       static-locations:
         - ${SPRING_STATIC_LOCATION_CLASSPATH}
-
-
-  # ==========================================================
-  # DATABASE
-  # ==========================================================
+  # BE11 / DB14: HikariCP; các timeout bên dưới tính bằng ms.
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-
-
-  # ==========================================================
-  # JPA
-  # ==========================================================
+    hikari:
+      pool-name: ChatServiceHikariPool
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      connection-timeout: ${DB_POOL_CONNECTION_TIMEOUT:5000}
+      idle-timeout: ${DB_POOL_IDLE_TIMEOUT:300000}
+      max-lifetime: ${DB_POOL_MAX_LIFETIME:1800000}
+      validation-timeout: ${DB_POOL_VALIDATION_TIMEOUT:3000}
   jpa:
     hibernate:
-      ddl-auto: ${JPA_DDL_AUTO}
-
-    show-sql: ${JPA_SHOW_SQL}
-
-
-  # ==========================================================
-  # DEVTOOLS
-  # ==========================================================
+      # Kiểm tra schema, không tự động sửa DB.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+    show-sql: ${JPA_SHOW_SQL:false}
+    open-in-view: ${JPA_OPEN_IN_VIEW:true}
+    properties:
+      hibernate:
+        format_sql: false
+        generate_statistics: ${JPA_GENERATE_STATISTICS:false}
+  cache:
+    type: caffeine
+  # BE04 / BE05 / BE15: tái sử dụng kết nối HTTP, giới hạn thời gian chờ.
+  cloud:
+    openfeign:
+      httpclient:
+        max-connections: ${FEIGN_MAX_CONNECTIONS:40}
+        max-connections-per-route: ${FEIGN_MAX_CONNECTIONS_PER_ROUTE:10}
+        connection-timeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+        time-to-live: ${FEIGN_CONNECTION_TTL:300}
+        time-to-live-unit: seconds
+        hc5:
+          enabled: true
+          connection-request-timeout: ${FEIGN_POOL_REQUEST_TIMEOUT:3}
+          connection-request-timeout-unit: seconds
+          socket-timeout: ${FEIGN_SOCKET_TIMEOUT:30}
+          socket-timeout-unit: seconds
+      client:
+        config:
+          default:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_READ_TIMEOUT:5000}
+            loggerLevel: none
+          AUTH-SERVICE:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_AUTH_READ_TIMEOUT:5000}
+          PROVIDER-SERVICE:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_PROVIDER_READ_TIMEOUT:5000}
+          BOOKING-SERVICE:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_BOOKING_READ_TIMEOUT:5000}
+          MODERATION-SERVICE:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_MODERATION_READ_TIMEOUT:30000}
   devtools:
     restart:
-      enabled: ${DEVTOOLS_RESTART_ENABLED}
+      enabled: ${DEVTOOLS_RESTART_ENABLED:false}
 
 # ============================================================
 # EUREKA
 # ============================================================
 eureka:
-
   client:
-
     service-url:
       defaultZone: ${EUREKA_URL}
-
     register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
-
     fetch-registry: ${EUREKA_FETCH_REGISTRY}
-
-
   instance:
-
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+    instance-id: ${spring.application.name}:${HOSTNAME:${random.uuid}}:${server.port}
 
-    instance-id: ${spring.application.name}:${server.port}
+# BE16: chỉ mở cổng quản trị nội bộ mặc định.
+management:
+  server:
+    port: ${MANAGEMENT_PORT:9090}
+    address: ${MANAGEMENT_ADDRESS:127.0.0.1}
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ${spring.application.name}
 
-
-# ============================================================
-# LOGGING
-# ============================================================
 logging:
-
   level:
-
-    org.springframework.web.socket: ${LOG_WEBSOCKET_LEVEL}
-
-    org.springframework.messaging: ${LOG_MESSAGING_LEVEL}
-
-    org.springframework.messaging.simp.stomp: ${LOG_STOMP_LEVEL}
+    root: ${LOG_ROOT_LEVEL:INFO}
+    org.springframework.web.socket: ${LOG_WEBSOCKET_LEVEL:INFO}
+    org.springframework.messaging: ${LOG_MESSAGING_LEVEL:INFO}
+    org.springframework.messaging.simp.stomp: ${LOG_STOMP_LEVEL:WARN}
+    org.hibernate.SQL: ${LOG_HIBERNATE_SQL_LEVEL:WARN}
+    org.hibernate.orm.jdbc.bind: ${LOG_HIBERNATE_BIND_LEVEL:WARN}
+    com.zaxxer.hikari: ${LOG_HIKARI_LEVEL:INFO}

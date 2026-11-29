@@ -1,11 +1,8 @@
 package com.chat_service.config;
 
-import java.util.List;
-
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.event.EventListener;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.config.ChannelRegistration;
@@ -16,7 +13,6 @@ import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
-import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
 import com.chat_service.service.PresenceService;
 
@@ -27,6 +23,14 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
+    /*
+     * ========================================================
+     * SERVICE DEPENDENCY
+     * ========================================================
+     *
+     * Sử dụng ObjectProvider để lấy PresenceService khi cần,
+     * tránh khởi tạo dependency sớm và phụ thuộc vòng tròn.
+     */
     private final ObjectProvider<PresenceService> presenceServiceProvider;
 
     /*
@@ -35,9 +39,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * ========================================================
      */
 
+    // Endpoint dành cho Web Frontend sử dụng SockJS.
     @Value("${websocket.endpoint}")
     private String websocketEndpoint;
 
+    // Endpoint dành cho Native WebSocket và Mobile.
     @Value("${websocket.native-endpoint}")
     private String nativeWebsocketEndpoint;
 
@@ -47,9 +53,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * ========================================================
      */
 
+    // Prefix dành cho các topic mà client đăng ký nhận sự kiện.
     @Value("${websocket.broker-prefix}")
     private String brokerPrefix;
 
+    // Prefix dành cho các message client gửi đến Controller.
     @Value("${websocket.application-prefix}")
     private String applicationPrefix;
 
@@ -59,6 +67,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * ========================================================
      */
 
+    // Danh sách origin được phép kết nối WebSocket.
     @Value("${websocket.allowed-origin-pattern}")
     private String allowedOriginPattern;
 
@@ -66,22 +75,23 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * ========================================================
      * STOMP ENDPOINTS
      * ========================================================
+     *
+     * Đăng ký hai loại kết nối:
+     *
+     * - SockJS: dành cho Web Frontend.
+     * - Native WebSocket: dành cho Mobile hoặc client native.
+     *
+     * Giữ nguyên endpoint và cấu hình CORS hiện tại.
      */
     @Override
     public void registerStompEndpoints(
             StompEndpointRegistry registry) {
 
-        /*
-         * Web frontend - SockJS.
-         */
         registry
                 .addEndpoint(websocketEndpoint)
                 .setAllowedOriginPatterns(allowedOriginPattern)
                 .withSockJS();
 
-        /*
-         * Mobile / Native WebSocket.
-         */
         registry
                 .addEndpoint(nativeWebsocketEndpoint)
                 .setAllowedOriginPatterns(allowedOriginPattern);
@@ -91,13 +101,17 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * ========================================================
      * MESSAGE BROKER
      * ========================================================
+     *
+     * Cấu hình Simple Broker có sẵn của Spring.
+     *
+     * Không thay đổi kiến trúc, không bổ sung message broker
+     * bên ngoài như Redis hoặc RabbitMQ.
      */
     @Override
     public void configureMessageBroker(
             MessageBrokerRegistry registry) {
 
-        registry.enableSimpleBroker(
-                brokerPrefix);
+        registry.enableSimpleBroker(brokerPrefix);
 
         registry.setApplicationDestinationPrefixes(
                 applicationPrefix);
@@ -107,6 +121,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * ========================================================
      * CLIENT INBOUND CHANNEL
      * ========================================================
+     *
+     * Theo dõi message gửi từ client đến WebSocket Server.
+     *
+     * Chỉ xử lý presence khi nhận STOMP CONNECT.
+     * Các loại message khác được chuyển tiếp bình thường.
+     *
+     * Không thực hiện truy vấn database hoặc gọi Feign
+     * bên trong interceptor này.
      */
     @Override
     public void configureClientInboundChannel(
@@ -123,33 +145,36 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                         StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
 
                         /*
-                         * ====================================================
-                         * CONNECT
-                         * ====================================================
+                         * Bỏ qua sớm các message không phải CONNECT,
+                         * tránh xử lý presence không cần thiết.
                          */
-                        if (StompCommand.CONNECT.equals(
+                        if (!StompCommand.CONNECT.equals(
                                 accessor.getCommand())) {
 
-                            List<String> userIdHeaders = accessor.getNativeHeader(
-                                    "userId");
+                            return message;
+                        }
 
-                            if (userIdHeaders != null
-                                    && !userIdHeaders.isEmpty()) {
+                        /*
+                         * Lấy trực tiếp giá trị đầu tiên của header
+                         * userId, không cần khai báo List trung gian.
+                         *
+                         * Giữ nguyên cơ chế nhận userId hiện tại.
+                         */
+                        String userIdHeader = accessor.getFirstNativeHeader("userId");
 
-                                Long userId = Long.valueOf(
-                                        userIdHeaders.get(0));
+                        if (userIdHeader == null) {
+                            return message;
+                        }
 
-                                String sessionId = accessor.getSessionId();
+                        Long userId = Long.valueOf(userIdHeader);
 
-                                if (sessionId != null) {
+                        String sessionId = accessor.getSessionId();
 
-                                    presenceServiceProvider
-                                            .getObject()
-                                            .connect(
-                                                    sessionId,
-                                                    userId);
-                                }
-                            }
+                        if (sessionId != null) {
+
+                            presenceServiceProvider
+                                    .getObject()
+                                    .connect(sessionId, userId);
                         }
 
                         return message;
@@ -162,27 +187,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * SESSION DISCONNECT
      * ========================================================
      *
-     * Dùng SessionDisconnectEvent thay vì chỉ dựa vào
-     * STOMP DISCONNECT.
+     * Đã chuyển trách nhiệm xử lý ngắt kết nối sang:
      *
-     * Như vậy kể cả browser đóng tab hoặc mất kết nối,
-     * presence vẫn được cập nhật OFFLINE.
+     * websocket/WebSocketPresenceEventListener.java
+     *
+     * Không đăng ký thêm SessionDisconnectEvent tại đây
+     * để tránh gọi PresenceService.disconnect() trùng lặp.
      */
-    @EventListener
-    public void handleSessionDisconnect(
-            SessionDisconnectEvent event) {
-
-        StompHeaderAccessor accessor = StompHeaderAccessor.wrap(
-                event.getMessage());
-
-        String sessionId = accessor.getSessionId();
-
-        if (sessionId != null) {
-
-            presenceServiceProvider
-                    .getObject()
-                    .disconnect(
-                            sessionId);
-        }
-    }
 }
