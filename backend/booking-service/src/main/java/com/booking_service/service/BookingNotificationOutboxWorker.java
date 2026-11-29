@@ -636,7 +636,9 @@ public class BookingNotificationOutboxWorker {
         return "BOOKING_REMINDER_12H".equals(eventType)
                 || "BOOKING_REMINDER_4H".equals(eventType)
                 || "BOOKING_REMINDER_SOON".equals(eventType)
-
+                || "PROVIDER_BOOKING_REMINDER_SOON".equals(eventType)
+                || "PROVIDER_STAFF_REMINDER_SOON".equals(eventType)
+                
                 // Tương thích các bản ghi cũ chưa xử lý.
                 || "BOOKING_REMINDER_TOMORROW".equals(eventType);
         }

@@ -1,6 +1,7 @@
 
 import {
     AlertTriangle,
+    Banknote,
     BarChart3,
     CalendarOff,
     ClipboardList,
@@ -45,10 +46,15 @@ const menus = [
         path: "/staff/reviews",
         icon: Star,
     },
+    // {
+    //     title: "Gói dịch vụ",
+    //     path: "/staff/packages",
+    //     icon: Package,
+    // },
     {
-        title: "Gói dịch vụ",
-        path: "/staff/packages",
-        icon: Package,
+        title: "Lương của tôi",
+        path: "/staff/payroll",
+        icon: Banknote,
     },
 ];
 

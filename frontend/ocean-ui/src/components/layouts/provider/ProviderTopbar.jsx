@@ -14,6 +14,7 @@ import { getMyChatRooms } from "../../../api/ChatApi";
 import { getProviderProfile } from "../../../api/ProviderApi";
 import { useAuth } from "../../../context/AuthContext";
 import { createChatClient } from "../../../websocket/chatSocket";
+import NotificationBell from "../../notification/NotificationBell";
 
 export default function ProviderTopbar() {
     const navigate = useNavigate();
@@ -332,17 +333,16 @@ export default function ProviderTopbar() {
                 </button>
 
                 {/* NOTIFICATION */}
-                <button
-                    type="button"
-                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
-                >
-                    <Bell
-                        size={20}
-                        className="text-[#2F4156]"
-                    />
-
-                    <span className="absolute top-[8px] right-[8px] w-[8px] h-[8px] rounded-full bg-red-500" />
-                </button>
+                <NotificationBell
+                    ordersPath={
+                        user?.role === "SERVICE_PROVIDER_INDIVIDUAL"
+                            ? "/provider/order-individual"
+                            : "/provider/order-organization"
+                    }
+                    leavePath="/provider/leave-requests"
+                    complaintPath="/provider/complaints"
+                    walletPath="/provider/wallet"
+                />
 
                 {/* ACCOUNT */}
                 <div

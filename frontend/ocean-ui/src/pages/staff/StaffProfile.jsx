@@ -422,21 +422,21 @@ export default function StaffProfile() {
         );
 
     return (
-        <div className="w-full max-w-none px-6 py-3 text-navy">
-            <div className="mb-3 border-b border-sky/30 pb-2">
-                <h1 className="text-sm font-extrabold uppercase tracking-tight">
+        <div className="mx-auto min-h-screen max-w-7xl px-2 pb-4 pt-0 text-navy">
+            <div className="mb-3">
+                <h1 className="text-[18px] font-bold">
                     Hồ sơ nhân viên
                 </h1>
 
-                <p className="mt-0.5 text-[11px] text-teal">
+                <p className="mt-0.5 text-[10px] text-[#6A8492]">
                     Xem và cập nhật thông tin cá nhân, ảnh đại diện,
                     ảnh bìa và mật khẩu.
                 </p>
             </div>
 
             <div className="grid w-full gap-3 xl:grid-cols-[minmax(0,1fr)_260px]">
-                <section className="overflow-hidden rounded-xl border border-sky/40 bg-white p-3 shadow-sm">
-                    <div className="relative mb-12">
+                <section className="overflow-hidden rounded-[14px] border border-[#D9E6F2] bg-white p-3 shadow-sm">
+                    <div className="relative mb-16">
                         <div className="relative h-32 overflow-hidden rounded-xl border border-sky/30 bg-sky/10 sm:h-36">
                             <img
                                 src={coverSrc}
@@ -472,7 +472,7 @@ export default function StaffProfile() {
                             )}
                         </div>
 
-                        <div className="absolute -bottom-10 left-5 flex items-end gap-3">
+                        <div className="absolute -bottom-14 left-5 flex items-end gap-3">
                             <div className="relative">
                                 <div className="h-20 w-20 overflow-hidden rounded-full border-4 border-white bg-white shadow-md">
                                     <img
@@ -534,7 +534,7 @@ export default function StaffProfile() {
                                 onClick={
                                     handleOpenPasswordModal
                                 }
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-sky/40 bg-white px-3 text-xs font-bold text-navy hover:bg-beige/30"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D9E6F2] bg-white px-3 text-[10px] font-semibold text-navy hover:bg-beige/30"
                             >
                                 <KeyRound
                                     size={13}
@@ -547,7 +547,7 @@ export default function StaffProfile() {
                                 onClick={
                                     handleOpenEdit
                                 }
-                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-bold text-white hover:bg-[#44598A]"
+                                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-[10px] font-semibold text-white hover:bg-[#44598A]"
                             >
                                 <Pencil
                                     size={13}
@@ -575,7 +575,7 @@ export default function StaffProfile() {
                                     disabled={
                                         loading
                                     }
-                                    className="h-8 rounded-lg border border-sky/40 bg-white px-3 text-xs font-bold text-navy hover:bg-beige/30 disabled:opacity-60"
+                                    className="h-8 rounded-lg border border-[#D9E6F2] bg-white px-3 text-[10px] font-semibold text-navy hover:bg-beige/30 disabled:opacity-60"
                                 >
                                     Hủy
                                 </button>
@@ -587,7 +587,7 @@ export default function StaffProfile() {
                                     disabled={
                                         loading
                                     }
-                                    className="h-8 rounded-lg bg-teal px-3 text-xs font-bold text-white hover:bg-[#4B6E7F] disabled:opacity-60"
+                                    className="h-8 rounded-lg bg-teal px-3 text-[10px] font-semibold text-white hover:bg-[#4B6E7F] disabled:opacity-60"
                                 >
                                     {loading
                                         ? "Đang lưu..."
@@ -604,7 +604,7 @@ export default function StaffProfile() {
                     )}
                 </section>
 
-                <aside className="rounded-xl border border-sky/40 bg-white p-3 shadow-sm">
+                <aside className="rounded-[14px] border border-[#D9E6F2] bg-white p-3 shadow-sm">
                     <h3 className="mb-3 text-xs font-extrabold uppercase text-navy">
                         Thống kê hoạt động
                     </h3>
@@ -731,7 +731,7 @@ function ProfileInfo({
     data,
 }) {
     return (
-        <div className="rounded-xl border border-sky/40 bg-white p-3">
+        <div className="rounded-[14px] border border-[#D9E6F2] bg-white p-3">
             <div className="grid gap-4 md:grid-cols-2">
                 <section>
                     <h3 className="mb-2 text-xs font-extrabold uppercase text-navy">
@@ -851,7 +851,7 @@ function EditForm({
     onChange,
 }) {
     return (
-        <div className="rounded-xl border border-sky/40 bg-white p-3">
+        <div className="rounded-[14px] border border-[#D9E6F2] bg-white p-3">
             <h3 className="mb-3 text-xs font-extrabold uppercase text-navy">
                 Chỉnh sửa thông tin cá nhân
             </h3>
@@ -954,7 +954,7 @@ function PasswordModal({
 }) {
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-4">
-            <div className="w-full max-w-sm overflow-hidden rounded-xl border border-sky/40 bg-white shadow-xl">
+            <div className="w-full max-w-sm overflow-hidden rounded-[14px] border border-[#D9E6F2] bg-white shadow-xl">
                 <div className="flex items-center justify-between border-b border-sky/30 bg-[#EEF5FB] px-4 py-3">
                     <div>
                         <h3 className="text-sm font-extrabold text-navy">
@@ -1029,7 +1029,7 @@ function PasswordModal({
                             disabled={
                                 loading
                             }
-                            className="h-8 rounded-lg border border-sky/40 bg-white px-3 text-xs font-bold text-navy hover:bg-beige/30 disabled:opacity-60"
+                            className="h-8 rounded-lg border border-[#D9E6F2] bg-white px-3 text-[10px] font-semibold text-navy hover:bg-beige/30 disabled:opacity-60"
                         >
                             Hủy
                         </button>
@@ -1041,7 +1041,7 @@ function PasswordModal({
                             disabled={
                                 loading
                             }
-                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-xs font-bold text-white hover:bg-[#44598A] disabled:opacity-60"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-navy px-3 text-[10px] font-semibold text-white hover:bg-[#44598A] disabled:opacity-60"
                         >
                             <LockKeyhole
                                 size={

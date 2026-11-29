@@ -23,6 +23,7 @@ import {
     confirmBooking,
     getProviderBookings,
     markArriving,
+    providerCancelBooking,
     rejectBooking,
     requestCompleteBooking,
     resolveArrivalNoShow,
@@ -634,6 +635,30 @@ export default function OrderConfirmation() {
         } catch (error) {
             console.error("REJECT BOOKING ERROR", error);
             alert(error.response?.data?.message || "Từ chối đơn thất bại");
+        }
+    };
+
+    const handleProviderCancel = async (bookingId) => {
+        const reason = window.prompt(
+            "Nhập lý do hủy lịch hẹn (khách sẽ nhận được thông báo):"
+        );
+
+        if (reason === null) {
+            return;
+        }
+
+        if (!reason.trim()) {
+            alert("Vui lòng nhập lý do hủy.");
+            return;
+        }
+
+        try {
+            await providerCancelBooking(bookingId, reason.trim());
+            updateStatus(bookingId, "CANCELLED");
+            setActiveTab("CANCELLED");
+        } catch (error) {
+            console.error("PROVIDER CANCEL ERROR", error);
+            alert(error.response?.data?.message || "Hủy lịch hẹn thất bại");
         }
     };
 
@@ -1350,6 +1375,12 @@ export default function OrderConfirmation() {
                                     )
                                 }
 
+                                onProviderCancel={() =>
+                                    handleProviderCancel(
+                                        selectedOrder.booking_id
+                                    )
+                                }
+
                                 onStart={() =>
                                     handleStart(
                                         selectedOrder.booking_id
@@ -1466,6 +1497,7 @@ function OrderDetailPane({
     order,
     onConfirm,
     onReject,
+    onProviderCancel,
     onStart,
     onComplete,
     onOpenRoute,
@@ -1897,6 +1929,17 @@ function OrderDetailPane({
                         {order.bookingType === "SCHEDULED"
                             ? "Bắt đầu di chuyển"
                             : "Định vị đường đi"}
+                    </button>
+                )}
+
+                {order.status === "CONFIRMED" && order.bookingType === "SCHEDULED" && (
+                    <button
+                        type="button"
+                        onClick={onProviderCancel}
+                        className="w-full h-8 mt-2 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white"
+                    >
+                        <X size={12} />
+                        Hủy lịch hẹn
                     </button>
                 )}
 

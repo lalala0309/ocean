@@ -104,7 +104,57 @@ public class ComplaintService {
             java.util.Map.of()
         );
 
+        notifyProviderAndStaffNewComplaint(savedComplaint);
+
         return toResponse(savedComplaint);
+    }
+
+    /** Báo provider và nhân viên thực hiện đơn khi có khiếu nại mới. */
+    private void notifyProviderAndStaffNewComplaint(Complaint complaint) {
+
+        Long providerUserId = null;
+
+        try {
+            ProviderProfileResponse provider =
+                    providerClient.getProviderProfileById(
+                            complaint.getProviderId());
+
+            providerUserId = provider == null ? null : provider.getUserId();
+
+        } catch (Exception exception) {
+            System.err.println(
+                    "Không lấy được userId provider để báo khiếu nại: "
+                            + exception.getMessage());
+        }
+
+        java.util.Map<String, Object> extra = java.util.Map.of(
+                "complaintType",
+                complaint.getComplaintType() != null
+                        ? complaint.getComplaintType().name()
+                        : ""
+        );
+
+        if (providerUserId != null) {
+            complaintNotificationOutboxService.enqueueForRecipient(
+                    complaint,
+                    providerUserId,
+                    "PROVIDER_COMPLAINT_NEW",
+                    "complaint-" + complaint.getComplaintId() + "-provider-new",
+                    extra
+            );
+        }
+
+        Long staffUserId = complaint.getStaffUserId();
+
+        if (staffUserId != null && !staffUserId.equals(providerUserId)) {
+            complaintNotificationOutboxService.enqueueForRecipient(
+                    complaint,
+                    staffUserId,
+                    "PROVIDER_STAFF_COMPLAINT_NEW",
+                    "complaint-" + complaint.getComplaintId() + "-staff-new",
+                    extra
+            );
+        }
     }
 
     @Transactional

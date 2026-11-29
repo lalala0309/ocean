@@ -39,4 +39,11 @@ public interface PaymentServiceClient {
             @RequestParam("reason") String reason,
             @RequestHeader("X-Internal-Service-Key") String internalKey
     );
+    
+    // Trả tiền cho provider khi đơn hoàn thành.
+    @PostMapping("/internal/provider-payouts/booking/{bookingId}")
+    void createProviderPayoutForBooking(
+            @PathVariable("bookingId") Long bookingId,
+            @RequestHeader("X-Internal-Service-Key") String internalKey
+    );
 }

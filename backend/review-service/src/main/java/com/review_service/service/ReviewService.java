@@ -22,6 +22,7 @@ import com.review_service.client.ModerationClient;
 import com.review_service.client.ProviderClient;
 import com.review_service.client.ServiceClient;
 import com.review_service.dto.booking.BookingInfoResponseDTO;
+import com.review_service.dto.booking.ReviewCreatedNotificationRequestDTO;
 import com.review_service.dto.booking.BookingReviewInfoResponseDTO;
 import com.review_service.dto.client.ProviderReviewCreatedRequest;
 import com.review_service.dto.client.ReviewCreatedStatisticsRequest;
@@ -63,6 +64,9 @@ public class ReviewService {
 
     @Value("${app.upload.review-dir:uploads/reviews}")
     private String reviewUploadDir;
+
+    @Value("${internal.service-key:}")
+    private String internalServiceKey;
 
     @Transactional
     public ReviewResponseDTO createReview(
@@ -161,6 +165,21 @@ public class ReviewService {
                 && review.getModerationStatus() == ModerationStatus.SAFE) {
 
             syncReviewStatistics(review, booking.getEmployeeId());
+
+            // Báo provider và nhân viên có đánh giá mới (lỗi chỉ ghi log)
+            try {
+                bookingClient.notifyReviewCreated(
+                        review.getBookingId(),
+                        internalServiceKey,
+                        ReviewCreatedNotificationRequestDTO.builder()
+                                .reviewId(review.getReviewId())
+                                .rating(review.getRating())
+                                .build());
+            } catch (Exception e) {
+                System.err.println(
+                        "Gửi thông báo đánh giá mới thất bại: "
+                                + e.getMessage());
+            }
         }
 
         return toResponse(review, imageUrls);

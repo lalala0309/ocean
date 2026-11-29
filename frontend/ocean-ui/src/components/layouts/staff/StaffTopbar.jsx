@@ -1,10 +1,11 @@
-import { Bell, ChevronDown, MessageCircle, UserRound } from "lucide-react";
+import { ChevronDown, MessageCircle, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { getMyChatRooms } from "../../../api/ChatApi";
 import { API_BASE_URL } from "../../../api/apiClient";
 import { createChatClient } from "../../../websocket/chatSocket";
+import NotificationBell from "../../notification/NotificationBell";
 
 const getImageUrl = (url) => {
     if (!url) return "";
@@ -323,18 +324,8 @@ export default function StaffTopbar() {
                     )}
                 </button>
 
-                <button
-                    type="button"
-                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
-                >
-                    <Bell
-                        size={20}
-                        className="text-[#2F4156]"
-                    />
-
-                    <span className="absolute top-[8px] right-[8px] w-[8px] h-[8px] rounded-full bg-red-500" />
-                </button>
-
+                <NotificationBell ordersPath="/staff/orders" leavePath="/staff/leave-requests" complaintPath="/staff/complaints" reviewPath="/staff/reviews" payrollPath="/staff/payroll" />              
+               
                 <button
                     type="button"
                     onClick={() =>

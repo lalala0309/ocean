@@ -27,6 +27,7 @@ import {
     checkEmployeeScheduleConflict,
     confirmBooking,
     getProviderBookings,
+    providerCancelBooking,
     rejectBooking,
 } from "../../api/BookingApi";
 import { API_BASE_URL } from "../../api/apiClient";
@@ -684,6 +685,49 @@ export default function OrderConfirmation() {
         }
     };
 
+    const handleProviderCancel = async () => {
+        if (!selectedOrder?.booking_id) {
+            return;
+        }
+
+        const reason = window.prompt(
+            "Nhập lý do hủy lịch hẹn (khách sẽ nhận được thông báo):"
+        );
+
+        if (reason === null) {
+            return;
+        }
+
+        if (!reason.trim()) {
+            alert("Vui lòng nhập lý do hủy.");
+            return;
+        }
+
+        try {
+            await providerCancelBooking(
+                selectedOrder.booking_id,
+                reason.trim()
+            );
+
+            setActiveTab("REJECTED_GROUP");
+
+            await loadBookings();
+
+            alert("Đã hủy lịch hẹn");
+
+        } catch (error) {
+            console.error(
+                "PROVIDER CANCEL ERROR",
+                error
+            );
+
+            alert(
+                error.response?.data?.message
+                || "Không thể hủy lịch hẹn"
+            );
+        }
+    };
+
     const getInitials = (name) =>
         name
             ? name
@@ -842,6 +886,7 @@ export default function OrderConfirmation() {
                             order={selectedOrder}
                             onConfirmClick={handleOpenAssign}
                             onReject={handleReject}
+                            onProviderCancel={handleProviderCancel}
                             getInitials={getInitials}
                             onTrackLocation={() =>
                                 navigate(
@@ -898,7 +943,7 @@ export default function OrderConfirmation() {
         </div>
     );
 }
-function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrackLocation }) {
+function OrderDetailPane({ order, onConfirmClick, onReject, onProviderCancel, getInitials, onTrackLocation }) {
     const [previewImage, setPreviewImage] = useState(null);
     const isRejected = REJECTED_STATUSES.includes(order.status);
 
@@ -1225,6 +1270,15 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrack
                         >
                             <UserCheck size={12} />
                             Phân công nhân viên
+                        </button>
+                    )}
+
+                    {order.status === "CONFIRMED" && order.booking_type === "SCHEDULED" && (
+                        <button
+                            onClick={onProviderCancel}
+                            className="h-8 w-full mt-2 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-[10px] bg-white"
+                        >
+                            <X size={12} /> Hủy lịch hẹn
                         </button>
                     )}
 

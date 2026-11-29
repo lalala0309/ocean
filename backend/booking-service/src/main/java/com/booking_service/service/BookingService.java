@@ -138,9 +138,13 @@ public class BookingService {
 
     @Value("${internal.service-key}")
     private String internalServiceKey;
-
+   
     /** Service ghi yêu cầu hoàn tiền vào outbox. */
     private final BookingRefundOutboxService bookingRefundOutboxService;
+
+    /** Service ghi yêu cầu trả tiền cho provider vào outbox. */
+    private final BookingPayoutOutboxService bookingPayoutOutboxService;
+
     /*
      * =========================================================
      * NOTIFICATION OUTBOX
@@ -1798,6 +1802,107 @@ public class BookingService {
         return savedBooking;
     }
 
+     /**
+     * Provider hủy đơn đặt lịch trước đã xác nhận, khi chưa bắt đầu di chuyển.
+     * CONFIRMED -> CANCELLED
+     */
+    @Transactional
+    public Booking providerCancelBooking(
+            Long bookingId,
+            Long currentUserId,
+            String rawReason) {
+
+        if (bookingId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Thiếu mã đơn dịch vụ.");
+        }
+
+        if (currentUserId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Bạn cần đăng nhập để hủy đơn.");
+        }
+
+        String reason = rawReason == null ? "" : rawReason.trim();
+
+        if (reason.isBlank() || reason.length() > 500) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Vui lòng nhập lý do hủy (tối đa 500 ký tự).");
+        }
+
+        Booking booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy đơn dịch vụ: " + bookingId));
+
+        // Chỉ chủ provider của đơn mới được hủy.
+        ProviderProfileResponseDTO provider =
+                providerClient.getProvider(booking.getProviderId());
+
+        if (provider == null
+                || !currentUserId.equals(provider.getUserId())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Bạn không có quyền hủy đơn dịch vụ này.");
+        }
+
+        // Chỉ đơn đặt lịch trước đã xác nhận, chưa đi.
+        if (booking.getBookingType() != BookingType.SCHEDULED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Chỉ có thể hủy đơn đặt lịch trước.");
+        }
+
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Chỉ hủy được khi đơn đã xác nhận và chưa bắt đầu di chuyển.");
+        }
+
+        if (bookingCancellationRepository
+                .existsByBooking_BookingId(bookingId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đơn dịch vụ đã có thông tin hủy trước đó.");
+        }
+
+        BookingStatus oldStatus = booking.getStatus();
+
+        booking.setStatus(BookingStatus.CANCELLED);
+
+        Booking savedBooking = bookingNotificationTransactionService
+                .saveTerminalWithEvent(
+                        booking,
+                        "BOOKING_CANCELLED",
+                        Map.of(
+                                "cancelledBy", "PROVIDER",
+                                "reason", reason));
+
+        bookingCancellationRepository.save(
+                BookingCancellation.builder()
+                        .booking(savedBooking)
+                        .cancelledBy("PROVIDER:" + savedBooking.getProviderId())
+                        .reason("Nhà cung cấp hủy lịch hẹn: " + reason)
+                        .cancelledAt(LocalDateTime.now())
+                        .build());
+
+        saveBookingStatusHistory(
+                savedBooking,
+                oldStatus,
+                BookingStatus.CANCELLED,
+                "PROVIDER:" + savedBooking.getProviderId(),
+                "Nhà cung cấp hủy lịch hẹn: " + reason);
+
+        // Hoàn tiền nếu là đơn SePay đã thanh toán.
+        bookingRefundOutboxService.enqueue(
+                savedBooking,
+                "PROVIDER_CANCELLED");
+
+        return savedBooking;
+    }
+
     /** Khóa lịch của một Provider trong transaction để tránh xử lý đồng thời. */
     private void lockProviderSchedule(
             Long providerId) {
@@ -1965,6 +2070,10 @@ public class BookingService {
 
         bookingAssignmentRepository.save(assignment);
 
+        bookingNotificationOutboxService.enqueueStaffAssigned(
+                booking,
+                request.getStaffUserId());
+                
         // SCHEDULED: chỉ phân công, không bắt đầu di chuyển.
         if (isScheduled) {
             booking.setStatus(BookingStatus.CONFIRMED);
@@ -3334,6 +3443,8 @@ public class BookingService {
             syncBookingCompletedStatistics(booking);
 
             syncProviderBookingCompletedStatistics(booking);
+            
+            bookingPayoutOutboxService.enqueue(booking);
 
             return booking;
         }
@@ -3366,6 +3477,9 @@ public class BookingService {
 
         // Giữ nguyên thống kê Provider.
         syncProviderBookingCompletedStatistics(savedBooking);
+
+        // Ghi yêu cầu trả tiền cho provider (outbox, mặc định tắt).
+        bookingPayoutOutboxService.enqueue(savedBooking);
 
         return savedBooking;
     }
@@ -3647,6 +3761,9 @@ public class BookingService {
 
                             .employeeId(
                                     employeeId)
+
+                            .commissionBase(
+                                    booking.getFinalPrice())
 
                             .build());
 

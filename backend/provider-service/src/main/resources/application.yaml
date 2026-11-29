@@ -51,6 +51,9 @@ eureka:
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
 
+notification:
+  internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
+  
 app:
   upload:
     provider-avatar-dir: ${PROVIDER_AVATAR_DIR:uploads/providers/avatars}

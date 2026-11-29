@@ -9,6 +9,7 @@ import { logout } from "../../Logout";
 
 import {
     AlertTriangle,
+    Banknote,
     BriefcaseBusiness,
     CalendarCheck,
     CalendarClock,
@@ -22,6 +23,7 @@ import {
     MessagesSquare,
     Package,
     Users,
+    Wallet,
     WalletCards,
 } from "lucide-react";
 
@@ -176,13 +178,14 @@ export default function ProviderSidebar() {
                             "/provider/staffs",
                             "/provider/leave-requests",
                             "/provider/employee-tracking",
+                            "/provider/payroll",
                         ])}
                         onToggle={() => toggleGroup("staff")}
                     >
                         <SidebarItem
                             to="/provider/staffs"
                             icon={Users}
-                            title="Danh sách nhân viên"
+                            title="Danh sách"
                         />
 
                         <SidebarItem
@@ -196,6 +199,12 @@ export default function ProviderSidebar() {
                             icon={MapPinned}
                             title="Theo dõi nhân viên"
                         />
+
+                        <SidebarItem
+                            to="/provider/payroll"
+                            icon={Banknote}
+                            title="Bảng lương"
+                        />
                     </SidebarGroup>
                 )}
                 
@@ -206,6 +215,7 @@ export default function ProviderSidebar() {
                     open={openGroups.finance}
                     active={isPathActive([
                         "/provider/revenue",
+                        "/provider/earnings",
                         ...(isOrganization
                             ? ["/provider/employee-statistics"]
                             : []),
@@ -216,6 +226,18 @@ export default function ProviderSidebar() {
                         to="/provider/revenue"
                         icon={WalletCards}
                         title="Doanh thu"
+                    />
+
+                    <SidebarItem
+                        to="/provider/earnings"
+                        icon={Banknote}
+                        title="Thu nhập"
+                    />
+
+                    <SidebarItem
+                        to="/provider/wallet"
+                        icon={Wallet}
+                        title="Ví OceanPay"
                     />
 
                     {isOrganization && (

@@ -46,9 +46,11 @@ import ProviderApproval from "../pages/admin/business/registrations/ProviderAppr
 import ServiceCategoryManagement from "../pages/admin/business/service-categories/ServiceCategoryManagement";
 import ServiceDetailPage from "../pages/admin/business/services/ServiceDetailPage";
 import ServiceManagement from "../pages/admin/business/services/ServiceManagement";
+import AdminBookingsPage from "../pages/admin/business/bookings/AdminBookingsPage";
 import DashboardManagement from "../pages/admin/dashboard/DashboardManagement";
 import ModerationTest from "../pages/admin/ModerationTest";
 import PaymentRefundManagement from "../pages/admin/PaymentRefundManagement";
+import PlatformFeeManagement from "../pages/admin/PlatformFeeManagement";
 import ComplaintManagement from "../pages/admin/support/complaints/ComplaintManagement";
 
 // =========================
@@ -80,6 +82,9 @@ import ProviderLeaveRequests from "../pages/provider/ProviderLeaveRequests";
 import RevenueStatistics from "../pages/provider/RevenueStatistics";
 import EmployeeStatistics from "../pages/provider/EmployeeStatistics";
 import ServicePackages from "../pages/provider/ServicePackages";
+import ProviderEarnings from "../pages/provider/ProviderEarnings";
+import ProviderWallet from "../pages/provider/ProviderWallet";
+import ProviderPayroll from "../pages/provider/ProviderPayroll";
 
 // =========================
 // STAFF
@@ -92,6 +97,7 @@ import StaffOrders from "../pages/staff/StaffOrders";
 import StaffPackages from "../pages/staff/StaffPackages";
 import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
+import StaffPayroll from "../pages/staff/StaffPayroll";
 
 // =========================
 // TEST
@@ -288,6 +294,16 @@ const AppRouter = () => {
                         path="business/services"
                         element={<ServiceManagement />}
                     />
+
+                    {/* =========================
+                        BOOKING
+                    ========================= */}
+
+                    <Route
+                        path="bookings"
+                        element={<AdminBookingsPage />}
+                    />
+                    
                     {/* =========================
                         ĐĂNG KÝ KINH DOANH
                     ========================= */}
@@ -321,6 +337,11 @@ const AppRouter = () => {
                     <Route
                         path="refunds"
                         element={<PaymentRefundManagement />}
+                    />
+                    
+                    <Route
+                        path="platform-fee"
+                        element={<PlatformFeeManagement />}
                     />
 
                     {/* =========================
@@ -372,6 +393,16 @@ const AppRouter = () => {
                     />
 
                     <Route
+                        path="earnings"
+                        element={<ProviderEarnings />}
+                    />
+                                        
+                    <Route
+                        path="wallet"
+                        element={<ProviderWallet />}
+                    />
+
+                    <Route
                         path="employee-statistics"
                         element={<EmployeeStatistics />}
                     />
@@ -394,6 +425,11 @@ const AppRouter = () => {
                     <Route
                         path="staffs"
                         element={<ProviderStaffManagement />}
+                    />
+
+                    <Route
+                        path="payroll"
+                        element={<ProviderPayroll />}
                     />
 
                     <Route
@@ -458,6 +494,11 @@ const AppRouter = () => {
                     <Route
                         path="packages"
                         element={<StaffPackages />}
+                    />
+
+                    <Route
+                        path="payroll"
+                        element={<StaffPayroll />}
                     />
 
                     <Route

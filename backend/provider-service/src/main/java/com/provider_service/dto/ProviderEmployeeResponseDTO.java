@@ -35,4 +35,5 @@ public class ProviderEmployeeResponseDTO {
     private BigDecimal ratingAvg;
     private Integer ratingCount;
     private Long bookingCount;
+    private BigDecimal commissionRate;
 }

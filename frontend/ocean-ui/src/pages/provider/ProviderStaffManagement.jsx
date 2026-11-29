@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
     CalendarDays,
     Check,
+    Eye,
     Lock,
     Mail,
     MoreHorizontal,
@@ -58,6 +59,16 @@ const getInitials = (name = "NV") =>
         .slice(-2)
         .toUpperCase();
 
+// Chuẩn hóa giới tính về "Nam" / "Nữ" (dữ liệu cũ có thể là MALE / FEMALE)
+const normalizeGender = (gender) => {
+    const value = String(gender || "").trim().toLowerCase();
+
+    if (value === "nam" || value === "male" || value === "m") return "Nam";
+    if (value === "nữ" || value === "nu" || value === "female" || value === "f") return "Nữ";
+
+    return "Chưa cập nhật";
+};
+
 const formatDate = (date) => {
     if (!date) return "Chưa cập nhật";
     if (date.includes("/")) return date;
@@ -79,7 +90,7 @@ const mapEmployeeToStaff = (employee) => ({
         "Chưa cập nhật",
     phone: employee.phone || "Chưa cập nhật",
     email: employee.email || "Chưa cập nhật",
-    gender: employee.gender || "Chưa cập nhật",
+    gender: normalizeGender(employee.gender),
     dateOfBirth: employee.dateOfBirth || "",
     joinDate: employee.joinedAt
         ? new Date(employee.joinedAt).toLocaleDateString("vi-VN")
@@ -94,7 +105,22 @@ const mapEmployeeToStaff = (employee) => ({
         ? new Date(employee.updatedAt).toLocaleString("vi-VN")
         : "Chưa cập nhật",
     avatar: employee.avatarUrl || "",
+    commissionRate: employee.commissionRate ?? null,
+    bookingCount: employee.bookingCount ?? 0,
+    ratingAvg: employee.ratingAvg ?? 0,
+    ratingCount: employee.ratingCount ?? 0,
 });
+
+// Ô để trống thì không gửi tỷ lệ, backend sẽ dùng giá trị mặc định/giữ nguyên
+const parseCommissionRate = (value) => {
+    if (value === "" || value === null || value === undefined) {
+        return undefined;
+    }
+
+    const number = Number(value);
+
+    return Number.isNaN(number) ? undefined : number;
+};
 
 // =====================================================
 // MAIN COMPONENT
@@ -206,6 +232,9 @@ export default function ProviderStaffManagement() {
                     email: formData.email,
                     gender: formData.gender,
                     dateOfBirth: formData.dateOfBirth,
+                    commissionRate: parseCommissionRate(
+                        formData.commissionRate
+                    ),
                 }
             );
 
@@ -251,6 +280,9 @@ export default function ProviderStaffManagement() {
                     password: formData.password,
                     gender: formData.gender,
                     dateOfBirth: formData.dateOfBirth,
+                    commissionRate: parseCommissionRate(
+                        formData.commissionRate
+                    ),
                 }
             );
 
@@ -321,6 +353,27 @@ export default function ProviderStaffManagement() {
     // =================================================
     // LOCK / UNLOCK
     // =================================================
+
+    const handleSaveRate = async (staff, rate) => {
+        const savedEmployee = await updateProviderEmployee(
+            staff.employeeId,
+            { commissionRate: rate }
+        );
+
+        const updatedStaff = mapEmployeeToStaff(savedEmployee);
+
+        setStaffs((prev) =>
+            prev.map((item) =>
+                item.employeeId === staff.employeeId
+                    ? updatedStaff
+                    : item
+            )
+        );
+
+        if (selectedStaff?.employeeId === staff.employeeId) {
+            setSelectedStaff(updatedStaff);
+        }
+    };
 
     const handleToggleLock = async (staff) => {
         const confirmMessage =
@@ -521,27 +574,14 @@ export default function ProviderStaffManagement() {
                                 </p>
                             </div>
                         ) : (
-                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                {filteredStaffs.map((staff) => (
-                                    <EmployeeCard
-                                        key={staff.employeeId}
-                                        staff={staff}
-                                        selected={
-                                            selectedStaff?.employeeId ===
-                                            staff.employeeId
-                                        }
-                                        onView={() =>
-                                            setSelectedStaff(staff)
-                                        }
-                                        onEdit={() =>
-                                            handleOpenEdit(staff)
-                                        }
-                                        onToggleLock={() =>
-                                            handleToggleLock(staff)
-                                        }
-                                    />
-                                ))}
-                            </div>
+                            <StaffTable
+                                staffs={filteredStaffs}
+                                selectedId={selectedStaff?.employeeId}
+                                onView={(staff) => setSelectedStaff(staff)}
+                                onEdit={(staff) => handleOpenEdit(staff)}
+                                onToggleLock={(staff) => handleToggleLock(staff)}
+                                onSaveRate={handleSaveRate}
+                            />
                         )}
                     </section>
 
@@ -830,10 +870,6 @@ function StaffDetailPanel({
                             value={staff.status}
                         />
                         <DrawerRow
-                            label="Đăng nhập gần nhất"
-                            value={staff.lastLoginAt}
-                        />
-                        <DrawerRow
                             label="Cập nhật gần nhất"
                             value={staff.updatedAt}
                         />
@@ -931,6 +967,7 @@ function Avatar({ staff, size = "card" }) {
     }, [avatarSrc]);
 
     const sizes = {
+        table: "h-9 w-9 text-[11px]",
         card: "h-12 w-12 text-[13px]",
         detail: "h-[76px] w-[76px] text-[20px]",
         form: "h-[76px] w-[76px] text-[20px]",
@@ -981,6 +1018,7 @@ function StaffFormModal({
                 ? ""
                 : initialData?.gender || "",
         dateOfBirth: initialData?.dateOfBirth || "",
+        commissionRate: initialData?.commissionRate ?? "",
         avatar: initialData?.avatar || "",
         avatarFile: null,
     });
@@ -1057,6 +1095,19 @@ function StaffFormModal({
         if (!dateOfBirth) {
             setErrorMessage("Vui lòng chọn ngày sinh");
             return;
+        }
+
+        const rateText = String(form.commissionRate ?? "").trim();
+
+        if (rateText !== "") {
+            const rate = Number(rateText);
+
+            if (Number.isNaN(rate) || rate < 0 || rate > 100) {
+                setErrorMessage(
+                    "Tỷ lệ hoa hồng phải từ 0 đến 100"
+                );
+                return;
+            }
         }
 
         try {
@@ -1221,6 +1272,19 @@ function StaffFormModal({
                                 onChange={handleChange}
                                 disabled={submitting}
                             />
+
+                            <InputField
+                                label="Tỷ lệ hoa hồng (%)"
+                                name="commissionRate"
+                                type="number"
+                                min="0"
+                                max="100"
+                                step="0.5"
+                                placeholder="Để trống = mặc định của shop"
+                                value={form.commissionRate}
+                                onChange={handleChange}
+                                disabled={submitting}
+                            />
                         </div>
 
                         {errorMessage && (
@@ -1345,5 +1409,266 @@ function StatusBadge({ status }) {
 
             {status}
         </span>
+    );
+}
+
+// =====================================================
+// STAFF TABLE
+// =====================================================
+
+function StaffTable({
+    staffs,
+    selectedId,
+    onView,
+    onEdit,
+    onToggleLock,
+    onSaveRate,
+}) {
+    return (
+        <section className="overflow-hidden rounded-[14px] border border-[#D9E6F2] bg-white shadow-sm">
+            <div className="flex items-center justify-between border-b border-[#E7EEF3] bg-[#FAFCFD] px-4 py-3">
+                <h2 className="text-[13px] font-bold text-[#2F416D]">
+                    Danh sách nhân viên ({staffs.length})
+                </h2>
+
+                <p className="hidden text-[10px] text-[#6A8492] sm:block">
+                    Bấm vào tỷ lệ hoa hồng để chỉnh nhanh
+                </p>
+            </div>
+
+            <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] text-left text-[11px]">
+                    <thead className="bg-[#F5F9FC] text-[10px] uppercase text-[#6A8492]">
+                        <tr>
+                            <th className="px-4 py-2.5 font-semibold">Nhân viên</th>
+                            <th className="px-4 py-2.5 font-semibold">Trạng thái</th>
+                            <th className="px-4 py-2.5 text-center font-semibold">Số đơn</th>
+                            <th className="px-4 py-2.5 text-center font-semibold">Đánh giá</th>
+                            <th className="px-4 py-2.5 text-center font-semibold">Hoa hồng</th>
+                            <th className="px-4 py-2.5 text-right font-semibold">Thao tác</th>
+                        </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-[#EDF2F5]">
+                        {staffs.map((staff) => {
+                            const selected = selectedId === staff.employeeId;
+
+                            return (
+                                <tr
+                                    key={staff.employeeId}
+                                    onClick={() => onView(staff)}
+                                    className={`
+                                        cursor-pointer text-[#2F416D] transition-colors
+                                        ${selected ? "bg-[#F3F8FB]" : "hover:bg-[#FAFCFD]"}
+                                    `}
+                                >
+                                    <td className="px-4 py-2.5">
+                                        <div className="flex items-center gap-2.5">
+                                            <Avatar staff={staff} size="table" />
+
+                                            <div className="min-w-0">
+                                                <p className="truncate text-[11px] font-bold text-[#2F416D]">
+                                                    {staff.name}
+                                                </p>
+
+                                                <p className="mt-0.5 flex items-center gap-1 text-[9.5px] text-[#8196A0]">
+                                                    <span className="font-semibold text-[#587C8D]">{staff.id}</span>
+                                                    <span>•</span>
+                                                    <span>{staff.phone || "Chưa có SĐT"}</span>
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td className="px-4 py-2.5">
+                                        <StatusBadge status={staff.status} />
+                                    </td>
+
+                                    <td className="px-4 py-2.5 text-center">
+                                        <span className="inline-block min-w-[28px] rounded-md bg-[#F5F9FC] px-2 py-0.5 text-[11px] font-bold text-[#2F416D]">
+                                            {staff.bookingCount}
+                                        </span>
+                                    </td>
+
+                                    <td className="px-4 py-2.5 text-center text-[10.5px] text-[#587C8D]">
+                                        {staff.ratingCount > 0 ? (
+                                            <span className="inline-flex items-center gap-1">
+                                                <span className="text-amber-400">★</span>
+                                                <span className="font-semibold text-[#2F416D]">
+                                                    {Number(staff.ratingAvg).toFixed(1)}
+                                                </span>
+                                                <span className="text-[#8196A0]">
+                                                    ({staff.ratingCount})
+                                                </span>
+                                            </span>
+                                        ) : (
+                                            <span className="text-[#8196A0]">Chưa có</span>
+                                        )}
+                                    </td>
+
+                                    <td className="px-4 py-2.5 text-center">
+                                        <CommissionRateCell
+                                            staff={staff}
+                                            onSave={onSaveRate}
+                                        />
+                                    </td>
+
+                                    <td className="px-4 py-2.5">
+                                        <div
+                                            className="flex items-center justify-end gap-1"
+                                            onClick={(event) => event.stopPropagation()}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() => onView(staff)}
+                                                title="Xem chi tiết"
+                                                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D9E6F2] bg-white text-[#587C8D] transition hover:bg-[#F4F8FB]"
+                                            >
+                                                <Eye size={12} />
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => onEdit(staff)}
+                                                title="Sửa thông tin"
+                                                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D9E6F2] bg-white text-[#587C8D] transition hover:bg-[#F4F8FB]"
+                                            >
+                                                <Pencil size={12} />
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                onClick={() => onToggleLock(staff)}
+                                                title={
+                                                    staff.status === "Đang hoạt động"
+                                                        ? "Tạm khóa"
+                                                        : "Mở khóa"
+                                                }
+                                                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D9E6F2] bg-white text-[#587C8D] transition hover:bg-[#F4F8FB]"
+                                            >
+                                                {staff.status === "Đang hoạt động" ? (
+                                                    <Lock size={12} />
+                                                ) : (
+                                                    <Unlock size={12} />
+                                                )}
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    );
+}
+
+// =====================================================
+// COMMISSION RATE CELL (sửa tỷ lệ ngay trên dòng)
+// =====================================================
+
+function CommissionRateCell({ staff, onSave }) {
+    const [editing, setEditing] = useState(false);
+    const [value, setValue] = useState("");
+    const [saving, setSaving] = useState(false);
+
+    const startEdit = (event) => {
+        event.stopPropagation();
+        setValue(String(staff.commissionRate ?? ""));
+        setEditing(true);
+    };
+
+    const cancel = (event) => {
+        event.stopPropagation();
+        setEditing(false);
+    };
+
+    const submit = async (event) => {
+        event.stopPropagation();
+
+        const rate = Number(value);
+
+        if (
+            String(value).trim() === "" ||
+            Number.isNaN(rate) ||
+            rate < 0 ||
+            rate > 100
+        ) {
+            alert("Tỷ lệ hoa hồng phải từ 0 đến 100");
+            return;
+        }
+
+        try {
+            setSaving(true);
+            await onSave(staff, rate);
+            setEditing(false);
+        } catch (error) {
+            alert(
+                error.response?.data?.message ||
+                    error.message ||
+                    "Không thể lưu tỷ lệ hoa hồng"
+            );
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    if (!editing) {
+        return (
+            <button
+                type="button"
+                onClick={startEdit}
+                title="Bấm để sửa tỷ lệ"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#D9E6F2] bg-[#F5F9FC] px-2.5 py-0.5 text-[10.5px] font-semibold text-[#2F416D] transition hover:border-[#587C8D] hover:bg-white"
+            >
+                {staff.commissionRate != null
+                    ? `${Number(staff.commissionRate)}%`
+                    : "—"}
+
+                <Pencil size={9} className="text-[#8196A0]" />
+            </button>
+        );
+    }
+
+    return (
+        <div
+            className="inline-flex items-center gap-1"
+            onClick={(event) => event.stopPropagation()}
+        >
+            <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.5"
+                value={value}
+                autoFocus
+                disabled={saving}
+                onChange={(event) => setValue(event.target.value)}
+                onKeyDown={(event) => {
+                    if (event.key === "Enter") submit(event);
+                    if (event.key === "Escape") cancel(event);
+                }}
+                className="h-8 w-16 rounded-lg border border-[#D9E6F2] bg-white px-2 text-[11px] text-[#2F416D] outline-none focus:border-[#587C8D]"
+            />
+
+            <button
+                type="button"
+                onClick={submit}
+                disabled={saving}
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#2F416D] text-white transition hover:bg-[#587C8D] disabled:opacity-50"
+            >
+                <Check size={13} />
+            </button>
+
+            <button
+                type="button"
+                onClick={cancel}
+                disabled={saving}
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#D9E6F2] bg-white text-[#587C8D] transition hover:bg-[#F4F8FB] disabled:opacity-50"
+            >
+                <X size={13} />
+            </button>
+        </div>
     );
 }

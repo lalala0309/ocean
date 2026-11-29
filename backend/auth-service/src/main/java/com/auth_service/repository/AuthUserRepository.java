@@ -64,4 +64,15 @@ public interface AuthUserRepository
     Optional<AuthUser> findByIdForUpdate(
             @Param("authId") Long authId);
 
+
+    // Đếm tài khoản theo vai trò và trạng thái (dùng cho dashboard admin).
+    @Query("""
+            SELECT COUNT(u)
+            FROM AuthUser u
+            WHERE u.role.name = :roleName
+              AND u.status = :status
+            """)
+    long countByRoleAndStatus(
+            @Param("roleName") String roleName,
+            @Param("status") String status);
 }

@@ -761,7 +761,8 @@ public class BookingArrivalService {
 
                         "CONFIRM_ARRIVAL"
                 );
-
+                
+        bookingNotificationOutboxService.enqueueArrivalConfirmed(booking);
 
         // =====================================================
         // 9. LOG

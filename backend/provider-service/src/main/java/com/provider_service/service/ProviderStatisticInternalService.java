@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.provider_service.dto.internal.InternalBookingCompletedRequestDTO;
 import com.provider_service.dto.internal.InternalReviewCreatedRequestDTO;
 import com.provider_service.entity.ProviderEmployee;
+import com.provider_service.entity.EmployeeCommission;
+import com.provider_service.repository.EmployeeCommissionRepository;
 import com.provider_service.entity.ProviderProfile;
 import com.provider_service.repository.ProviderEmployeeRepository;
 import com.provider_service.repository.ProviderProfileRepository;
@@ -25,7 +27,8 @@ public class ProviderStatisticInternalService {
 
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderEmployeeRepository providerEmployeeRepository;
-        private final ProviderStatisticEventRepository statisticEventRepository;
+    private final ProviderStatisticEventRepository statisticEventRepository;
+    private final EmployeeCommissionRepository employeeCommissionRepository;
     /**
      * Booking hoàn thành:
      * - tăng lượt đặt của nhà cung cấp
@@ -73,6 +76,7 @@ public class ProviderStatisticInternalService {
                     safeLong(employee.getBookingCount()) + 1L);
 
             providerEmployeeRepository.save(employee);
+            recordEmployeeCommission(request, employee);
         }
 
         statisticEventRepository.save(
@@ -139,6 +143,45 @@ public class ProviderStatisticInternalService {
                         .providerId(request.getProviderId())
                         .employeeId(request.getEmployeeId())
                         .createdAt(LocalDateTime.now())
+                        .build());
+    }
+
+    /**
+     * Ghi khoản hoa hồng cho nhân viên thực hiện đơn.
+     * Bỏ qua nếu booking-service không gửi giá trị đơn.
+     */
+    private void recordEmployeeCommission(
+            InternalBookingCompletedRequestDTO request,
+            ProviderEmployee employee) {
+
+        BigDecimal base = request.getCommissionBase();
+
+        if (base == null || base.signum() <= 0) {
+            return;
+        }
+
+        if (employeeCommissionRepository
+                .existsByBookingId(request.getBookingId())) {
+            return;
+        }
+
+        BigDecimal rate = employee.getCommissionRate() != null
+                ? employee.getCommissionRate()
+                : BigDecimal.ZERO;
+
+        BigDecimal amount = base
+                .multiply(rate)
+                .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+
+        employeeCommissionRepository.save(
+                EmployeeCommission.builder()
+                        .bookingId(request.getBookingId())
+                        .providerId(request.getProviderId())
+                        .employeeId(employee.getEmployeeId())
+                        .baseAmount(base)
+                        .commissionRate(rate)
+                        .commissionAmount(amount)
+                        .completedAt(LocalDateTime.now())
                         .build());
     }
 

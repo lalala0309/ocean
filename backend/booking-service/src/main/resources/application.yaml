@@ -76,3 +76,7 @@ booking:
     enabled: ${BOOKING_REFUND_OUTBOX_ENABLED:false}
     poll-ms: ${BOOKING_REFUND_OUTBOX_POLL_MS:5000}
     batch-size: ${BOOKING_REFUND_OUTBOX_BATCH_SIZE:20}
+  payout-outbox:
+    enabled: ${BOOKING_PAYOUT_OUTBOX_ENABLED:true}
+    poll-ms: ${BOOKING_PAYOUT_OUTBOX_POLL_MS:5000}
+    batch-size: ${BOOKING_PAYOUT_OUTBOX_BATCH_SIZE:20}

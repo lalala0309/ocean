@@ -588,3 +588,40 @@ export const getOceanPayErrorMessage =
         );
     };
 
+/*
+ * =========================================================
+ * WITHDRAW
+ * =========================================================
+ */
+export const createOceanPayWithdraw =
+    async (
+        token,
+        payload
+    ) => {
+        const response =
+            await apiClient.post(
+                "/api/wallet/withdraw",
+                payload,
+                buildConfig(
+                    token
+                )
+            );
+
+        return response.data;
+    };
+
+export const getOceanPayWithdrawStatus =
+    async (
+        token,
+        transactionId
+    ) => {
+        const response =
+            await apiClient.get(
+                `/api/wallet/withdraw/${transactionId}`,
+                buildConfig(
+                    token
+                )
+            );
+
+        return response.data;
+    };

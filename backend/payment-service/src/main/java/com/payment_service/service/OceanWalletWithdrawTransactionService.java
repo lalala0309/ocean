@@ -44,6 +44,8 @@ public class OceanWalletWithdrawTransactionService {
     private final OceanWalletTransactionRepository
             transactionRepository;
 
+    private final PaymentNotificationOutboxService paymentNotificationOutboxService;
+
     private final PasswordEncoder passwordEncoder;
 
     /*
@@ -513,9 +515,14 @@ public class OceanWalletWithdrawTransactionService {
                 "Rút tiền OceanPay thành công"
         );
 
-        return transactionRepository.save(
-                transaction
-        );
+        OceanWalletTransaction saved = transactionRepository.save(transaction);
+
+        walletRepository.findById(saved.getWalletId()).ifPresent(w ->
+                paymentNotificationOutboxService.enqueueWithdrawResult(
+                        w.getAuthId(), saved.getTransactionId(),
+                        saved.getAmount(), true));
+
+        return saved;
     }
 
     /*
@@ -613,9 +620,13 @@ public class OceanWalletWithdrawTransactionService {
             );
         }
 
-        return transactionRepository.save(
-                transaction
-        );
+        OceanWalletTransaction saved = transactionRepository.save(transaction);
+
+        paymentNotificationOutboxService.enqueueWithdrawResult(
+                wallet.getAuthId(), saved.getTransactionId(),
+                saved.getAmount(), false);
+
+        return saved;
     }
 
     /*

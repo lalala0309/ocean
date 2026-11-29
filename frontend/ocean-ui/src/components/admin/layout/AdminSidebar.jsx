@@ -9,6 +9,7 @@ import {
     LayoutDashboard,
     MessageCircleMore,
     MessageSquareWarning,
+    Percent,
     ReceiptText,
     Settings,
     ShieldCheck,
@@ -748,6 +749,7 @@ const AdminSidebar = ({
                         ) : null}
 
                         <AdminSidebarItem
+                            to="/admin/bookings"
                             label="Booking"
                             icon={
                                 CalendarCheck2
@@ -755,11 +757,6 @@ const AdminSidebar = ({
                             collapsed={
                                 visualCollapsed
                             }
-                            onClick={() => {
-                                console.log(
-                                    "Mở quản lý Booking",
-                                );
-                            }}
                         />
                     </AdminSidebarGroup>
 
@@ -793,6 +790,17 @@ const AdminSidebar = ({
                             label="Hoàn tiền"
                             icon={
                                 ReceiptText
+                            }
+                            collapsed={
+                                visualCollapsed
+                            }
+                        />
+
+                        <AdminSidebarItem
+                            to="/admin/platform-fee"
+                            label="Phí sàn"
+                            icon={
+                                Percent
                             }
                             collapsed={
                                 visualCollapsed

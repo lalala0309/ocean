@@ -78,4 +78,9 @@ public class ProviderEmployee {
     @Column(name = "rating_avg", precision = 3, scale = 2, nullable = false)
     @Builder.Default
     private BigDecimal ratingAvg = BigDecimal.ZERO;
+
+    @Column(name = "commission_rate", precision = 5, scale = 2,
+            columnDefinition = "DECIMAL(5,2) NOT NULL DEFAULT 10.00")
+    @Builder.Default
+    private BigDecimal commissionRate = new BigDecimal("10.00");
 }

@@ -1,5 +1,6 @@
 package com.provider_service.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 import lombok.Getter;
@@ -15,4 +16,5 @@ public class CreateEmployeeRequestDTO {
     private LocalDate dateOfBirth;
     private String gender;
     private String avatarUrl;
+    private BigDecimal commissionRate;
 }

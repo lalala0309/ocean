@@ -11,6 +11,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import com.booking_service.entity.BookingType;
+import com.booking_service.dto.BookingCountRow;
+
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.PaymentStatus;
@@ -228,4 +233,55 @@ public interface BookingRepository
     long countByProviderIdAndStatus(
             Long providerId,
             BookingStatus status);
+
+    @Query(value = """
+                SELECT b
+                FROM Booking b
+                WHERE (:status IS NULL OR b.status = :status)
+                AND (:bookingType IS NULL OR b.bookingType = :bookingType)
+                AND (:paymentStatus IS NULL OR b.paymentStatus = :paymentStatus)
+                AND (:from IS NULL OR b.createdAt >= :from)
+                AND (:to IS NULL OR b.createdAt < :to)
+                AND (:keyword IS NULL
+                OR LOWER(b.customerName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR b.customerPhone LIKE CONCAT('%', :keyword, '%')
+                OR CAST(b.bookingId AS string) = :keyword)
+                """,
+                countQuery = """
+                SELECT COUNT(b)
+                FROM Booking b
+                WHERE (:status IS NULL OR b.status = :status)
+                AND (:bookingType IS NULL OR b.bookingType = :bookingType)
+                AND (:paymentStatus IS NULL OR b.paymentStatus = :paymentStatus)
+                AND (:from IS NULL OR b.createdAt >= :from)
+                AND (:to IS NULL OR b.createdAt < :to)
+                AND (:keyword IS NULL
+                OR LOWER(b.customerName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                OR b.customerPhone LIKE CONCAT('%', :keyword, '%')
+                OR CAST(b.bookingId AS string) = :keyword)
+                """)
+        Page<Booking> searchForAdmin(
+                @Param("status") BookingStatus status,
+                @Param("bookingType") BookingType bookingType,
+                @Param("paymentStatus") PaymentStatus paymentStatus,
+                @Param("from") LocalDateTime from,
+                @Param("to") LocalDateTime to,
+                @Param("keyword") String keyword,
+                Pageable pageable);
+
+    // Lấy ngày tạo + trạng thái trong một khoảng, để đếm thống kê.
+    @Query("""
+            SELECT new com.booking_service.dto.BookingCountRow(b.createdAt, b.status)
+            FROM Booking b
+            WHERE b.createdAt >= :from
+              AND b.createdAt < :to
+            """)
+    List<BookingCountRow> findCountRows(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(
+            LocalDateTime from,
+            LocalDateTime to);
+
 }
