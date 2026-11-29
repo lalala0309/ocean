@@ -233,4 +233,32 @@ public class UserController {
                     .body(Map.of("error", e.getMessage()));
         }
     }
+
+
+    @PutMapping("/me/password")
+    public ResponseEntity<?> changeMyPassword(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @Valid @RequestBody ChangePasswordRequestDTO request) {
+
+        if (userDetails == null) {
+            return ResponseEntity.status(401)
+                    .body(Map.of("message", "Vui lòng đăng nhập."));
+        }
+
+        try {
+            userService.changeMyPassword(
+                    userDetails.getUsername(),
+                    request
+            );
+
+            return ResponseEntity.ok(
+                    Map.of("message", "Đổi mật khẩu thành công.")
+            );
+
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("message", e.getMessage()));
+        }
+    }
+
 }

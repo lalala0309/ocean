@@ -131,4 +131,19 @@ public interface PaymentRepository
         PaymentStatus status,
         LocalDateTime expiredAt
     );
+
+
+    // =====================================================
+        // LOCK PAYMENT BY BOOKING ID
+        // =====================================================
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("""
+                SELECT p
+                FROM Payment p
+                WHERE p.bookingId = :bookingId
+                """)
+        Optional<Payment> findByBookingIdForUpdate(
+                @Param("bookingId") Long bookingId
+        );
 }

@@ -8,13 +8,20 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "search_histories")
+@Table(
+        name = "search_histories",
+        indexes = {
+                @Index(name = "idx_search_history_user_recent", columnList = "user_id, searched_at"),
+                @Index(name = "idx_search_history_user_key", columnList = "user_id, history_key, searched_at, history_id")
+        }
+)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -42,4 +49,7 @@ public class SearchHistory {
 
     @Column(name = "searched_at")
     private LocalDateTime searchedAt;
+
+    @Column(name = "history_key", length = 64)
+    private String historyKey;
 }

@@ -126,3 +126,34 @@ export const updateRefundAccount = async (
 
   return response.data;
 };
+
+// =====================================================
+// CHANGE PASSWORD
+// =====================================================
+
+export type PasswordPayload = {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+};
+
+/**
+ * Đổi mật khẩu của tài khoản hiện tại.
+ */
+export const changeMyPassword = async (
+    token: string,
+    payload: PasswordPayload,
+) => {
+    const response = await apiClient.put(
+        `${USER_BASE}/me/password`,
+        payload,
+        {
+            headers: authHeaders(token),
+        },
+    );
+
+    return (
+        response.data?.data ??
+        response.data
+    );
+};

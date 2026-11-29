@@ -7,7 +7,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
-
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import com.search_service.entity.SearchHistory;
 
 @Repository
@@ -42,5 +44,14 @@ public interface SearchHistoryRepository extends JpaRepository<SearchHistory, Lo
             Long userId);
 
     void deleteByUserId(Long userId);
+
+    @Modifying
+        @Query("""
+                DELETE FROM SearchHistory h
+                WHERE h.userId = :userId
+                """)
+        int deleteAllHistoriesByUserId(
+                @Param("userId") Long userId
+        );
 
 }

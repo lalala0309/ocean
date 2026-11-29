@@ -39,4 +39,18 @@ public interface PaymentServiceClient {
             @RequestParam("reason") String reason,
             @RequestHeader("X-Internal-Service-Key") String internalKey
     );
+
+    // =====================================================
+        // CONFIRM CASH PAYMENT WHEN BOOKING COMPLETED
+        // =====================================================
+
+        @PutMapping("/internal/payments/booking/{bookingId}/cash-paid")
+        void confirmCashPayment(
+
+                @PathVariable("bookingId")
+                Long bookingId,
+
+                @RequestHeader("X-Internal-Service-Key")
+                String internalServiceKey
+        );
 }

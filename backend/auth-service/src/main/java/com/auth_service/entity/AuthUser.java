@@ -113,4 +113,7 @@ public class AuthUser {
 
     @Column(name = "booking_blocked_until")
     private LocalDateTime bookingBlockedUntil;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 }

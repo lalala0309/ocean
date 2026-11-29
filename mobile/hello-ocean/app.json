@@ -1,4 +1,3 @@
-
 {
   "expo": {
     "name": "OCEAN",
@@ -10,13 +9,16 @@
     "ios": {
       "supportsTablet": true,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Ocean cần truy cập vị trí của bạn để đăng nhập và tìm các dịch vụ gần nhất."
+        "NSLocationWhenInUseUsageDescription": "Ocean cần truy cập vị trí của bạn để đăng nhập và tìm các dịch vụ gần nhất.",
+        "NSMicrophoneUsageDescription": "Ocean cần sử dụng microphone để thực hiện cuộc gọi thoại."
       }
     },
     "android": {
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "RECORD_AUDIO",
+        "MODIFY_AUDIO_SETTINGS"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/images/logo-square.png",
@@ -46,7 +48,9 @@
           "resizeMode": "contain",
           "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      "@config-plugins/react-native-webrtc",
+      "expo-audio"
     ]
   }
 }

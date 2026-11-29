@@ -37,7 +37,9 @@ import {
     getMapSearchCategories,
     searchMapCategories,
     searchProvidersForMap,
-} from "../../api/MapSearchApi";
+    getRecentMapServiceHistory, saveMapServiceHistory, deleteMapServiceHistory, clearMapServiceHistory,
+    getRecentMapAddressHistory, saveMapAddressHistory, deleteMapAddressHistory, clearMapAddressHistory,
+} from "../../api/SearchApi";
 
 import {
     autocompleteAddress,
@@ -54,7 +56,7 @@ import {
 
 import UserLayout from "../../layouts/UserLayout";
 
-import UserNotificationModal from "../../components/user/UserNotificationModal";
+import UserNotificationModal from "../../components/notification/UserNotificationModal";
 
 import UserRadarMap, {
     type UserRadarMapRef,
@@ -66,9 +68,7 @@ import UserServiceSheet from "../../components/user/map/UserServiceSheet";
 // DEFAULTS
 // =====================================================
 
-const API_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.10:8080";
+const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") || "";
 
 const DEFAULT_AVATAR =
     "https://cdn-icons-png.flaticon.com/512/149/149071.png";
@@ -117,43 +117,19 @@ const buildImageUrl = (
 // PRICE FILTER
 // =====================================================
 
-const getPriceFilter = (
-    priceRange: string,
-) => {
-    if (
-        priceRange ===
-        "low"
-    ) {
-        return {
-            minPrice: null,
-            maxPrice: 150000,
-        };
+const getPriceFilter = (priceRange: string) => {
+    switch (priceRange) {
+        case "under_200k": return { minPrice: null, maxPrice: 199999 };
+        case "200k_500k": return { minPrice: 200000, maxPrice: 499999 };
+        case "500k_1m": return { minPrice: 500000, maxPrice: 999999 };
+        case "from_1m": return { minPrice: 1000000, maxPrice: null };
+        default: return { minPrice: null, maxPrice: null };
     }
-
-    if (
-        priceRange ===
-        "mid"
-    ) {
-        return {
-            minPrice: 150000,
-            maxPrice: 300000,
-        };
-    }
-
-    if (
-        priceRange ===
-        "high"
-    ) {
-        return {
-            minPrice: 300000,
-            maxPrice: null,
-        };
-    }
-
-    return {
-        minPrice: null,
-        maxPrice: null,
-    };
+};
+const validRouteDistance = (value: unknown): number | null => value != null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+const formatRouteDistance = (value: unknown) => {
+    const distance = validRouteDistance(value);
+    return distance === null ? "Chưa xác định khoảng cách đường đi" : `Cách ${distance.toFixed(2)} km đường đi`;
 };
 
 // =====================================================
@@ -222,11 +198,7 @@ const normalizeServicePackage =
                 0,
             );
 
-        const distanceKm =
-            Number(
-                provider.distanceKm ??
-                0,
-            );
+        const routeDistanceKm = validRouteDistance(provider.routeDistanceKm);
 
         const categoryName =
             categoryMap[
@@ -284,10 +256,9 @@ const normalizeServicePackage =
                     true,
             },
 
-            location:
-                `Cách vị trí tìm kiếm ${distanceKm.toFixed(
-                    2,
-                )} km`,
+            location: routeDistanceKm === null
+                ? "Chưa xác định khoảng cách đường đi"
+                : `Cách vị trí tìm kiếm ${routeDistanceKm.toFixed(2)} km đường đi`,
 
             rating:
                 Number(
@@ -310,10 +281,10 @@ const normalizeServicePackage =
             basePrice:
                 priceValue,
 
-            distance:
-                distanceKm,
-
-            distanceKm,
+            distance: routeDistanceKm,
+            routeDistanceKm,
+            distanceKm: provider.distanceKm ?? null,
+            bookingCount: pkg.bookingCount != null && Number.isFinite(Number(pkg.bookingCount)) ? Number(pkg.bookingCount) : null,
 
             badge:
                 categoryName,
@@ -415,12 +386,34 @@ const groupServicesByLowestPrice =
 // SCREEN
 // =====================================================
 
+type MapSearchSession = {
+    token: string;
+    serviceType: string;
+    serviceKeyword: string;
+    radius: string;
+    priceRange: string;
+    filteredProviders: any[];
+    filteredServices: any[];
+    userLocation: { latitude: number; longitude: number } | null;
+    currentAddress: string;
+    confirmedSearchLocation: SearchLocation | null;
+};
+
+let mapSearchSession: MapSearchSession | null = null;
+
 export default function UserHomeScreen({
     navigation,
 }: any) {
     const {
         accessToken,
     } = useAuth();
+
+    const savedSearch = useRef(
+        accessToken && mapSearchSession?.token === accessToken
+            ? mapSearchSession
+            : null,
+    ).current;
+    const [mapHeight, setMapHeight] = useState(0);
 
     const mapRef =
         useRef<UserRadarMapRef>(
@@ -440,8 +433,64 @@ export default function UserHomeScreen({
     const addressSuggestionQueryRef =
         useRef("");
 
-    const categorySearchRequestRef =
-        useRef(0);
+    const categorySearchRequestRef = useRef(0);
+    const searchRevision = useRef(0);
+    const categoryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const [serviceHistory, setServiceHistory] = useState<any[]>([]);
+    const [addressHistory, setAddressHistory] = useState<any[]>([]);
+    const [serviceHistoryLoading, setServiceHistoryLoading] = useState(false);
+    const [addressHistoryLoading, setAddressHistoryLoading] = useState(false);
+    const historyRequests = useRef({services: 0, addresses: 0});
+    const tokenRef = useRef(accessToken);
+    tokenRef.current = accessToken;
+    useEffect(() => {
+        historyRequests.current.services++;
+        historyRequests.current.addresses++;
+        setServiceHistory([]); setAddressHistory([]);
+        setServiceHistoryLoading(false); setAddressHistoryLoading(false);
+    }, [accessToken]);
+    useEffect(() => {
+        return () => {
+            if (categoryTimer.current) clearTimeout(categoryTimer.current);
+            categorySearchRequestRef.current++;
+            searchRevision.current++;
+            historyRequests.current.services++;
+            historyRequests.current.addresses++;
+        };
+    }, []);
+    const loadHistory = async (kind: "services" | "addresses") => {
+        const token = accessToken;
+        const id = ++historyRequests.current[kind];
+        const setLoading = kind === "services" ? setServiceHistoryLoading : setAddressHistoryLoading;
+        const setItems = kind === "services" ? setServiceHistory : setAddressHistory;
+        if (!token) { setItems([]); setLoading(false); return; }
+        setLoading(true);
+        try {
+            const items = await (kind === "services" ? getRecentMapServiceHistory(token) : getRecentMapAddressHistory(token));
+            if (tokenRef.current === token && id === historyRequests.current[kind]) setItems(items);
+        } catch (error) { console.warn("MAP HISTORY", error); }
+        finally { if (tokenRef.current === token && id === historyRequests.current[kind]) setLoading(false); }
+    };
+    const changeHistory = async (kind: "services" | "addresses", id?: number | string) => {
+        if (!accessToken) return;
+        try {
+            if (kind === "services") {
+                if (id == null) await clearMapServiceHistory(accessToken);
+                else await deleteMapServiceHistory(id, accessToken);
+            } else {
+                if (id == null) await clearMapAddressHistory(accessToken);
+                else await deleteMapAddressHistory(id, accessToken);
+            }
+            if (tokenRef.current === accessToken) await loadHistory(kind);
+        } catch (error) {
+            console.warn("MAP HISTORY DELETE", error);
+            if (tokenRef.current === accessToken) {
+                const message = "Không thể xóa lịch sử. Vui lòng thử lại.";
+                if (kind === "addresses") setAddressError(message);
+                else setErrorMessage(message);
+            }
+        }
+    };
 
     // =================================================
     // NOTIFICATION
@@ -461,17 +510,9 @@ export default function UserHomeScreen({
     // FILTER
     // =================================================
 
-    const [
-        serviceType,
-        setServiceType,
-    ] =
-        useState("");
+    const [serviceType, setServiceType] = useState(savedSearch?.serviceType ?? "");
 
-    const [
-        serviceKeyword,
-        setServiceKeyword,
-    ] =
-        useState("");
+    const [serviceKeyword, setServiceKeyword] = useState(savedSearch?.serviceKeyword ?? "");
 
     const [
         categorySuggestions,
@@ -491,21 +532,9 @@ export default function UserHomeScreen({
     ] =
         useState(false);
 
-    const [
-        radius,
-        setRadius,
-    ] =
-        useState(
-            "3",
-        );
+    const [radius, setRadius] = useState(savedSearch?.radius ?? "3");
 
-    const [
-        priceRange,
-        setPriceRange,
-    ] =
-        useState(
-            "all",
-        );
+    const [priceRange, setPriceRange] = useState(savedSearch?.priceRange ?? "all");
 
     const [
         filterVisible,
@@ -679,6 +708,7 @@ export default function UserHomeScreen({
                         suggestion.placeId,
                         accessToken,
                     );
+                location.placeId = location.placeId || suggestion.placeId;
 
                 setDraftLocation(
                     location,
@@ -772,6 +802,9 @@ export default function UserHomeScreen({
 
     const handleQuickCurrentLocation =
         async () => {
+            mapReverseAbortRef.current?.abort();
+            mapReverseAbortRef.current = null;
+            setIsResolvingAddress(false);
             const location =
                 userLocation ||
                 await requestCurrentLocation(
@@ -797,6 +830,7 @@ export default function UserHomeScreen({
 
     const handleConfirmSearchLocation =
         () => {
+            if (isResolvingAddress) return;
             if (
                 !draftSearchLocation
             ) {
@@ -813,10 +847,19 @@ export default function UserHomeScreen({
 
             setIsAddressDirty(false);
             setErrorMessage("");
+            if (accessToken) void saveMapAddressHistory({
+                formattedAddress: getLocationDisplayText(draftSearchLocation),
+                placeId: draftSearchLocation.placeId || null,
+                latitude: draftSearchLocation.latitude,
+                longitude: draftSearchLocation.longitude,
+            }, accessToken).catch(error => console.warn("MAP ADDRESS HISTORY", error));
         };
 
     const handleCancelDraftSearchLocation =
         () => {
+            mapReverseAbortRef.current?.abort();
+            mapReverseAbortRef.current = null;
+            setIsResolvingAddress(false);
             setDraftSearchLocation(
                 null,
             );
@@ -867,6 +910,7 @@ export default function UserHomeScreen({
                 return;
             }
 
+            setShowCategorySuggestions(false);
             const coordinateText =
                 `${latitude.toFixed(6)}, ${longitude.toFixed(6)}`;
 
@@ -912,7 +956,7 @@ export default function UserHomeScreen({
                 }
 
                 setDraftLocation(
-                    geocoded,
+                    { ...geocoded, latitude, longitude },
                     coordinateText,
                     false,
                 );
@@ -933,9 +977,9 @@ export default function UserHomeScreen({
                     error,
                 );
 
-                setAddressError(
-                    "Không lấy được tên đường tại vị trí này. Bạn vẫn có thể xác nhận vị trí đã chọn.",
-                );
+                if (mapReverseAbortRef.current === controller) {
+                    setAddressError("Không lấy được tên đường tại vị trí này. Bạn vẫn có thể xác nhận vị trí đã chọn.");
+                }
             } finally {
                 if (
                     mapReverseAbortRef.current ===
@@ -952,11 +996,7 @@ export default function UserHomeScreen({
     // SEARCH
     // =================================================
 
-    const [
-        hasSearched,
-        setHasSearched,
-    ] =
-        useState(false);
+    const [hasSearched, setHasSearched] = useState(!!savedSearch);
 
     const [
         isSearching,
@@ -974,17 +1014,9 @@ export default function UserHomeScreen({
     // RESULT
     // =================================================
 
-    const [
-        filteredProviders,
-        setFilteredProviders,
-    ] =
-        useState<any[]>([]);
+    const [filteredProviders, setFilteredProviders] = useState<any[]>(savedSearch?.filteredProviders ?? []);
 
-    const [
-        filteredServices,
-        setFilteredServices,
-    ] =
-        useState<any[]>([]);
+    const [filteredServices, setFilteredServices] = useState<any[]>(savedSearch?.filteredServices ?? []);
 
     const [
         selectedItem,
@@ -998,16 +1030,10 @@ export default function UserHomeScreen({
     // LOCATION
     // =================================================
 
-    const [
-        userLocation,
-        setUserLocation,
-    ] =
-        useState<{
-            latitude: number;
-            longitude: number;
-        } | null>(
-            null,
-        );
+    const [userLocation, setUserLocation] = useState<{
+        latitude: number;
+        longitude: number;
+    } | null>(savedSearch?.userLocation ?? null);
 
     const [
         errorMessage,
@@ -1019,11 +1045,7 @@ export default function UserHomeScreen({
     // ADDRESS / SEARCH LOCATION
     // =================================================
 
-    const [
-        currentAddress,
-        setCurrentAddress,
-    ] =
-        useState("");
+    const [currentAddress, setCurrentAddress] = useState(savedSearch?.currentAddress ?? "");
 
     const [
         addressVisible,
@@ -1078,72 +1100,41 @@ export default function UserHomeScreen({
             null
         >(null);
 
-    const [
-        confirmedSearchLocation,
-        setConfirmedSearchLocation,
-    ] =
-        useState<
-            SearchLocation |
-            null
-        >(null);
+    const [confirmedSearchLocation, setConfirmedSearchLocation] =
+        useState<SearchLocation | null>(savedSearch?.confirmedSearchLocation ?? null);
+
+    const previousToken = useRef(accessToken);
+    useEffect(() => {
+        if (previousToken.current === accessToken) return;
+        previousToken.current = accessToken;
+        if (mapSearchSession?.token !== accessToken) mapSearchSession = null;
+        searchRevision.current++;
+        setHasSearched(false);
+        setIsSearching(false);
+        setFilteredProviders([]);
+        setFilteredServices([]);
+        setSelectedItem(null);
+        setServiceType("");
+        setServiceKeyword("");
+        setDraftSearchLocation(null);
+        setConfirmedSearchLocation(null);
+    }, [accessToken]);
 
     // =================================================
     // FILTER OPTIONS
     // =================================================
 
-    const radiusOptions:
-        SelectOption[] =
-        [
-            {
-                value: "0.5",
-                label: "500 m",
-            },
-            {
-                value: "1",
-                label: "1 km",
-            },
-            {
-                value: "2",
-                label: "2 km",
-            },
-            {
-                value: "3",
-                label: "3 km",
-            },
-            {
-                value: "5",
-                label: "5 km",
-            },
-            {
-                value: "10",
-                label: "10 km",
-            },
-        ];
-
-    const priceOptions:
-        SelectOption[] =
-        [
-            {
-                value: "all",
-                label:
-                    "Mọi mức giá",
-            },
-            {
-                value: "low",
-                label:
-                    "Dưới 150.000đ",
-            },
-            {
-                value: "mid",
-                label:
-                    "150.000đ - 300.000đ",
-            },
-            {
-                value: "high",
-                label:
-                    "Trên 300.000đ",
-            },
-        ];
+    const radiusOptions: SelectOption[] = Array.from({length: 20}, (_, i) => {
+        const value = (i + 1) / 2;
+        return { value: String(value), label: value < 1 ? "500 m" : `${value} km` };
+    });
+    const priceOptions: SelectOption[] = [
+        { value: "all", label: "Mọi mức giá" },
+        { value: "under_200k", label: "Dưới 200.000đ" },
+        { value: "200k_500k", label: "200.000đ – 500.000đ" },
+        { value: "500k_1m", label: "500.000đ – 1 triệu" },
+        { value: "from_1m", label: "Từ 1 triệu" },
+    ];
 
     // =================================================
     // ADDRESS HELPERS
@@ -1169,6 +1160,11 @@ export default function UserHomeScreen({
 
     const resetSearchResultsForLocationChange =
         () => {
+            searchRevision.current++;
+            if (mapSearchSession?.token === accessToken) {
+                mapSearchSession = null;
+            }
+            setIsSearching(false);
             setFilteredProviders([]);
             setFilteredServices([]);
             setSelectedItem(null);
@@ -1181,6 +1177,7 @@ export default function UserHomeScreen({
                 Partial<SearchLocation>,
             fallbackAddress = "",
         ): SearchLocation | null => {
+            if (location.latitude == null || location.longitude == null) return null;
             const latitude =
                 Number(
                     location.latitude,
@@ -1195,9 +1192,8 @@ export default function UserHomeScreen({
                 !Number.isFinite(
                     latitude,
                 ) ||
-                !Number.isFinite(
-                    longitude,
-                )
+                !Number.isFinite(longitude) ||
+                Math.abs(latitude) > 90 || Math.abs(longitude) > 180
             ) {
                 return null;
             }
@@ -1247,6 +1243,10 @@ export default function UserHomeScreen({
         () => {
             categorySearchRequestRef.current += 1;
             setShowCategorySuggestions(false);
+            setIsLoadingCategorySuggestions(false);
+            mapReverseAbortRef.current?.abort();
+            mapReverseAbortRef.current = null;
+            setIsResolvingAddress(false);
 
             addressAbortRef.current
                 ?.abort();
@@ -1259,6 +1259,7 @@ export default function UserHomeScreen({
             setIsAddressDirty(false);
             setAddressError("");
             setAddressVisible(true);
+            void loadHistory("addresses");
         };
 
     const closeAddressSearch =
@@ -1286,6 +1287,8 @@ export default function UserHomeScreen({
             );
 
             setAddressError("");
+            addressAbortRef.current?.abort();
+            setIsAddressLoading(false);
             setIsAddressDirty(
                 Boolean(
                     normalizedValue.trim(),
@@ -1363,7 +1366,7 @@ export default function UserHomeScreen({
                             });
 
                         if (
-                            addressAbortRef.current !==
+                            controller.signal.aborted || addressAbortRef.current !==
                             controller
                         ) {
                             return;
@@ -1444,9 +1447,9 @@ export default function UserHomeScreen({
     useEffect(() => {
         void loadCategories();
 
-        void requestCurrentLocation(
-            false,
-        );
+        if (!savedSearch?.userLocation) {
+            void requestCurrentLocation(false);
+        }
     }, []);
 
     // =================================================
@@ -1531,108 +1534,27 @@ export default function UserHomeScreen({
     // CATEGORY TEXT SEARCH - SAME FLOW AS WEB
     // =================================================
 
-    const handleCategoryInput =
-        async (
-            value: string,
-        ) => {
-            setServiceKeyword(
-                value,
-            );
-
-            setErrorMessage(
-                "",
-            );
-
-            // Khi người dùng sửa chữ, category cũ không còn được dùng.
-            setServiceType(
-                "",
-            );
-
-            const keyword =
-                value.trim();
-
-            if (!keyword) {
-                categorySearchRequestRef.current += 1;
-
-                setCategorySuggestions(
-                    [],
-                );
-
-                setShowCategorySuggestions(
-                    false,
-                );
-
-                setIsLoadingCategorySuggestions(
-                    false,
-                );
-
-                return;
-            }
-
-            const requestId =
-                categorySearchRequestRef.current +
-                1;
-
-            categorySearchRequestRef.current =
-                requestId;
-
-            setShowCategorySuggestions(
-                true,
-            );
-
+    const handleCategoryInput = (value: string) => {
+        const requestId = ++categorySearchRequestRef.current;
+        setServiceKeyword(value);
+        setServiceType("");
+        setErrorMessage("");
+        setCategorySuggestions([]);
+        setShowCategorySuggestions(true);
+        setIsLoadingCategorySuggestions(!!value.trim());
+        if (categoryTimer.current) clearTimeout(categoryTimer.current);
+        if (!value.trim()) { void loadHistory("services"); return; }
+        categoryTimer.current = setTimeout(async () => {
             try {
-                setIsLoadingCategorySuggestions(
-                    true,
-                );
-
-                const data =
-                    await searchMapCategories(
-                        keyword,
-                    );
-
-                if (
-                    categorySearchRequestRef.current !==
-                    requestId
-                ) {
-                    return;
-                }
-
-                setCategorySuggestions(
-                    Array.isArray(data)
-                        ? data
-                        : [],
-                );
+                const data = await searchMapCategories(value.trim());
+                if (requestId === categorySearchRequestRef.current) setCategorySuggestions(data);
             } catch (error) {
-                if (
-                    categorySearchRequestRef.current !==
-                    requestId
-                ) {
-                    return;
-                }
-
-                console.error(
-                    "SEARCH MAP CATEGORIES ERROR:",
-                    error,
-                );
-
-                setCategorySuggestions(
-                    [],
-                );
-
-                setShowCategorySuggestions(
-                    true,
-                );
+                console.warn("MAP CATEGORY", error);
             } finally {
-                if (
-                    categorySearchRequestRef.current ===
-                    requestId
-                ) {
-                    setIsLoadingCategorySuggestions(
-                        false,
-                    );
-                }
+                if (requestId === categorySearchRequestRef.current) setIsLoadingCategorySuggestions(false);
             }
-        };
+        }, 300);
+    };
 
     const handleSelectCategory =
         (category: any) => {
@@ -1676,46 +1598,19 @@ export default function UserHomeScreen({
             Keyboard.dismiss();
         };
 
-    const handleClearCategory =
-        () => {
-            categorySearchRequestRef.current += 1;
+    const handleClearCategory = () => {
+        categorySearchRequestRef.current++;
+        if (categoryTimer.current) clearTimeout(categoryTimer.current);
+        setServiceType("");
+        setServiceKeyword("");
+        setCategorySuggestions([]);
+        setShowCategorySuggestions(true);
+        setIsLoadingCategorySuggestions(false);
+        setErrorMessage("");
+        void loadHistory("services");
+    };
 
-            setServiceType(
-                "",
-            );
-
-            setServiceKeyword(
-                "",
-            );
-
-            setCategorySuggestions(
-                [],
-            );
-
-            setShowCategorySuggestions(
-                false,
-            );
-
-            setIsLoadingCategorySuggestions(
-                false,
-            );
-
-            setErrorMessage(
-                "",
-            );
-        };
-
-    const handleCategorySubmit =
-        () => {
-            if (
-                categorySuggestions.length >
-                0
-            ) {
-                handleSelectCategory(
-                    categorySuggestions[0],
-                );
-            }
-        };
+    const handleCategorySubmit = () => { void handleSearch(); };
 
     // =================================================
     // GPS
@@ -1834,7 +1729,14 @@ export default function UserHomeScreen({
 
     const handleSearch =
         async () => {
+            if (isSearching || isLocating || isResolvingAddress) return;
+            const revision = ++searchRevision.current;
             try {
+                Keyboard.dismiss();
+                if (!serviceKeyword.trim() && !serviceType) {
+                    setErrorMessage("Vui lòng nhập tên hoặc loại dịch vụ cần tìm.");
+                    return;
+                }
                 if (
                     !accessToken
                 ) {
@@ -1845,9 +1747,8 @@ export default function UserHomeScreen({
                     return;
                 }
 
-                setIsSearching(
-                    true,
-                );
+                if (mapSearchSession?.token === accessToken) mapSearchSession = null;
+                setIsSearching(true);
 
                 setSelectedItem(
                     null,
@@ -1859,6 +1760,7 @@ export default function UserHomeScreen({
 
                 categorySearchRequestRef.current += 1;
                 setShowCategorySuggestions(false);
+                setIsLoadingCategorySuggestions(false);
 
                 if (
                     isAddressDirty &&
@@ -1950,6 +1852,8 @@ export default function UserHomeScreen({
                     minPrice,
 
                     maxPrice,
+                    keyword: serviceType ? null : serviceKeyword.trim() || null,
+                    sort: "BEST_MATCH",
                 };
 
                 console.log(
@@ -1957,10 +1861,9 @@ export default function UserHomeScreen({
                     payload,
                 );
 
-                const result =
-                    await searchProvidersForMap(
-                        payload,
-                    );
+                const response = await searchProvidersForMap(payload, accessToken);
+                if (tokenRef.current !== accessToken || searchRevision.current !== revision) return;
+                const result = Array.isArray(response) ? response : [];
 
                 console.log(
                     "MAP PROVIDERS RESULT:",
@@ -2053,17 +1956,10 @@ export default function UserHomeScreen({
                                             item.longitude,
                                         ),
 
-                                    distance:
-                                        Number(
-                                            item.distanceKm ??
-                                            0,
-                                        ),
-
-                                    distanceKm:
-                                        Number(
-                                            item.distanceKm ??
-                                            0,
-                                        ),
+                                    distance: validRouteDistance(item.routeDistanceKm),
+                                    routeDistanceKm: validRouteDistance(item.routeDistanceKm),
+                                    distanceKm: item.distanceKm ?? null,
+                                    providerType: item.providerType ?? null,
 
                                     priceMin:
                                         Number(
@@ -2137,10 +2033,27 @@ export default function UserHomeScreen({
                     groupedServices,
                 );
 
-                setHasSearched(
-                    true,
-                );
-
+                setHasSearched(true);
+                if (accessToken && tokenRef.current === accessToken) {
+                    mapSearchSession = {
+                        token: accessToken,
+                        serviceType,
+                        serviceKeyword,
+                        radius,
+                        priceRange,
+                        filteredProviders: providers,
+                        filteredServices: groupedServices,
+                        userLocation: userLocation || (confirmedSearchLocation ? null : currentLocation),
+                        currentAddress,
+                        confirmedSearchLocation,
+                    };
+                    void saveMapServiceHistory({
+                        keyword: serviceType ? null : serviceKeyword.trim(),
+                        categoryId: serviceType ? Number(serviceType) : null,
+                        categoryName: serviceType ? categoryMap[Number(serviceType)] || serviceKeyword : null,
+                        resultCount: groupedServices.length,
+                    }, accessToken).catch(error => console.warn("MAP SERVICE HISTORY", error));
+                }
                 if (
                     providers.length ===
                     0 &&
@@ -2154,6 +2067,7 @@ export default function UserHomeScreen({
             } catch (
             error
             ) {
+                if (searchRevision.current !== revision || tokenRef.current !== accessToken) return;
                 console.error(
                     "MAP SEARCH ERROR:",
                     error,
@@ -2175,9 +2089,7 @@ export default function UserHomeScreen({
                     "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại.",
                 );
             } finally {
-                setIsSearching(
-                    false,
-                );
+                if (searchRevision.current === revision) setIsSearching(false);
             }
         };
 
@@ -2193,9 +2105,8 @@ export default function UserHomeScreen({
                 return;
             }
 
-            setSelectedItem(
-                item,
-            );
+            setShowCategorySuggestions(false);
+            setSelectedItem(item);
 
             if (
                 item.type ===
@@ -2244,17 +2155,7 @@ export default function UserHomeScreen({
         priceRange !==
         "all";
 
-    const priceLabel =
-        priceRange ===
-            "low"
-            ? "Dưới 150k"
-            : priceRange ===
-                "mid"
-                ? "150k - 300k"
-                : priceRange ===
-                    "high"
-                    ? "Trên 300k"
-                    : "Mọi mức giá";
+    const priceLabel = priceOptions.find(item => item.value === priceRange)?.label || "Mọi mức giá";
 
     const activeSearchLocation =
         draftSearchLocation ||
@@ -2294,7 +2195,10 @@ export default function UserHomeScreen({
             }
         >
             <TouchableWithoutFeedback
-                onPress={Keyboard.dismiss}
+                onPress={() => {
+                    setShowCategorySuggestions(false);
+                    Keyboard.dismiss();
+                }}
                 accessible={false}
             >
                 <View className="flex-1 bg-[#F8FAFC]">
@@ -2302,7 +2206,7 @@ export default function UserHomeScreen({
                 {/* HEADER */}
                 {/* ================================= */}
 
-                <View className="bg-[#2F416D] px-4 pb-3 pt-3">
+                <View className="bg-[#2F416D] px-4 pb-3 pt-3" style={{zIndex: 30}}>
                     {/* BRAND + ACTIONS */}
 
                     <View className="flex-row items-center justify-between">
@@ -2449,22 +2353,8 @@ export default function UserHomeScreen({
                                         )
                                     }
                                     onFocus={() => {
-                                        if (
-                                            serviceKeyword.trim()
-                                        ) {
-                                            setShowCategorySuggestions(
-                                                true,
-                                            );
-                                        }
-                                    }}
-                                    onBlur={() => {
-                                        setTimeout(
-                                            () =>
-                                                setShowCategorySuggestions(
-                                                    false,
-                                                ),
-                                            120,
-                                        );
+                                        setShowCategorySuggestions(!serviceType);
+                                        if (!serviceKeyword.trim()) void loadHistory("services");
                                     }}
                                     onSubmitEditing={
                                         handleCategorySubmit
@@ -2498,7 +2388,7 @@ export default function UserHomeScreen({
                             </View>
 
                             {showCategorySuggestions &&
-                                serviceKeyword.trim() && (
+                                !isSearching && (
                                     <View
                                         className="absolute left-0 right-0 top-[46px] overflow-hidden rounded-[14px] border border-[#E2E8F0] bg-white"
                                         style={{
@@ -2513,7 +2403,11 @@ export default function UserHomeScreen({
                                             },
                                         }}
                                     >
-                                        {isLoadingCategorySuggestions ? (
+                                        {!serviceKeyword.trim() ? (
+                                            <HistoryRows title="Tìm kiếm gần đây" items={serviceHistory} loading={serviceHistoryLoading}
+                                                onSelect={item => { categorySearchRequestRef.current++; setServiceType(item.categoryId == null ? "" : String(item.categoryId)); setServiceKeyword(item.categoryName || item.keyword || ""); setShowCategorySuggestions(false); setIsLoadingCategorySuggestions(false); Keyboard.dismiss(); }}
+                                                onDelete={id => void changeHistory("services", id)} onClear={() => void changeHistory("services")} />
+                                        ) : isLoadingCategorySuggestions ? (
                                             <View className="flex-row items-center px-3 py-3">
                                                 <ActivityIndicator
                                                     size="small"
@@ -2723,6 +2617,7 @@ export default function UserHomeScreen({
                                 onPress={
                                     handleConfirmSearchLocation
                                 }
+                                disabled={isResolvingAddress}
                                 className="ml-2 h-8 flex-row items-center justify-center rounded-lg bg-[#2F416D] px-3 active:opacity-80"
                             >
                                 <Check
@@ -2736,6 +2631,7 @@ export default function UserHomeScreen({
                             </Pressable>
                         </View>
 
+                        {!!addressError && <Text className="mt-1 text-[10px] text-red-500">{addressError}</Text>}
                         <Text className="mt-1.5 text-[8px] text-[#94A3B8]">
                             Bạn có thể kéo ghim cam hoặc chạm vị trí khác trên bản đồ để chỉnh chính xác.
                         </Text>
@@ -2746,7 +2642,11 @@ export default function UserHomeScreen({
                 {/* MAP */}
                 {/* ================================= */}
 
-                <View className="flex-1">
+                <View
+                    className="flex-1"
+                    style={{ zIndex: 0, overflow: "hidden" }}
+                    onLayout={event => setMapHeight(event.nativeEvent.layout.height)}
+                >
                     {userLocation ? (
                         <UserRadarMap
                             ref={
@@ -2906,16 +2806,7 @@ export default function UserHomeScreen({
                                 <View className="mt-3 flex-row items-center">
                                     <View className="rounded-lg bg-[#F1F5F9] px-2 py-1.5">
                                         <Text className="text-[9px] text-[#64748B]">
-                                            Cách{" "}
-                                            <Text className="font-semibold text-[#2F416D]">
-                                                {Number(
-                                                    selectedItem.distance ??
-                                                    0,
-                                                ).toFixed(
-                                                    2,
-                                                )}{" "}
-                                                km
-                                            </Text>
+                                            {formatRouteDistance(selectedItem.routeDistanceKm)}
                                         </Text>
                                     </View>
 
@@ -2998,6 +2889,7 @@ export default function UserHomeScreen({
                         )}
 
                     <UserServiceSheet
+                        availableHeight={mapHeight}
                         hasSearched={
                             hasSearched
                         }
@@ -3067,6 +2959,11 @@ export default function UserHomeScreen({
                             suggestion,
                         )
                     }
+                    history={addressHistory}
+                    historyLoading={addressHistoryLoading}
+                    onHistorySelect={item => { if (item.latitude != null && item.longitude != null) { setDraftLocation(item, item.formattedAddress); closeAddressSearch(); } }}
+                    onHistoryDelete={id => void changeHistory("addresses", id)}
+                    onHistoryClear={() => void changeHistory("addresses")}
                 />
 
                 <MapFilterModal
@@ -3134,6 +3031,7 @@ function AddressSearchModal({
     onUseCurrent,
     onSearch,
     onSelect,
+    history, historyLoading, onHistorySelect, onHistoryDelete, onHistoryClear,
 }: {
     visible: boolean;
     query: string;
@@ -3152,6 +3050,11 @@ function AddressSearchModal({
         suggestion:
             AddressSuggestion,
     ) => void;
+    history: any[];
+    historyLoading: boolean;
+    onHistorySelect: (item: any) => void;
+    onHistoryDelete: (id: number | string) => void;
+    onHistoryClear: () => void;
 }) {
     return (
         <Modal
@@ -3327,6 +3230,10 @@ function AddressSearchModal({
                                 />
                             </Pressable>
 
+                            {!query.trim() && (
+                                <HistoryRows title="Địa chỉ gần đây" items={history} loading={historyLoading}
+                                    onSelect={onHistorySelect} onDelete={onHistoryDelete} onClear={onHistoryClear} address />
+                            )}
                             {loading && (
                                 <View className="items-center py-5">
                                     <ActivityIndicator
@@ -3975,4 +3882,22 @@ function MapFilterModal({
             </Pressable>
         </Modal>
     );
+}
+
+function HistoryRows({title,items,loading,onSelect,onDelete,onClear,address=false}: {title:string;items:any[];loading:boolean;onSelect:(item:any)=>void;onDelete:(id:number|string)=>void;onClear:()=>void;address?:boolean}) {
+    return <View className="mt-1 bg-white">
+        <View className="flex-row items-center justify-between px-3 py-2">
+            <Text className="text-[11px] font-semibold text-[#587C8D]">{title}</Text>
+            {items.length > 0 && <Pressable onPress={onClear}><Text className="text-[10px] text-[#587C8D]">Xóa tất cả</Text></Pressable>}
+        </View>
+        {loading ? <ActivityIndicator color="#587C8D" /> : items.length === 0 ? <Text className="px-3 py-3 text-[10px] text-slate-400">Chưa có lịch sử</Text> : <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="always" style={{maxHeight: 200}}>
+            {items.map(item => <View key={String(item.historyId)} className="flex-row items-center border-t border-slate-100 px-3 py-1">
+                <Pressable onPress={()=>onSelect(item)} className="flex-1 flex-row items-center py-2">
+                    {address ? <MapPin size={13} color="#587C8D"/> : <Search size={13} color="#587C8D"/>}
+                    <Text numberOfLines={2} className="ml-2 flex-1 text-[11px] text-[#2F416D]">{address ? item.formattedAddress : item.categoryName || item.keyword}</Text>
+                </Pressable>
+                <Pressable onPress={()=>onDelete(item.historyId)} hitSlop={6} className="p-2"><X size={13} color="#64748B"/></Pressable>
+            </View>)}
+        </ScrollView>}
+    </View>;
 }

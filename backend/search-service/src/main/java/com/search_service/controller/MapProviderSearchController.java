@@ -9,6 +9,7 @@ import com.search_service.client.ServiceClient;
 import com.search_service.dto.MapProviderSearchRequestDTO;
 import com.search_service.dto.MapProviderSearchResponseDTO;
 import com.search_service.dto.PublicCategorySearchDTO;
+import com.search_service.service.MapCategoryCache;
 import com.search_service.service.MapProviderSearchService;
 import com.search_service.util.TextUtils;
 
@@ -20,15 +21,21 @@ import lombok.RequiredArgsConstructor;
 public class MapProviderSearchController {
 
     private final MapProviderSearchService mapProviderSearchService;
+
     private final ServiceClient serviceClient;
+
+    private final MapCategoryCache mapCategoryCache;
 
     // =========================================================
     // TÌM KIẾM NHÀ CUNG CẤP TRÊN BẢN ĐỒ
     // =========================================================
+
     @PostMapping("/map-providers")
-    public ResponseEntity<List<MapProviderSearchResponseDTO>> searchProvidersForMap(
+    public ResponseEntity<List<MapProviderSearchResponseDTO>>
+    searchProvidersForMap(
             @RequestBody MapProviderSearchRequestDTO request
     ) {
+
         return ResponseEntity.ok(
                 mapProviderSearchService.search(request)
         );
@@ -37,45 +44,74 @@ public class MapProviderSearchController {
     // =========================================================
     // TÌM KIẾM DANH MỤC DỊCH VỤ CHO BẢN ĐỒ
     // =========================================================
+
     @GetMapping("/map/categories")
-    public ResponseEntity<List<PublicCategorySearchDTO>> searchMapCategories(
-            @RequestParam(value = "keyword", required = false) String keyword
+    public ResponseEntity<List<PublicCategorySearchDTO>>
+    searchMapCategories(
+            @RequestParam(
+                    value = "keyword",
+                    required = false
+            )
+            String keyword
     ) {
 
-        // Lấy toàn bộ danh mục đang hoạt động
+        // Không gọi Feign khi chưa có từ khóa.
+        if (keyword == null || keyword.isBlank()) {
+
+            return ResponseEntity.ok(List.of());
+        }
+
+        // Chuẩn hóa từ khóa tìm kiếm.
+        String searchKeyword =
+                TextUtils.normalize(keyword);
+
+        if (
+                searchKeyword == null ||
+                searchKeyword.isBlank()
+        ) {
+
+            return ResponseEntity.ok(List.of());
+        }
+
+        // Lấy danh mục từ cache.
+        // Nếu cache hết hạn thì gọi lại SERVICE-SERVICE.
         List<PublicCategorySearchDTO> categories =
-                serviceClient.getActiveCategories();
+                mapCategoryCache.getCategories(
+                        () -> serviceClient.getActiveCategories()
+                );
 
         if (categories == null || categories.isEmpty()) {
+
             return ResponseEntity.ok(List.of());
         }
 
-        // Nếu người dùng chưa nhập keyword
-        if (keyword == null || keyword.isBlank()) {
-            return ResponseEntity.ok(List.of());
-        }
-
-        // Chuẩn hóa keyword tìm kiếm
-        String searchKeyword = TextUtils.normalize(keyword);
-
-        if (searchKeyword == null || searchKeyword.isBlank()) {
-            return ResponseEntity.ok(List.of());
-        }
-
-        // Tìm danh mục phù hợp
+        // Giữ nguyên thuật toán tìm kiếm hiện tại.
         List<PublicCategorySearchDTO> result =
                 categories.stream()
-                        .filter(category -> category != null)
-                        .filter(category -> category.getName() != null)
+
+                        .filter(category ->
+                                category != null
+                        )
+
+                        .filter(category ->
+                                category.getName() != null
+                        )
+
                         .filter(category -> {
 
                             String categoryName =
-                                    TextUtils.normalize(category.getName());
+                                    TextUtils.normalize(
+                                            category.getName()
+                                    );
 
                             return categoryName != null
-                                    && categoryName.contains(searchKeyword);
+                                    && categoryName.contains(
+                                            searchKeyword
+                                    );
                         })
+
                         .limit(8)
+
                         .toList();
 
         return ResponseEntity.ok(result);

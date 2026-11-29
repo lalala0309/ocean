@@ -11,7 +11,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 
 @RestController
@@ -119,4 +123,43 @@ public class PaymentRefundController {
 
         return ResponseEntity.ok(refunds);
     }
+
+    @GetMapping("/my-refunds")
+        public ResponseEntity<Page<PaymentRefund>> getMyRefunds(
+                Authentication authentication,
+                @RequestParam(defaultValue = "0") int page,
+                @RequestParam(defaultValue = "5") int size
+        ) {
+        if (authentication == null ||
+                !(authentication.getPrincipal() instanceof JwtUser user)) {
+                throw new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED,
+                        "Bạn cần đăng nhập để xem yêu cầu hoàn tiền"
+                );
+        }
+
+        if (page < 0 || size < 1 || size > 50) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Tham số phân trang không hợp lệ"
+                );
+        }
+
+        PageRequest pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("refundId")
+                )
+        );
+
+        Page<PaymentRefund> refunds =
+                paymentRefundService.getRefundsByCustomerId(
+                        user.authId(),
+                        pageable
+                );
+
+        return ResponseEntity.ok(refunds);
+        }
 }

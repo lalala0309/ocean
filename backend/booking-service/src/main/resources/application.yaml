@@ -73,6 +73,18 @@ notification:
 
 booking:
   refund-outbox:
-    enabled: ${BOOKING_REFUND_OUTBOX_ENABLED:false}
+    enabled: ${BOOKING_REFUND_OUTBOX_ENABLED:true}
     poll-ms: ${BOOKING_REFUND_OUTBOX_POLL_MS:5000}
     batch-size: ${BOOKING_REFUND_OUTBOX_BATCH_SIZE:20}
+
+  response-timeout:
+    scan-ms: 10000
+
+  provider:
+    response-timeout-minutes: ${BOOKING_PROVIDER_RESPONSE_TIMEOUT_MINUTES:30}
+    late-minutes: ${BOOKING_PROVIDER_LATE_MINUTES:30}
+
+
+ocean:
+  deletion:
+    internal-token: ${ACCOUNT_DELETION_INTERNAL_TOKEN}

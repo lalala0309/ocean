@@ -86,3 +86,7 @@ notification:
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
   booking-service-key: ${BOOKING_INTERNAL_SERVICE_KEY}
+
+ocean:
+  deletion:
+    internal-token: ${ACCOUNT_DELETION_INTERNAL_TOKEN}

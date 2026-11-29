@@ -25,9 +25,7 @@ import {
     useAuth,
 } from "../../hooks/useAuth";
 
-const API_BASE_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.10:8080";
+import { API_BASE_URL } from "../../api/apiClient";
 
 const resolveAvatarUrl = (
     avatarUrl?: string | null,
@@ -261,7 +259,7 @@ export default function CurrentCallPanel({
             ],
         );
 
-    const displayName =
+    const displayName: string =
         useMemo(
             () =>
                 remoteUser
@@ -297,7 +295,7 @@ export default function CurrentCallPanel({
                     )
                     .map(
                         (
-                            part,
+                            part: string,
                         ) =>
                             part
                                 .charAt(

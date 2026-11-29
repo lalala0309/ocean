@@ -474,12 +474,74 @@ const PAYMENT_TITLE_MAP = {
     REFUND_REVIEW_REQUIRED: "Hoàn tiền cần kiểm tra",
 };
 
+
 function getNotificationTitle(notification) {
     const type = getNotificationType(notification);
+    const metadata = getMetadata(notification);
 
-    // Booking Service đã truyền bookingType,
-    // Notification Template đã tạo tiêu đề phù hợp.
-    // Ưu tiên tiêu đề từ backend cho BOOKING.
+    if (type === "BOOKING_CANCELLED") {
+        const reason = String(
+            metadata.cancellationReason || ""
+        ).trim().toUpperCase();
+
+        // Giữ nguyên thông báo đặc biệt hiện tại.
+        if (reason === "PAYMENT_TIMEOUT") {
+            return "Đơn tự động hủy do hết hạn thanh toán";
+        }
+
+        if (reason === "PROVIDER_RESPONSE_TIMEOUT") {
+            return "Đơn tự động hủy do nhà cung cấp không phản hồi";
+        }
+
+        // Phân biệt đặt lịch trước và đặt ngay.
+        const scheduled = isScheduledNotification(notification);
+
+        const subject = scheduled
+            ? "lịch hẹn"
+            : "đơn đặt dịch vụ";
+
+        // Lấy thông tin người hủy từ metadata.
+        // Ví dụ: CUSTOMER:123 -> CUSTOMER
+        const cancelledBy = String(
+            metadata.cancelledBy || ""
+        ).trim().toUpperCase();
+
+        const actor = cancelledBy.split(":", 2)[0];
+
+        switch (actor) {
+            case "CUSTOMER":
+                return `Bạn đã hủy ${subject}`;
+
+            case "PROVIDER":
+                return `Nhà cung cấp đã hủy ${subject} của bạn`;
+
+            case "ADMIN":
+                return `Quản trị viên đã hủy ${subject} của bạn`;
+
+            case "SYSTEM":
+                return `Hệ thống đã hủy ${subject} của bạn`;
+
+            default:
+                break;
+        }
+
+        // Tương thích thông báo cũ chưa có cancelledBy.
+        if (
+            reason === "CUSTOMER_CANCELLED" ||
+            reason === "PROVIDER_LATE"
+        ) {
+            return `Bạn đã hủy ${subject}`;
+        }
+
+        // Giữ tiêu đề backend cho các trường hợp còn lại.
+        return notification?.title || (
+            scheduled
+                ? "Lịch hẹn đã bị hủy"
+                : "Đơn đặt dịch vụ đã bị hủy"
+        );
+    }
+
+
     if (isBookingNotification(notification)) {
         return (
             notification?.title ||
@@ -495,6 +557,7 @@ function getNotificationTitle(notification) {
         "Thông báo mới"
     );
 }
+
 
 function getNotificationReferenceLabel(notification) {
     if (isPaymentRefundNotification(notification)) {
@@ -948,9 +1011,7 @@ function enrichNotificationsWithBooking(
                 null,
 
             serviceImage:
-                notification.serviceImage ||
-                notification.serviceImageUrl ||
-                getMetadata(notification).serviceImage ||
+                getImageUrl(notification) ||
                 bookingInfo?.serviceImage ||
                 null,
         };
@@ -1108,6 +1169,26 @@ function NotificationImage({ notification }) {
     `;
 
     if (isPaymentRefundNotification(notification)) {
+        if (src && failedSrc !== src) {
+            return (
+                <img
+                    src={src}
+                    alt={
+                        getServiceName(notification) ||
+                        "Hình ảnh dịch vụ"
+                    }
+                    loading="lazy"
+                    onError={() => setFailedSrc(src)}
+                    className="
+                        h-[86px] w-[86px]
+                        shrink-0 rounded-lg
+                        border border-[#E5EAF0]
+                        object-cover
+                    "
+                />
+            );
+        }
+
         return (
             <PaymentNotificationIcon
                 notification={notification}

@@ -19,9 +19,7 @@ import {
     View,
 } from "react-native";
 
-const API_BASE_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.10:8080";
+import { API_BASE_URL } from "../../api/apiClient";
 
 const resolveAvatarUrl = (
     avatarUrl?: string | null,
@@ -137,7 +135,7 @@ export default function IncomingCallModal({
         incomingCall,
     ]);
 
-    const displayName =
+    const displayName: string =
         useMemo(
             () =>
                 remoteUser
@@ -174,7 +172,7 @@ export default function IncomingCallModal({
                     )
                     .map(
                         (
-                            part,
+                            part: string,
                         ) =>
                             part
                                 .charAt(

@@ -1,7 +1,9 @@
 import {
     BrowserRouter,
+    Navigate,
     Route,
     Routes,
+    useLocation,
 } from "react-router-dom";
 
 import AdminLayout from "../layouts/AdminLayout";
@@ -22,6 +24,7 @@ import BookingHistory from "../pages/user/BookingHistory";
 import BookingMap from "../pages/user/BookingMap";
 import UserHome from "../pages/user/Home";
 import ProviderStore from "../pages/user/ProviderStore";
+import CategoryPage from "../pages/user/CategoryPage";
 import BookingDetailPage from "../pages/user/BookingDetailPage";
 import BookingPage from "../pages/user/BookingPage";
 import Chat from "../pages/user/ChatPage";
@@ -30,6 +33,7 @@ import SearchResult from "../pages/user/SearchResult";
 import ServiceDetail from "../pages/user/ServiceDetail";
 import ServiceGroupPage from "../pages/user/ServiceGroupPage";
 import UserProfile from "../pages/user/UserProfile";
+import HelpCenterPage from "../pages/user/HelpCenterPage";
 import CustomerNotificationRealtimeTest from "../pages/user/CustomerNotificationRealtimeTest";
 // =========================
 // ADMIN - USERS
@@ -94,6 +98,30 @@ import StaffProfile from "../pages/staff/StaffProfile";
 import StaffReviews from "../pages/staff/StaffReviews";
 
 // =========================
+// LEGACY SUPPORT REDIRECT
+// =========================
+
+function LegacySupportRedirect() {
+    const location = useLocation();
+
+    const routes = {
+        "#faq": "/help/faq",
+
+        "#huong-dan": "/help/guide#booking",
+
+        "#huy-hoan-tien": "/help/cancellation-refund",
+
+        "#khieu-nai": "/help/regulations#complaints",
+    };
+
+    return (
+        <Navigate
+            to={routes[location.hash] || "/help"}
+            replace
+        />
+    );
+}
+// =========================
 // TEST
 // =========================
 
@@ -120,12 +148,12 @@ const AppRouter = () => {
                     element={<ForgotPassword />}
                 />
 
-
                 {/* =========================
                     PUBLIC
                 ========================= */}
 
                 <Route element={<PublicLayout />}>
+
                     <Route
                         path="/"
                         element={<Index />}
@@ -145,6 +173,60 @@ const AppRouter = () => {
                         path="/service-registration"
                         element={<ServiceRegistration />}
                     />
+
+                    {/* =========================
+                        HELP CENTER
+                    ========================= */}
+
+                    <Route
+                        path="/help"
+                        element={<HelpCenterPage />}
+                    />
+
+                    <Route
+                        path="/help/:slug"
+                        element={<HelpCenterPage />}
+                    />
+
+                    {/* =========================
+                        LEGACY HELP ROUTES
+                    ========================= */}
+
+                    <Route
+                        path="/support"
+                        element={<LegacySupportRedirect />}
+                    />
+
+                    <Route
+                        path="/terms"
+                        element={
+                            <Navigate
+                                to="/help/terms"
+                                replace
+                            />
+                        }
+                    />
+
+                    <Route
+                        path="/privacy"
+                        element={
+                            <Navigate
+                                to="/help/privacy"
+                                replace
+                            />
+                        }
+                    />
+
+                    <Route
+                        path="/regulations"
+                        element={
+                            <Navigate
+                                to="/help/regulations"
+                                replace
+                            />
+                        }
+                    />
+
                 </Route>
 
                 {/* =========================
@@ -158,6 +240,12 @@ const AppRouter = () => {
                     <Route
                         index
                         element={<UserHome />}
+                    />
+
+                    {/* TRANG DỊCH VỤ THEO DANH MỤC */}
+                    <Route
+                        path="categories/:categoryId"
+                        element={<CategoryPage />}
                     />
 
                     {/* XEM TẤT CẢ THEO NHÓM */}

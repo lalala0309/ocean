@@ -77,6 +77,12 @@ public class ServiceResponseDTO {
 
     private BigDecimal discountedMinPrice;
 
+    /**
+     * Thời điểm kết thúc ưu đãi đang tạo ra
+     * giá giảm hiển thị của dịch vụ.
+     */
+    private LocalDateTime discountEndAt;
+
     private Boolean isActive;
 
     private LocalDateTime createdAt;

@@ -31,7 +31,8 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain securityFilterChain(
-            HttpSecurity http) throws Exception {
+            HttpSecurity http
+    ) throws Exception {
 
         http
                 // =====================================================
@@ -45,8 +46,11 @@ public class SecurityConfig {
                 // =====================================================
                 // 2. SESSION
                 // =====================================================
-                .sessionManagement(session -> session.sessionCreationPolicy(
-                        SessionCreationPolicy.STATELESS))
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
+                )
 
                 // =====================================================
                 // 3. PHÂN QUYỀN API
@@ -56,102 +60,128 @@ public class SecurityConfig {
                         // Cho phép preflight request
                         .requestMatchers(
                                 HttpMethod.OPTIONS,
-                                "/**")
-                        .permitAll()
+                                "/**"
+                        ).permitAll()
+
+                        // =================================================
+                        // INTERNAL ACCOUNT DELETION
+                        // =================================================
+                        // Auth Service gọi bằng X-Internal-Token.
+                        //
+                        // Không yêu cầu JWT tại Spring Security.
+                        // Controller xác thực internal token.
+                        //
+                        // Chỉ áp dụng cho CUSTOMER.
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/internal/account-deletion/customers/*"
+                        ).permitAll()
 
                         // =================================================
                         // API NỘI BỘ
                         // Giữ nguyên cấu hình hiện tại
                         // =================================================
                         .requestMatchers(
-                                "/api/bookings/internal/**")
-                        .permitAll()
+                                "/api/bookings/internal/**"
+                        ).permitAll()
 
                         .requestMatchers(
-                                "/internal/bookings/**")
-                        .permitAll()
+                                "/internal/bookings/**"
+                        ).permitAll()
 
                         // =================================================
                         // CALL SERVICE
                         // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/bookings/*/call-access")
-                        .authenticated()
+                                "/api/bookings/*/call-access"
+                        ).authenticated()
+
                         // =================================================
                         // THỐNG KÊ CÔNG VIỆC STAFF
                         // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/bookings/staff/me/statistics",
-                                "/api/bookings/staff/me/statistics/**")
-                        .authenticated()
+                                "/api/bookings/staff/me/statistics/**"
+                        ).authenticated()
 
                         // =================================================
                         // API ĐỌC BOOKING
                         // =================================================
                         .requestMatchers(
                                 HttpMethod.GET,
-                                "/api/bookings/**")
-                        .permitAll()
-
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/api/bookings/**")
-                        .permitAll()
+                                "/api/bookings/**"
+                        ).permitAll()
 
                         // =================================================
                         // NHÂN VIÊN XÁC NHẬN ĐẾN NƠI
                         // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/bookings/*/confirm-arrival")
-                        .authenticated()
+                                "/api/bookings/*/confirm-arrival"
+                        ).authenticated()
 
                         // =================================================
                         // KHÁCH HỦY ĐƠN INSTANT
-                        //
-                        // PENDING -> CANCELLED
-                        // CONFIRMED -> CANCELLED
-                        // ON_THE_WAY -> CANCELLED (-5 điểm)
-                        //
-                        // Chỉ tài khoản đã đăng nhập được gọi API.
-                        // BookingService kiểm tra đúng customerId.
                         // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/bookings/*/cancel")
-                        .authenticated()
+                                "/api/bookings/*/cancel"
+                        ).authenticated()
 
                         // =================================================
-                        // ENDPOINT HỦY SAU KHI ĐẾN - KHÔNG CÒN HỖ TRỢ
-                        //
-                        // Giữ xác thực JWT để endpoint cũ không
-                        // thể bị truy cập ẩn danh.
-                        //
-                        // Controller/Service phải luôn trả 409.
+                        // ENDPOINT HỦY SAU KHI ĐẾN
+                        // KHÔNG CÒN HỖ TRỢ
                         // =================================================
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/bookings/*/arrival/customer-cancel")
-                        .authenticated()
-                        .requestMatchers(
-                                "/api/bookings/internal/refund-verification/**")
-                        .permitAll()
+                                "/api/bookings/*/arrival/customer-cancel"
+                        ).authenticated()
 
+                        // =================================================
+                        // INTERNAL REFUND VERIFICATION
+                        // =================================================
+                        .requestMatchers(
+                                "/api/bookings/internal/refund-verification/**"
+                        ).permitAll()
+                        // =====================================================
+                        // KHÁCH HÀNG XÁC NHẬN HOÀN THÀNH DỊCH VỤ
+                        // =====================================================
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/bookings/*/customer-confirm-complete",
+                                "/api/bookings/*/confirm-completion"
+                        ).authenticated()
+
+                        // =====================================================
+                        // KHÁCH HÀNG XÁC NHẬN ĐÃ GẶP NGƯỜI THỰC HIỆN
+                        // =====================================================
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/bookings/*/customer-confirm-met"
+                        ).authenticated()
+                        // =================================================
+                        // TẠO BOOKING
+                        // =================================================
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/bookings")
-                        .authenticated()
+                                "/api/bookings"
+                        ).authenticated()
 
-                        .anyRequest().permitAll())
+                        // =================================================
+                        // GIỮ NGUYÊN QUY TẮC MẶC ĐỊNH HIỆN TẠI
+                        // =================================================
+                        .anyRequest().permitAll()
+                )
 
                 // =====================================================
                 // 4. JWT FILTER
                 // =====================================================
                 .addFilterBefore(
                         jwtAuthenticationFilter(),
-                        UsernamePasswordAuthenticationFilter.class);
+                        UsernamePasswordAuthenticationFilter.class
+                );
 
         return http.build();
     }

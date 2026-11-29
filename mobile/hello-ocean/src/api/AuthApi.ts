@@ -1,7 +1,9 @@
 import type {
     UserRole,
 } from "../constants/roles";
-import apiClient from "./apiClient";
+import apiClient, {
+    authHeaders,
+} from "./apiClient";
 
 const AUTH_BASE = "/api/auth";
 
@@ -46,6 +48,8 @@ export type AuthResponse = {
     id?: number;
     email?: string;
     fullName?: string;
+    phone?: string;
+    avatarUrl?: string | null;
     role?: UserRole | string;
 
     user?: Partial<AuthUser>;
@@ -108,3 +112,76 @@ export async function updateOwnerInfo(
 
     return response.data;
 }
+
+// =====================================================
+// ACCOUNT DELETION
+// =====================================================
+
+export type DeletionBlocker = {
+    code?: string;
+    message?: string;
+    description?: string;
+    reason?: string;
+    label?: string;
+    count?: number;
+};
+
+export type DeletionEligibility = {
+    eligible: boolean;
+    checksComplete: boolean;
+    blockers?: (
+        string | DeletionBlocker
+    )[];
+    checkedAt?: string;
+};
+
+/**
+ * Kiểm tra điều kiện xóa tài khoản.
+ */
+export const getAccountDeletionEligibility = async (
+    token: string,
+): Promise<DeletionEligibility> => {
+    const response = await apiClient.get(
+        `${AUTH_BASE}/me/deletion-eligibility`,
+        {
+            headers: authHeaders(token),
+        },
+    );
+
+    const result =
+        response.data?.data ??
+        response.data;
+
+    if (
+        !result ||
+        typeof result.eligible !== "boolean" ||
+        result.checksComplete !== true
+    ) {
+        throw new Error(
+            "Không thể xác minh đầy đủ điều kiện xóa tài khoản.",
+        );
+    }
+
+    return result;
+};
+
+/**
+ * Xác nhận xóa tài khoản khách hàng.
+ */
+export const deleteCustomerAccount = async (
+    token: string,
+    password: string,
+) => {
+    const response = await apiClient.post(
+        `${AUTH_BASE}/me/deletion`,
+        {
+            password,
+            confirmation: "XOA",
+        },
+        {
+            headers: authHeaders(token),
+        },
+    );
+
+    return response.data;
+};

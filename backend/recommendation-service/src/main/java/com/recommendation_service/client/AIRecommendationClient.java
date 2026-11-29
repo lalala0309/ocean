@@ -4,6 +4,7 @@ import com.recommendation_service.dto.TrainRequestDTO;
 import com.recommendation_service.dto.RecommendRequestDTO;
 import com.recommendation_service.dto.RecommendationItemDTO;
 import com.recommendation_service.dto.PersonalizedRecommendRequestDTO;
+import com.recommendation_service.dto.AIModelStatusDTO;
 
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -36,4 +37,7 @@ public interface AIRecommendationClient {
             @PathVariable("user_id") Integer userId,
             @RequestBody PersonalizedRecommendRequestDTO request
     );
+
+    @GetMapping("/ai/recommendations/model/status")
+    AIModelStatusDTO getModelStatus();
 }

@@ -5,7 +5,10 @@ import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.Objects;
 
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,46 +51,32 @@ public class CallSessionService {
 
     private final CallTimeoutService callTimeoutService;
 
-    /**
-     * Tạo cuộc gọi.
-     *
-     * Người gọi được lấy trực tiếp từ JWT.
-     * Người nhận được suy ra từ booking-service,
-     * frontend không được tự truyền receiverId.
-     */
-    @Transactional
-    public CallSessionResponseDTO createCallSession(
-            Long bookingId,
-            CallType callType,
-            String authorizationHeader
-            
-    ) {
-        System.out.println(
-        "=== CREATE CALL START ==="
-        );
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
 
-        System.out.println(
-                "bookingId = " + bookingId
-        );
-
-        System.out.println(
-                "authorizationHeader exists = "
-                        + (authorizationHeader != null)
-        );
+        @Transactional
+        public CallSessionResponseDTO createCallSession(
+                Long bookingId,
+                CallType callType,
+                String authorizationHeader,
+                String socketSessionId
+        ) {
         Long callerId =
                 currentUserService.getCurrentUserId();
-        System.out.println(
-        "callerId = " + callerId
-);
+
+        /*
+        * Kiểm tra kết nối thực sự thuộc tài khoản.
+        */
+        callRealtimeService.assertSocketSession(
+                callerId,
+                socketSessionId
+        );
 
         BookingCallAccessResponseDTO access =
                 bookingClient.getCallAccess(
                         bookingId,
                         authorizationHeader
                 );
-        System.out.println(
-        "call access = " + access
-        );
 
         validateBookingAccess(access);
 
@@ -98,18 +87,12 @@ public class CallSessionService {
                 );
 
         if (callerId.equals(receiverId)) {
-            throw new CallConflictException(
-                    "Không thể gọi cho chính mình"
-            );
+
+                throw new CallConflictException(
+                        "Không thể gọi cho chính mình"
+                );
         }
 
-        /*
-         * Khóa các cuộc gọi đang hoạt động của booking.
-         *
-         * Lưu ý: query lock chưa đủ để chống hoàn toàn
-         * hai transaction cùng insert khi chưa có bản ghi.
-         * Vì vậy bên dưới vẫn cần unique constraint tại MySQL.
-         */
         List<CallSession> activeCalls =
                 callSessionRepository
                         .findActiveCallsForUpdate(
@@ -118,9 +101,10 @@ public class CallSessionService {
                         );
 
         if (!activeCalls.isEmpty()) {
-            throw new CallConflictException(
-                    "Booking đang có cuộc gọi hoạt động"
-            );
+
+                throw new CallConflictException(
+                        "Booking đang có cuộc gọi hoạt động"
+                );
         }
 
         LocalDateTime now =
@@ -129,9 +113,31 @@ public class CallSessionService {
         CallSession callSession =
                 new CallSession();
 
-        callSession.setBookingId(bookingId);
-        callSession.setCallerId(callerId);
-        callSession.setReceiverId(receiverId);
+        callSession.setBookingId(
+                bookingId
+        );
+
+        callSession.setCallerId(
+                callerId
+        );
+
+        callSession.setReceiverId(
+                receiverId
+        );
+
+        /*
+        * Chỉ thiết bị tạo cuộc gọi được tham gia.
+        */
+        callSession.setCallerSocketSessionId(
+                socketSessionId
+        );
+
+        /*
+        * Chưa xác định thiết bị nhận.
+        */
+        callSession.setReceiverSocketSessionId(
+                null
+        );
 
         callSession.setCallType(
                 callType == null
@@ -143,7 +149,9 @@ public class CallSessionService {
                 CallStatus.RINGING
         );
 
-        callSession.setStartedAt(now);
+        callSession.setStartedAt(
+                now
+        );
 
         callSession.setRingExpiresAt(
                 now.plusSeconds(
@@ -158,40 +166,43 @@ public class CallSessionService {
         CallSessionResponseDTO responseDTO =
                 toResponseDTO(saved);
 
-        /*
-         * Gửi popup cuộc gọi đến cho receiver.
-         */
-        callRealtimeService.sendCallEvent(
-                receiverId,
-                CallEventType.INCOMING_CALL,
-                responseDTO
-        );
+        afterCommit(() -> {
 
-        /*
-         * Xác nhận cho caller rằng phiên gọi đã được tạo.
-         */
-        callRealtimeService.sendCallEvent(
-                callerId,
-                CallEventType.CALL_CREATED,
-                responseDTO
-        );
+                callTimeoutService.scheduleTimeout(
+                        saved.getCallSessionId(),
+                        saved.getRingExpiresAt()
+                );
 
-        callTimeoutService.scheduleTimeout(
-                saved.getCallSessionId(),
-                saved.getRingExpiresAt()
-        );
+                /*
+                * Tất cả thiết bị người nhận cùng đổ chuông.
+                */
+                callRealtimeService.sendCallEvent(
+                        receiverId,
+                        CallEventType.INCOMING_CALL,
+                        responseDTO
+                );
+
+                /*
+                * Chỉ thiết bị thực hiện cuộc gọi
+                * nhận CALL_CREATED.
+                */
+                callRealtimeService.sendCallEventToSession(
+                        callerId,
+                        socketSessionId,
+                        CallEventType.CALL_CREATED,
+                        responseDTO
+                );
+        });
 
         return responseDTO;
-    }
+        }
 
-    /**
-     * Chỉ receiver mới được nhận cuộc gọi.
-     */
-    @Transactional
-    public CallSessionResponseDTO acceptCall(
-            Long callSessionId,
-            Long currentUserId
-    ) {
+        @Transactional
+        public CallSessionResponseDTO acceptCall(
+                Long callSessionId,
+                Long currentUserId,
+                String socketSessionId
+        ) {
         CallSession callSession =
                 getCallForUpdateOrThrow(
                         callSessionId
@@ -202,51 +213,136 @@ public class CallSessionService {
                 currentUserId
         );
 
+        callRealtimeService.assertSocketSession(
+                currentUserId,
+                socketSessionId
+        );
+
+        /*
+        * Cho phép cùng thiết bị gửi lại accept
+        * nếu request trước đã thành công.
+        */
+        if (callSession.getStatus()
+                == CallStatus.ACCEPTED) {
+
+                if (Objects.equals(
+                        socketSessionId,
+                        callSession.getReceiverSocketSessionId()
+                )) {
+
+                CallSessionResponseDTO responseDTO =
+                        toResponseDTO(callSession);
+
+                afterCommit(() ->
+                        callRealtimeService
+                                .sendCallEventToSession(
+                                        currentUserId,
+                                        socketSessionId,
+                                        CallEventType.CALL_ACCEPTED,
+                                        responseDTO
+                                )
+                );
+
+                return responseDTO;
+                }
+
+                /*
+                * Thiết bị khác đã bắt máy trước.
+                */
+                CallSessionResponseDTO responseDTO =
+                        toResponseDTO(callSession);
+
+                afterCommit(() ->
+                        callRealtimeService
+                                .sendCallEventToSession(
+                                        currentUserId,
+                                        socketSessionId,
+                                        CallEventType.CALL_ANSWERED_ELSEWHERE,
+                                        responseDTO
+                                )
+                );
+
+                return responseDTO;
+        }
+
         assertRinging(callSession);
 
         LocalDateTime now =
                 LocalDateTime.now();
 
-        /*
-         * Dùng !now.isBefore(expiresAt) để bao gồm cả
-         * trường hợp now bằng chính xác expiresAt.
-         */
         if (!now.isBefore(
                 callSession.getRingExpiresAt()
         )) {
-            throw new CallConflictException(
-                    "Cuộc gọi đã hết thời gian chờ"
-            );
+
+                throw new CallConflictException(
+                        "Cuộc gọi đã hết thời gian chờ"
+                );
         }
+
+        /*
+        * Lưu chính xác thiết bị đã bắt máy.
+        */
+        callSession.setReceiverSocketSessionId(
+                socketSessionId
+        );
 
         callSession.setStatus(
                 CallStatus.ACCEPTED
         );
 
-        callSession.setAcceptedAt(now);
+        callSession.setAcceptedAt(
+                now
+        );
 
         CallSession saved =
                 callSessionRepository
                         .saveAndFlush(callSession);
 
-        /*
-         * Không cần giữ task timeout nữa.
-         */
-        callTimeoutService.cancelTimeout(
-                callSessionId
-        );
-
         CallSessionResponseDTO responseDTO =
                 toResponseDTO(saved);
 
-        notifyBoth(
-                saved,
-                CallEventType.CALL_ACCEPTED,
-                responseDTO
-        );
+        afterCommit(() -> {
+
+                callTimeoutService.cancelTimeout(
+                        callSessionId
+                );
+
+                /*
+                * Các thiết bị khác tự đóng popup.
+                */
+                callRealtimeService
+                        .sendCallEventToOtherSessions(
+                                saved.getReceiverId(),
+                                socketSessionId,
+                                CallEventType.CALL_ANSWERED_ELSEWHERE,
+                                responseDTO
+                        );
+
+                /*
+                * Xác nhận cho thiết bị đã bắt máy.
+                */
+                callRealtimeService
+                        .sendCallEventToSession(
+                                saved.getReceiverId(),
+                                socketSessionId,
+                                CallEventType.CALL_ACCEPTED,
+                                responseDTO
+                        );
+
+                /*
+                * Xác nhận cho thiết bị thực hiện cuộc gọi.
+                */
+                callRealtimeService
+                        .sendCallEventToSession(
+                                saved.getCallerId(),
+                                saved.getCallerSocketSessionId(),
+                                CallEventType.CALL_ACCEPTED,
+                                responseDTO
+                        );
+        });
 
         return responseDTO;
-    }
+        }
 
     /**
      * Chỉ receiver mới được từ chối cuộc gọi.
@@ -283,9 +379,7 @@ public class CallSessionService {
                 callSessionRepository
                         .saveAndFlush(callSession);
 
-        callTimeoutService.cancelTimeout(
-                callSessionId
-        );
+        afterCommit(() -> callTimeoutService.cancelTimeout(callSessionId));
 
         CallSessionResponseDTO responseDTO =
                 toResponseDTO(saved);
@@ -303,18 +397,20 @@ public class CallSessionService {
      * Chỉ caller mới được hủy khi cuộc gọi đang RINGING.
      */
     @Transactional
-    public CallSessionResponseDTO cancelCall(
-            Long callSessionId,
-            Long currentUserId
-    ) {
+        public CallSessionResponseDTO cancelCall(
+                Long callSessionId,
+                Long currentUserId,
+                String socketSessionId
+        ){
         CallSession callSession =
                 getCallForUpdateOrThrow(
                         callSessionId
                 );
 
-        assertCaller(
+        assertCallerSocketSession(
                 callSession,
-                currentUserId
+                currentUserId,
+                socketSessionId
         );
 
         assertRinging(callSession);
@@ -334,9 +430,7 @@ public class CallSessionService {
                 callSessionRepository
                         .saveAndFlush(callSession);
 
-        callTimeoutService.cancelTimeout(
-                callSessionId
-        );
+        afterCommit(() -> callTimeoutService.cancelTimeout(callSessionId));
 
         CallSessionResponseDTO responseDTO =
                 toResponseDTO(saved);
@@ -356,18 +450,20 @@ public class CallSessionService {
      * Cả caller và receiver đều có quyền kết thúc.
      */
     @Transactional
-    public CallSessionResponseDTO endCall(
-            Long callSessionId,
-            Long currentUserId
-    ) {
+        public CallSessionResponseDTO endCall(
+                Long callSessionId,
+                Long currentUserId,
+                String socketSessionId
+        ){
         CallSession callSession =
                 getCallForUpdateOrThrow(
                         callSessionId
                 );
 
-        assertParticipant(
+        assertParticipantSocketSession(
                 callSession,
-                currentUserId
+                currentUserId,
+                socketSessionId
         );
 
         /*
@@ -418,9 +514,7 @@ public class CallSessionService {
                 callSessionRepository
                         .saveAndFlush(callSession);
 
-        callTimeoutService.cancelTimeout(
-                callSessionId
-        );
+        afterCommit(() -> callTimeoutService.cancelTimeout(callSessionId));
 
         CallSessionResponseDTO responseDTO =
                 toResponseDTO(saved);
@@ -434,17 +528,12 @@ public class CallSessionService {
         return responseDTO;
     }
 
-    /**
-     * Chuyển tiếp WebRTC signal.
-     *
-     * Không nhận targetUserId từ frontend.
-     * Backend tự xác định người còn lại trong cuộc gọi.
-     */
-    @Transactional(readOnly = true)
-    public void forwardSignal(
-            CallSignalRequestDTO requestDTO,
-            Long currentUserId
-    ) {
+        @Transactional(readOnly = true)
+        public void forwardSignal(
+                CallSignalRequestDTO requestDTO,
+                Long currentUserId,
+                String socketSessionId
+        ) {
         CallSession callSession =
                 callSessionRepository
                         .findById(
@@ -456,25 +545,45 @@ public class CallSessionService {
                                 )
                         );
 
-        assertParticipant(
+        /*
+        * Kiểm tra cả tài khoản và thiết bị.
+        */
+        assertParticipantSocketSession(
                 callSession,
-                currentUserId
+                currentUserId,
+                socketSessionId
         );
 
         if (callSession.getStatus()
                 != CallStatus.ACCEPTED) {
 
-            throw new CallConflictException(
-                    "Chỉ gửi signal khi cuộc gọi đã được nhận"
-            );
+                throw new CallConflictException(
+                        "Chỉ gửi signal khi cuộc gọi đã được nhận"
+                );
         }
 
-        Long targetUserId =
-                currentUserId.equals(
-                        callSession.getCallerId()
-                )
-                        ? callSession.getReceiverId()
-                        : callSession.getCallerId();
+        Long targetUserId;
+
+        String targetSocketSessionId;
+
+        if (currentUserId.equals(
+                callSession.getCallerId()
+        )) {
+
+                targetUserId =
+                        callSession.getReceiverId();
+
+                targetSocketSessionId =
+                        callSession.getReceiverSocketSessionId();
+
+        } else {
+
+                targetUserId =
+                        callSession.getCallerId();
+
+                targetSocketSessionId =
+                        callSession.getCallerSocketSessionId();
+        }
 
         CallSignalResponseDTO responseDTO =
                 new CallSignalResponseDTO(
@@ -484,11 +593,15 @@ public class CallSessionService {
                         requestDTO.payload()
                 );
 
-        callRealtimeService.sendSignal(
+        /*
+        * Không gửi WebRTC đến toàn bộ tài khoản.
+        */
+        callRealtimeService.sendSignalToSession(
                 targetUserId,
+                targetSocketSessionId,
                 responseDTO
         );
-    }
+        }
 
     @Transactional(readOnly = true)
     public CallSessionResponseDTO getCallSession(
@@ -581,31 +694,35 @@ public class CallSessionService {
         }
     }
 
-    private void notifyBoth(
-            CallSession callSession,
-            CallEventType eventType,
-            CallSessionResponseDTO responseDTO
-    ) {
-        callRealtimeService.sendCallEvent(
-                callSession.getCallerId(),
-                eventType,
-                responseDTO
-        );
+        private void notifyBoth(
+                CallSession callSession,
+                CallEventType eventType,
+                CallSessionResponseDTO responseDTO
+        ) {
+        Long callerId =
+                callSession.getCallerId();
 
-        /*
-         * Phòng trường hợp dữ liệu lỗi caller = receiver.
-         * Không gửi cùng một event hai lần.
-         */
-        if (!callSession.getCallerId().equals(
-                callSession.getReceiverId()
-        )) {
-            callRealtimeService.sendCallEvent(
-                    callSession.getReceiverId(),
-                    eventType,
-                    responseDTO
-            );
+        Long receiverId =
+                callSession.getReceiverId();
+
+        afterCommit(() -> {
+
+                callRealtimeService.sendCallEvent(
+                        callerId,
+                        eventType,
+                        responseDTO
+                );
+
+                if (!callerId.equals(receiverId)) {
+
+                callRealtimeService.sendCallEvent(
+                        receiverId,
+                        eventType,
+                        responseDTO
+                );
+                }
+        });
         }
-    }
 
     private Long resolveReceiverId(
             Long callerId,
@@ -719,11 +836,23 @@ public class CallSessionService {
     }
 
 
-    @Transactional(readOnly = true)
-        public CallSessionResponseDTO getMyActiveCall() {
+        @Transactional(readOnly = true)
+        public CallSessionResponseDTO getMyActiveCall(
+                String socketSessionId
+        ) {
         Long currentUserId =
-                currentUserService
-                        .getCurrentUserId();
+                currentUserService.getCurrentUserId();
+
+        if (socketSessionId == null
+                || socketSessionId.isBlank()) {
+
+                return null;
+        }
+
+        callRealtimeService.assertSocketSession(
+                currentUserId,
+                socketSessionId
+        );
 
         List<CallSession> activeCalls =
                 callSessionRepository
@@ -732,15 +861,160 @@ public class CallSessionService {
                                 ACTIVE_STATUSES
                         );
 
-        if (activeCalls.isEmpty()) {
-                return null;
+        for (CallSession callSession : activeCalls) {
+
+                boolean isCaller =
+                        currentUserId.equals(
+                                callSession.getCallerId()
+                        );
+
+                if (callSession.getStatus()
+                        == CallStatus.RINGING) {
+
+                /*
+                * Người nhận được phép thấy cuộc gọi
+                * đến trên tất cả thiết bị.
+                */
+                if (!isCaller
+                        && LocalDateTime.now().isBefore(
+                                callSession.getRingExpiresAt()
+                        )) {
+
+                        return toResponseDTO(
+                                callSession
+                        );
+                }
+
+                /*
+                * Người gọi chỉ thấy cuộc gọi đi
+                * trên thiết bị đã thực hiện.
+                */
+                if (isCaller
+                        && Objects.equals(
+                                socketSessionId,
+                                callSession.getCallerSocketSessionId()
+                        )
+                        && LocalDateTime.now().isBefore(
+                                callSession.getRingExpiresAt()
+                        )) {
+
+                        return toResponseDTO(
+                                callSession
+                        );
+                }
+                }
+
+                if (callSession.getStatus()
+                        == CallStatus.ACCEPTED) {
+
+                String expectedSessionId =
+                        isCaller
+                                ? callSession.getCallerSocketSessionId()
+                                : callSession.getReceiverSocketSessionId();
+
+                if (Objects.equals(
+                        socketSessionId,
+                        expectedSessionId
+                )) {
+
+                        return toResponseDTO(
+                                callSession
+                        );
+                }
+                }
         }
 
-        CallSession activeCall =
-                activeCalls.get(0);
+        return null;
+        }
 
-        return toResponseDTO(
-                activeCall
+
+        private void afterCommit(
+                Runnable action
+        ) {
+        if (!TransactionSynchronizationManager
+                .isSynchronizationActive()) {
+
+                action.run();
+
+                return;
+        }
+
+        TransactionSynchronizationManager
+                .registerSynchronization(
+                        new TransactionSynchronization() {
+
+                                @Override
+                                public void afterCommit() {
+                                action.run();
+                                }
+                        }
+                );
+        }
+
+
+        private void assertCallerSocketSession(
+                CallSession callSession,
+                Long currentUserId,
+                String socketSessionId
+        ) {
+        assertCaller(
+                callSession,
+                currentUserId
         );
+
+        if (socketSessionId == null
+                || !Objects.equals(
+                        socketSessionId,
+                        callSession.getCallerSocketSessionId()
+                )) {
+
+                throw new CallForbiddenException(
+                        "Cuộc gọi được thực hiện trên thiết bị khác"
+                );
         }
+        }
+
+
+    private void assertParticipantSocketSession(
+            CallSession callSession,
+            Long currentUserId,
+            String socketSessionId
+    ) {
+        assertParticipant(callSession, currentUserId);
+
+        String expectedSessionId = currentUserId.equals(callSession.getCallerId())
+                ? callSession.getCallerSocketSessionId()
+                : callSession.getReceiverSocketSessionId();
+
+        if (socketSessionId == null
+                || !socketSessionId.equals(expectedSessionId)) {
+            throw new CallForbiddenException(
+                    "Thiết bị không tham gia cuộc gọi này"
+            );
+        }
+    }
+
+    @Transactional
+    public void handleDisconnectedSession(
+            Long userId,
+            String socketSessionId
+    ) {
+        for (CallSession active : callSessionRepository
+                .findActiveCallsByUserId(userId, ACTIVE_STATUSES)) {
+            CallSession call = getCallForUpdateOrThrow(active.getCallSessionId());
+            // Refresh after locking: the entity may already be managed.
+            entityManager.refresh(call, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+
+            boolean caller = userId.equals(call.getCallerId())
+                    && Objects.equals(socketSessionId, call.getCallerSocketSessionId());
+            boolean receiver = userId.equals(call.getReceiverId())
+                    && Objects.equals(socketSessionId, call.getReceiverSocketSessionId());
+
+            if (caller && call.getStatus() == CallStatus.RINGING) {
+                cancelCall(call.getCallSessionId(), userId, socketSessionId);
+            } else if ((caller || receiver) && call.getStatus() == CallStatus.ACCEPTED) {
+                endCall(call.getCallSessionId(), userId, socketSessionId);
+            }
+        }
+    }
 }

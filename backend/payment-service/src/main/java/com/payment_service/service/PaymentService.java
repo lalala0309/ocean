@@ -27,4 +27,9 @@ public interface PaymentService {
     void expirePayment(
             Payment payment
     );
+
+    // Xác nhận thanh toán tiền mặt khi Booking hoàn thành.
+    void confirmCashPayment(
+            Long bookingId
+    );
 }

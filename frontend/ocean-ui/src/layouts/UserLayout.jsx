@@ -1,32 +1,86 @@
+
+import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
-import AiChatWidget from "../components/ai/AiChatWidget";
-import ChatToastContainer from "../components/chat/ChatToastContainer";
 import Footer from "../components/layouts/public/Footer";
 import Topbar from "../components/layouts/user/Topbar";
 
-const UserLayout = () => {
-    const location = useLocation();
+import "../styles/user-dark.css";
 
-    const isChatPage = location.pathname === "/user/chat";
-    const hideFooter = isChatPage;
-
-    return (
-        <div className="relative min-h-screen overflow-x-clip bg-white">
-            <Topbar />
-
-            <main>
-                <Outlet />
-            </main>
-
-            <ChatToastContainer />
-
-
-            {!isChatPage && <AiChatWidget mode="user" />}
-
-            {!hideFooter && <Footer />}
-        </div>
-    );
+// Đọc lựa chọn đã lưu
+const getSavedTheme = () => {
+  try {
+    return localStorage.getItem("ocean-display-mode") === "dark"
+      ? "dark"
+      : "light";
+  } catch {
+    return "light";
+  }
 };
 
-export default UserLayout;
+export default function UserLayout() {
+  const location = useLocation();
+
+  const hideFooter = location.pathname === "/user/chat";
+
+  const [theme, setTheme] = useState(getSavedTheme);
+
+  useEffect(() => {
+    // Nhận sự kiện khi chọn Sáng/Tối trong UserProfile
+    const handleThemeChange = (event) => {
+      const nextTheme =
+        event.detail === "dark" ? "dark" : "light";
+
+      setTheme(nextTheme);
+    };
+
+    // Đồng bộ khi đổi chế độ ở tab trình duyệt khác
+    const handleStorageChange = (event) => {
+      if (
+        event.key === "ocean-display-mode" ||
+        event.key === null
+      ) {
+        setTheme(getSavedTheme());
+      }
+    };
+
+    window.addEventListener(
+      "ocean-user-theme-change",
+      handleThemeChange
+    );
+
+    window.addEventListener(
+      "storage",
+      handleStorageChange
+    );
+
+    return () => {
+      window.removeEventListener(
+        "ocean-user-theme-change",
+        handleThemeChange
+      );
+
+      window.removeEventListener(
+        "storage",
+        handleStorageChange
+      );
+    };
+  }, []);
+
+  return (
+    <div
+      className="ocean-user relative min-h-screen overflow-x-clip"
+      data-user-theme={theme}
+    >
+      <Topbar />
+
+      <main>
+        <Outlet />
+      </main>
+
+      {/* Các widget chat hiện đang tắt trong layout gốc */}
+
+      {!hideFooter && <Footer />}
+    </div>
+  );
+}

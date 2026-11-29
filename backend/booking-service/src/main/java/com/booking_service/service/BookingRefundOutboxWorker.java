@@ -15,7 +15,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDateTime;
 import java.util.List;
-
+import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -37,7 +37,8 @@ public class BookingRefundOutboxWorker {
     private record Claimed(
             Long id,
             Long bookingId,
-            String reason
+            String reason,
+            String claimToken
     ) {}
 
     @Scheduled(
@@ -71,7 +72,7 @@ public class BookingRefundOutboxWorker {
                         paymentInternalServiceKey
                 );
 
-                markSent(claimed.id());
+                markSent(claimed.id(), claimed.claimToken());
 
             } catch (Exception ex) {
 
@@ -82,7 +83,11 @@ public class BookingRefundOutboxWorker {
                         ex
                 );
 
-                markRetry(claimed.id(), ex.getMessage());
+               markRetry(
+                    claimed.id(),
+                    claimed.claimToken(),
+                    ex.getMessage()
+                );
             }
         }
     }
@@ -104,30 +109,33 @@ public class BookingRefundOutboxWorker {
                 return null;
             }
 
-            if (outbox.getNextAttemptAt()
-                    .isAfter(LocalDateTime.now())) {
+            LocalDateTime nextAttemptAt = outbox.getNextAttemptAt();
+
+            if (nextAttemptAt != null
+                    && nextAttemptAt.isAfter(LocalDateTime.now())) {
                 return null;
             }
-
             outbox.setStatus("PROCESSING");
 
-            // Lease 2 phút.
-            // Nếu worker chết, bản ghi sẽ được nhận lại.
             outbox.setNextAttemptAt(
                     LocalDateTime.now().plusMinutes(2)
             );
+
+            String claimToken = UUID.randomUUID().toString();
+            outbox.setClaimToken(claimToken);
 
             repository.save(outbox);
 
             return new Claimed(
                     outbox.getId(),
                     outbox.getBookingId(),
-                    outbox.getReason()
+                    outbox.getReason(),
+                    claimToken
             );
         });
     }
 
-    private void markSent(Long id) {
+    private void markSent(Long id, String claimToken) {
 
         transactionTemplate.executeWithoutResult(tx -> {
 
@@ -135,19 +143,25 @@ public class BookingRefundOutboxWorker {
                     .findByIdForUpdate(id)
                     .orElseThrow();
 
-            if (!"PROCESSING".equals(outbox.getStatus())) {
+            if (!"PROCESSING".equals(outbox.getStatus())
+                    || !claimToken.equals(outbox.getClaimToken())) {
                 return;
             }
 
             outbox.setStatus("SENT");
             outbox.setSentAt(LocalDateTime.now());
             outbox.setLastError(null);
+            outbox.setClaimToken(null);
 
             repository.save(outbox);
         });
     }
 
-    private void markRetry(Long id, String message) {
+    private void markRetry(
+            Long id,
+            String claimToken,
+            String message
+    ) {
 
         transactionTemplate.executeWithoutResult(tx -> {
 
@@ -155,20 +169,22 @@ public class BookingRefundOutboxWorker {
                     .findByIdForUpdate(id)
                     .orElseThrow();
 
-            if (!"PROCESSING".equals(outbox.getStatus())) {
+            if (!"PROCESSING".equals(outbox.getStatus())
+                    || !claimToken.equals(outbox.getClaimToken())) {
                 return;
             }
 
             int retry = outbox.getRetryCount() + 1;
 
-            // Backoff tăng dần, tối đa 5 phút.
             long delaySeconds = Math.min(
                     300,
                     5L * (1L << Math.min(retry, 6))
             );
 
             outbox.setStatus("PENDING");
+            outbox.setClaimToken(null);
             outbox.setRetryCount(retry);
+
             outbox.setNextAttemptAt(
                     LocalDateTime.now().plusSeconds(delaySeconds)
             );

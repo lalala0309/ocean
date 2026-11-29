@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.simp.annotation.SendToUser;
-import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ControllerAdvice;
 
 import com.call_service.dto.StompErrorDTO;
 import com.call_service.exception.CallConflictException;
@@ -14,13 +14,12 @@ import com.call_service.exception.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-@Controller
+@ControllerAdvice
 public class CallWebSocketExceptionHandler {
 
-    /**
-     * Lỗi sẽ được gửi riêng về user tạo request tại:
-     *
-     * /user/queue/call-errors
+    /*
+     * Chỉ gửi lỗi về đúng session đã gửi request.
+     * Không gửi lỗi đến toàn bộ thiết bị của tài khoản.
      */
     @MessageExceptionHandler({
             CallConflictException.class,
@@ -56,7 +55,7 @@ public class CallWebSocketExceptionHandler {
             Exception exception
     ) {
         log.error(
-                "Call WebSocket gặp lỗi ngoài dự kiến",
+                "Call Service gặp lỗi khi xử lý WebSocket",
                 exception
         );
 

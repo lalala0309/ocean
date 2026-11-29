@@ -124,13 +124,15 @@ public class InternalPaymentRefundController {
         // 2. VALIDATE REFUND REASON
         // =================================================
 
-        if (!"CUSTOMER_CANCELLED".equals(reason)
-                && !"PROVIDER_REJECTED".equals(reason)) {
+       if (!"CUSTOMER_CANCELLED".equals(reason)
+                && !"PROVIDER_REJECTED".equals(reason)
+                && !"PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                && !"PROVIDER_LATE".equals(reason)) {
 
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Lý do hoàn tiền không hợp lệ."
-            );
+        throw new ResponseStatusException(
+                HttpStatus.BAD_REQUEST,
+                "Lý do hoàn tiền không hợp lệ."
+        );
         }
 
         // =================================================
@@ -170,6 +172,7 @@ public class InternalPaymentRefundController {
         // 4. VALIDATE BOOKING STATUS
         // =================================================
 
+
         boolean customerCancelled =
                 "CUSTOMER_CANCELLED".equals(reason)
                         && "CANCELLED".equals(
@@ -182,13 +185,26 @@ public class InternalPaymentRefundController {
                                 booking.bookingStatus()
                         );
 
-        if (!customerCancelled && !providerRejected) {
+        boolean providerResponseTimeout =
+                "PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                        && "CANCELLED".equals(
+                                booking.bookingStatus()
+                        );
+        boolean providerLate =
+                "PROVIDER_LATE".equals(reason)
+                && "CANCELLED".equals(booking.bookingStatus());
 
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Booking chưa ở trạng thái được hoàn tiền."
-            );
+        if (!customerCancelled
+                && !providerRejected
+                && !providerResponseTimeout
+                && !providerLate) {
+
+        throw new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "Booking chưa ở trạng thái được hoàn tiền."
+        );
         }
+
 
         // =================================================
         // 5. VERIFY BOOKING PAYMENT

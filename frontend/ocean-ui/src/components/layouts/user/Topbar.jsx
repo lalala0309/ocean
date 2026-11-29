@@ -12,6 +12,7 @@ import {
     Search,
     SlidersHorizontal,
     X,
+    UserRound,
 } from "lucide-react";
 
 import {
@@ -27,16 +28,22 @@ import {
     useLocation,
     useNavigate,
 } from "react-router-dom";
+import { createPortal } from "react-dom";
+import {
+    getCachedProvinces as getAllProvinces,
+    getCachedCommunesByProvince as getCommunesByProvince,
+} from "../../../api/areaSearchCache";
 
 import {
-    getAllProvinces,
-    getCommunesByProvince,
-} from "../../../api/AreaApi";
+    getCachedSearchHistory,
+    invalidateSearchHistoryCache,
+} from "../../../api/searchHistoryCache";
 
 import {
     getMyChatRooms,
 } from "../../../api/ChatApi";
-
+import { getProfile } from "../../../api/UserApi";
+import { resolveApiUrl } from "../../../utils/apiUrl";
 import { API_BASE_URL } from "../../../api/apiClient";
 
 import {
@@ -60,23 +67,34 @@ import NotificationSidebar from "./NotificationSidebar";
 
 const SEARCH_HISTORY_PAGE_SIZE = 10;
 
-const DEFAULT_AVATAR =
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
 
-function getAvatarUrl(url) {
-    if (!url) return DEFAULT_AVATAR;
+/**
+ * Chuyển thanh tìm kiếm vào banner trên trang dịch vụ.
+ * Những trang khác giữ vị trí tìm kiếm ở Topbar.
+ */
+function SearchPlacement({ inBanner, children }) {
+    const [target, setTarget] = useState(null);
 
-    if (
-        url.startsWith("http://") ||
-        url.startsWith("https://") ||
-        url.startsWith("blob:") ||
-        url.startsWith("data:")
-    ) {
-        return url;
+    useEffect(() => {
+        if (!inBanner) {
+            setTarget(null);
+            return;
+        }
+
+        const element = document.getElementById(
+            "ocean-banner-search-slot"
+        );
+
+        setTarget(element);
+    }, [inBanner]);
+
+    if (inBanner && target) {
+        return createPortal(children, target);
     }
 
-    return `${API_BASE_URL}${url}`;
+    return children;
 }
+
 
 function dedupeHistoryItems(items = []) {
     const seen = new Set();
@@ -137,6 +155,9 @@ export default function Topbar() {
     const [hasMoreSearchHistory, setHasMoreSearchHistory] = useState(true);
 
     const loadingSearchHistoryRef = useRef(false);
+    const searchHistoryRequestIdRef = useRef(0);
+
+    const searchHistoryTokenRef = useRef(null);
     const searchHistoryContainerRef = useRef(null);
     const searchHistoryRef = useRef(null);
     const searchInputRef = useRef(null);
@@ -234,14 +255,40 @@ export default function Topbar() {
     // ROUTE
     // =====================================================
 
+    // const isChatPage =
+    //     location.pathname === "/user/chat";
+
+    // const hideSearchBar =
+    //     location.pathname === "/user/booking-map" ||
+    //     location.pathname === "/user/profile" ||
+    //     isChatPage;
+
+    // const isServiceHome =
+    // location.pathname === "/user" ||
+    // location.pathname === "/user/";
+
     const isChatPage =
-        location.pathname === "/user/chat";
+    location.pathname === "/user/chat";
+
+    const isServiceHome =
+        location.pathname === "/user" ||
+        location.pathname === "/user/";
+
+    const isSearchResultPage =
+        location.pathname === "/user/search-result";
 
     const hideSearchBar =
-        location.pathname === "/user/booking-map" ||
-        location.pathname === "/user/profile" ||
-        isChatPage;
+        !isServiceHome && !isSearchResultPage;
 
+    useEffect(() => {
+        if (!hideSearchBar) return;
+
+        setShowSearchHistory(false);
+        setIsOpenLocationPopup(false);
+        setIsMobileFilterOpen(false);
+        setActiveSuggestionIndex(-1);
+        setActiveDropdown("");
+    }, [hideSearchBar]);
 
     // =====================================================
     // ĐỒNG BỘ SEARCH BAR VỚI URL TRANG KẾT QUẢ
@@ -419,46 +466,104 @@ export default function Topbar() {
         };
     }, [loadUnreadChatCount]);
 
-    // Goi API sau 300ms; bo qua ket qua cu khi nguoi dung go tiep.
+    // =========================================================
+    // SEARCH SUGGESTIONS
+    // =========================================================
+
     useEffect(() => {
-        const keyword = searchQuery.trim();
+        const keyword =
+            searchQuery.trim();
+
+        const controller =
+            new AbortController();
+
         let active = true;
 
         setSearchSuggestions([]);
+
         setActiveSuggestionIndex(-1);
+
         setSuggestionsError(false);
 
         if (keyword.length < 2) {
             setLoadingSuggestions(false);
-            return () => { active = false; };
+
+            return () => {
+                active = false;
+
+                controller.abort();
+            };
         }
 
         setLoadingSuggestions(true);
+
         const timeoutId = setTimeout(async () => {
+            if (
+                !active ||
+                controller.signal.aborted
+            ) {
+                return;
+            }
+
             try {
-                const result = await getServiceSearchSuggestions(keyword);
-                if (active) {
-                    setSearchSuggestions(Array.isArray(result) ? result.slice(0, 8) : []);
+                const result =
+                    await getServiceSearchSuggestions(
+                        keyword,
+                        {
+                            signal: controller.signal,
+                        }
+                    );
+
+                if (
+                    !active ||
+                    controller.signal.aborted
+                ) {
+                    return;
                 }
+
+                setSearchSuggestions(
+                    Array.isArray(result)
+                        ? result.slice(0, 8)
+                        : []
+                );
             } catch (error) {
-                if (active) {
-                    console.error("SEARCH SUGGESTIONS ERROR:", error);
-                    setSuggestionsError(true);
-                    setSearchSuggestions([]);
+                if (
+                    !active ||
+                    controller.signal.aborted ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
                 }
+
+                console.error(
+                    "SEARCH SUGGESTIONS ERROR:",
+                    error
+                );
+
+                setSuggestionsError(true);
+
+                setSearchSuggestions([]);
             } finally {
-                if (active) setLoadingSuggestions(false);
+                if (
+                    active &&
+                    !controller.signal.aborted
+                ) {
+                    setLoadingSuggestions(false);
+                }
             }
         }, 300);
 
         return () => {
             active = false;
+
             clearTimeout(timeoutId);
+
+            controller.abort();
         };
     }, [searchQuery]);
 
     // =====================================================
-    // SEARCH HISTORY
+    // LOAD SEARCH HISTORY
     // =====================================================
 
     const loadSearchHistory = useCallback(
@@ -469,24 +574,84 @@ export default function Topbar() {
             const authId =
                 localStorage.getItem("authId");
 
-            if (!authId) {
+            const token =
+                localStorage.getItem("token");
+
+            // Kiểm tra phiên đăng nhập.
+
+            if (
+                searchHistoryTokenRef.current !== token
+            ) {
+                searchHistoryTokenRef.current = token;
+
+                searchHistoryRequestIdRef.current += 1;
+
+                loadingSearchHistoryRef.current = false;
+
                 setSearchHistory([]);
+
+                setSearchHistoryPage(0);
+
+                setHasMoreSearchHistory(true);
+
+                page = 0;
+
+                reset = true;
+            }
+
+            if (!authId || !token) {
+                searchHistoryRequestIdRef.current += 1;
+
+                loadingSearchHistoryRef.current = false;
+
+                setSearchHistory([]);
+
+                setSearchHistoryPage(0);
+
+                setLoadingSearchHistory(false);
+
                 setHasMoreSearchHistory(false);
+
                 return;
             }
 
-            if (loadingSearchHistoryRef.current) {
+            // Không gửi request phân trang trùng.
+            // Nhưng cho phép reset thay thế request cũ.
+
+            if (
+                loadingSearchHistoryRef.current &&
+                !reset
+            ) {
                 return;
             }
+
+            const requestId =
+                ++searchHistoryRequestIdRef.current;
+
+            const isCurrentRequest = () => {
+                return (
+                    requestId ===
+                        searchHistoryRequestIdRef.current &&
+
+                    token ===
+                        localStorage.getItem("token")
+                );
+            };
 
             try {
                 loadingSearchHistoryRef.current = true;
+
                 setLoadingSearchHistory(true);
 
-                const data = await getMySearchHistory({
-                    page,
-                    size: SEARCH_HISTORY_PAGE_SIZE,
-                });
+                const data =
+                    await getCachedSearchHistory({
+                        page,
+                        size: SEARCH_HISTORY_PAGE_SIZE,
+                    });
+
+                if (!isCurrentRequest()) {
+                    return;
+                }
 
                 const content =
                     Array.isArray(data?.content)
@@ -494,11 +659,17 @@ export default function Topbar() {
                         : [];
 
                 setSearchHistory((previous) => {
-                    const merged = reset
-                        ? content
-                        : [...previous, ...content];
+                    const merged =
+                        reset
+                            ? content
+                            : [
+                                ...previous,
+                                ...content,
+                            ];
 
-                    return dedupeHistoryItems(merged);
+                    return dedupeHistoryItems(
+                        merged
+                    );
                 });
 
                 setSearchHistoryPage(page);
@@ -507,17 +678,27 @@ export default function Topbar() {
                     data?.last === false
                 );
             } catch (error) {
+                if (!isCurrentRequest()) {
+                    return;
+                }
+
                 console.error(
                     "LOAD SEARCH HISTORY ERROR:",
                     error
                 );
 
-                if (reset) setSearchHistory([]);
+                if (reset) {
+                    setSearchHistory([]);
+                }
 
                 setHasMoreSearchHistory(false);
             } finally {
-                loadingSearchHistoryRef.current = false;
-                setLoadingSearchHistory(false);
+                if (isCurrentRequest()) {
+                    loadingSearchHistoryRef.current =
+                        false;
+
+                    setLoadingSearchHistory(false);
+                }
             }
         },
         []
@@ -529,10 +710,36 @@ export default function Topbar() {
         };
 
         const handleSearchHistoryUpdated = () => {
-            if (!localStorage.getItem("authId")) return;
+            invalidateSearchHistoryCache();
+
+            searchHistoryRequestIdRef.current += 1;
+
+            loadingSearchHistoryRef.current = false;
+
+            setLoadingSearchHistory(false);
 
             setSearchHistoryPage(0);
+
             setHasMoreSearchHistory(true);
+
+            if (
+                !localStorage.getItem("authId") ||
+                !localStorage.getItem("token")
+            ) {
+                setSearchHistory([]);
+
+                setHasMoreSearchHistory(false);
+
+                return;
+            }
+
+            // Chỉ tải lại khi dropdown đang mở.
+            // Khi đóng dropdown, lần mở tiếp theo
+            // sẽ tải dữ liệu mới từ backend.
+
+            if (!showSearchHistory) {
+                return;
+            }
 
             void loadSearchHistory({
                 page: 0,
@@ -561,7 +768,11 @@ export default function Topbar() {
                 handleSearchHistoryUpdated
             );
         };
-    }, [loadUnreadChatCount, loadSearchHistory]);
+    }, [
+        loadUnreadChatCount,
+        loadSearchHistory,
+        showSearchHistory,
+    ]);
 
     const handleSearchHistoryScroll = (event) => {
         const element = event.currentTarget;
@@ -583,12 +794,39 @@ export default function Topbar() {
         }
     };
 
+    // =====================================================
+    // CLEAR SEARCH HISTORY
+    // =====================================================
+
     const handleClearSearchHistory = async () => {
+        const token =
+            localStorage.getItem("token");
+
+        if (!token) {
+            return;
+        }
+
         try {
             await clearSearchHistory();
 
+            if (
+                localStorage.getItem("token") !== token
+            ) {
+                return;
+            }
+
+            invalidateSearchHistoryCache();
+
+            searchHistoryRequestIdRef.current += 1;
+
+            loadingSearchHistoryRef.current = false;
+
+            setLoadingSearchHistory(false);
+
             setSearchHistory([]);
+
             setSearchHistoryPage(0);
+
             setHasMoreSearchHistory(false);
         } catch (error) {
             console.error(
@@ -598,18 +836,54 @@ export default function Topbar() {
         }
     };
 
+    // =====================================================
+    // DELETE ONE SEARCH HISTORY
+    // =====================================================
+
     const handleDeleteSearchHistory = async (
         historyId
     ) => {
+        const token =
+            localStorage.getItem("token");
+
+        if (!token) {
+            return;
+        }
+
         try {
             await deleteSearchHistory(historyId);
+
+            if (
+                localStorage.getItem("token") !== token
+            ) {
+                return;
+            }
+
+            invalidateSearchHistoryCache();
+
+            searchHistoryRequestIdRef.current += 1;
+
+            loadingSearchHistoryRef.current = false;
+
+            setLoadingSearchHistory(false);
+
+            // Cập nhật giao diện ngay sau khi xóa thành công.
 
             setSearchHistory((previous) =>
                 previous.filter(
                     (item) =>
-                        item.historyId !== historyId
+                        String(item.historyId) !==
+                        String(historyId)
                 )
             );
+
+            // Tải lại trang đầu để tránh lệch phân trang
+            // khi một bản ghi đã bị xóa khỏi database.
+
+            await loadSearchHistory({
+                page: 0,
+                reset: true,
+            });
         } catch (error) {
             console.error(
                 "DELETE SEARCH HISTORY ERROR:",
@@ -694,10 +968,41 @@ export default function Topbar() {
     }, []);
 
     // =====================================================
-    // CUSTOMER PROFILE STORAGE
+    // CUSTOMER PROFILE SYNC
     // =====================================================
 
+    const refreshCustomerProfile = useCallback(async () => {
+        const token = localStorage.getItem("token");
+
+        if (!token) return;
+
+        try {
+            const data = await getProfile(token);
+
+            const fullName = data?.fullName || "Người dùng";
+            const avatarUrl = data?.avatarUrl || "";
+
+            setUserName(fullName);
+            setUserAvatar(avatarUrl);
+
+            localStorage.setItem("fullName", fullName);
+            localStorage.setItem("userName", fullName);
+
+            if (avatarUrl) {
+                localStorage.setItem("userAvatar", avatarUrl);
+            } else {
+                localStorage.removeItem("userAvatar");
+            }
+        } catch (error) {
+            console.error("LOAD CUSTOMER PROFILE ERROR:", error);
+        }
+    }, []);
+
     useEffect(() => {
+        const handleProfileUpdated = () => {
+            void refreshCustomerProfile();
+        };
+
         const handleStorageChange = () => {
             setUserName(
                 localStorage.getItem("fullName") ||
@@ -706,8 +1011,7 @@ export default function Topbar() {
             );
 
             setUserAvatar(
-                localStorage.getItem("userAvatar") ||
-                ""
+                localStorage.getItem("userAvatar") || ""
             );
 
             setUserRole(
@@ -717,6 +1021,16 @@ export default function Topbar() {
             );
         };
 
+        // Tải hồ sơ thật khi Topbar được khởi tạo
+        void refreshCustomerProfile();
+
+        // Đồng bộ khi UserProfile cập nhật
+        window.addEventListener(
+            "ocean-profile-updated",
+            handleProfileUpdated
+        );
+
+        // Đồng bộ khi localStorage thay đổi ở tab khác
         window.addEventListener(
             "storage",
             handleStorageChange
@@ -724,11 +1038,16 @@ export default function Topbar() {
 
         return () => {
             window.removeEventListener(
+                "ocean-profile-updated",
+                handleProfileUpdated
+            );
+
+            window.removeEventListener(
                 "storage",
                 handleStorageChange
             );
         };
-    }, []);
+    }, [refreshCustomerProfile]);
 
     // =====================================================
     // LOAD PROVINCES
@@ -1878,12 +2197,22 @@ export default function Topbar() {
                             }
                             className="group flex items-center gap-2 rounded-xl py-1 pl-1 pr-2 transition-colors hover:bg-white/10 sm:pr-3"
                         >
-                            <img
-                                src={getAvatarUrl(userAvatar)}
-                                alt="User avatar"
-                                referrerPolicy="no-referrer"
-                                className="h-8 w-8 rounded-full border-2 border-teal object-cover transition-colors group-hover:border-beige"
-                            />
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#E5EFF3] transition-colors group-hover:border-[#CBD9E6]">
+                            {userAvatar ? (
+                                <img
+                                    src={resolveApiUrl(userAvatar)}
+                                    alt="Ảnh đại diện"
+                                    referrerPolicy="no-referrer"
+                                    className="h-full w-full object-cover"
+                                />
+                            ) : (
+                                <UserRound
+                                    size={23}
+                                    strokeWidth={1.8}
+                                    color="#587C8D"
+                                />
+                            )}
+                        </div>
 
                             <div className="hidden flex-col text-left sm:flex">
                                 <span className="line-clamp-1 text-sm font-bold text-white group-hover:text-beige">
@@ -1913,17 +2242,39 @@ export default function Topbar() {
                 SEARCH + LOCATION
             ================================================= */}
 
-            {!hideSearchBar && (
-                <div className="relative z-10 w-full border-t border-white/10 bg-teal py-2">
+            
+        {!hideSearchBar && (
+            <SearchPlacement inBanner={isServiceHome}>
+                <div
+                    className={
+                        isServiceHome
+                            ? "relative z-40 w-full bg-transparent py-0"
+                            : "relative z-10 w-full border-t border-white/10 bg-teal py-2"
+                    }
+                >
                     <div className="mx-auto max-w-8xl px-4 sm:px-6 xl:px-20">
                         {/* DESKTOP */}
-                        <div className="mx-auto hidden max-w-5xl items-center gap-2 rounded-xl border border-white/20 bg-navy/25 p-1 md:flex">
+                        
+                        <div
+                            className={`
+                                mx-auto hidden max-w-[1000px]
+                                items-center gap-2
+                                border p-1.5 md:flex
+                                transition-shadow duration-200
+
+                                ${isServiceHome
+                                    ? "rounded-full border-[#DDE5EC] bg-white shadow-[0_8px_30px_rgba(47,65,109,0.15)]"
+                                    : "rounded-xl border-white/20 bg-navy/25"
+                                }
+                            `}
+                        >
+
                             {/* SEARCH INPUT */}
                             <div className="relative min-w-0 flex-[2.5]">
                                 <input
                                     ref={searchInputRef}
                                     type="text"
-                                    placeholder="Tìm kiếm dịch vụ..."
+                                    placeholder="Tìm dịch vụ bạn cần..."
                                     value={searchQuery}
                                     onChange={(event) => {
                                         setSearchQuery(
@@ -1945,7 +2296,16 @@ export default function Topbar() {
                                         }
                                     }}
                                     onKeyDown={handleSearch}
-                                    className="w-full bg-transparent py-1 pl-3 pr-8 text-sm text-white outline-none placeholder:text-white/50"
+                                    className={`
+                                        w-full bg-transparent py-2.5
+                                        pl-4 pr-8 text-[13px]
+                                        outline-none
+
+                                        ${isServiceHome
+                                            ? "text-[#2F416D] placeholder:text-[#94A3B8]"
+                                            : "text-white placeholder:text-white/50"
+                                        }
+                                    `}
                                 />
 
                                 {searchQuery && (
@@ -2124,7 +2484,9 @@ export default function Topbar() {
                                 )}
                             </div>
 
-                            <div className="h-5 w-[1px] bg-white/20" />
+                            <div className={`h-6 w-px ${
+                                isServiceHome ? "bg-[#DDE5EC]" : "bg-white/20"
+                            }`} />
 
                             {/* DESKTOP LOCATION */}
                             <div className="relative min-w-[130px] flex-[1.2]">
@@ -2136,12 +2498,22 @@ export default function Topbar() {
                                             (previous) => !previous
                                         )
                                     }
-                                    className="flex w-full items-center justify-between rounded-lg border border-white/10 bg-white/10 px-2.5 py-1.5 text-left text-[11px] font-semibold text-white transition-colors hover:bg-white/20"
+                                    className={`
+                                        flex w-full items-center justify-between
+                                        rounded-full px-3 py-2.5
+                                        text-left text-[12px] font-medium
+                                        transition-colors
+
+                                        ${isServiceHome
+                                            ? "bg-transparent text-[#2F416D] hover:bg-[#F5EFEB]/60"
+                                            : "border border-white/10 bg-white/10 text-white hover:bg-white/20"
+                                        }
+                                    `}
                                 >
                                     <span className="flex min-w-0 items-center gap-1.5">
                                         <MapPin
                                             size={12}
-                                            className="shrink-0 text-sky"
+                                            className="shrink-0 text-[#587C8D]"
                                         />
 
                                         <span className="truncate">
@@ -2151,7 +2523,9 @@ export default function Topbar() {
 
                                     <ChevronDown
                                         size={11}
-                                        className="shrink-0 text-white/60"
+                                        className={`shrink-0 ${
+                                            isServiceHome ? "text-[#587C8D]" : "text-white/60"
+                                        }`}
                                     />
                                 </button>
 
@@ -2183,20 +2557,43 @@ export default function Topbar() {
                                     </div>
                                 )}
                             </div>
-
                             {/* SEARCH BUTTON */}
                             <button
                                 type="button"
                                 onClick={() => executeSearch()}
-                                className="flex shrink-0 items-center gap-1 rounded-lg bg-sky px-4 py-1.5 text-[11px] font-bold text-navy transition-colors hover:bg-sky/90"
+                                disabled={loadingCommunes || Boolean(communesError)}
+                                aria-label="Tìm kiếm dịch vụ"
+                                className={`
+                                    flex shrink-0 items-center
+                                    justify-center gap-2
+                                    rounded-full
+                                    transition-colors
+                                    disabled:cursor-not-allowed
+                                    disabled:opacity-50
+
+                                    ${isServiceHome
+                                        ? "h-10 w-12 bg-[#587C8D] text-white hover:bg-[#2F416D]"
+                                        : "bg-sky px-4 py-1.5 text-[11px] font-bold text-navy hover:bg-sky/90"
+                                    }
+                                `}
                             >
-                                <Search size={12} />
-                                Tìm kiếm
+                                <Search size={17} />
+
+                                {!isServiceHome && (
+                                    <span>Tìm kiếm</span>
+                                )}
                             </button>
+
                         </div>
 
                         {/* MOBILE */}
-                        <div className="flex items-center gap-2 md:hidden">
+                        <div className={`
+                            flex items-center gap-2 md:hidden
+                            ${isServiceHome
+                                ? "rounded-full border border-[#DDE5EC] bg-white p-1.5 shadow-lg"
+                                : ""
+                            }
+                        `}>
                             <div className="relative min-w-0 flex-1">
                                 <input
                                     type="text"
@@ -2281,10 +2678,10 @@ export default function Topbar() {
                                 )}
                             </div>
                         </div>
-                    </div>
+                     </div>
                 </div>
-            )}
-
+            </SearchPlacement>
+        )}
             {/* =================================================
                 LOCAL SCROLLBAR STYLE
             ================================================= */}

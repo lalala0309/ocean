@@ -37,3 +37,29 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}
+
+# =========================================================
+# SEARCH PERFORMANCE
+# =========================================================
+
+app:
+  search:
+
+    # Bật/tắt luồng tìm kiếm tối ưu
+    optimized-search-enabled: ${SEARCH_OPTIMIZED_ENABLED:true}
+
+    # Số dịch vụ lấy chi tiết trong mỗi batch
+    detail-batch-size: ${SEARCH_DETAIL_BATCH_SIZE:200}
+
+    # Cache gợi ý tìm kiếm
+    suggestions:
+      cache-enabled: ${SEARCH_SUGGESTIONS_CACHE_ENABLED:true}
+      cache-ttl-seconds: ${SEARCH_SUGGESTIONS_CACHE_TTL_SECONDS:60}
+
+    # Cache danh mục tìm kiếm Map
+    map-categories:
+      cache-enabled: ${SEARCH_MAP_CATEGORIES_CACHE_ENABLED:true}
+      cache-ttl-seconds: ${SEARCH_MAP_CATEGORIES_CACHE_TTL_SECONDS:60}

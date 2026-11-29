@@ -16,7 +16,10 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -265,52 +268,70 @@ public class PaymentRefundServiceImpl
     // CÁC HÀM TRUY VẤN
     // =========================================================
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<PaymentRefund> getAllRefunds() {
-        return paymentRefundRepository.findAll();
-    }
+        @Override
+        @Transactional(readOnly = true)
+        public List<PaymentRefund> getAllRefunds() {
+                return paymentRefundRepository.findAll();
+        }
 
-    @Override
-    @Transactional(readOnly = true)
-    public PaymentRefund getRefundById(Long refundId) {
+        @Override
+        @Transactional(readOnly = true)
+        public PaymentRefund getRefundById(Long refundId) {
+
         return paymentRefundRepository.findById(refundId)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
                         "Không tìm thấy yêu cầu hoàn tiền."
                 ));
-    }
+        }
 
-    @Override
-    @Transactional(readOnly = true)
-    public PaymentRefund getRefundByPaymentId(Long paymentId) {
+        @Override
+        @Transactional(readOnly = true)
+        public PaymentRefund getRefundByPaymentId(Long paymentId) {
+
         return paymentRefundRepository.findByPaymentId(paymentId)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
                         "Không tìm thấy yêu cầu hoàn tiền theo Payment."
                 ));
-    }
+        }
 
-    @Override
-    @Transactional(readOnly = true)
-    public PaymentRefund getRefundByBookingId(Long bookingId) {
+        @Override
+        @Transactional(readOnly = true)
+        public PaymentRefund getRefundByBookingId(Long bookingId) {
+
         return paymentRefundRepository.findByBookingId(bookingId)
-                .orElseThrow(() -> new IllegalArgumentException(
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
                         "Không tìm thấy yêu cầu hoàn tiền theo Booking."
                 ));
-    }
+        }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<PaymentRefund> getRefundsByCustomerId(
-            Long customerId
-    ) {
-        return paymentRefundRepository.findByCustomerId(customerId);
-    }
+        @Override
+        @Transactional(readOnly = true)
+        public List<PaymentRefund> getRefundsByCustomerId(
+                Long customerId
+        ) {
+                return paymentRefundRepository.findByCustomerId(customerId);
+        }
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<PaymentRefund> getRefundsByStatus(
-            RefundStatus status
-    ) {
-        return paymentRefundRepository.findByStatus(status);
-    }
+        @Override
+        @Transactional(readOnly = true)
+        public List<PaymentRefund> getRefundsByStatus(
+                RefundStatus status
+        ) {
+                return paymentRefundRepository.findByStatus(status);
+        }
+
+        @Override
+                @Transactional(readOnly = true)
+                public Page<PaymentRefund> getRefundsByCustomerId(
+                        Long customerId,
+                        Pageable pageable
+                ) {
+                return paymentRefundRepository.findByCustomerId(
+                        customerId,
+                        pageable
+                );
+                }
 }

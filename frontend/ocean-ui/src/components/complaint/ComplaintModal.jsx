@@ -75,7 +75,7 @@ export default function ComplaintModal({ booking, onSuccess, onClose, }) {
     if (!booking) return null;
 
     return (
-        <div className="fixed inset-0 z-[999] bg-black/40 flex items-center justify-center px-4">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center overflow-y-auto bg-black/40 p-4">
             <div className="bg-white w-full max-w-xl max-h-[85vh] rounded-xl shadow-2xl overflow-hidden flex flex-col border border-slate-100">
 
                 {/* Header đồng bộ mượt mà */}

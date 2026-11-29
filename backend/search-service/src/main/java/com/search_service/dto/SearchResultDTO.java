@@ -1,7 +1,7 @@
 package com.search_service.dto;
 
 import java.math.BigDecimal;
-
+import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -66,4 +66,6 @@ public class SearchResultDTO {
     private BigDecimal originalMinPrice;
 
     private BigDecimal discountedMinPrice;
+
+    private LocalDateTime discountEndAt;
 }

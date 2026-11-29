@@ -56,6 +56,8 @@ import {
     customerConfirmComplete,
     customerConfirmMet,
     getBookingDetail,
+    checkProviderLateCancelEligibility,
+    cancelBookingBecauseProviderLate,
 } from "../../api/BookingApi";
 
 import {
@@ -64,7 +66,10 @@ import {
 
 import {
     createReview,
-    getReviewByBookingId,
+    getMyReviewByBookingId,
+    getReviewEligibility,
+    getReviewRemainingMs,
+    formatReviewRemaining,
 } from "../../api/ReviewApi";
 
 import {
@@ -102,6 +107,7 @@ const PROGRESS_STEPS = [
 ];
 
 const STATUS_LABELS = {
+    PENDING_PAYMENT: "Đơn đang chờ thanh toán",
     PENDING: "Chờ nhà cung cấp xác nhận",
     CONFIRMED: "Đã xác nhận",
     ASSIGNED: "Đã phân công",
@@ -133,6 +139,24 @@ const HISTORY_TITLES = {
     BOOKING_REJECTED: "Nhà cung cấp đã từ chối đơn",
     BOOKING_BOOM: "Khách không tiếp nhận dịch vụ",
 };
+
+
+const getCancellationTimelineTitle = (reason) => {
+    switch (String(reason || "").trim().toUpperCase()) {
+        case "CUSTOMER_CANCELLED":
+            return "Bạn đã hủy đơn đặt dịch vụ";
+
+        case "PAYMENT_TIMEOUT":
+            return "Đơn tự động hủy do hết hạn thanh toán";
+
+        case "PROVIDER_RESPONSE_TIMEOUT":
+            return "Đơn tự động hủy do nhà cung cấp không phản hồi";
+
+        default:
+            return "Đơn đã bị hủy";
+    }
+};
+
 
 const PAYMENT_LABELS = {
     CASH: "Thanh toán khi hoàn thành (Tiền mặt)",
@@ -307,14 +331,16 @@ function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
             appointment.getTime() - nowMs;
 
         const fourHoursMs =
-            4 * 60 * 60 * 1000;
+            3 * 60 * 60 * 1000;
 
         if (remainingMs <= fourHoursMs) {
             return {
                 penalized: true,
                 unknown: false,
                 message:
-                    "Lịch hẹn còn từ 4 giờ trở xuống (hoặc đã qua giờ hẹn). Hủy đơn sẽ bị trừ 5 điểm uy tín.",
+                    "Lịch hẹn còn từ 3 giờ trở xuống " +
+                    "(hoặc đã qua giờ hẹn). " +
+                    "Hủy đơn sẽ bị trừ 5 điểm uy tín.",
             };
         }
 
@@ -322,7 +348,8 @@ function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
             penalized: false,
             unknown: false,
             message:
-                "Lịch hẹn còn trên 4 giờ. Hủy đơn không bị trừ điểm uy tín.",
+                "Lịch hẹn còn trên 3 giờ. " +
+                "Hủy đơn không bị trừ điểm uy tín.",
         };
     }
 
@@ -934,39 +961,104 @@ const PAYMENT_EVENT_TITLES = {
     REFUND_FAILED: "Hoàn tiền không thành công",
 };
 
-function buildBookingTimelineEvents(history, paymentNotifications) {
-    const statusEvents = sortHistory(history).map((event, index) => ({
-        id: `booking-${event.id ?? event.logId ?? index}`,
-        source: "BOOKING",
-        title:
-            HISTORY_TITLES[event.eventType] ||
-            STATUS_LABELS[event.newStatus] ||
-            event.newStatus ||
-            "Cập nhật trạng thái đơn",
-        time: getHistoryChangedAt(event),
-        status: String(event.newStatus || "").toUpperCase(),
-        description: null,
-        notificationId: null,
-    }));
 
-    const paymentEvents = (Array.isArray(paymentNotifications)
-        ? paymentNotifications
-        : []
+function buildBookingTimelineEvents(
+    history,
+    paymentNotifications,
+    cancellationReason
+) {
+    const hasPaymentPendingNotification = (
+        Array.isArray(paymentNotifications)
+            ? paymentNotifications
+            : []
+    ).some(
+        (event) =>
+            String(event?.type || "").toUpperCase() === "PAYMENT_PENDING"
+    );
+
+    const statusEvents = sortHistory(history)
+        .filter((event) => {
+            const eventType = String(
+                event?.eventType || ""
+            ).toUpperCase();
+
+            const newStatus = String(
+                event?.newStatus || ""
+            ).toUpperCase();
+
+            const isPendingPaymentEvent =
+                eventType !== "BOOKING_CREATED" &&
+                (
+                    eventType === "PENDING_PAYMENT" ||
+                    newStatus === "PENDING_PAYMENT"
+                );
+
+            // Chỉ ẩn trạng thái kỹ thuật khi đã có
+            // thông báo PAYMENT_PENDING thay thế.
+            return !(
+                hasPaymentPendingNotification &&
+                isPendingPaymentEvent
+            );
+        })
+    .map((event, index) => {
+        const isCancelled =
+            event.eventType === "BOOKING_CANCELLED" ||
+            String(event.newStatus || "").toUpperCase() === "CANCELLED";
+
+        return {
+            id: `booking-${event.id ?? event.logId ?? index}`,
+            source: "BOOKING",
+
+            title: isCancelled
+                ? getCancellationTimelineTitle(cancellationReason)
+                : (
+                    HISTORY_TITLES[event.eventType] ||
+                    STATUS_LABELS[event.newStatus] ||
+                    event.newStatus ||
+                    "Cập nhật trạng thái đơn"
+                ),
+
+            time: getHistoryChangedAt(event),
+            status: String(event.newStatus || "").toUpperCase(),
+            description: null,
+            notificationId: null,
+        };
+    });
+
+    const paymentEvents = (
+        Array.isArray(paymentNotifications)
+            ? paymentNotifications
+            : []
     ).map((event, index) => {
         const type = String(event.type || "").toUpperCase();
-        const metadata = event.metadata && typeof event.metadata === "object"
-            ? event.metadata
-            : {};
-        const amount = metadata.amount == null ? null : Number(metadata.amount);
+
+        const metadata =
+            event.metadata &&
+            typeof event.metadata === "object"
+                ? event.metadata
+                : {};
+
+        const amount =
+            metadata.amount == null
+                ? null
+                : Number(metadata.amount);
+
         const description = Number.isFinite(amount)
-            ? `${formatVND(amount)}${metadata.paymentMethod ? ` · ${metadata.paymentMethod}` : ""}`
+            ? `${formatVND(amount)}${
+                metadata.paymentMethod
+                    ? ` · ${metadata.paymentMethod}`
+                    : ""
+            }`
             : (event.content || null);
 
         return {
             id: `payment-${event.notificationId ?? index}`,
             source: "PAYMENT",
             type,
-            title: PAYMENT_EVENT_TITLES[type] || event.title || "Cập nhật thanh toán",
+            title:
+                PAYMENT_EVENT_TITLES[type] ||
+                event.title ||
+                "Cập nhật thanh toán",
             time: event.eventOccurredAt || event.createdAt,
             status: type,
             description,
@@ -977,13 +1069,17 @@ function buildBookingTimelineEvents(history, paymentNotifications) {
     return [...statusEvents, ...paymentEvents].sort((a, b) => {
         const ta = parseDate(a.time)?.getTime() ?? 0;
         const tb = parseDate(b.time)?.getTime() ?? 0;
-        return tb - ta || String(b.id).localeCompare(String(a.id));
+
+        return tb - ta ||
+            String(b.id).localeCompare(String(a.id));
     });
 }
+
 
 function BookingMovementHistory({
     history,
     bookingStatus,
+    cancellationReason,
     paymentNotifications = [],
     paymentLoading = false,
     paymentError = "",
@@ -992,10 +1088,16 @@ function BookingMovementHistory({
     onRetryPayment,
     showAll = false,
 }) {
+
     const events = useMemo(
-        () => buildBookingTimelineEvents(history, paymentNotifications),
-        [history, paymentNotifications]
+        () => buildBookingTimelineEvents(
+            history,
+            paymentNotifications,
+            cancellationReason
+        ),
+        [history, paymentNotifications, cancellationReason]
     );
+
     const visibleEvents = showAll ? events : events.slice(0, 2);
     const status = String(bookingStatus || "").toUpperCase();
 
@@ -2068,13 +2170,25 @@ export default function BookingDetailPage() {
         useState(false);
 
     const [showCancelModal, setShowCancelModal] =
-    useState(false);
+        useState(false);
+
+    const [cancelMode, setCancelMode] =
+        useState(null); // "PROVIDER_LATE" | "NORMAL"
+
+    const [checkingCancelOnClick, setCheckingCancelOnClick] =
+        useState(false);
 
     const [cancellingBooking, setCancellingBooking] =
         useState(false);
 
     const [cancelBookingError, setCancelBookingError] =
         useState("");
+
+    // ======================================================
+    // PROVIDER LATE CANCELLATION
+    // ======================================================
+    const [providerLateEligible, setProviderLateEligible] =
+        useState(false);
 
     const [previewImage, setPreviewImage] =
         useState(null);
@@ -2107,8 +2221,19 @@ export default function BookingDetailPage() {
     const [existingReview, setExistingReview] =
         useState(null);
 
+    const [reviewEligibility, setReviewEligibility] =
+        useState(null);
+
     const [loadingReview, setLoadingReview] =
-        useState(false);
+        useState(true);
+
+    const [reviewLoadError, setReviewLoadError] =
+        useState("");
+
+    const [reviewLookupVersion, setReviewLookupVersion] =
+        useState(0);
+
+    const [replyOpen, setReplyOpen] = useState(false);
     // ========================================================
     // COMPLAINT STATE
     // ========================================================
@@ -2131,6 +2256,40 @@ export default function BookingDetailPage() {
 
     const [complaintNow, setComplaintNow] =
         useState(() => Date.now());
+
+    // ========================================================
+    // REVIEW DEADLINE
+    // ========================================================
+
+    const reviewRemainingMs = getReviewRemainingMs(
+        reviewEligibility,
+        paymentClock
+    );
+
+    const reviewExpired =
+        !existingReview &&
+        (
+            reviewEligibility?.reviewExpired === true ||
+
+            (
+                reviewRemainingMs !== null &&
+                reviewRemainingMs <= 0
+            )
+        );
+
+    const canSubmitReview =
+        !loadingReview &&
+        !reviewLoadError &&
+        !existingReview &&
+        !reviewExpired &&
+        reviewRemainingMs !== null &&
+        reviewEligibility?.canReview === true;
+
+    const reviewRemainingLabel =
+        formatReviewRemaining(
+            reviewEligibility,
+            paymentClock
+        );
     // ========================================================
     // LOAD BOOKING
     // ========================================================
@@ -2178,6 +2337,52 @@ export default function BookingDetailPage() {
         },
         [bookingId]
     );
+
+    // ======================================================
+    // CHECK PROVIDER LATE ELIGIBILITY
+    // ======================================================
+    const refreshProviderLateEligibility = useCallback(
+        async () => {
+            if (!bookingId) {
+                setProviderLateEligible(false);
+                return;
+            }
+
+            try {
+                const response =
+                    await checkProviderLateCancelEligibility(
+                        bookingId
+                    );
+
+                setProviderLateEligible(
+                    response?.eligible === true
+                );
+
+            } catch (err) {
+                console.error(
+                    "CHECK PROVIDER LATE ERROR:",
+                    err
+                );
+
+                setProviderLateEligible(false);
+            }
+        },
+        [bookingId]
+    );
+
+    useEffect(() => {
+        if (!bookingId) return;
+
+        refreshProviderLateEligibility();
+
+        const interval = window.setInterval(() => {
+            refreshProviderLateEligibility();
+        }, 15000);
+
+        return () => {
+            window.clearInterval(interval);
+        };
+    }, [bookingId, refreshProviderLateEligibility]);
 
     useEffect(() => {
         loadBookingDetail({
@@ -2438,54 +2643,156 @@ export default function BookingDetailPage() {
     }, [booking?.staffUserId]);
 
     // ========================================================
-    // LOAD REVIEW
+    // LOAD MY REVIEW
     // ========================================================
-
     useEffect(() => {
+
         let active = true;
 
+        setExistingReview(null);
+        setReviewEligibility(null);
+        setReviewLoadError("");
+        setLoadingReview(true);
+
+        setRating(0);
+        setReview("");
+        setReviewImages([]);
+        setReplyOpen(false);
+
         const loadReview = async () => {
+
             if (
                 !token ||
+                !user?.authId ||
+                !booking?.bookingId ||
                 booking?.status !== "COMPLETED"
             ) {
+
+                if (active) {
+                    setLoadingReview(false);
+                }
+
                 return;
             }
 
             try {
-                setLoadingReview(true);
 
-                const reviewData =
-                    await getReviewByBookingId(
+                // =============================================
+                // 1. KIỂM TRA QUYỀN ĐÁNH GIÁ
+                // =============================================
+
+                const eligibilityData =
+                    await getReviewEligibility(
                         token,
                         booking.bookingId
                     );
 
                 if (!active) return;
 
-                setExistingReview(reviewData);
-                setRating(reviewData?.rating || 0);
-                setReview(reviewData?.comment || "");
-            } catch {
-                if (active) {
+                const eligibility = {
+                    ...eligibilityData,
+                    receivedAt: Date.now(),
+                };
+
+                setReviewEligibility(eligibility);
+
+                // =============================================
+                // 2. CHƯA CÓ ĐÁNH GIÁ
+                // =============================================
+
+                if (!eligibility.reviewed) {
+
                     setExistingReview(null);
+
+                    return;
                 }
+
+                // =============================================
+                // 3. LẤY ĐÁNH GIÁ HIỆN CÓ
+                // =============================================
+
+                const reviewData =
+                    await getMyReviewByBookingId(
+                        token,
+                        booking.bookingId
+                    );
+
+                if (!active) return;
+
+                if (
+                    !reviewData ||
+                    String(reviewData.userId) !==
+                        String(user.authId)
+                ) {
+
+                    setReviewLoadError(
+                        "Dữ liệu đánh giá của đơn dịch vụ không nhất quán."
+                    );
+
+                    return;
+                }
+
+                setExistingReview(reviewData);
+
+                setRating(
+                    reviewData.rating || 0
+                );
+
+                setReview(
+                    reviewData.comment || ""
+                );
+
+            } catch (err) {
+
+                if (!active) return;
+
+                const status = err?.response?.status;
+
+                if (status === 409) {
+
+                    setReviewLoadError(
+                        "Dữ liệu đánh giá của đơn dịch vụ không nhất quán. Vui lòng liên hệ hỗ trợ."
+                    );
+
+                } else if (status === 403) {
+
+                    setReviewLoadError(
+                        "Bạn không có quyền xem đánh giá của đơn này."
+                    );
+
+                } else if (status === 401) {
+
+                    setReviewLoadError(
+                        "Vui lòng đăng nhập lại để xem đánh giá."
+                    );
+
+                } else {
+
+                    setReviewLoadError(
+                        "Không thể tải thông tin đánh giá. Vui lòng thử lại."
+                    );
+                }
+
             } finally {
+
                 if (active) {
                     setLoadingReview(false);
                 }
             }
         };
 
-        loadReview();
+        void loadReview();
 
         return () => {
             active = false;
         };
+
     }, [
         token,
+        user?.authId,
         booking?.bookingId,
         booking?.status,
+        reviewLookupVersion,
     ]);
 
     // ========================================================
@@ -2782,23 +3089,12 @@ export default function BookingDetailPage() {
     };
 
     
-    // ========================================================
-    // CUSTOMER CANCEL BOOKING
-    // ========================================================
-
     const handleCancelBooking = async () => {
-        if (!booking?.bookingId || cancellingBooking) {
-            return;
-        }
-
-        const status = String(
-            booking.status || ""
-        ).toUpperCase();
-
-        if (!CUSTOMER_CANCELLABLE_STATUSES.includes(status)) {
-            setCancelBookingError(
-                "Đơn hàng không còn đủ điều kiện hủy."
-            );
+        if (
+            !booking?.bookingId ||
+            cancellingBooking ||
+            !cancelMode
+        ) {
             return;
         }
 
@@ -2806,19 +3102,71 @@ export default function BookingDetailPage() {
             setCancellingBooking(true);
             setCancelBookingError("");
 
-            const response = await cancelBooking(
-                booking.bookingId
-            );
+            // Kiểm tra lại ngay trước khi hủy.
+            const result =
+                await checkProviderLateCancelEligibility(
+                    booking.bookingId
+                );
 
-            setBooking((previous) => ({
-                ...previous,
-                status:
-                    response?.status ||
-                    response?.bookingStatus ||
-                    "CANCELLED",
-            }));
+            const eligible = result?.eligible === true;
+
+            if (cancelMode === "PROVIDER_LATE") {
+                if (!eligible) {
+                    setCancelBookingError(
+                        "Điều kiện hủy miễn phạt đã thay đổi. " +
+                        "Vui lòng đóng thông báo và kiểm tra lại."
+                    );
+
+                    await loadBookingDetail();
+                    return;
+                }
+
+                await cancelBookingBecauseProviderLate(
+                    booking.bookingId
+                );
+            } else {
+                // Nếu vừa đủ điều kiện miễn phạt,
+                // không hủy theo chính sách thông thường.
+                if (eligible) {
+                    setCancelBookingError(
+                        "Bạn hiện đã đủ điều kiện hủy miễn phạt. " +
+                        "Vui lòng đóng thông báo và bấm hủy lại."
+                    );
+
+                    setProviderLateEligible(true);
+                    return;
+                }
+
+                const latestStatus = String(
+                    booking.status || ""
+                ).toUpperCase();
+
+                if (
+                    !CUSTOMER_CANCELLABLE_STATUSES.includes(
+                        latestStatus
+                    )
+                ) {
+                    setCancelBookingError(
+                        "Đơn hàng không còn đủ điều kiện " +
+                        "hủy thông thường."
+                    );
+                    return;
+                }
+
+                if (cancelPenaltyInfo.unknown) {
+                    setCancelBookingError(
+                        "Chưa xác định được chính sách phạt. " +
+                        "Vui lòng thử lại."
+                    );
+                    return;
+                }
+
+                await cancelBooking(booking.bookingId);
+            }
 
             setShowCancelModal(false);
+            setCancelMode(null);
+            setProviderLateEligible(false);
 
             await Promise.allSettled([
                 loadBookingDetail(),
@@ -2827,25 +3175,71 @@ export default function BookingDetailPage() {
                 loadPaymentNotifications(),
             ]);
 
-        } catch (err) {
-            console.error(
-                "CANCEL BOOKING ERROR:",
-                err
+            alert(
+                cancelMode === "PROVIDER_LATE"
+                    ? "Đã hủy đơn miễn phạt thành công."
+                    : "Đã hủy đơn hàng thành công."
             );
+        } catch (err) {
+            console.error("CANCEL BOOKING ERROR:", err);
 
             setCancelBookingError(
                 err?.response?.data?.message ||
-                err?.response?.data?.error ||
+                err?.response?.data?.detail ||
                 err?.message ||
                 "Không thể hủy đơn hàng."
             );
 
             await loadBookingDetail();
-
         } finally {
             setCancellingBooking(false);
         }
     };
+
+
+
+    const handleOpenCancelModal = async () => {
+        if (
+            !booking?.bookingId ||
+            checkingCancelOnClick ||
+            cancellingBooking
+        ) {
+            return;
+        }
+
+        try {
+            setCheckingCancelOnClick(true);
+            setCancelBookingError("");
+            setCancelMode(null);
+
+            const result =
+                await checkProviderLateCancelEligibility(
+                    booking.bookingId
+                );
+
+            const isLate = result?.eligible === true;
+
+            setProviderLateEligible(isLate);
+            setCancelMode(
+                isLate ? "PROVIDER_LATE" : "NORMAL"
+            );
+
+            setShowCancelModal(true);
+        } catch (err) {
+            console.error("CHECK CANCEL ERROR:", err);
+
+            setCancelBookingError(
+                "Không thể kiểm tra điều kiện hủy. " +
+                "Vui lòng thử lại."
+            );
+
+            // Không mở modal hủy thường khi kiểm tra lỗi.
+            setShowCancelModal(false);
+        } finally {
+            setCheckingCancelOnClick(false);
+        }
+    };
+
 
     // ========================================================
     // CANCEL DURING WAITING
@@ -2862,6 +3256,22 @@ export default function BookingDetailPage() {
 
         try {
             setCancellingDuringWaiting(true);
+
+            // Luôn kiểm tra miễn phạt trước khi gọi API hủy trong thời gian chờ.
+            // Nếu kiểm tra lỗi, dừng hủy thay vì tiếp tục theo luồng có phạt.
+            const lateResult =
+                await checkProviderLateCancelEligibility(
+                    booking.bookingId
+                );
+
+            if (lateResult?.eligible === true) {
+                setProviderLateEligible(true);
+                setCancelMode("PROVIDER_LATE");
+                setCancelBookingError("");
+                setShowCancelWaitingModal(false);
+                setShowCancelModal(true);
+                return;
+            }
 
             const response =
                 await customerCancelDuringWaiting(
@@ -2980,46 +3390,121 @@ export default function BookingDetailPage() {
     };
 
     const handleSubmitReview = async () => {
-        if (!rating) {
+
+        if (submittingReview) {
+            return;
+        }
+
+        const remainingMs = getReviewRemainingMs(
+            reviewEligibility,
+            Date.now()
+        );
+
+        if (
+            reviewExpired ||
+            (
+                remainingMs !== null &&
+                remainingMs <= 0
+            )
+        ) {
+
+            alert("Đã hết thời hạn đánh giá dịch vụ.");
+
+            return;
+        }
+
+        if (!canSubmitReview || remainingMs === null) {
+
+            alert("Đơn dịch vụ không đủ điều kiện đánh giá.");
+
+            return;
+        }
+
+        if (!token || !user?.authId) {
+
+            alert("Vui lòng đăng nhập lại.");
+            return;
+        }
+
+        if (
+            !booking?.bookingId ||
+            booking?.status !== "COMPLETED"
+        ) {
+
+            alert(
+                "Chỉ được đánh giá đơn dịch vụ đã hoàn thành."
+            );
+
+            return;
+        }
+
+        if (
+            String(booking.customerId) !==
+            String(user.authId)
+        ) {
+
+            alert("Bạn không có quyền đánh giá đơn này.");
+            return;
+        }
+
+        if (!rating || rating < 1 || rating > 5) {
+
             alert("Vui lòng chọn số sao đánh giá.");
             return;
         }
 
-        if (!user?.authId) {
-            alert("Không tìm thấy thông tin người dùng.");
-            return;
-        }
-
         try {
+
             setSubmittingReview(true);
 
-            const result =
-                await createReview(token, {
-                    userId:
-                        booking.customerId ||
-                        user.authId,
+            const result = await createReview(token, {
 
-                    bookingId: booking.bookingId,
+                bookingId: booking.bookingId,
 
-                    rating,
-                    comment: review,
-                    images: reviewImages,
-                });
+                rating,
+                comment: review,
+                images: reviewImages,
+            });
 
             setExistingReview(result);
+            setReviewEligibility((previous) =>
+                previous
+                    ? {
+                        ...previous,
+                        reviewed: true,
+                        canReview: false,
+                        reviewExpired: false,
+                        reason: "ALREADY_REVIEWED",
+                    }
+                    : previous
+            );
+            setReviewImages([]);
+            setReviewLoadError("");
 
             alert("Gửi đánh giá thành công!");
+
         } catch (err) {
+
             console.error(
                 "CREATE REVIEW ERROR",
                 err
             );
 
+            if (err?.response?.status === 409) {
+
+                setReviewLookupVersion(
+                    (previous) => previous + 1
+                );
+            }
+
             alert(
                 err?.response?.data?.message ||
+                err?.response?.data?.detail ||
                 "Gửi đánh giá thất bại."
             );
+
         } finally {
+
             setSubmittingReview(false);
         }
     };
@@ -3432,6 +3917,7 @@ export default function BookingDetailPage() {
                             <BookingMovementHistory
                                 history={booking.statusHistory || []}
                                 bookingStatus={currentStatus}
+                                cancellationReason={booking.cancellationReason}
                                 paymentNotifications={paymentNotifications}
                                 paymentLoading={paymentNotificationsLoading}
                                 paymentError={paymentNotificationsError}
@@ -3508,126 +3994,462 @@ export default function BookingDetailPage() {
                                 <h3 className="text-[11px] font-bold text-[#2F416D]">
                                     Ảnh nghiệm thu
                                 </h3>
-                                <p className="mt-1 text-[10px] leading-4 text-[#8292AB]">
-                                    Kiểm tra ảnh do người thực hiện gửi trước khi xác nhận hoàn thành.
+                                <p className="mt-0.5 text-[10px] leading-4 text-[#8292AB]">
+                                    Ảnh do người thực hiện cung cấp.
                                 </p>
-                                {proofImages.length ? (
-                                    <div className="mt-3 grid grid-cols-3 gap-2">
-                                        {proofImages.slice(0, 3).map((src, index) => {
-                                            const remaining = proofImages.length - 3;
-                                            return (
-                                                <button
-                                                    key={`${src}-${index}`}
-                                                    type="button"
-                                                    onClick={() => setPreviewImage(src)}
-                                                    className="group relative aspect-square min-w-0 overflow-hidden rounded-xl border border-[#DCE5F1] bg-[#F1F5F9]"
-                                                    aria-label={`Xem ảnh nghiệm thu ${index + 1}`}
-                                                >
-                                                    <img
-                                                        src={src}
-                                                        alt={`Ảnh nghiệm thu ${index + 1}`}
-                                                        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                                                    />
-                                                    {index === 2 && remaining > 0 && (
-                                                        <span className="absolute inset-0 flex items-center justify-center bg-black/55 text-[17px] font-extrabold text-white">
-                                                            +{remaining}
-                                                        </span>
-                                                    )}
-                                                </button>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    <div className="mt-3 flex min-h-24 items-center justify-center rounded-xl border border-dashed border-[#DCE5F1] bg-[#F8FAFD] text-[11px] text-[#8292AB]">
-                                        Chưa có ảnh nghiệm thu.
-                                    </div>
-                                )}
-                                {proofImages.length > 3 && (
+                                {proofImages.length > 0 ? (
                                     <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {proofImages.slice(3).map((src, index) => (
+                                        {proofImages.map((src, index) => (
                                             <button
-                                                key={`${src}-${index + 3}`}
+                                                key={`${src}-${index}`}
                                                 type="button"
                                                 onClick={() => setPreviewImage(src)}
-                                                className="text-[10px] font-semibold text-blue-600 hover:underline"
+                                                aria-label={`Xem ảnh nghiệm thu ${index + 1}`}
+                                                className="
+                                                    group relative
+                                                    h-20 w-20 shrink-0
+                                                    overflow-hidden rounded-lg
+                                                    border border-[#DCE5F1]
+                                                    bg-[#F1F5F9]
+                                                    transition-colors
+                                                    hover:border-[#2F416D]
+                                            "
                                             >
-                                                Ảnh {index + 4}{index < proofImages.length - 4 ? "," : ""}
+                                                <img
+                                                    src={src}
+                                                    alt={`Ảnh nghiệm thu ${index + 1}`}
+                                                    loading="lazy"
+                                                    className="
+                                                        h-full w-full object-cover
+                                                        transition-transform duration-200
+                                                        group-hover:scale-105
+                                                    "
+                                                />
+
+                                                <div
+                                                    className="
+                                                        absolute inset-0
+                                                        flex items-center justify-center
+                                                        bg-black/30 opacity-0
+                                                        transition-opacity duration-200
+                                                        group-hover:opacity-100
+                                                    "
+                                                >
+                                                    <ZoomIn
+                                                        size={14}
+                                                        className="text-white"
+                                                    />
+                                                </div>
                                             </button>
                                         ))}
+                                    </div>
+                                ) : (
+                                    <div className="mt-2 rounded-lg border border-dashed border-[#DCE5F1] bg-[#F8FAFD] px-3 py-3 text-[10px] text-[#8292AB]">
+                                        Chưa có ảnh nghiệm thu.
                                     </div>
                                 )}
                             </div>
 
                             {/* FORM DANH GIA - NUA BEN PHAI */}
                             <div className="min-w-0">
-                                    {loadingReview ? (
-                                        <p className="mt-4 text-[11px] text-[#8292AB]">
-                                            Đang tải đánh giá...
-                                        </p>
-                                    ) : existingReview ? (
-                                        <div className="mt-3 space-y-2.5">
-                                            <p className="text-[11px] font-semibold text-emerald-700">
-                                                Bạn đã đánh giá đơn hàng này.
-                                            </p>
+                                {loadingReview ? (
 
-                                            <div className="flex gap-1.5">
-                                                {[1, 2, 3, 4, 5].map((i) => (
-                                                    <Star
-                                                        key={i}
-                                                        size={20}
-                                                        fill={
-                                                            existingReview.rating >= i
-                                                                ? "#FBBF24"
-                                                                : "none"
-                                                        }
-                                                        className={
-                                                            existingReview.rating >= i
-                                                                ? "text-amber-400"
-                                                                : "text-slate-300"
-                                                        }
-                                                    />
-                                                ))}
+                                    <p className="mt-4 text-[11px] text-[#8292AB]">
+                                        Đang tải đánh giá...
+                                    </p>
+
+                                ) : reviewLoadError ? (
+
+                                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+
+                                        <div className="flex items-start gap-2">
+
+                                            <AlertTriangle
+                                                size={16}
+                                                className="mt-0.5 shrink-0 text-amber-600"
+                                            />
+
+                                            <div className="min-w-0 flex-1">
+
+                                                <p className="text-[11px] font-semibold text-amber-700">
+                                                    Không thể hiển thị đánh giá
+                                                </p>
+
+                                                <p className="mt-1 text-[10px] leading-5 text-amber-700">
+                                                    {reviewLoadError}
+                                                </p>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setReviewLookupVersion(
+                                                            (previous) => previous + 1
+                                                        )
+                                                    }
+                                                    className="mt-2 text-[10px] font-bold text-[#2F416D] hover:underline"
+                                                >
+                                                    Thử lại
+                                                </button>
+
                                             </div>
 
-                                            {existingReview.comment && (
-                                                <p className="rounded-lg bg-[#F7F9FC] p-3 text-[11px] leading-5 text-[#71829E]">
-                                                    {existingReview.comment}
+                                        </div>
+
+                                    </div>
+
+                                ) : existingReview ? (
+
+                                        <div className="mt-2 space-y-2">
+
+                                            {/* =========================================
+                                                THÔNG TIN NGƯỜI ĐÁNH GIÁ
+                                            ========================================= */}
+
+                                            <div className="flex items-center gap-2.5">
+
+                                                {/* Avatar người đánh giá */}
+                                                <div
+                                                    className="
+                                                        flex h-10 w-10 shrink-0
+                                                        items-center justify-center
+                                                        overflow-hidden rounded-full
+                                                        bg-[#EAF0F9]
+                                                        text-[14px] font-bold
+                                                        text-[#2F416D]
+                                                    "
+                                                >
+                                                    {(
+                                                        existingReview.userName ||
+                                                        existingReview.customerName ||
+                                                        booking.customerName ||
+                                                        "K"
+                                                    )
+                                                        .charAt(0)
+                                                        .toUpperCase()}
+                                                </div>
+
+                                                {/* Tên và thời gian đánh giá */}
+                                                <div className="min-w-0 flex-1">
+
+                                                    <p className="text-[12px] font-bold text-[#2F416D]">
+                                                        {existingReview.userName ||
+                                                            existingReview.customerName ||
+                                                            booking.customerName ||
+                                                            "Khách hàng"}
+                                                    </p>
+
+                                                    <p className="mt-0.5 text-[10px] text-[#8292AB]">
+                                                        Đã đánh giá vào{" "}
+                                                        {formatDateTime(existingReview.createdAt)}
+                                                    </p>
+
+                                                </div>
+
+                                                {/* Trạng thái đã đánh giá */}
+                                                <span
+                                                    className="
+                                                        shrink-0 rounded-full
+                                                        bg-emerald-50
+                                                        px-2.5 py-1
+                                                        text-[10px] font-semibold
+                                                        text-emerald-700
+                                                    "
+                                                >
+                                                    Đã đánh giá
+                                                </span>
+
+                                            </div>
+
+                                            {/* =========================================
+                                                SỐ SAO ĐÁNH GIÁ
+                                            ========================================= */}
+
+                                            <div className="flex items-center gap-2">
+
+                                                <div className="flex items-center gap-1">
+                                                    {[1, 2, 3, 4, 5].map((i) => (
+                                                        <Star
+                                                            key={i}
+                                                            size={18}
+                                                            fill={
+                                                                Number(existingReview.rating) >= i
+                                                                    ? "#FBBF24"
+                                                                    : "none"
+                                                            }
+                                                            className={
+                                                                Number(existingReview.rating) >= i
+                                                                    ? "text-amber-400"
+                                                                    : "text-slate-300"
+                                                            }
+                                                        />
+                                                    ))}
+                                                </div>
+
+                                                <span className="text-[11px] font-semibold text-[#2F416D]">
+                                                    {existingReview.rating}/5
+                                                </span>
+
+                                            </div>
+
+                                            {/* =========================================
+                                                NỘI DUNG ĐÁNH GIÁ
+                                            ========================================= */}
+
+                                            <div
+                                                className="
+                                                    rounded-xl border border-[#E8EEF6]
+                                                    bg-[#F7F9FC] p-3
+                                                "
+                                            >
+                                                <p className="whitespace-pre-wrap break-words text-[11px] leading-[18px] text-[#64748B]">
+                                                    <span className="font-bold text-[#2F416D]">
+                                                        Nội dung đánh giá:{" "}
+                                                    </span>
+                                                    {existingReview.comment?.trim() ||
+                                                        "Khách hàng không để lại nhận xét."}
                                                 </p>
-                                            )}
+
+                                            </div>
+
+                                            {/* =========================================
+                                                ẢNH ĐÁNH GIÁ
+                                            ========================================= */}
 
                                             {existingReview.imageUrls?.length > 0 && (
-                                                <div className="flex flex-wrap gap-2">
-                                                    {existingReview.imageUrls.map(
-                                                        (url, index) => {
-                                                            const src =
-                                                                resolveApiUrl(url);
+
+                                                <div>
+                                                    <p className="mb-2 text-[10px] font-bold text-[#2F416D]">
+                                                        Ảnh đánh giá ({existingReview.imageUrls.length})
+                                                    </p>
+
+                                                    <div className="flex flex-wrap gap-2">
+
+                                                        {existingReview.imageUrls.map((url, index) => {
+
+                                                            const src = resolveApiUrl(url);
 
                                                             return (
                                                                 <button
-                                                                    key={index}
+                                                                    key={`${url}-${index}`}
                                                                     type="button"
-                                                                    onClick={() =>
-                                                                        setPreviewImage(src)
-                                                                    }
-                                                                    className="h-20 w-20 overflow-hidden rounded-lg border border-[#DCE5F1]"
+                                                                    onClick={() => setPreviewImage(src)}
+                                                                    className="
+                                                                        group relative
+                                                                        h-16 w-16 shrink-0
+                                                                        overflow-hidden rounded-lg
+                                                                        border border-[#DCE5F1]
+                                                                        transition
+                                                                        hover:border-[#2F416D]
+                                                                    "
                                                                 >
                                                                     <img
                                                                         src={src}
                                                                         alt={`Ảnh đánh giá ${index + 1}`}
-                                                                        className="h-full w-full object-cover"
+                                                                        className="
+                                                                            h-full w-full object-cover
+                                                                            transition-transform
+                                                                            group-hover:scale-105
+                                                                        "
                                                                     />
+
+                                                                    <div
+                                                                        className="
+                                                                            absolute inset-0
+                                                                            flex items-center justify-center
+                                                                            bg-black/30 opacity-0
+                                                                            transition-opacity
+                                                                            group-hover:opacity-100
+                                                                        "
+                                                                    >
+                                                                        <ZoomIn
+                                                                            size={17}
+                                                                            className="text-white"
+                                                                        />
+                                                                    </div>
                                                                 </button>
                                                             );
-                                                        }
+                                                        })}
+
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {/* =========================================
+                                                PHẢN HỒI NHÀ CUNG CẤP
+                                                Mặc định thu gọn, bấm để xem
+                                            ========================================= */}
+
+                                            {existingReview.reply && (
+                                                <div
+                                                    className="
+                                                        overflow-hidden rounded-lg
+                                                        border border-[#DCE5F1]
+                                                        bg-white
+                                                    "
+                                                >
+                                                    {/* Thanh mở / đóng phản hồi */}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setReplyOpen((previous) => !previous);
+                                                        }}
+                                                        aria-expanded={replyOpen}
+                                                        className="
+                                                            flex w-full items-center
+                                                            justify-between gap-2
+                                                            bg-[#F7F9FC]
+                                                            px-2.5 py-2
+                                                            text-left
+                                                            transition-colors
+                                                            hover:bg-[#EDF3FB]
+                                                        "
+                                                    >
+                                                        <div className="flex min-w-0 items-center gap-1.5">
+                                                            <MessageCircle
+                                                                size={13}
+                                                                className="shrink-0 text-[#64748B]"
+                                                            />
+
+                                                            <span
+                                                                className="
+                                                                    text-[10px] font-semibold
+                                                                    text-[#2F416D]
+                                                                "
+                                                            >
+                                                                Phản hồi từ nhà cung cấp
+                                                            </span>
+                                                        </div>
+
+                                                        <ChevronDown
+                                                            size={14}
+                                                            className={`
+                                                                shrink-0 text-[#64748B]
+                                                                transition-transform duration-200
+                                                                ${replyOpen ? "rotate-180" : ""}
+                                                            `}
+                                                        />
+                                                    </button>
+
+                                                    {/* Nội dung chỉ xuất hiện khi mở */}
+                                                    {replyOpen && (
+                                                        <div className="border-t border-[#E8EEF6] px-2.5 py-2.5">
+                                                            <div className="flex items-start gap-2">
+
+                                                                {/* Avatar nhà cung cấp */}
+                                                                <div
+                                                                    className="
+                                                                        flex h-7 w-7 shrink-0
+                                                                        items-center justify-center
+                                                                        overflow-hidden rounded-full
+                                                                        bg-[#EDF3FB]
+                                                                        text-[10px] font-bold
+                                                                        text-[#2F416D]
+                                                                    "
+                                                                >
+                                                                    {(booking.providerName || "N")
+                                                                        .charAt(0)
+                                                                        .toUpperCase()}
+                                                                </div>
+
+                                                                <div className="min-w-0 flex-1">
+
+                                                                    {/* Tên nhà cung cấp */}
+                                                                    <p className="text-[10px] font-bold text-[#2F416D]">
+                                                                        {booking.providerName || "Nhà cung cấp"}
+                                                                    </p>
+
+                                                                    {/* Thời gian phản hồi */}
+                                                                    {existingReview.replyAt && (
+                                                                        <p className="mt-0.5 text-[9px] text-[#8292AB]">
+                                                                            {formatDateTime(existingReview.replyAt)}
+                                                                        </p>
+                                                                    )}
+
+                                                                    {/* Nội dung phản hồi đầy đủ */}
+                                                                    <p
+                                                                        className="
+                                                                            mt-1.5 whitespace-pre-wrap
+                                                                            break-words
+                                                                            text-[10px]
+                                                                            leading-[18px]
+                                                                            text-[#64748B]
+                                                                        "
+                                                                    >
+                                                                        {existingReview.reply}
+                                                                    </p>
+                                                                </div>
+                                                            </div>
+                                                        </div>
                                                     )}
                                                 </div>
                                             )}
+
                                         </div>
+                                    ) : reviewExpired ? (
+
+                                        <div className="mt-3 flex items-center gap-2 rounded-lg border border-[#E5EAF1] bg-[#F8FAFC] px-3 py-2.5">
+
+                                            <Clock
+                                                size={16}
+                                                className="shrink-0 text-[#94A3B8]"
+                                            />
+
+                                            <div className="min-w-0 flex-1">
+
+                                                <p className="text-[11px] font-semibold text-[#64748B]">
+                                                    Đã hết thời hạn đánh giá
+                                                </p>
+
+                                                {reviewEligibility?.reviewDeadline && (
+                                                    <p className="mt-0.5 text-[10px] text-[#94A3B8]">
+                                                        Hạn đánh giá: {
+                                                            formatDateTime(
+                                                                reviewEligibility.reviewDeadline
+                                                            )
+                                                        }
+                                                    </p>
+                                                )}
+
+                                            </div>
+                                        </div>
+
+                                    ) : !canSubmitReview ? (
+
+                                        <div className="mt-3 rounded-lg bg-[#F8FAFC] px-3 py-2.5 text-[11px] text-[#71829E]">
+
+                                            {reviewEligibility?.reason === "COMPLETION_TIME_MISSING"
+                                                ? "Chưa xác định được thời hạn đánh giá."
+                                                : "Đơn dịch vụ hiện không đủ điều kiện đánh giá."}
+
+                                        </div>
+
                                     ) : (
+
                                         <div className="mt-3 space-y-2.5">
-                                            <p className="text-[11px] text-[#71829E]">
-                                                Đánh giá trải nghiệm của bạn
-                                            </p>
+
+                                            <div className="flex flex-wrap items-center justify-between gap-1.5">
+
+                                                <p className="text-[11px] text-[#71829E]">
+                                                    Đánh giá trải nghiệm của bạn
+                                                </p>
+
+                                                <span
+                                                    className={`
+                                                        inline-flex items-center gap-1
+                                                        text-[10px] font-medium
+                                                        ${
+                                                            reviewRemainingMs !== null &&
+                                                            reviewRemainingMs <= 86400000
+                                                                ? "text-amber-600"
+                                                                : "text-[#71829E]"
+                                                        }
+                                                    `}
+                                                >
+                                                    <Clock size={12} />
+
+                                                    {reviewRemainingLabel}
+                                                </span>
+
+                                            </div>
 
                                             <div className="flex gap-2">
                                                 {[1, 2, 3, 4, 5].map((i) => (
@@ -3703,7 +4525,8 @@ export default function BookingDetailPage() {
                                                     onClick={handleSubmitReview}
                                                     disabled={
                                                         rating === 0 ||
-                                                        submittingReview
+                                                        submittingReview ||
+                                                        !canSubmitReview
                                                     }
                                                     className="min-h-9 flex-1 rounded-lg bg-[#2F416D] px-4 py-2 text-[11px] font-bold text-white disabled:opacity-40"
                                                 >
@@ -3759,41 +4582,48 @@ export default function BookingDetailPage() {
                     />
                 )}
                 
+                {/* CUSTOMER CANCEL BOOKING - BOTTOM ACTION */}
 
-                {/* ==================================================
-                    CUSTOMER CANCEL BOOKING - BOTTOM ACTION
-                ================================================== */}
-
-                {canCancelBooking && (
+                {(canCancelBooking || providerLateEligible) && (
                     <div className="mt-4 w-full pb-3">
+                        {providerLateEligible && (
+                            <div role="status" className="mb-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-[11px] leading-5 text-emerald-800">
+                                <CheckCircle2 size={17} className="mt-0.5 shrink-0" />
+                                <div>
+                                    <p className="font-bold">Bạn có thể hủy đơn miễn phạt</p>
+                                    <p className="mt-1">Nhà cung cấp đã trễ quá thời gian cho phép. Bạn có thể hủy đơn mà không bị trừ điểm uy tín.</p>
+                                </div>
+                            </div>
+                        )}
                         <button
                             type="button"
-                            onClick={() => {
-                                setCancelBookingError("");
-                                setShowCancelModal(true);
-                            }}
-                            disabled={cancellingBooking}
-                            className="
-                                flex min-h-11 w-full
-                                items-center justify-center gap-2
-                                rounded-xl
-                                bg-rose-600 px-4 py-3
-                                text-[12px] font-bold text-white
-                                shadow-sm
-                                transition-all duration-200
-                                hover:bg-rose-700
-                                active:scale-[0.995]
-                                disabled:cursor-not-allowed
-                                disabled:opacity-50
-                            "
+                            onClick={handleOpenCancelModal}
+                            disabled={
+                                checkingCancelOnClick ||
+                                cancellingBooking
+                            }
+                            className="flex min-h-11 w-full items-center
+                                justify-center rounded-xl bg-rose-600
+                                px-4 py-3 text-[12px] font-bold text-white
+                                hover:bg-rose-700 disabled:opacity-50"
                         >
-                            {cancellingBooking
-                                ? "Đang hủy đơn..."
-                                : "Hủy đơn hàng"}
+                            {checkingCancelOnClick
+                                ? "Đang kiểm tra điều kiện hủy..."
+                                : cancellingBooking
+                                    ? "Đang hủy đơn..."
+                                    : "Hủy đơn hàng"}
                         </button>
+
+                        {cancelBookingError && !showCancelModal && (
+                            <p
+                                role="alert"
+                                className="mt-2 text-[12px] text-rose-600"
+                            >
+                                {cancelBookingError}
+                            </p>
+                        )}
                     </div>
                 )}
-
             </main>
             {/* ==================================================
                 CREATE COMPLAINT MODAL
@@ -3835,7 +4665,6 @@ export default function BookingDetailPage() {
                     ]);
                 }}
             />
-
             {/* CUSTOMER CANCEL MODAL - normal cancellation */}
             {showCancelModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4 backdrop-blur-sm">
@@ -3844,29 +4673,37 @@ export default function BookingDetailPage() {
                         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
                             <AlertTriangle size={23} />
                         </div>
-                        <h3 id="cancel-booking-title" className="mt-3 text-center text-[15px] font-extrabold text-[#2F416D]">
-                            Xác nhận hủy đơn?
+                        <h3
+                            id="cancel-booking-title"
+                            className="mt-3 text-center text-[15px] font-extrabold text-[#2F416D]"
+                        >
+                            {cancelMode === "PROVIDER_LATE"
+                                ? "Xác nhận hủy miễn phạt?"
+                                : "Xác nhận hủy đơn?"}
                         </h3>
                         <p className="mt-2 text-center text-[11px] leading-5 text-[#71829E]">
-                            Bạn có chắc chắn muốn hủy đơn dịch vụ này? Thao tác không thể hoàn tác.
+                            {cancelMode === "PROVIDER_LATE"
+                                ? "Nhà cung cấp đã trễ quá thời gian cho phép. Bạn có thể hủy đơn mà không bị trừ điểm uy tín. Thao tác không thể hoàn tác."
+                                : "Bạn có chắc chắn muốn hủy đơn dịch vụ này? Thao tác không thể hoàn tác."}
                         </p>
                         
-                        <div
-                            role={
-                                cancelPenaltyInfo.penalized ||
-                                cancelPenaltyInfo.unknown
-                                    ? "alert"
-                                    : "status"
-                            }
-                            className={`mt-3 rounded-lg border px-3 py-2.5 text-[11px] leading-5 ${
-                                cancelPenaltyInfo.penalized ||
-                                cancelPenaltyInfo.unknown
-                                    ? "border-amber-200 bg-amber-50 text-amber-800"
-                                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
-                            }`}
-                        >
-                            {cancelPenaltyInfo.message}
-                        </div>
+                        {cancelMode === "PROVIDER_LATE" ? (
+                            <div role="status" className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[11px] leading-5 text-emerald-800">
+                                <p className="font-bold">Hủy miễn phạt — không trừ điểm uy tín</p>
+                                <p className="mt-1">Hệ thống sẽ kiểm tra lại điều kiện với máy chủ ngay trước khi hủy.</p>
+                            </div>
+                        ) : (
+                            <div
+                                role={cancelPenaltyInfo.penalized || cancelPenaltyInfo.unknown ? "alert" : "status"}
+                                className={`mt-3 rounded-lg border px-3 py-2.5 text-[11px] leading-5 ${
+                                    cancelPenaltyInfo.penalized || cancelPenaltyInfo.unknown
+                                        ? "border-amber-200 bg-amber-50 text-amber-800"
+                                        : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                }`}
+                            >
+                                {cancelPenaltyInfo.message}
+                            </div>
+                        )}
 
                         <div className="mt-4 space-y-2 rounded-xl bg-[#F7F9FC] p-3 text-[11px]">
                             <div className="flex justify-between gap-3">
@@ -3905,7 +4742,11 @@ export default function BookingDetailPage() {
                                 onClick={handleCancelBooking}
                                 disabled={
                                     cancellingBooking ||
-                                    cancelPenaltyInfo.unknown
+                                    !cancelMode ||
+                                    (
+                                        cancelMode === "NORMAL" &&
+                                        cancelPenaltyInfo.unknown
+                                    )
                                 }
                                 className="rounded-lg bg-rose-600 py-2.5 text-[11px] font-bold text-white disabled:opacity-50">
                                 {cancellingBooking ? "Đang hủy..." : "Xác nhận hủy"}
@@ -4083,6 +4924,7 @@ export default function BookingDetailPage() {
                                 <BookingMovementHistory
                                     history={booking.statusHistory || []}
                                     bookingStatus={currentStatus}
+                                    cancellationReason={booking.cancellationReason}
                                     paymentNotifications={paymentNotifications}
                                     paymentLoading={paymentNotificationsLoading}
                                     paymentError={paymentNotificationsError}
@@ -4092,8 +4934,8 @@ export default function BookingDetailPage() {
                             }
                         />
                     </div>,
-                    document.body
-                )}
+                document.body
+            )}
 
         </div>
     );

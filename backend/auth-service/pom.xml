@@ -52,6 +52,11 @@
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
 
+		<dependency>
+			<groupId>org.springframework.cloud</groupId>
+			<artifactId>spring-cloud-starter-openfeign</artifactId>
+		</dependency>
+
 		<!-- Mail - gửi OTP qua Gmail -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

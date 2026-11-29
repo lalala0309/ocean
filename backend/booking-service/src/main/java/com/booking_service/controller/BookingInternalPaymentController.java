@@ -153,11 +153,26 @@ public ResponseEntity<BookingRefundVerificationDTO> verifyRefund(
 
         String reason = outbox.getReason();
 
+        String cancellationReason = booking.getCancellationReason();
+
+        boolean customerCancelled =
+                "CANCELLED".equals(status)
+                        && "CUSTOMER_CANCELLED".equals(reason)
+                        && "CUSTOMER_CANCELLED".equals(cancellationReason);
+
+        boolean providerRejected =
+                "REJECTED".equals(status)
+                        && "PROVIDER_REJECTED".equals(reason);
+
+        boolean providerResponseTimeout =
+                "CANCELLED".equals(status)
+                        && "PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                        && "PROVIDER_RESPONSE_TIMEOUT".equals(cancellationReason);
+
         boolean validReason =
-                ("CANCELLED".equals(status)
-                        && "CUSTOMER_CANCELLED".equals(reason))
-                || ("REJECTED".equals(status)
-                        && "PROVIDER_REJECTED".equals(reason));
+                customerCancelled
+                        || providerRejected
+                        || providerResponseTimeout;
 
         if (!validReason) {
             throw new ResponseStatusException(

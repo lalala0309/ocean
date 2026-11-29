@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.call_service.dto.CallSessionResponseDTO;
 import com.call_service.entity.CallEventType;
@@ -19,14 +21,17 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class CallTimeoutTransactionService {
 
-    private final CallSessionRepository callSessionRepository;
+    private final CallSessionRepository
+            callSessionRepository;
 
-    private final CallRealtimeService callRealtimeService;
+    private final CallRealtimeService
+            callRealtimeService;
 
     /**
-     * @return:
-     * - null: không cần schedule lại.
-     * - LocalDateTime: task chạy sớm, cần schedule lại tại thời điểm này.
+     * null: Không cần schedule lại.
+     *
+     * LocalDateTime:
+     * Task chạy sớm, cần schedule lại.
      */
     @Transactional
     public LocalDateTime markMissed(
@@ -39,10 +44,13 @@ public class CallTimeoutTransactionService {
 
         CallSession callSession =
                 callSessionRepository
-                        .findByIdForUpdate(callSessionId)
+                        .findByIdForUpdate(
+                                callSessionId
+                        )
                         .orElse(null);
 
         if (callSession == null) {
+
             log.warn(
                     "Không tìm thấy callSessionId={} để xử lý timeout",
                     callSessionId
@@ -51,6 +59,10 @@ public class CallTimeoutTransactionService {
             return null;
         }
 
+        /*
+         * Nếu Web hoặc Mobile đã bắt máy,
+         * không được chuyển cuộc gọi sang MISSED.
+         */
         if (callSession.getStatus()
                 != CallStatus.RINGING) {
 
@@ -67,6 +79,7 @@ public class CallTimeoutTransactionService {
                 callSession.getRingExpiresAt();
 
         if (expiresAt == null) {
+
             log.error(
                     "callSessionId={} không có ringExpiresAt",
                     callSessionId
@@ -79,12 +92,12 @@ public class CallTimeoutTransactionService {
                 LocalDateTime.now();
 
         /*
-         * Scheduler có thể kích hoạt sớm vài mili giây.
-         * Khi đó trả expiresAt để CallTimeoutService schedule lại.
+         * Scheduler có thể chạy sớm vài mili giây.
          */
         if (now.isBefore(expiresAt)) {
+
             log.info(
-                    "Task chạy sớm, sẽ schedule lại: callSessionId={}, now={}, expiresAt={}",
+                    "Task chạy sớm: callSessionId={}, now={}, expiresAt={}",
                     callSessionId,
                     now,
                     expiresAt
@@ -93,45 +106,74 @@ public class CallTimeoutTransactionService {
             return expiresAt;
         }
 
+        /*
+         * Cập nhật cuộc gọi nhỡ.
+         */
         callSession.setStatus(
                 CallStatus.MISSED
         );
 
-        callSession.setEndedAt(now);
+        callSession.setEndedAt(
+                now
+        );
 
-        /*
-         * MISSED do hệ thống xử lý.
-         */
-        callSession.setEndedById(null);
-        callSession.setDurationSeconds(0L);
+        callSession.setEndedById(
+                null
+        );
+
+        callSession.setDurationSeconds(
+                0L
+        );
 
         CallSession saved =
                 callSessionRepository
-                        .saveAndFlush(callSession);
+                        .saveAndFlush(
+                                callSession
+                        );
 
         CallSessionResponseDTO responseDTO =
                 toResponseDTO(saved);
 
-        callRealtimeService.sendCallEvent(
-                saved.getCallerId(),
-                CallEventType.CALL_MISSED,
-                responseDTO
-        );
+        Long callerId =
+                saved.getCallerId();
 
-        if (!saved.getCallerId().equals(
-                saved.getReceiverId()
-        )) {
-            callRealtimeService.sendCallEvent(
-                    saved.getReceiverId(),
-                    CallEventType.CALL_MISSED,
-                    responseDTO
-            );
-        }
+        Long receiverId =
+                saved.getReceiverId();
 
-        log.info(
-                "Đã chuyển callSessionId={} sang MISSED",
-                callSessionId
-        );
+        /*
+         * Chỉ gửi sự kiện sau khi MySQL commit.
+         */
+        TransactionSynchronizationManager
+                .registerSynchronization(
+                        new TransactionSynchronization() {
+
+                            @Override
+                            public void afterCommit() {
+
+                                callRealtimeService
+                                        .sendCallEvent(
+                                                callerId,
+                                                CallEventType.CALL_MISSED,
+                                                responseDTO
+                                        );
+
+                                if (!callerId.equals(receiverId)) {
+
+                                    callRealtimeService
+                                            .sendCallEvent(
+                                                    receiverId,
+                                                    CallEventType.CALL_MISSED,
+                                                    responseDTO
+                                            );
+                                }
+
+                                log.info(
+                                        "Đã chuyển callSessionId={} sang MISSED",
+                                        callSessionId
+                                );
+                            }
+                        }
+                );
 
         return null;
     }

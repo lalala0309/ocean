@@ -2,7 +2,8 @@
 package com.payment_service.service;
 
 import java.util.List;
-
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.payment_service.entity.PaymentRefund;
 import com.payment_service.enums.RefundStatus;
 
@@ -31,6 +32,11 @@ public interface PaymentRefundService {
     List<PaymentRefund> getRefundsByCustomerId(
             Long customerId
     );
+
+    Page<PaymentRefund> getRefundsByCustomerId(
+        Long customerId,
+        Pageable pageable
+        );
 
     List<PaymentRefund> getRefundsByStatus(
             RefundStatus status

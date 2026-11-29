@@ -217,33 +217,31 @@ public class ProviderWorkingHourService {
         return isWithinWorkingHours(userId);
     }
 
-    @Transactional
-    public boolean isAvailableForScheduledBooking(
+
+        @Transactional
+        public boolean isAvailableForScheduledBooking(
                 Long userId,
                 LocalDateTime scheduledTime,
-                Integer durationMinutes
-    ) {
+                Integer durationMinutes) {
 
         ProviderProfile provider = getOrganizationProvider(userId);
 
-        // Kiểm tra trạng thái Provider
+        // 1. Provider phải đang hoạt động trên hệ thống.
         if (!"ACTIVE".equalsIgnoreCase(provider.getStatus())) {
                 return false;
         }
 
-        // Provider chủ động tạm đóng cửa
-        if (!Boolean.TRUE.equals(provider.getIsOpen())) {
-                return false;
-        }
+        // KHÔNG kiểm tra provider.getIsOpen() ở đây.
+        // isOpen chỉ dùng để chặn đặt ngay.
 
-        // Kiểm tra dữ liệu thời gian
+        // 2. Kiểm tra thời gian và thời lượng.
         if (scheduledTime == null
                 || durationMinutes == null
                 || durationMinutes <= 0) {
                 return false;
         }
 
-        // Không cho đặt lịch trong quá khứ
+        // 3. Thời gian đặt phải ở tương lai.
         LocalDateTime now = LocalDateTime.now(
                 ZoneId.of("Asia/Ho_Chi_Minh")
         );
@@ -252,19 +250,19 @@ public class ProviderWorkingHourService {
                 return false;
         }
 
+        // 4. Tính thời gian kết thúc dịch vụ.
         LocalDateTime endTime =
                 scheduledTime.plusMinutes(durationMinutes);
 
-        // Phiên bản hiện tại: không cho lịch kéo dài qua ngày khác
+        // Không cho phép lịch kéo dài sang ngày khác.
         if (!scheduledTime.toLocalDate()
                 .equals(endTime.toLocalDate())) {
                 return false;
         }
 
-        // Đảm bảo Provider có đủ lịch 7 ngày
+        // 5. Đảm bảo có lịch làm việc cho 7 ngày.
         ensureDefaultWorkingHours(provider);
 
-        // Lấy thứ trong tuần: Thứ 2 = 1, Chủ nhật = 7
         int dayOfWeek = scheduledTime.getDayOfWeek().getValue();
 
         ProviderWorkingHour workingHour =
@@ -279,7 +277,7 @@ public class ProviderWorkingHourService {
                 return false;
         }
 
-        // Ngày nghỉ
+        // 6. Không nhận lịch vào ngày nghỉ.
         if (Boolean.TRUE.equals(workingHour.getIsClosed())) {
                 return false;
         }
@@ -291,13 +289,14 @@ public class ProviderWorkingHourService {
                 return false;
         }
 
+        // 7. Toàn bộ thời lượng dịch vụ phải nằm trong giờ làm việc.
         LocalTime start = scheduledTime.toLocalTime();
         LocalTime end = endTime.toLocalTime();
 
-        // Toàn bộ thời gian dịch vụ phải nằm trong giờ hoạt động
         return !start.isBefore(openTime)
                 && !end.isAfter(closeTime);
-    }
+        }
+
 
     
         @Transactional
@@ -321,8 +320,7 @@ public class ProviderWorkingHourService {
         );
 
         if (date.isBefore(now.toLocalDate())
-                || !"ACTIVE".equalsIgnoreCase(provider.getStatus())
-                || !Boolean.TRUE.equals(provider.getIsOpen())) {
+                || !"ACTIVE".equalsIgnoreCase(provider.getStatus())) {
 
                 return new AvailableSlotsResponseDTO(
                         date, durationMinutes, availableSlots

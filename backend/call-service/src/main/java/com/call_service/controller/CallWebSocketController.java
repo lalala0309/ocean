@@ -1,9 +1,14 @@
 package com.call_service.controller;
 
 import java.security.Principal;
+import java.util.Map;
 
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
+
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.annotation.SendToUser;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.validation.annotation.Validated;
 
@@ -21,32 +26,43 @@ public class CallWebSocketController {
 
     private final CallSessionService callSessionService;
 
-    /**
-     * Receiver nhận cuộc gọi.
-     *
-     * Frontend gửi đến:
-     * /app/calls/accept
+    /*
+     * Trả sessionId thực tế về đúng kết nối yêu cầu.
      */
+    @MessageMapping("/calls/session")
+    @SendToUser(
+            value = "/queue/call-session",
+            broadcast = false
+    )
+    public Map<String, String> getSocketSession(
+            Principal principal,
+            SimpMessageHeaderAccessor accessor
+    ) {
+        getUserId(principal);
+
+        return Map.of(
+                "socketSessionId",
+                getSocketSessionId(accessor)
+        );
+    }
+
     @MessageMapping("/calls/accept")
     public void acceptCall(
             @Valid
             @Payload
             CallActionRequestDTO requestDTO,
 
-            Principal principal
+            Principal principal,
+
+            SimpMessageHeaderAccessor accessor
     ) {
         callSessionService.acceptCall(
                 requestDTO.callSessionId(),
-                getUserId(principal)
+                getUserId(principal),
+                getSocketSessionId(accessor)
         );
     }
 
-    /**
-     * Receiver từ chối cuộc gọi.
-     *
-     * Frontend gửi đến:
-     * /app/calls/reject
-     */
     @MessageMapping("/calls/reject")
     public void rejectCall(
             @Valid
@@ -55,68 +71,81 @@ public class CallWebSocketController {
 
             Principal principal
     ) {
+        /*
+         * Từ chối vẫn áp dụng cho toàn bộ tài khoản.
+         */
         callSessionService.rejectCall(
                 requestDTO.callSessionId(),
                 getUserId(principal)
         );
     }
 
-    /**
-     * Caller hủy khi cuộc gọi đang đổ chuông.
-     *
-     * Frontend gửi đến:
-     * /app/calls/cancel
-     */
     @MessageMapping("/calls/cancel")
     public void cancelCall(
             @Valid
             @Payload
             CallActionRequestDTO requestDTO,
 
-            Principal principal
+            Principal principal,
+
+            SimpMessageHeaderAccessor accessor
     ) {
         callSessionService.cancelCall(
                 requestDTO.callSessionId(),
-                getUserId(principal)
+                getUserId(principal),
+                getSocketSessionId(accessor)
         );
     }
 
-    /**
-     * Một trong hai bên kết thúc cuộc gọi đã nhận.
-     *
-     * Frontend gửi đến:
-     * /app/calls/end
-     */
     @MessageMapping("/calls/end")
     public void endCall(
             @Valid
             @Payload
             CallActionRequestDTO requestDTO,
 
-            Principal principal
+            Principal principal,
+
+            SimpMessageHeaderAccessor accessor
     ) {
         callSessionService.endCall(
                 requestDTO.callSessionId(),
-                getUserId(principal)
+                getUserId(principal),
+                getSocketSessionId(accessor)
         );
     }
 
-    /**
-     * Chuyển tiếp WebRTC:
-     * OFFER, ANSWER, ICE_CANDIDATE.
-     */
     @MessageMapping("/calls/signal")
     public void signal(
             @Valid
             @Payload
             CallSignalRequestDTO requestDTO,
 
-            Principal principal
+            Principal principal,
+
+            SimpMessageHeaderAccessor accessor
     ) {
         callSessionService.forwardSignal(
                 requestDTO,
-                getUserId(principal)
+                getUserId(principal),
+                getSocketSessionId(accessor)
         );
+    }
+
+    private String getSocketSessionId(
+            SimpMessageHeaderAccessor accessor
+    ) {
+        String sessionId =
+                accessor.getSessionId();
+
+        if (sessionId == null
+                || sessionId.isBlank()) {
+
+            throw new IllegalArgumentException(
+                    "Không xác định được phiên WebSocket"
+            );
+        }
+
+        return sessionId;
     }
 
     private Long getUserId(
@@ -134,7 +163,9 @@ public class CallWebSocketController {
             return Long.valueOf(
                     principal.getName()
             );
+
         } catch (NumberFormatException exception) {
+
             throw new IllegalArgumentException(
                     "WebSocket principal không chứa authId hợp lệ"
             );

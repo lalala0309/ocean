@@ -1,27 +1,43 @@
+
 package com.recommendation_service.service;
 
-import org.springframework.stereotype.Service;
+import com.recommendation_service.client.AIRecommendationClient;
+import com.recommendation_service.dto.AIModelStatusDTO;
 
 import lombok.RequiredArgsConstructor;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
 public class RetrainManager {
 
+    private static final Logger log =
+            LoggerFactory.getLogger(RetrainManager.class);
+
     private static final int INTERACTION_THRESHOLD = 20;
 
     private final RecommendationService recommendationService;
+    private final AIRecommendationClient aiRecommendationClient;
 
-    private volatile boolean training = false;
+    private boolean training = false;
 
     private long lastTrainingTime = 0L;
 
     private int pendingInteractions = 0;
 
+    /**
+     * Ghi nhận một tương tác hợp lệ.
+     */
     public synchronized void markInteraction() {
         pendingInteractions++;
     }
 
+    /**
+     * Ghi nhận nhiều tương tác hợp lệ.
+     */
     public synchronized void markInteractions(int count) {
         if (count <= 0) {
             return;
@@ -30,14 +46,27 @@ public class RetrainManager {
         pendingInteractions += count;
     }
 
+    /**
+     * Kiểm tra điều kiện huấn luyện lại.
+     */
     public synchronized boolean shouldRetrain() {
         return !training
                 && pendingInteractions >= INTERACTION_THRESHOLD;
     }
 
-    public void checkAndRetrain() {
+    /**
+     * Tự khởi tạo mô hình lần đầu.
+     *
+     * Không yêu cầu đủ 20 tương tác.
+     * Nếu mô hình đã tồn tại thì không huấn luyện.
+     *
+     * Sử dụng chung khóa với retrain để ngăn
+     * hai quá trình huấn luyện chạy đồng thời.
+     */
+    public void initializeModelIfMissing() {
+
         synchronized (this) {
-            if (!shouldRetrain()) {
+            if (training) {
                 return;
             }
 
@@ -45,29 +74,102 @@ public class RetrainManager {
         }
 
         try {
-            recommendationService.trainFromOceanData();
+            AIModelStatusDTO status =
+                    aiRecommendationClient.getModelStatus();
+
+            if (status != null && status.isTrained()) {
+                return;
+            }
+
+            log.info(
+                    "AI model not found. Starting initial training..."
+            );
+
+            String result =
+                    recommendationService.trainFromOceanData();
 
             synchronized (this) {
-                pendingInteractions = 0;
                 lastTrainingTime = System.currentTimeMillis();
             }
 
-            System.out.println(
-                    "AI retrain completed successfully"
+            log.info(
+                    "Initial AI training completed: {}",
+                    result
             );
 
         } catch (Exception exception) {
-            System.err.println(
-                    "AI retrain failed: "
-                            + exception.getMessage()
+            log.warn(
+                    "Initial AI training failed. Will retry: {}",
+                    exception.getMessage()
             );
 
         } finally {
-            training = false;
+            synchronized (this) {
+                training = false;
+            }
         }
     }
 
-    public boolean isTraining() {
+    /**
+     * Huấn luyện lại khi đạt đủ số tương tác.
+     *
+     * Chỉ trừ những tương tác đã được ghi nhận
+     * trước khi bắt đầu huấn luyện.
+     *
+     * Không làm mất tương tác mới phát sinh
+     * trong lúc huấn luyện.
+     */
+    public void checkAndRetrain() {
+
+        final int interactionsToProcess;
+
+        synchronized (this) {
+            if (
+                training ||
+                pendingInteractions < INTERACTION_THRESHOLD
+            ) {
+                return;
+            }
+
+            training = true;
+
+            interactionsToProcess = pendingInteractions;
+        }
+
+        try {
+            String result =
+                    recommendationService.trainFromOceanData();
+
+            synchronized (this) {
+                pendingInteractions = Math.max(
+                        0,
+                        pendingInteractions - interactionsToProcess
+                );
+
+                lastTrainingTime = System.currentTimeMillis();
+            }
+
+            log.info(
+                    "AI retrain completed | processed={} | pending={} | result={}",
+                    interactionsToProcess,
+                    getPendingInteractions(),
+                    result
+            );
+
+        } catch (Exception exception) {
+            log.error(
+                    "AI retrain failed. Pending interactions preserved.",
+                    exception
+            );
+
+        } finally {
+            synchronized (this) {
+                training = false;
+            }
+        }
+    }
+
+    public synchronized boolean isTraining() {
         return training;
     }
 

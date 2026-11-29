@@ -87,3 +87,15 @@ export const getUsers = async () => {
   const response = await apiClient.get(USER_BASE);
   return response.data;
 };
+
+export const changeMyPassword = async (token, payload) => {
+  const response = await apiClient.put(
+    "/api/users/me/password",
+    payload,
+    {
+      headers: authHeaders(token),
+    }
+  );
+
+  return response.data;
+};

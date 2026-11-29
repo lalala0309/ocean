@@ -135,8 +135,8 @@ public class NotificationTemplateService {
                 .category("BOOKING")
                 .title(
                         scheduled
-                                ? "Lịch hẹn đã bị từ chối"
-                                : "Đơn đặt dịch vụ bị từ chối"
+                                ? "Lịch hẹn đã bị nhà cung cấp từ chối"
+                                : "Đơn đặt dịch vụ đã bị nhà cung cấp từ chối"
                 )
                 .content(
                         scheduled
@@ -153,23 +153,103 @@ public class NotificationTemplateService {
 
         boolean scheduled = isScheduledBooking(request);
 
+        Map<String, Object> data = request.getData();
+
+        String reason = data != null
+                ? String.valueOf(
+                        data.getOrDefault("cancellationReason", "")
+                )
+                : "";
+
+        boolean providerTimeout =
+                "PROVIDER_RESPONSE_TIMEOUT".equalsIgnoreCase(reason);
+
+        boolean paymentExpired =
+                "PAYMENT_EXPIRED".equalsIgnoreCase(reason)
+                || "PAYMENT_TIMEOUT".equalsIgnoreCase(reason);
+
+        String title;
+        String content;
+
+        if (providerTimeout) {
+                title = "Đơn đã tự động hủy";
+
+                content =
+                        "Nhà cung cấp không xác nhận yêu cầu "
+                        + "trong thời hạn quy định. "
+                        + "Đơn dịch vụ của bạn đã được tự động hủy. "
+                        + "Nếu đã thanh toán trước, vui lòng "
+                        + "theo dõi trạng thái hoàn tiền.";
+
+        } else if (paymentExpired) {
+                title = "Đơn đã hết hạn thanh toán";
+
+                content =
+                        "Đơn dịch vụ đã được hủy do quá "
+                        + "thời hạn thanh toán SePay.";
+
+
+        } else {
+
+        // Lấy người thực hiện thao tác hủy từ payload.
+        String cancelledBy = data == null
+                ? ""
+                : String.valueOf(
+                        data.getOrDefault("cancelledBy", "")
+                ).trim().toUpperCase(Locale.ROOT);
+
+        // CUSTOMER:123 -> CUSTOMER
+        // PROVIDER:456 -> PROVIDER
+        String actor = cancelledBy.split(":", 2)[0];
+
+        // Phân biệt đặt lịch và đặt ngay.
+        String subject = scheduled
+                ? "lịch hẹn"
+                : "đơn đặt dịch vụ";
+
+        // Chỉ thay đổi tiêu đề để biết ai hủy.
+        title = switch (actor) {
+
+                case "CUSTOMER" ->
+                        "Bạn đã hủy " + subject;
+
+                case "PROVIDER" ->
+                        "Nhà cung cấp đã hủy "
+                                + subject + " của bạn";
+
+                case "ADMIN" ->
+                        "Quản trị viên đã hủy "
+                                + subject + " của bạn";
+
+                case "SYSTEM" ->
+                        "Hệ thống đã hủy "
+                                + subject + " của bạn";
+
+                default -> scheduled
+                        ? "Lịch hẹn đã bị hủy"
+                        : "Đơn đặt dịch vụ đã bị hủy";
+        };
+
+        // Giữ NGUYÊN nội dung thông báo cũ.
+        content = scheduled
+                ? "Lịch hẹn của bạn"
+                        + scheduledTimeDescription(request)
+                        + " đã được hủy. "
+                        + "Xem chi tiết đơn để biết thêm thông tin."
+                : "Đơn đặt dịch vụ của bạn đã bị hủy.";
+        }
+
+
         builder
                 .category("BOOKING")
-                .title(
-                        scheduled
-                                ? "Lịch hẹn đã bị hủy"
-                                : "Đơn đặt dịch vụ đã bị hủy"
-                )
-                .content(
-                        scheduled
-                                ? "Lịch hẹn của bạn"
-                                        + scheduledTimeDescription(request)
-                                        + " đã được hủy. "
-                                        + "Xem chi tiết đơn để biết thêm thông tin."
-                                : "Đơn đặt dịch vụ của bạn đã bị hủy."
+                .title(title)
+                .content(content)
+                .priority(
+                        providerTimeout ? "IMPORTANT" : "NORMAL"
                 )
                 .actionType("OPEN_BOOKING");
         }
+
 
         // =====================================================
         // BOOKING - KHÁCH KHÔNG TIẾP NHẬN DỊCH VỤ

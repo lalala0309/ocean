@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.search_service.dto.ProviderMapInfoDTO;
 import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.external.ProviderProfileResponseDTO;
-
+import com.search_service.dto.external.ProviderSearchSuggestionDTO;
 @FeignClient(name = "PROVIDER-SERVICE")
 public interface ProviderClient {
 
@@ -59,6 +59,19 @@ public interface ProviderClient {
                         value = "communeCode",
                         required = false)
                 String communeCode
+        );
+
+        // =========================================================
+        // API NHẸ PHỤC VỤ GỢI Ý TÌM KIẾM
+        // =========================================================
+
+        @PostMapping(
+                "/api/providers/profile/search-read/suggestion-sources"
+        )
+        List<ProviderSearchSuggestionDTO> getSearchSuggestionSources(
+
+                @RequestBody List<Long> providerIds
+
         );
 
 }

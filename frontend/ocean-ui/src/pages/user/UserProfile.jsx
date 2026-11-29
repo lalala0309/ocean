@@ -1,2244 +1,2383 @@
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
-    Camera,
-    Check,
-    Clock,
-    Eye,
-    EyeOff,
-    Mail,
-    Phone,
-    ShieldCheck,
+  AlertCircle,
+  ArrowLeft,
+  Bell,
+  CalendarCheck,
+  CalendarDays,
+  Camera,
+  Check,
+  ChevronRight,
+  ClipboardList,
+  Eye,
+  EyeOff,
+  Headset,
+  Heart,
+  Info,
+  Languages,
+  LoaderCircle,
+  LockKeyhole,
+  Mail,
+  Pencil,
+  Phone,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  Star,
+  SunMoon,
+  UserRound,
+  Wallet,
+  X,
+  ChartNoAxesColumn,
+  FileText,
+  House,
+  MessageSquareText,
+  LogOut,
+UserRoundX,
 } from "lucide-react";
 
 import {
-    useEffect,
-    useState,
-} from "react";
-
-import {
-    useNavigate,
-} from "react-router-dom";
-
-import {
-    getProfile,
-    updateProfile,
-    uploadAvatar,
-    uploadCover,
-    getRefundAccount,
-    updateRefundAccount,
+  getProfile,
+  updateProfile,
+  uploadAvatar,
+  uploadCover,
 } from "../../api/UserApi";
-
 import {
-    refreshMyRefundBankAccounts,
-} from "../../api/PaymentRefundApi";
-
+  getCustomerActivityStatistics,
+} from "../../api/BookingApi";
 import {
-    resolveApiUrl,
-} from "../../utils/apiUrl";
+  getMyReviewCount,
+} from "../../api/ReviewApi";
+import ChangePasswordSection from "../../components/profile/ChangePasswordSection";
+import RefundSection from "../../components/profile/RefundSection";
+import DeleteAccountSection from "../../components/profile/DeleteAccountSection";
+import ComplaintSection, {
+  prefetchCustomerComplaints,
+  prefetchCustomerBookings,
+} from "../../components/profile/ComplaintSection";
+import { useAuth } from "../../context/AuthContext";
+import { getFavoriteServices } from "../../api/FavoriteApi";
+import { resolveApiUrl } from "../../utils/apiUrl";
+import defaultCover from "../../assets/images/ocean-background-default.png";
+import {
+    HELP_LINKS,
+} from "../../config/helpLinks";
+// =====================================================
+// OCEAN COLOR SYSTEM
+// =====================================================
 
-import OceanPayWalletPanel from "../../components/customer/oceanpay/OceanPayWalletPanel";
+const NAVY = "#2F416D";
+const TEAL = "#587C8D";
+const SKY = "#CBD9E6";
+const BEIGE = "#F5EFEB";
 
+const card =
+  "rounded-[18px] border border-[#CBD9E6]/60 bg-white " +
+  "shadow-[0_6px_24px_rgba(47,65,109,0.055)]";
+
+const inputClass =
+  "w-full rounded-lg border border-[#CBD9E6] bg-white " +
+  "px-3 py-2 text-[12px] leading-5 text-[#2F416D] outline-none " +
+  "transition-colors duration-200 " +
+  "focus:border-[#587C8D] focus:ring-2 focus:ring-[#587C8D]/15";
+
+const motion =
+  "transition-all duration-[380ms] " +
+  "ease-[cubic-bezier(0.22,1,0.36,1)] " +
+  "motion-reduce:transition-none";
+
+const initialProfile = {
+  fullName: "",
+  email: "",
+  phone: "",
+  gender: "",
+  dateOfBirth: "",
+  createdAt: "",
+  avatarUrl: "",
+  coverUrl: "",
+  reputationScore: null,
+  status: null,
+};
+
+const initialStats = {
+  completedBookings: null,
+  totalSpending: null,
+  totalReviews: null,
+  totalFavorites: null,
+};
+
+const getToken = () => localStorage.getItem("token");
+
+// =====================================================
+// HELPERS
+// =====================================================
+
+function extractList(value) {
+  if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.content)) return value.content;
+  if (Array.isArray(value?.data)) return value.data;
+  if (Array.isArray(value?.data?.content)) {
+    return value.data.content;
+  }
+  return null;
+}
+
+function normalizeStatNumber(value) {
+  if (value == null || value === "") {
+    return null;
+  }
+
+  if (
+    typeof value !== "number" &&
+    typeof value !== "string"
+  ) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) && number >= 0
+    ? number
+    : null;
+}
+
+function formatDate(value) {
+  if (!value) return "Chưa cập nhật";
+
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : date.toLocaleDateString("vi-VN");
+}
+
+function maskEmail(email) {
+  if (!email) return "Chưa cập nhật";
+
+  const [name, domain] = String(email).split("@");
+
+  if (!domain) return email;
+
+  return `${name.slice(0, 2)}${"*".repeat(
+    Math.max(3, name.length - 2)
+  )}@${domain}`;
+}
+
+function maskPhone(phone) {
+  if (!phone) return "Chưa cập nhật";
+
+  const value = String(phone);
+
+  return value.length <= 6
+    ? value
+    : `${value.slice(0, 3)}${"*".repeat(
+        value.length - 6
+      )}${value.slice(-3)}`;
+}
+
+function normalizeGender(value) {
+  return (
+    {
+      MALE: "Nam",
+      FEMALE: "Nữ",
+      OTHER: "Khác",
+      Nam: "Nam",
+      "Nữ": "Nữ",
+      "Khác": "Khác",
+    }[value] || ""
+  );
+}
+
+function normalizeProfile(data) {
+  return {
+    fullName: data?.fullName ?? "",
+    email: data?.email ?? "",
+    phone: data?.phone ?? "",
+    gender: normalizeGender(data?.gender),
+    dateOfBirth: data?.dateOfBirth ?? "",
+    createdAt: data?.createdAt ?? "",
+    avatarUrl: data?.avatarUrl ?? "",
+    coverUrl: data?.coverUrl ?? "",
+    reputationScore: data?.reputationScore ?? null,
+    status: data?.status ?? null,
+  };
+}
+
+// =====================================================
+// PROFILE INFORMATION ROW
+// =====================================================
+
+function ProfileRow({ icon: Icon, label, value, action }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5 py-2">
+      <Icon
+        size={16}
+        strokeWidth={1.9}
+        className="shrink-0 text-[#587C8D]"
+      />
+
+      <span className="shrink-0 text-[12px] leading-5 text-[#587C8D]">
+        {label}
+      </span>
+
+      <div className="ml-auto flex min-w-0 items-center gap-1">
+        <span
+          className="truncate text-right text-[12px] font-semibold leading-5 text-[#2F416D]"
+          title={value}
+        >
+          {value}
+        </span>
+
+        {action}
+      </div>
+    </div>
+  );
+}
+
+// =====================================================
+// ACTIVITY SUMMARY
+// =====================================================
+
+function ActivitySummary({
+    stats,
+    loading,
+}) {
+  const items = [
+    {
+      label: "Đơn hoàn thành",
+      value: stats.completedBookings,
+      icon: CalendarCheck,
+      color: TEAL,
+      bg: SKY,
+    },
+    {
+      label: "Tổng chi tiêu",
+      value:
+        stats.totalSpending == null
+          ? null
+          : `${Number(
+              stats.totalSpending
+            ).toLocaleString("vi-VN")} đ`,
+      icon: Wallet,
+      color: TEAL,
+      bg: BEIGE,
+    },
+    {
+        label: "Đánh giá đã viết",
+        value: stats.totalReviews,
+        icon: Star,
+        color: TEAL,
+        bg: SKY,
+    },
+    {
+      label: "Dịch vụ yêu thích",
+      value: stats.totalFavorites,
+      icon: Heart,
+      color: TEAL,
+      bg: BEIGE,
+    },
+  ];
+
+  return (
+    <section className={`${card} px-4 py-3.5 sm:px-5`}>
+      <div className="mb-3.5 flex items-center gap-2">
+        <ChartNoAxesColumn size={18} color={NAVY} />
+
+        <h2 className="text-[13px] font-semibold leading-5 text-[#2F416D]">
+          Hoạt động của bạn
+        </h2>
+
+        <span
+          title="Chỉ hiển thị số liệu được xác minh từ API."
+          className="text-[#587C8D]"
+        >
+          <Info size={14} />
+        </span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-y-4 sm:grid-cols-4 sm:gap-y-0">
+        {items.map((item, index) => {
+          const Icon = item.icon;
+          const Component = item.onClick ? "button" : "div";
+
+          return (
+            <Component
+              key={item.label}
+              {...(item.onClick
+                ? {
+                    type: "button",
+                    onClick: item.onClick,
+                  }
+                : {})}
+              className={[
+                "flex min-w-0 flex-col items-center justify-center",
+                "px-2 text-center",
+                index > 0
+                  ? "sm:border-l sm:border-[#CBD9E6]/60"
+                  : "",
+                item.onClick
+                  ? "group cursor-pointer rounded-lg transition-colors duration-200 hover:bg-[#F5EFEB]"
+                  : "",
+              ].join(" ")}
+            >
+              <div
+                className="mb-2 flex h-9 w-9 items-center justify-center rounded-full"
+                style={{
+                  backgroundColor: item.bg,
+                }}
+              >
+                <Icon
+                  size={18}
+                  strokeWidth={1.9}
+                  color={item.color}
+                />
+              </div>
+
+              <p className="max-w-full truncate text-[16px] font-bold leading-6 text-[#2F416D]">
+                {loading && item.value == null
+                  ? "…"
+                  : item.value ?? "—"}
+              </p>
+
+              <p className="mt-0.5 text-[12px] leading-5 text-[#587C8D]">
+                {item.label}
+              </p>
+            </Component>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// =====================================================
+// MAIN MENU ITEM
+// =====================================================
+
+function MenuItem({
+  icon: Icon,
+  title,
+  description,
+  onClick,
+  last,
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={[
+        "group flex w-full items-center gap-3 px-1 py-3",
+        "text-left transition-colors duration-200",
+        "hover:bg-[#F5EFEB]/60",
+        !last
+          ? "border-b border-[#CBD9E6]/50"
+          : "",
+      ].join(" ")}
+    >
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#CBD9E6]/50 text-[#587C8D]">
+        <Icon size={18} strokeWidth={1.8} />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <h3 className="text-[13px] font-semibold leading-5 text-[#2F416D]">
+          {title}
+        </h3>
+
+        <p className="mt-0.5 text-[12px] leading-5 text-[#587C8D]">
+          {description}
+        </p>
+      </div>
+
+      <ChevronRight
+        size={17}
+        className="shrink-0 text-[#587C8D] transition-transform duration-200 group-hover:translate-x-1"
+      />
+    </button>
+  );
+}
+
+// =====================================================
+// DETAIL ROW
+// =====================================================
+
+function DetailRow({
+  icon: Icon,
+  title,
+  description,
+  onClick,
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="
+        flex w-full items-center gap-3
+        border-b border-[#CBD9E6]/50
+        px-1 py-2.5 text-left
+        transition-colors duration-200
+        hover:bg-[#F5EFEB]/60
+        last:border-b-0
+      "
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#CBD9E6]/50">
+        <Icon size={16} color={TEAL} />
+      </span>
+
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13px] font-semibold leading-5 text-[#2F416D]">
+          {title}
+        </span>
+
+        {description && (
+          <span className="mt-0.5 block text-[12px] leading-5 text-[#587C8D]">
+            {description}
+          </span>
+        )}
+      </span>
+
+      <ChevronRight
+        size={16}
+        className="shrink-0 text-[#587C8D]"
+      />
+    </button>
+  );
+}
+
+// =====================================================
+// EMPTY / INFORMATION NOTICE
+// =====================================================
+
+function Notice({
+  icon: Icon = Info,
+  title,
+  description,
+  action,
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-xl border border-[#CBD9E6]/60 bg-[#F5EFEB]/35 px-4 py-7 text-center">
+      <span className="mb-2.5 flex h-10 w-10 items-center justify-center rounded-full bg-[#CBD9E6]/60">
+        <Icon size={19} color={TEAL} />
+      </span>
+
+      <p className="text-[13px] font-semibold leading-5 text-[#2F416D]">
+        {title}
+      </p>
+
+      <p className="mt-1 max-w-[420px] text-[12px] leading-5 text-[#587C8D]">
+        {description}
+      </p>
+
+      {action}
+    </div>
+  );
+}
+
+// =====================================================
+// SUPPORT TOPICS
+// Chỉ khai báo danh mục, nội dung chi tiết sẽ làm sau.
+// =====================================================
+
+// =====================================================
+// SUPPORT TOPICS
+// =====================================================
+
+const supportTopics = [
+    {
+        key: "guide",
+
+        title: "Hướng dẫn sử dụng",
+
+        description:
+            "Đặt dịch vụ, thanh toán, theo dõi và đánh giá",
+
+        icon: CalendarDays,
+
+        to: HELP_LINKS.guide,
+    },
+    {
+        key: "huy-hoan-tien",
+
+        title: "Chính sách hủy và hoàn tiền",
+
+        description:
+            "Điều kiện hủy và quy trình xử lý hoàn tiền",
+
+        icon: Wallet,
+
+        to: HELP_LINKS.cancellationRefund,
+    },
+    {
+        key: "khieu-nai",
+
+        title: "Giải quyết khiếu nại",
+
+        description:
+            "Tìm hiểu quy trình gửi và xử lý khiếu nại",
+
+        icon: ClipboardList,
+
+        to: HELP_LINKS.complaints,
+    },
+    {
+        key: "terms",
+
+        title: "Điều khoản sử dụng",
+
+        description:
+            "Quyền lợi, nghĩa vụ và quy định sử dụng Ocean",
+
+        icon: FileText,
+
+        to: HELP_LINKS.terms,
+    },
+    {
+        key: "regulations",
+
+        title: "Quy chế hoạt động",
+
+        description:
+            "Nguyên tắc và quy trình hoạt động của Ocean",
+
+        icon: ClipboardList,
+
+        to: HELP_LINKS.regulations,
+    },
+    {
+        key: "privacy",
+
+        title: "Chính sách bảo mật",
+
+        description:
+            "Bảo vệ thông tin cá nhân và quyền riêng tư",
+
+        icon: ShieldCheck,
+
+        to: HELP_LINKS.privacy,
+    },
+    {
+        key: "faq",
+
+        title: "Câu hỏi thường gặp",
+
+        description:
+            "Giải đáp những thắc mắc phổ biến",
+
+        icon: MessageSquareText,
+
+        to: HELP_LINKS.faq,
+    },
+];
+// =====================================================
+// SIDEBAR NAVIGATION
+// =====================================================
+const sidebarItems = [
+    {
+        key: "home",
+        label: "Tôi",
+        icon: UserRound,
+    },
+    {
+        key: "refund",
+        label: "Hoàn tiền",
+        icon: Wallet,
+    },
+    {
+        key: "complaint",
+        label: "Khiếu nại",
+        icon: ClipboardList,
+    },
+    {
+        key: "support",
+        label: "Trung tâm hỗ trợ",
+        icon: Headset,
+    },
+    {
+        key: "settings",
+        label: "Cài đặt tài khoản",
+        icon: Settings,
+    },
+];
+
+function SidebarNavigation({
+  activeSection,
+  onNavigate,
+}) {
+  return (
+    <nav
+      aria-label="Điều hướng hồ sơ cá nhân"
+      className="mt-2 border-t border-[#CBD9E6]/60 pt-1.5"
+    >
+      <div className="space-y-1">
+        {sidebarItems.map((item) => {
+          const Icon = item.icon;
+          const active = activeSection === item.key;
+
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => onNavigate(item.key)}
+              aria-current={
+                active ? "page" : undefined
+              }
+              className={[
+                "group flex w-full items-center gap-2.5",
+                "rounded-xl px-3 py-2 text-left",
+                "text-[12px] font-semibold leading-5",
+                "transition-all duration-200",
+                active
+                  ? "bg-[#587C8D] text-white shadow-sm"
+                  : "text-[#2F416D] hover:bg-[#CBD9E6]/45",
+              ].join(" ")}
+            >
+              <Icon
+                size={17}
+                strokeWidth={1.8}
+                className="shrink-0"
+              />
+
+              <span className="min-w-0 flex-1">
+                {item.label}
+              </span>
+
+              {active && (
+                <ChevronRight size={14} />
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}
+
+// =====================================================
+// MAIN USER PROFILE
+// =====================================================
 
 export default function UserProfile() {
-    const navigate = useNavigate();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user: authUser } = useAuth();
+  const avatarInputRef = useRef(null);
+  const coverInputRef = useRef(null);
 
-    /* =========================================================
-       HELPER
-    ========================================================= */
+    const [profile, setProfile] = useState(initialProfile);
+    const [form, setForm] = useState(initialProfile);
 
-    const mapGender = (gender) =>
-        ({
-            MALE: "Nam",
-            FEMALE: "Nữ",
-            OTHER: "Khác",
-            Nam: "Nam",
-            Nữ: "Nữ",
-            Khác: "Khác",
-        })[gender] || "";
+    const [customerId, setCustomerId] = useState(null);
 
-    const isGoogleAccount =
-        localStorage
-            .getItem("userAvatar")
-            ?.includes(
-                "googleusercontent.com"
-            ) ?? false;
+  const [profileLoading, setProfileLoading] =
+    useState(true);
 
-    const DEFAULT_AVATAR =
-        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&auto=format&fit=crop&q=80";
+  const [saving, setSaving] = useState(false);
 
-    const DEFAULT_COVER =
-        "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=1200&auto=format&fit=crop&q=80";
+  const [uploadingAvatar, setUploadingAvatar] =
+    useState(false);
 
+  const [uploadingCover, setUploadingCover] =
+    useState(false);
 
-    /* =========================================================
-       USER DATA
-    ========================================================= */
+  const [editing, setEditing] = useState(false);
+  const [showPhone, setShowPhone] = useState(false);
+  const validSections = [
+      "home",
+      "refund",
+      "complaint",
+      "support",
+      "settings",
+      "reputation",
+  ];
 
-    const [
-        userData,
-        setUserData,
-    ] = useState({
-        full_name:
-            localStorage.getItem(
-                "userName"
-            ) || "Người dùng",
+    const sectionFromUrl = new URLSearchParams(
+    location.search
+    ).get("section");
 
-        email:
-            localStorage.getItem(
-                "userEmail"
-            ) || "",
+    const activeSection = validSections.includes(sectionFromUrl)
+    ? sectionFromUrl
+    : "home";
 
-        avatar_url:
-            localStorage.getItem(
-                "userAvatar"
-            ) || DEFAULT_AVATAR,
+  const [subsection, setSubsection] =
+    useState(null);
 
-        cover_url:
-            DEFAULT_COVER,
+  // Lưu lựa chọn hiển thị; chưa kích hoạt dark mode toàn website.
+  const [displayMode, setDisplayMode] = useState(() => {
+    try {
+      return localStorage.getItem("ocean-display-mode") === "dark"
+        ? "dark"
+        : "light";
+    } catch {
+      return "light";
+    }
+  });
+  const [displayPickerOpen, setDisplayPickerOpen] = useState(false);
+  const [deleteAccountOpen, setDeleteAccountOpen] = useState(false);
+  const selectDisplayMode = (value) => {
+    setDisplayMode(value);
+    setDisplayPickerOpen(false);
+    try {
+      localStorage.setItem("ocean-display-mode", value);
+    } catch {
+      // Tiếp tục dùng state nếu trình duyệt chặn localStorage.
+    }
+  };
 
-        role_id:
-            localStorage.getItem(
-                "userRoleDisplay"
-            ) || "Khách hàng",
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
 
-        phone: "",
-        gender: "",
-        date_of_birth: "",
+  const [stats, setStats] =
+    useState(initialStats);
 
-        created_at:
-            "24/01/2025",
+  // Tái sử dụng danh sách booking đã tải cho ComplaintSection.
+  // undefined: đang tải; null: lỗi; array: thành công.
+  const [complaintBookings, setComplaintBookings] = useState(undefined);
 
-        status:
-            "HOẠT ĐỘNG",
+  const [statsLoading, setStatsLoading] =
+    useState(false);
 
-        email_verified:
-            true,
+  const [statsError, setStatsError] =
+    useState("");
 
-        phone_verified:
-            false,
+  const [coverFailed, setCoverFailed] =
+    useState(false);
 
-        last_login_at:
-            "27/05/2026 00:15",
+  const [avatarFailed, setAvatarFailed] =
+    useState(false);
 
-        stats: {
-            total_bookings:
-                48,
+  // Khi mở mục chi tiết, thu gọn cột hồ sơ.
+  const compact = activeSection !== "home";
 
-            total_spending:
-                "18.450.000đ",
+  // ===================================================
+  // AUTH ERROR
+  // ===================================================
 
-            total_reviews:
-                12,
+  const handleAuthError = useCallback(
+    (err) => {
+      if (err?.response?.status === 401) {
+        navigate("/login");
+        return true;
+      }
 
-            total_favorites:
-                9,
+      return false;
+    },
+    [navigate]
+  );
 
-            reputation_score:
-                95,
+  // ===================================================
+  // LOAD ACTIVITY STATISTICS
+  // ===================================================
 
-            cancellation_rate:
-                "2%",
-        },
+  const loadActivityStats = useCallback(
+    async (customerId) => {
+      const token = getToken();
 
-        violations: [
-            {
-                id: 1,
+      setStatsLoading(true);
+      setStatsError("");
 
-                severity:
-                    "Nhẹ",
+      // =================================================
+      // 1. KIỂM TRA THÔNG TIN ĐĂNG NHẬP
+      // =================================================
 
-                reason:
-                    "Từ chối tiếp nhận dịch vụ Làm nail tại nhà",
+      if (!token || customerId == null || customerId === "") {
+        setStats(initialStats);
+        setStatsError(
+          "Không thể xác định thông tin tài khoản."
+        );
+        setStatsLoading(false);
+        return;
+      }
 
-                action:
-                    "Cảnh cáo toàn hệ thống & Trừ 5 điểm uy tín",
+      try {
+        // ===============================================
+        // 2. TẢI BOOKING CHO COMPLAINT SECTION
+        // ===============================================
+        //
+        // Giữ nguyên prefetch và cache hiện tại.
+        // Không dùng danh sách này để tính tổng chi tiêu.
+        // Không để lỗi khiếu nại ảnh hưởng thống kê.
+        // ===============================================
 
-                unlock_at:
-                    "Không áp dụng",
+        void prefetchCustomerBookings(token, customerId)
+          .then((items) => {
+            if (getToken() === token) {
+              setComplaintBookings(items);
+            }
+          })
+          .catch((err) => {
+            console.error("LOAD CUSTOMER BOOKINGS ERROR", err);
 
-                is_active:
-                    false,
-            },
+            if (getToken() === token) {
+              setComplaintBookings(null);
+            }
+          });
 
-            {
-                id: 2,
+        // ===============================================
+        // 3. TẢI THỐNG KÊ SONG SONG
+        // ===============================================
 
-                severity:
-                    "Vừa",
+        const [
+          favoritesResult,
+          bookingStatsResult,
+          reviewCountResult,
+        ] = await Promise.allSettled([
+          getFavoriteServices(),
 
-                reason:
-                    "Sử dụng ngôn từ không phù hợp trong khu vực bình luận của Dịch vụ nấu ăn.",
+          getCustomerActivityStatistics(token),
 
-                action:
-                    "Khóa quyền bình luận và đánh giá dịch vụ trong 7 ngày",
+          getMyReviewCount(token),
+        ]);
 
-                unlock_at:
-                    "03/06/2026 12:00",
+        // Không cập nhật dữ liệu nếu đã đổi tài khoản.
 
-                is_active:
-                    true,
-            },
-        ],
+        if (getToken() !== token) {
+          return;
+        }
+
+        // ===============================================
+        // 4. FAVORITES
+        // ===============================================
+
+        const favorites =
+          favoritesResult.status === "fulfilled"
+            ? extractList(favoritesResult.value)
+            : null;
+
+        // ===============================================
+        // 5. BOOKING STATISTICS
+        // ===============================================
+
+        const bookingStats =
+          bookingStatsResult.status === "fulfilled"
+            ? bookingStatsResult.value
+            : null;
+
+        const completedBookings = normalizeStatNumber(
+          bookingStats?.completedBookings
+        );
+
+        const totalSpending = normalizeStatNumber(
+          bookingStats?.totalSpending
+        );
+
+        // ===============================================
+        // 6. REVIEW STATISTICS
+        // ===============================================
+
+        const reviewStats =
+          reviewCountResult.status === "fulfilled"
+            ? reviewCountResult.value
+            : null;
+
+        const totalReviews = normalizeStatNumber(
+          reviewStats?.totalReviews
+        );
+
+        // ===============================================
+        // 7. UPDATE ACTIVITY STATISTICS
+        // ===============================================
+
+        setStats({
+          completedBookings,
+
+          totalSpending,
+
+          totalReviews,
+
+          totalFavorites: favorites
+            ? favorites.length
+            : null,
+        });
+
+        // ===============================================
+        // 8. HANDLE PARTIAL ERROR
+        // ===============================================
+
+        const hasError =
+          favorites === null ||
+          completedBookings === null ||
+          totalSpending === null ||
+          totalReviews === null;
+
+        if (hasError) {
+          setStatsError(
+            "Một số thống kê chưa tải được. Vui lòng thử lại."
+          );
+        }
+
+        if (favoritesResult.status === "rejected") {
+          console.error(
+            "LOAD FAVORITES ERROR",
+            favoritesResult.reason
+          );
+        }
+
+        if (bookingStatsResult.status === "rejected") {
+          console.error(
+            "LOAD BOOKING STATISTICS ERROR",
+            bookingStatsResult.reason
+          );
+        }
+
+        if (reviewCountResult.status === "rejected") {
+          console.error(
+            "LOAD REVIEW STATISTICS ERROR",
+            reviewCountResult.reason
+          );
+        }
+      } catch (err) {
+        console.error("LOAD ACTIVITY STATISTICS ERROR", err);
+
+        if (getToken() === token) {
+          setStatsError(
+            "Không thể tải thống kê hoạt động. Vui lòng thử lại."
+          );
+        }
+      } finally {
+        if (getToken() === token) {
+          setStatsLoading(false);
+        }
+      }
+    },
+    []
+  );
+
+  // ===================================================
+  // LOAD PROFILE
+  // ===================================================
+
+  const loadProfile = useCallback(async () => {
+    const token = getToken();
+
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setProfileLoading(true);
+      setError("");
+
+      const data = await getProfile(token);
+      const normalized = normalizeProfile(data);
+
+      setProfile(normalized);
+      setForm(normalized);
+
+    const currentCustomerId =
+    data?.authId ?? data?.userId ?? null;
+
+    setCustomerId(currentCustomerId);
+    void loadActivityStats(currentCustomerId);
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        console.error("LOAD PROFILE ERROR", err);
+        setError(
+          "Không thể tải thông tin tài khoản."
+        );
+      }
+    } finally {
+      setProfileLoading(false);
+    }
+  }, [
+    navigate,
+    handleAuthError,
+    loadActivityStats,
+  ]);
+
+  useEffect(() => {
+    void loadProfile();
+  }, [loadProfile]);
+
+  // Khởi động Booking API ngay khi AuthContext có authId, KHÔNG đợi getProfile.
+  // Song song tải khiếu nại; request trùng được gộp trong cache của ComplaintSection.
+  // Có cleanup để không cập nhật state sau khi đổi tài khoản / rời Trang Tôi.
+  useEffect(() => {
+    const authId = authUser?.authId;
+    const token = getToken();
+    if (authId == null || authId === "" || !token) return undefined;
+
+    let active = true;
+    void prefetchCustomerBookings(token, authId)
+      .then((items) => {
+        if (active) setComplaintBookings(items);
+      })
+      .catch(() => {
+        if (active) setComplaintBookings(null);
+      });
+    void prefetchCustomerComplaints(token, authId).catch(() => {
+      // Vẫn render Trang Tôi bình thường nếu khiếu nại lỗi.
     });
 
+    return () => { active = false; };
+  }, [authUser?.authId]);
 
-    /* =========================================================
-       UI STATE
-    ========================================================= */
+  // Tải trước khiếu nại khi người dùng đang xem Trang Tôi.
+  // Ưu tiên render giao diện trước; khi nhấn vào Khiếu nại dùng cache/request đang chạy.
+  useEffect(() => {
+    if (customerId == null || customerId === "") return undefined;
+    const token = getToken();
+    if (!token) return undefined;
 
-    const [
-        activeTab,
-        setActiveTab,
-    ] = useState(
-        "account"
+    const start = () => {
+      void prefetchCustomerComplaints(token, customerId).catch(() => {
+        // Không ảnh hưởng phần còn lại của Trang Tôi nếu request nền thất bại.
+      });
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(start, { timeout: 1000 });
+      return () => window.cancelIdleCallback?.(id);
+    }
+
+    const id = window.setTimeout(start, 150);
+    return () => window.clearTimeout(id);
+  }, [customerId]);
+
+  // ===================================================
+  // UPDATE LOCAL PROFILE CACHE
+  // ===================================================
+
+  const updateLocalProfileCache = (data) => {
+    if (data.fullName != null) {
+      localStorage.setItem(
+        "userName",
+        data.fullName
+      );
+
+      localStorage.setItem(
+        "fullName",
+        data.fullName
+      );
+    }
+
+    if (data.email != null) {
+      localStorage.setItem(
+        "userEmail",
+        data.email
+      );
+    }
+
+    if (data.avatarUrl) {
+      localStorage.setItem(
+        "userAvatar",
+        data.avatarUrl
+      );
+    } else {
+      localStorage.removeItem("userAvatar");
+    }
+
+    window.dispatchEvent(
+      new CustomEvent("ocean-profile-updated")
     );
+  };
 
-    const [
-        isEditingBasic,
-        setIsEditingBasic,
-    ] = useState(false);
+  // ===================================================
+  // UPLOAD AVATAR / COVER
+  // ===================================================
 
-    const [
-        showFullPhone,
-        setShowFullPhone,
-    ] = useState(false);
+  const handleUpload = async (event, type) => {
+    const file = event.target.files?.[0];
 
-    const [
-        basicForm,
-        setBasicForm,
-    ] = useState({
-        ...userData,
-    });
+    if (!file) return;
 
-    const [
-        loading,
-        setLoading,
-    ] = useState(false);
+    if (!file.type.startsWith("image/")) {
+      setError(
+        "Vui lòng chọn tệp hình ảnh hợp lệ."
+      );
 
-    const [
-        refundForm,
-        setRefundForm,
-    ] = useState({
-        bankCode: "",
-        accountNumber: "",
-        accountName: "",
-    });
+      event.target.value = "";
+      return;
+    }
 
-    const [
-        avatarFile,
-        setAvatarFile,
-    ] = useState(null);
+    const token = getToken();
 
-    const [
-        coverFile,
-        setCoverFile,
-    ] = useState(null);
+    if (!token) {
+      navigate("/login");
+      return;
+    }
 
+    const isAvatar = type === "avatar";
 
-    /* =========================================================
-       LOAD PROFILE
-    ========================================================= */
+    const setUploading = isAvatar
+      ? setUploadingAvatar
+      : setUploadingCover;
 
-    useEffect(() => {
-        const fetchProfile =
-            async () => {
-                try {
-                    const token =
-                        localStorage.getItem(
-                            "token"
-                        );
+    try {
+      setUploading(true);
+      setError("");
+      setMessage("");
 
-                    if (!token) {
-                        navigate(
-                            "/login"
-                        );
+      const response = isAvatar
+        ? await uploadAvatar(token, file)
+        : await uploadCover(token, file);
 
-                        return;
-                    }
+      const returnedUrl = isAvatar
+        ? response?.avatarUrl
+        : response?.coverUrl;
 
-                    const data =
-                        await getProfile(
-                            token
-                        );
+      let freshData = null;
 
-                    const authId =
-                        Number(
-                            localStorage.getItem(
-                                "authId"
-                            )
-                        );
-
-                    const refund =
-                        await getRefundAccount(
-                            token,
-                            authId
-                        );
-
-                    const updated = {
-                        full_name:
-                            data.fullName ||
-                            localStorage.getItem(
-                                "userName"
-                            ) ||
-                            "",
-
-                        email:
-                            data.email ||
-                            localStorage.getItem(
-                                "userEmail"
-                            ) ||
-                            "",
-
-                        avatar_url:
-                            data.avatarUrl ||
-                            localStorage.getItem(
-                                "userAvatar"
-                            ) ||
-                            DEFAULT_AVATAR,
-
-                        cover_url:
-                            data.coverUrl ||
-                            DEFAULT_COVER,
-
-                        phone:
-                            data.phone ||
-                            "",
-
-                        gender:
-                            mapGender(
-                                data.gender
-                            ),
-
-                        date_of_birth:
-                            data.dateOfBirth ||
-                            "",
-
-                        status:
-                            data.status ===
-                            "ACTIVE"
-                                ? "HOẠT ĐỘNG"
-                                : data.status ||
-                                  "HOẠT ĐỘNG",
-
-                        created_at:
-                            data.createdAt
-                                ? new Date(
-                                      data.createdAt
-                                  ).toLocaleDateString(
-                                      "vi-VN",
-                                      {
-                                          day:
-                                              "2-digit",
-
-                                          month:
-                                              "2-digit",
-
-                                          year:
-                                              "numeric",
-                                      }
-                                  )
-                                : "Chưa xác định",
-                    };
-
-                    setUserData(
-                        (
-                            previous
-                        ) => ({
-                            ...previous,
-
-                            ...updated,
-
-                            stats: {
-                                ...previous.stats,
-
-                                reputation_score:
-                                    data.reputationScore ??
-                                    100,
-                            },
-                        })
-                    );
-
-                    setBasicForm(
-                        (
-                            previous
-                        ) => ({
-                            ...previous,
-
-                            ...updated,
-                        })
-                    );
-
-                    setRefundForm({
-                        bankCode:
-                            refund
-                                ?.bankCode ||
-                            "",
-
-                        accountNumber:
-                            refund
-                                ?.accountNumber ||
-                            "",
-
-                        accountName:
-                            refund
-                                ?.accountName ||
-                            "",
-                    });
-                } catch (
-                    error
-                ) {
-                    if (
-                        error
-                            .response
-                            ?.status ===
-                            401 ||
-                        error
-                            .response
-                            ?.status ===
-                            403
-                    ) {
-                        localStorage.clear();
-
-                        navigate(
-                            "/login"
-                        );
-
-                        return;
-                    }
-
-                    console.error(
-                        "Lỗi load profile:",
-                        error
-                    );
-                }
-            };
-
-        fetchProfile();
-    }, [navigate]);
-
-
-    /* =========================================================
-       AVATAR / COVER
-    ========================================================= */
-
-    const handleFileChange = (
-        event,
-        field
-    ) => {
-        if (
-            isGoogleAccount &&
-            field ===
-                "avatar_url"
-        ) {
-            return;
-        }
-
-        const file =
-            event.target
-                .files?.[0];
-
-        if (!file) {
-            return;
-        }
-
-        const previewUrl =
-            URL.createObjectURL(
-                file
-            );
-
-        setUserData(
-            (previous) => ({
-                ...previous,
-
-                [field]:
-                    previewUrl,
-            })
+      try {
+        freshData = await getProfile(token);
+      } catch (err) {
+        console.warn(
+          "Ảnh đã tải lên nhưng chưa làm mới được hồ sơ:",
+          err
         );
+      }
 
-        if (
-            field ===
-            "avatar_url"
-        ) {
-            setAvatarFile(
-                file
-            );
+      const updated = {
+        ...profile,
+
+        ...(freshData
+          ? normalizeProfile(freshData)
+          : {}),
+
+        ...(isAvatar && returnedUrl
+          ? { avatarUrl: returnedUrl }
+          : {}),
+
+        ...(!isAvatar && returnedUrl
+          ? { coverUrl: returnedUrl }
+          : {}),
+      };
+
+      setProfile(updated);
+      setForm(updated);
+
+      if (isAvatar) {
+        setAvatarFailed(false);
+      } else {
+        setCoverFailed(false);
+      }
+
+      updateLocalProfileCache(updated);
+
+      setMessage(
+        isAvatar
+          ? "Đã cập nhật ảnh đại diện."
+          : "Đã cập nhật ảnh bìa."
+      );
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        console.error("UPLOAD ERROR", err);
+
+        setError(
+          "Không thể cập nhật hình ảnh. Vui lòng thử lại."
+        );
+      }
+    } finally {
+      setUploading(false);
+      event.target.value = "";
+    }
+  };
+
+  // ===================================================
+  // SAVE PROFILE
+  // ===================================================
+
+  const handleSaveProfile = async (event) => {
+    event.preventDefault();
+
+    const token = getToken();
+
+    if (!token) {
+      navigate("/login");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setError("");
+      setMessage("");
+
+      const payload = {};
+
+      if (
+        form.fullName.trim() !== profile.fullName
+      ) {
+        payload.fullName =
+          form.fullName.trim();
+      }
+
+      if (
+        form.phone.trim() !== profile.phone
+      ) {
+        payload.phone = form.phone.trim();
+      }
+
+      if (form.gender !== profile.gender) {
+        payload.gender =
+          {
+            Nam: "MALE",
+            "Nữ": "FEMALE",
+            "Khác": "OTHER",
+          }[form.gender] || form.gender;
+      }
+
+      if (
+        form.dateOfBirth !== profile.dateOfBirth
+      ) {
+        payload.dateOfBirth =
+          form.dateOfBirth;
+      }
+
+      if (Object.keys(payload).length) {
+        await updateProfile(token, payload);
+      }
+
+      const normalized = normalizeProfile(
+        await getProfile(token)
+      );
+
+      setProfile(normalized);
+      setForm(normalized);
+
+      updateLocalProfileCache(normalized);
+
+      setEditing(false);
+
+      setMessage(
+        "Đã cập nhật hồ sơ thành công."
+      );
+    } catch (err) {
+      if (!handleAuthError(err)) {
+        console.error("SAVE PROFILE ERROR", err);
+
+        setError(
+          err?.response?.data?.message ||
+            err?.response?.data?.error ||
+            "Cập nhật hồ sơ thất bại."
+        );
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ===================================================
+  // NAVIGATION
+  // ===================================================
+
+
+    const openSection = (section) => {
+        const params = new URLSearchParams(location.search);
+        // Không giữ chủ đề cũ khi đổi giữa các mục trong trang Tôi.
+        params.delete("topic");
+
+        if (section === "home") {
+            params.delete("section");
+        } else {
+            params.set("section", section);
         }
 
-        if (
-            field ===
-            "cover_url"
-        ) {
-            setCoverFile(
-                file
-            );
-        }
+        const search = params.toString();
+
+        navigate({
+            pathname: "/user/profile",
+            search: search ? `?${search}` : "",
+        });
+
+        setSubsection(null);
+        setError("");
+        setMessage("");
     };
 
 
-    /* =========================================================
-       PHONE
-    ========================================================= */
+  const avatarSrc =
+    profile.avatarUrl && !avatarFailed
+      ? resolveApiUrl(profile.avatarUrl)
+      : null;
 
-    const formatPhone = (
-        phone
-    ) => {
-        if (!phone) {
-            return "";
-        }
+  const coverSrc =
+    profile.coverUrl && !coverFailed
+      ? resolveApiUrl(profile.coverUrl)
+      : defaultCover;
 
-        if (
-            showFullPhone
-        ) {
-            return phone;
-        }
+  const sectionTitles = {
+      refund: "Hoàn tiền",
+      complaint: "Khiếu nại",
+      support: "Trung tâm hỗ trợ",
+      settings: "Cài đặt tài khoản",
+      reputation: "Điểm uy tín",
+  };
 
-        return phone.replace(
-            /(\d{4})(\d{3})(\d{3})/,
-            "$1***$3"
-        );
-    };
+  // ===================================================
+  // RENDER
+  // ===================================================
 
+  return (
+    <div className="min-h-screen bg-[#F5EFEB] pb-12 text-[#2F416D]">
+      <div className="mx-auto w-full max-w-[1300px] px-3 pt-3 sm:px-4">
 
-    /* =========================================================
-       SAVE BASIC PROFILE
-    ========================================================= */
+        {/* COVER */}
 
-    const handleSaveBasicInfo =
-        async () => {
-            setLoading(true);
-
-            try {
-                const token =
-                    localStorage.getItem(
-                        "token"
-                    );
-
-                const payload =
-                    {};
-
-                if (
-                    !isGoogleAccount
-                ) {
-                    if (
-                        basicForm.full_name
-                    ) {
-                        payload.fullName =
-                            basicForm.full_name;
-                    }
-
-                    if (
-                        basicForm.email
-                    ) {
-                        payload.email =
-                            basicForm.email;
-                    }
-                }
-
-                if (
-                    basicForm.phone
-                ) {
-                    payload.phone =
-                        basicForm.phone;
-                }
-
-                if (
-                    basicForm.gender
-                ) {
-                    payload.gender =
-                        basicForm.gender;
-                }
-
-                if (
-                    basicForm.date_of_birth
-                ) {
-                    payload.dateOfBirth =
-                        basicForm.date_of_birth;
-                }
-
-                const data =
-                    await updateProfile(
-                        token,
-                        payload
-                    );
-
-                let avatarResult =
-                    null;
-
-                let coverResult =
-                    null;
-
-                if (
-                    avatarFile
-                ) {
-                    avatarResult =
-                        await uploadAvatar(
-                            token,
-                            avatarFile
-                        );
-                }
-
-                if (
-                    coverFile
-                ) {
-                    coverResult =
-                        await uploadCover(
-                            token,
-                            coverFile
-                        );
-                }
-
-                setUserData(
-                    (
-                        previous
-                    ) => ({
-                        ...previous,
-
-                        full_name:
-                            data.fullName ||
-                            previous.full_name,
-
-                        email:
-                            data.email ||
-                            previous.email,
-
-                        phone:
-                            data.phone ||
-                            previous.phone,
-
-                        gender:
-                            mapGender(
-                                data.gender
-                            ) ||
-                            previous.gender,
-
-                        date_of_birth:
-                            data.dateOfBirth ||
-                            previous.date_of_birth,
-
-                        avatar_url:
-                            avatarResult
-                                ?.avatarUrl ||
-                            data.avatarUrl ||
-                            previous.avatar_url,
-
-                        cover_url:
-                            coverResult
-                                ?.coverUrl ||
-                            data.coverUrl ||
-                            previous.cover_url,
-                    })
-                );
-
-                const finalAvatarUrl =
-                    avatarResult
-                        ?.avatarUrl ||
-                    data.avatarUrl ||
-                    userData.avatar_url;
-
-                if (
-                    finalAvatarUrl
-                ) {
-                    localStorage.setItem(
-                        "userAvatar",
-                        finalAvatarUrl
-                    );
-                }
-
-                setAvatarFile(
-                    null
-                );
-
-                setCoverFile(
-                    null
-                );
-
-                if (
-                    data.fullName
-                ) {
-                    localStorage.setItem(
-                        "fullName",
-                        data.fullName
-                    );
-
-                    localStorage.setItem(
-                        "userName",
-                        data.fullName
-                    );
-                }
-
-                if (
-                    data.email
-                ) {
-                    localStorage.setItem(
-                        "userEmail",
-                        data.email
-                    );
-                }
-
-                window.dispatchEvent(
-                    new Event(
-                        "storage"
-                    )
-                );
-
-                setIsEditingBasic(
-                    false
-                );
-            } catch (
-                error
-            ) {
-                if (
-                    error
-                        .response
-                        ?.status ===
-                        401 ||
-                    error
-                        .response
-                        ?.status ===
-                        403
-                ) {
-                    localStorage.clear();
-
-                    navigate(
-                        "/login"
-                    );
-
-                    return;
-                }
-
-                console.error(
-                    "Lỗi cập nhật:",
-                    error
-                );
-
-                alert(
-                    error
-                        .response
-                        ?.data
-                        ?.error ||
-                        "Cập nhật thất bại!"
-                );
-            } finally {
-                setLoading(
-                    false
-                );
+        <div className="relative h-[180px] overflow-hidden rounded-[18px] bg-[#CBD9E6] sm:h-[210px]">
+          <img
+            src={coverSrc}
+            onError={() =>
+              setCoverFailed(true)
             }
-        };
+            alt="Ảnh bìa tài khoản"
+            className="h-full w-full object-cover"
+          />
 
-
-    /* =========================================================
-       REFUND ACCOUNT
-    ========================================================= */
-
-    const handleSaveRefundAccount =
-        async () => {
-            try {
-                const token =
-                    localStorage.getItem(
-                        "token"
-                    );
-
-                await updateRefundAccount(
-                    token,
-                    {
-                        bankCode:
-                            refundForm.bankCode,
-
-                        accountNumber:
-                            refundForm.accountNumber,
-
-                        accountName:
-                            refundForm.accountName,
-                    }
-                );
-
-                await refreshMyRefundBankAccounts();
-
-                alert(
-                    "Đã cập nhật tài khoản hoàn tiền thành công."
-                );
-            } catch (
-                error
-            ) {
-                console.error(
-                    error
-                );
-
-                alert(
-                    error
-                        .response
-                        ?.data
-                        ?.message ||
-                        "Cập nhật thất bại."
-                );
+          <button
+            type="button"
+            onClick={() =>
+              coverInputRef.current?.click()
             }
-        };
+            disabled={uploadingCover}
+            className="
+              absolute bottom-4 right-4
+              flex items-center gap-2
+              rounded-xl bg-white
+              px-3.5 py-2
+              text-[12px] font-semibold leading-5
+              text-[#2F416D]
+              shadow-md
+              transition-all duration-200
+              hover:bg-[#F5EFEB]
+              hover:shadow-lg
+              disabled:opacity-60
+              sm:right-6
+            "
+          >
+            {uploadingCover ? (
+              <LoaderCircle
+                size={15}
+                className="animate-spin"
+              />
+            ) : (
+              <Camera size={15} />
+            )}
+
+            {uploadingCover
+              ? "Đang tải..."
+              : "Đổi ảnh bìa"}
+          </button>
+
+          <input
+            ref={coverInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) =>
+              handleUpload(event, "cover")
+            }
+          />
+        </div>
+
+        {/* NOTIFICATIONS */}
+
+        {error && (
+          <div className="mt-2 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-[12px] leading-5 text-red-700">
+            <AlertCircle size={16} />
+            {error}
+          </div>
+        )}
+
+        {message && (
+          <div className="mt-2 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[12px] leading-5 text-emerald-700">
+            <Check size={16} />
+            {message}
+          </div>
+        )}
+
+        {/* PROFILE LAYOUT */}
+
+        <div className="mt-1 flex flex-col items-stretch gap-1 lg:flex-row">
+            <aside
+                className={[
+                card,
+                motion,
+                "relative z-10 flex min-w-0 flex-col",
+                "lg:sticky lg:top-[100px]",
+                "overflow-visible",
+                "px-5 pb-4 pt-0 sm:px-6",
+                compact
+                    ? "self-start lg:w-[280px] lg:shrink-0"
+                    : "self-start lg:self-stretch lg:w-[33.333333%] lg:shrink-0",
+                ].join(" ")}
+            >
 
 
-    /* =========================================================
-       RENDER
-    ========================================================= */
+            {/* AVATAR OVERLAPPING COVER */}
 
-    return (
-        <div className="w-full min-h-screen bg-[#f8fafc] text-navy pb-12">
+            <div
+              className={[
+                "relative z-20 mx-auto shrink-0",
+                motion,
+                compact
+                    ? "-mt-[40px] h-[80px] w-[80px] sm:-mt-[44px] sm:h-[88px] sm:w-[88px]"
+                    : "-mt-[64px] h-[128px] w-[128px] sm:-mt-[68px] sm:h-[136px] sm:w-[136px]",
+              ].join(" ")}
+            >
+              <div className="h-full w-full overflow-hidden rounded-full border-[5px] border-white bg-[#CBD9E6] shadow-lg">
+                {avatarSrc ? (
+                  <img
+                    src={avatarSrc}
+                    onError={() =>
+                      setAvatarFailed(true)
+                    }
+                    alt="Ảnh đại diện"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center">
+                    <UserRound
+                      size={compact ? 36 : 48}
+                      color={TEAL}
+                    />
+                  </div>
+                )}
+              </div>
 
-            {/* =================================================
-                COVER
-            ================================================= */}
+              <button
+                type="button"
+                title="Đổi ảnh đại diện"
+                onClick={() =>
+                  avatarInputRef.current?.click()
+                }
+                disabled={uploadingAvatar}
+                className={[
+                  "absolute bottom-0 right-0 flex items-center",
+                  "justify-center rounded-full border-[3px]",
+                  "border-white bg-white text-[#2F416D]",
+                  "shadow-md transition-all duration-200",
+                  "hover:bg-[#CBD9E6]",
+                  "disabled:opacity-60",
+                  compact
+                    ? "h-8 w-8"
+                    : "h-9 w-9",
+                ].join(" ")}
+              >
+                {uploadingAvatar ? (
+                  <LoaderCircle
+                    size={15}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <Camera size={15} />
+                )}
+              </button>
 
-            <div className="w-full h-52 md:h-64 relative bg-navy/20 select-none group">
+              <input
+                ref={avatarInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(event) =>
+                  handleUpload(event, "avatar")
+                }
+              />
+            </div>
 
-                <img
-                    src={resolveApiUrl(
-                        userData.cover_url,
-                        DEFAULT_COVER
-                    )}
-                    alt="Ảnh bìa"
-                    className="w-full h-full object-cover"
+            {/* PROFILE LOADING */}
+
+            {profileLoading ? (
+              <div className="flex justify-center py-12">
+                <LoaderCircle
+                  size={25}
+                  className="animate-spin text-[#587C8D]"
+                />
+              </div>
+            ) : (
+              <>
+
+                {/* NAME AND MEMBER BADGE */}
+
+                <div
+                  className={`${compact ? "mt-1" : "mt-2"} text-center ${motion}`}
+                >
+                  <h2
+                    className={[
+                      "break-words font-semibold tracking-tight leading-6 text-[#2F416D]",
+                      motion,
+                      compact
+                        ? "text-[16px]"
+                        : "text-[18px]",
+                    ].join(" ")}
+                  >
+                    {profile.fullName ||
+                      "Người dùng Ocean"}
+                  </h2>
+
+                  <span
+                    className={`
+                        inline-flex items-center gap-1.5 rounded-full
+                        bg-[#CBD9E6]/50 px-2.5
+                        text-[11px] font-medium text-[#2F416D]
+                        ${compact ? "mt-1 py-0.5 leading-4" : "mt-1.5 py-1 leading-5"}
+                    `}
+                    >
+                    <ShieldCheck
+                      size={13}
+                      color={TEAL}
+                    />
+
+                    Thành viên Ocean
+                  </span>
+                </div>
+
+                {/* EXPANDED PROFILE */}
+
+                {!compact && (
+                  <div className="animate-[profileEnter_300ms_ease-out]">
+
+                    {/* REPUTATION */}
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openSection("reputation")
+                      }
+                      className="
+                        mt-3 flex w-full items-center gap-2
+                        rounded-xl bg-[#F5EFEB]
+                        px-3 py-2 text-left
+                        transition-colors duration-200
+                        hover:bg-[#CBD9E6]/60
+                      "
+                    >
+                      <ShieldCheck
+                        size={18}
+                        className="shrink-0 text-[#587C8D]"
+                      />
+
+                      <span className="flex-1 text-[12px] font-semibold leading-5 text-[#2F416D]">
+                        Điểm uy tín
+                      </span>
+
+                      <span className="text-[14px] font-bold leading-5 text-[#2F416D]">
+                        {profile.reputationScore ??
+                          "—"}
+
+                        <span className="text-[11px] font-normal text-[#587C8D]">
+                          /100
+                        </span>
+                      </span>
+
+                      <ChevronRight size={16} />
+                    </button>
+
+                    {/* PERSONAL INFORMATION */}
+
+                    <div className="mt-2.5 divide-y divide-[#CBD9E6]/50">
+                      <ProfileRow
+                        icon={Mail}
+                        label="Email"
+                        value={maskEmail(
+                          profile.email
+                        )}
+                      />
+
+                      <ProfileRow
+                        icon={Phone}
+                        label="Số điện thoại"
+                        value={
+                          showPhone
+                            ? profile.phone ||
+                              "Chưa cập nhật"
+                            : maskPhone(
+                                profile.phone
+                              )
+                        }
+                        action={
+                          profile.phone ? (
+                            <button
+                              type="button"
+                              title={
+                                showPhone
+                                  ? "Ẩn số điện thoại"
+                                  : "Hiện số điện thoại"
+                              }
+                              onClick={() =>
+                                setShowPhone(
+                                  !showPhone
+                                )
+                              }
+                              className="ml-1 text-[#587C8D] transition-colors hover:text-[#2F416D]"
+                            >
+                              {showPhone ? (
+                                <EyeOff size={14} />
+                              ) : (
+                                <Eye size={14} />
+                              )}
+                            </button>
+                          ) : null
+                        }
+                      />
+
+                      <ProfileRow
+                        icon={CalendarDays}
+                        label="Ngày tham gia"
+                        value={formatDate(
+                          profile.createdAt
+                        )}
+                      />
+                    </div>
+
+                    {/* EDIT BUTTON */}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setForm(profile);
+                        setEditing(true);
+                      }}
+                      className="
+                        mt-3.5 flex w-full items-center
+                        justify-center gap-2
+                        rounded-xl bg-[#587C8D]
+                        px-4 py-2.5
+                        text-[12px] font-semibold leading-5
+                        text-white
+                        shadow-sm
+                        transition-all duration-200
+                        hover:bg-[#2F416D]
+                        hover:shadow-[0_5px_14px_rgba(47,65,109,0.16)]
+                        active:scale-[0.99]
+                      "
+                    >
+                      <Pencil size={16} />
+                      Chỉnh sửa hồ sơ
+                    </button>
+                  </div>
+                )}
+
+                {/* COMPACT PROFILE + SIDEBAR */}
+
+                {compact && (
+                <div className="animate-[profileEnter_300ms_ease-out]">
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setForm(profile);
+                            setEditing(true);
+                        }}
+                        className="
+                            mt-1.5 flex w-full items-center justify-center gap-2
+                            rounded-lg bg-transparent px-3 py-1
+                            text-[12px] font-medium text-[#587C8D]
+                            transition-colors duration-200
+                            hover:bg-[#F5EFEB]
+                        "
+                        >
+                        <Pencil size={14} strokeWidth={1.8} />
+                        Chỉnh sửa hồ sơ
+                    </button>
+
+                    {/* SIDEBAR */}
+
+                    <SidebarNavigation
+                    activeSection={activeSection}
+                    onNavigate={openSection}
+                    />
+                </div>
+                )}
+
+              </>
+            )}
+            
+            {/* LOGOUT */}
+
+            {!profileLoading && (
+            <div
+                className={`border-t border-[#CBD9E6]/60 pt-3 ${
+                compact ? "mt-3" : "mt-auto"
+                }`}
+            >
+                <button
+                type="button"
+                onClick={() => {
+                    // TODO: Kết nối với hàm đăng xuất hiện có của Ocean.
+                }}
+                className="
+                    flex w-full items-center justify-center gap-2
+                    rounded-lg px-3 py-2.5
+                    text-[12px] font-medium text-red-600
+                    transition-colors duration-200
+                    hover:bg-red-50
+                "
+                >
+                <LogOut size={17} strokeWidth={1.8} />
+                <span>Đăng xuất</span>
+                </button>
+            </div>
+            )}
+
+
+          </aside>
+            
+          {/* RIGHT CONTENT */}
+
+          <main
+            className={[
+              "flex min-w-0 flex-1 flex-col gap-1",
+              motion,
+            ].join(" ")}
+          >
+            {activeSection === "home" ? (
+              <>
+                {/* ACTIVITY SUMMARY */}
+                <ActivitySummary
+                  stats={stats}
+                  loading={statsLoading}
                 />
 
-                <div className="absolute inset-0 bg-gradient-to-t from-navy/40 to-transparent" />
-
-                <label
+                {statsError && (
+                  <div
                     className="
-                        absolute
-                        bottom-3
-                        right-4
-                        bg-navy/70
-                        hover:bg-navy
-                        text-[11px]
-                        font-bold
-                        text-white
-                        px-2.5
-                        py-1.5
-                        rounded-lg
-                        flex
-                        items-center
-                        gap-1.5
-                        cursor-pointer
-                        transition-all
-                        shadow-sm
-                        backdrop-blur-xs
+                      flex items-center justify-between gap-2
+                      rounded-lg border border-[#CBD9E6]/60
+                      bg-white px-3 py-2
                     "
-                >
-                    <Camera
-                        size={
-                            13
-                        }
-                    />
-
-                    <span>
-                        Thay đổi ảnh bìa
-                    </span>
-
-                    <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(
-                            event
-                        ) =>
-                            handleFileChange(
-                                event,
-                                "cover_url"
-                            )
-                        }
-                    />
-                </label>
-            </div>
-
-
-            {/* =================================================
-                MAIN
-            ================================================= */}
-
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 -mt-16 relative z-20">
-
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-                    {/* =========================================
-                        LEFT PROFILE
-                    ========================================= */}
-
-                    <div className="lg:col-span-4 bg-white border border-sky/15 rounded-xl p-5 shadow-lg relative">
-
-                        {/* AVATAR */}
-
-                        <div className="relative w-28 h-28 mx-auto -mt-14 mb-3 select-none">
-
-                            <img
-                                src={resolveApiUrl(
-                                    userData.avatar_url,
-                                    DEFAULT_AVATAR
-                                )}
-                                alt="Ảnh đại diện"
-                                referrerPolicy="no-referrer"
-                                className="w-full h-full rounded-full object-cover border-4 border-white shadow-md"
-                            />
-
-                            {isEditingBasic &&
-                                !isGoogleAccount && (
-                                    <label
-                                        className="
-                                            absolute
-                                            bottom-0
-                                            right-0
-                                            bg-teal
-                                            text-white
-                                            p-2
-                                            rounded-full
-                                            cursor-pointer
-                                            hover:bg-navy
-                                            transition-colors
-                                            shadow-md
-                                        "
-                                    >
-                                        <Camera
-                                            size={
-                                                12
-                                            }
-                                        />
-
-                                        <input
-                                            type="file"
-                                            accept="image/*"
-                                            className="hidden"
-                                            onChange={(
-                                                event
-                                            ) =>
-                                                handleFileChange(
-                                                    event,
-                                                    "avatar_url"
-                                                )
-                                            }
-                                        />
-                                    </label>
-                                )}
-                        </div>
-
-
-                        {/* =====================================
-                            DISPLAY MODE
-                        ====================================== */}
-
-                        {!isEditingBasic ? (
-                            <div>
-
-                                <div className="flex items-center justify-center gap-1.5">
-
-                                    <h2 className="text-lg font-extrabold text-navy tracking-tight">
-                                        {
-                                            userData.full_name
-                                        }
-                                    </h2>
-
-                                </div>
-
-
-                                {isGoogleAccount && (
-                                    <p className="text-[9px] text-amber-500 font-semibold text-center mt-1">
-                                        Tài khoản Google
-                                    </p>
-                                )}
-
-
-                                <div className="mt-2 space-y-3 text-left text-[11px] border-t border-sky/10 pt-4">
-
-                                    {/* EMAIL */}
-
-                                    <div className="flex flex-col gap-1">
-
-                                        <span className="text-[10px] font-semibold text-navy/40">
-                                            Email
-                                        </span>
-
-                                        <div className="flex items-center gap-2 text-navy/80 font-semibold bg-slate-50 p-2 rounded-lg border border-sky/5">
-
-                                            <Mail
-                                                size={
-                                                    13
-                                                }
-                                                className="text-teal shrink-0"
-                                            />
-
-                                            <span className="truncate flex-1">
-                                                {
-                                                    userData.email
-                                                }
-                                            </span>
-
-                                            {userData.email_verified && (
-                                                <span className="bg-emerald-50 text-emerald-600 font-bold text-[8px] px-1 py-0.5 rounded border border-emerald-200 shrink-0">
-                                                    Đã xác thực
-                                                </span>
-                                            )}
-
-                                        </div>
-                                    </div>
-
-
-                                    {/* PHONE */}
-
-                                    <div className="flex flex-col gap-1">
-
-                                        <span className="text-[10px] font-semibold text-navy/40">
-                                            Số điện thoại
-                                        </span>
-
-                                        <div className="flex items-center gap-2 text-navy/80 font-semibold bg-slate-50 p-2 rounded-lg border border-sky/5">
-
-                                            <Phone
-                                                size={
-                                                    13
-                                                }
-                                                className="text-teal shrink-0"
-                                            />
-
-                                            <span className="flex-1">
-                                                {formatPhone(
-                                                    userData.phone
-                                                )}
-                                            </span>
-
-                                            {userData.phone && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() =>
-                                                        setShowFullPhone(
-                                                            (
-                                                                previous
-                                                            ) =>
-                                                                !previous
-                                                        )
-                                                    }
-                                                    className="text-teal hover:text-navy p-0.5"
-                                                >
-                                                    {showFullPhone ? (
-                                                        <EyeOff
-                                                            size={
-                                                                13
-                                                            }
-                                                        />
-                                                    ) : (
-                                                        <Eye
-                                                            size={
-                                                                13
-                                                            }
-                                                        />
-                                                    )}
-                                                </button>
-                                            )}
-
-                                        </div>
-                                    </div>
-
-
-                                    {/* GENDER / DOB */}
-
-                                    <div className="grid grid-cols-2 gap-3">
-
-                                        <div>
-                                            <span className="text-[10px] font-semibold text-navy/40">
-                                                Giới tính
-                                            </span>
-
-                                            <span className="font-bold text-navy/80 bg-slate-50 border border-sky/5 p-2 rounded-lg block text-center">
-                                                {userData.gender ||
-                                                    "Chưa cập nhật"}
-                                            </span>
-                                        </div>
-
-
-                                        <div>
-                                            <span className="text-[10px] font-semibold text-navy/40 block mb-0.5">
-                                                Ngày sinh
-                                            </span>
-
-                                            <span className="font-bold text-navy/80 bg-slate-50 border border-sky/5 p-2 rounded-lg block text-center">
-                                                {userData.date_of_birth ||
-                                                    "Chưa cập nhật"}
-                                            </span>
-                                        </div>
-
-                                    </div>
-
-
-                                    {/* CREATED */}
-
-                                    <div className="flex items-center gap-1.5 text-navy/50 text-[11px] border-t border-sky/10 pt-3 justify-center">
-
-                                        <Clock
-                                            size={
-                                                11
-                                            }
-                                        />
-
-                                        <span>
-                                            Tham gia:{" "}
-                                            {
-                                                userData.created_at
-                                            }
-                                        </span>
-
-                                    </div>
-                                </div>
-
-
-                                {/* EDIT BUTTON */}
-
-                                <div className="mt-4 pt-1">
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setBasicForm({
-                                                ...userData,
-                                            });
-
-                                            setIsEditingBasic(
-                                                true
-                                            );
-                                        }}
-                                        className="
-                                            w-full
-                                            bg-teal
-                                            hover:bg-navy
-                                            text-white
-                                            text-[11px]
-                                            font-bold
-                                            py-2.5
-                                            px-4
-                                            rounded-lg
-                                            flex
-                                            items-center
-                                            justify-center
-                                            transition-all
-                                            shadow-xs
-                                        "
-                                    >
-                                        Chỉnh sửa thông tin cá nhân
-                                    </button>
-
-                                </div>
-                            </div>
-                        ) : (
-
-                            /* =====================================
-                                EDIT MODE
-                            ====================================== */
-
-                            <div className="space-y-3 text-[11px] animate-fadeIn">
-
-                                <div className="border-b border-sky/10 pb-1.5 mb-1">
-
-                                    <h3 className="font-black text-xs text-teal">
-                                        Chỉnh sửa thông tin
-                                    </h3>
-
-                                    {isGoogleAccount && (
-                                        <p className="text-[9px] text-amber-500 font-semibold mt-1">
-                                            Tài khoản Google không thể thay đổi tên,
-                                            email và ảnh đại diện.
-                                        </p>
-                                    )}
-
-                                </div>
-
-
-                                {/* FULL NAME */}
-
-                                <div>
-
-                                    <label className="text-[9px] font-bold text-teal uppercase block mb-0.5">
-                                        Họ và tên
-                                    </label>
-
-                                    <input
-                                        type="text"
-                                        value={
-                                            basicForm.full_name
-                                        }
-                                        onChange={(
-                                            event
-                                        ) =>
-                                            !isGoogleAccount &&
-                                            setBasicForm({
-                                                ...basicForm,
-
-                                                full_name:
-                                                    event
-                                                        .target
-                                                        .value,
-                                            })
-                                        }
-                                        disabled={
-                                            isGoogleAccount
-                                        }
-                                        className={`
-                                            w-full
-                                            bg-slate-50
-                                            border
-                                            border-sky/20
-                                            rounded-lg
-                                            p-2
-                                            text-navy
-                                            font-semibold
-                                            focus:outline-none
-                                            focus:border-teal
-
-                                            ${
-                                                isGoogleAccount
-                                                    ? "opacity-50 cursor-not-allowed"
-                                                    : ""
-                                            }
-                                        `}
-                                    />
-
-                                </div>
-
-
-                                {/* EMAIL */}
-
-                                <div>
-
-                                    <label className="text-[9px] font-bold text-teal uppercase block mb-0.5">
-                                        Email liên hệ
-                                    </label>
-
-                                    <input
-                                        type="email"
-                                        value={
-                                            basicForm.email
-                                        }
-                                        onChange={(
-                                            event
-                                        ) =>
-                                            !isGoogleAccount &&
-                                            setBasicForm({
-                                                ...basicForm,
-
-                                                email:
-                                                    event
-                                                        .target
-                                                        .value,
-                                            })
-                                        }
-                                        disabled={
-                                            isGoogleAccount
-                                        }
-                                        className={`
-                                            w-full
-                                            bg-slate-50
-                                            border
-                                            border-sky/20
-                                            rounded-lg
-                                            p-2
-                                            text-navy
-                                            font-semibold
-                                            focus:outline-none
-                                            focus:border-teal
-
-                                            ${
-                                                isGoogleAccount
-                                                    ? "opacity-50 cursor-not-allowed"
-                                                    : ""
-                                            }
-                                        `}
-                                    />
-
-                                </div>
-
-
-                                {/* PHONE */}
-
-                                <div>
-
-                                    <label className="text-[9px] font-bold text-teal uppercase block mb-0.5">
-                                        Số điện thoại
-                                    </label>
-
-                                    <input
-                                        type="text"
-                                        value={
-                                            basicForm.phone
-                                        }
-                                        onChange={(
-                                            event
-                                        ) =>
-                                            setBasicForm({
-                                                ...basicForm,
-
-                                                phone:
-                                                    event
-                                                        .target
-                                                        .value,
-                                            })
-                                        }
-                                        className="
-                                            w-full
-                                            bg-slate-50
-                                            border
-                                            border-sky/20
-                                            rounded-lg
-                                            p-2
-                                            text-navy
-                                            font-semibold
-                                            focus:outline-none
-                                            focus:border-teal
-                                        "
-                                    />
-
-                                </div>
-
-
-                                {/* GENDER + DOB */}
-
-                                <div className="grid grid-cols-2 gap-2">
-
-                                    <div>
-
-                                        <label className="text-[9px] font-bold text-teal uppercase block mb-0.5">
-                                            Giới tính
-                                        </label>
-
-                                        <select
-                                            value={
-                                                basicForm.gender
-                                            }
-                                            onChange={(
-                                                event
-                                            ) =>
-                                                setBasicForm({
-                                                    ...basicForm,
-
-                                                    gender:
-                                                        event
-                                                            .target
-                                                            .value,
-                                                })
-                                            }
-                                            className="
-                                                w-full
-                                                bg-slate-50
-                                                border
-                                                border-sky/20
-                                                rounded-lg
-                                                p-2
-                                                text-navy
-                                                font-semibold
-                                                focus:outline-none
-                                                cursor-pointer
-                                            "
-                                        >
-                                            <option value="">
-                                                -- Chọn --
-                                            </option>
-
-                                            <option value="Nam">
-                                                Nam
-                                            </option>
-
-                                            <option value="Nữ">
-                                                Nữ
-                                            </option>
-
-                                            <option value="Khác">
-                                                Khác
-                                            </option>
-                                        </select>
-
-                                    </div>
-
-
-                                    <div>
-
-                                        <label className="text-[9px] font-bold text-teal uppercase block mb-0.5">
-                                            Ngày sinh
-                                        </label>
-
-                                        <input
-                                            type="date"
-                                            value={
-                                                basicForm.date_of_birth
-                                            }
-                                            onChange={(
-                                                event
-                                            ) =>
-                                                setBasicForm({
-                                                    ...basicForm,
-
-                                                    date_of_birth:
-                                                        event
-                                                            .target
-                                                            .value,
-                                                })
-                                            }
-                                            className="
-                                                w-full
-                                                bg-slate-50
-                                                border
-                                                border-sky/20
-                                                rounded-lg
-                                                p-2
-                                                text-navy
-                                                font-semibold
-                                                focus:outline-none
-                                                cursor-pointer
-                                            "
-                                        />
-
-                                    </div>
-
-                                </div>
-
-
-                                {/* BUTTONS */}
-
-                                <div className="flex gap-2 pt-2 border-t border-sky/10">
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setIsEditingBasic(
-                                                false
-                                            )
-                                        }
-                                        disabled={
-                                            loading
-                                        }
-                                        className="
-                                            flex-1
-                                            border
-                                            border-teal/20
-                                            text-teal
-                                            hover:bg-slate-50
-                                            font-bold
-                                            py-2
-                                            rounded-lg
-                                            transition-colors
-                                        "
-                                    >
-                                        Hủy
-                                    </button>
-
-
-                                    <button
-                                        type="button"
-                                        onClick={
-                                            handleSaveBasicInfo
-                                        }
-                                        disabled={
-                                            loading
-                                        }
-                                        className="
-                                            flex-1
-                                            bg-navy
-                                            hover:bg-teal
-                                            text-white
-                                            font-bold
-                                            py-2
-                                            rounded-lg
-                                            transition-colors
-                                            flex
-                                            items-center
-                                            justify-center
-                                            gap-1
-                                        "
-                                    >
-                                        {loading ? (
-                                            "Đang lưu..."
-                                        ) : (
-                                            <>
-                                                <Check
-                                                    size={
-                                                        12
-                                                    }
-                                                />
-
-                                                Lưu lại
-                                            </>
-                                        )}
-                                    </button>
-
-                                </div>
-                            </div>
-                        )}
+                  >
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <AlertCircle
+                        size={14}
+                        className="shrink-0 text-[#587C8D]"
+                      />
+
+                      <p className="text-[11px] leading-5 text-[#587C8D]">
+                        {statsError}
+                      </p>
                     </div>
 
+                    <button
+                      type="button"
+                      disabled={statsLoading}
+                      onClick={() => loadActivityStats(customerId)}
+                      className="
+                        flex shrink-0 items-center gap-1
+                        rounded-md px-2 py-1
+                        text-[11px] font-semibold
+                        text-[#587C8D]
+                        transition-colors
+                        hover:bg-[#F5EFEB]
+                        disabled:opacity-50
+                      "
+                    >
+                      <RefreshCw
+                        size={12}
+                        className={statsLoading ? "animate-spin" : ""}
+                      />
 
-                    {/* =========================================
-                        RIGHT CONTENT
-                    ========================================= */}
+                      Thử lại
+                    </button>
+                  </div>
+                )}
 
-                    <div className="mt-10 lg:col-span-8 space-y-2">
+                {/* MAIN MENU */}
 
-                        {/* =====================================
-                            TAB NAVIGATION
-                        ====================================== */}
+                <section className={`${card} flex flex-1 flex-col justify-center px-4 py-1.5 sm:px-5`}>
+                <MenuItem
+                    icon={Wallet}
+                    title="Hoàn tiền"
+                    description="Theo dõi yêu cầu, trạng thái và lịch sử hoàn tiền"
+                    onClick={() => openSection("refund")}
+                />
 
-                        <div className="flex border-b border-sky/15 gap-1 overflow-x-auto bg-white p-1 rounded-lg border shadow-2xs">
+                <MenuItem
+                    icon={ClipboardList}
+                    title="Khiếu nại"
+                    description="Theo dõi và xem chi tiết các khiếu nại đã gửi"
+                    onClick={() => openSection("complaint")}
+                />
 
-                            <TabButton
-                                active={
-                                    activeTab ===
-                                    "account"
-                                }
-                                onClick={() =>
-                                    setActiveTab(
-                                        "account"
-                                    )
-                                }
-                            >
-                                Trạng thái tài khoản
-                            </TabButton>
+                <MenuItem
+                    icon={Headset}
+                    title="Trung tâm hỗ trợ"
+                    description="Câu hỏi thường gặp, hướng dẫn đặt dịch vụ và hỗ trợ khi có vấn đề"
+                    onClick={() => openSection("support")}
+                />
+
+                <MenuItem
+                    icon={Settings}
+                    title="Cài đặt tài khoản"
+                    description="Bảo mật, giao diện, ngôn ngữ và quyền riêng tư"
+                    onClick={() => openSection("settings")}
+                    last
+                />
+                </section>
+
+              </>
+            ) : (
+
+              /* DETAIL CONTENT */
+
+              <section
+                  className={`
+                      ${card}
+                      ${activeSection === "settings" && !subsection
+                          ? ""
+                          : "min-h-[400px]"
+                      }
+                      p-3.5 sm:p-4
+                  `}
+              >
+
+                {/* DETAIL HEADER */}
+
+                <div className="mb-2 flex items-center gap-2 border-b border-[#CBD9E6]/60 pb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      subsection
+                        ? setSubsection(null)
+                        : openSection("home")
+                    }
+                    aria-label="Quay lại"
+                    className="
+                      mt-0.5 flex h-8 w-8
+                      shrink-0 items-center justify-center
+                      rounded-lg text-[#587C8D]
+                      transition-colors duration-200
+                      hover:bg-[#CBD9E6]/50
+                    "
+                  >
+                    <ArrowLeft size={18} />
+                  </button>
+
+                  <div className="min-w-0 flex-1">
+                    <h2 className="text-[16px] font-bold tracking-tight leading-6 text-[#2F416D]">
+                      {subsection?.title ||
+                        sectionTitles[
+                          activeSection
+                        ]}
+                    </h2>
+                  </div>
+                </div>
+
+                {/* REPUTATION */}
+
+                {activeSection === "reputation" && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between rounded-xl bg-[#F5EFEB] p-3.5">
+                      <div>
+                        <p className="text-[12px] leading-5 text-[#587C8D]">
+                          Điểm uy tín hiện tại
+                        </p>
+
+                        <p className="mt-0.5 text-[22px] font-bold leading-7 text-[#2F416D]">
+                          {profile.reputationScore ??
+                            "—"}
+
+                          <span className="text-[12px] font-normal text-[#587C8D]">
+                            {" "}
+                            /100
+                          </span>
+                        </p>
+                      </div>
+
+                      <ShieldCheck
+                        size={24}
+                        className="text-[#587C8D]"
+                      />
+                    </div>
+
+                    <Notice
+                      icon={ClipboardList}
+                      title="Lịch sử điểm uy tín"
+                      description="Điểm hiện tại được lấy từ hồ sơ. Hệ thống chưa cung cấp API lịch sử thay đổi điểm cho trang này."
+                    />
+                  </div>
+                )}
 
 
-                            <TabButton
-                                active={
-                                    activeTab ===
-                                    "stats"
-                                }
-                                onClick={() =>
-                                    setActiveTab(
-                                        "stats"
-                                    )
-                                }
-                            >
-                                Thống kê hoạt động
-                            </TabButton>
+                {/* REFUND */}
 
+                {activeSection === "refund" && (
+                    <RefundSection customerId={customerId} />
+                )}
 
-                            <TabButton
-                                active={
-                                    activeTab ===
-                                    "violations"
-                                }
-                                onClick={() =>
-                                    setActiveTab(
-                                        "violations"
-                                    )
-                                }
-                            >
-                                Vi phạm & Cảnh báo
-                            </TabButton>
+                {/* COMPLAINT */}
 
+                {activeSection === "complaint" && (
+                    <ComplaintSection customerId={customerId} bookings={complaintBookings} />
+                )}
 
-                            <TabButton
-                                active={
-                                    activeTab ===
-                                    "wallet"
-                                }
-                                onClick={() =>
-                                    setActiveTab(
-                                        "wallet"
-                                    )
-                                }
-                            >
-                                Ví OceanPay
-                            </TabButton>
+                {/* SUPPORT CENTER - DANH MỤC TRONG TRANG TÔI */}
 
+                {activeSection === "support" && (
+                  subsection ? (
+                    // Nội dung của từng chủ đề sẽ được xây dựng ở bước sau.
+                    // Hiện tại dùng Notice giống các mục chưa triển khai
+                    // trong phần Cài đặt tài khoản.
+                    <Notice
+                      icon={subsection.icon}
+                      title={subsection.title}
+                      description="Nội dung chi tiết của mục này đang được xây dựng. Bạn có thể quay lại để chọn chủ đề hỗ trợ khác."
+                    />
+                  ) : (
+                    <div>
+                      {supportTopics.map((topic) => (
+                        <DetailRow
+                          key={topic.key}
+                          icon={topic.icon}
+                          title={topic.title}
+                          description={topic.description}
+                          onClick={() => {
+                            setSubsection({
+                              key: topic.key,
+                              title: topic.title,
+                              icon: topic.icon,
+                            });
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )
+                )}
 
-                            <TabButton
-                                active={
-                                    activeTab ===
-                                    "refund"
-                                }
-                                onClick={() =>
-                                    setActiveTab(
-                                        "refund"
-                                    )
-                                }
-                            >
-                                Tài khoản hoàn tiền
-                            </TabButton>
+                {/* SETTINGS */}
 
+                {activeSection === "settings" &&
+                (subsection ? (
+                    subsection.key === "password" ? (
+                        <ChangePasswordSection />
+                    ) : (
+                        <Notice
+                            icon={subsection.icon}
+                            title={subsection.title}
+                            description={subsection.description}
+                        />
+                    )
+                ) : (
+
+                    <div>
+                    <DetailRow
+                        icon={LockKeyhole}
+                        title="Đổi mật khẩu"
+                        description="Thay đổi mật khẩu đăng nhập"
+                        onClick={() => {
+                            setSubsection({
+                                key: "password",
+                                icon: LockKeyhole,
+                                title: "Đổi mật khẩu",
+                            });
+                        }}
+                    />
+
+                    {/* GIAO DIỆN - HÀNG CÀI ĐẶT + BẢNG CHỌN NHỎ */}
+                    <div className="border-b border-[#CBD9E6]/50">
+                      <button
+                        type="button"
+                        onClick={() => setDisplayPickerOpen((open) => !open)}
+                        aria-expanded={displayPickerOpen}
+                        aria-controls="profile-display-options"
+                        className="group flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors duration-200 hover:bg-[#F5EFEB]/60"
+                      >
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#CBD9E6]/50">
+                          <SunMoon size={16} color={TEAL} />
+                        </span>
+
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[13px] font-semibold leading-5 text-[#2F416D]">
+                            Giao diện
+                          </span>
+                          <span className="mt-0.5 block text-[12px] leading-5 text-[#587C8D]">
+                            {displayMode === "dark" ? "Tối" : "Sáng"}
+                          </span>
+                        </span>
+
+                        <ChevronRight
+                          size={16}
+                          className={`shrink-0 text-[#587C8D] transition-transform duration-200 ${
+                            displayPickerOpen ? "rotate-90" : ""
+                          }`}
+                        />
+                      </button>
+
+                      {displayPickerOpen && (
+                        <div id="profile-display-options" className="mb-3 ml-12 mr-1">
+                          <div
+                            role="group"
+                            aria-label="Chọn chế độ hiển thị"
+                            className="grid w-full max-w-[480px] grid-cols-2 gap-2 rounded-xl border border-[#CBD9E6]/60 bg-[#F5EFEB]/70 p-1.5"
+                          >
+                            {[
+                              { value: "light", label: "Sáng" },
+                              { value: "dark", label: "Tối" },
+                            ].map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                onClick={() => selectDisplayMode(option.value)}
+                                aria-pressed={displayMode === option.value}
+                                className={[
+                                  "flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg px-4 py-2",
+                                  "text-[12px] font-semibold transition-colors duration-200",
+                                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#587C8D]/40",
+                                  displayMode === option.value
+                                    ? "bg-white text-[#2F416D] shadow-sm"
+                                    : "text-[#587C8D] hover:bg-white/60",
+                                ].join(" ")}
+                              >
+                                {displayMode === option.value && <Check size={13} />}
+                                {option.label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
+                      )}
+                    </div>
 
+                    <DetailRow
+                        icon={Languages}
+                        title="Ngôn ngữ"
+                        description="Tiếng Việt / English"
+                        onClick={() =>
+                        setSubsection({
+                            icon: Languages,
+                            title: "Ngôn ngữ",
+                            description:
+                            "Cần tích hợp hệ thống đa ngôn ngữ dùng chung toàn website.",
+                        })
+                        }
+                    />
+                    {/* YÊU CẦU XÓA TÀI KHOẢN - XỔ XUỐNG */}
 
-                        {/* =====================================
-                            ACCOUNT
-                        ====================================== */}
+                    <div className="border-b border-[#CBD9E6]/50 last:border-b-0">
+                        <button
+                            type="button"
+                            onClick={() => setDeleteAccountOpen((prev) => !prev)}
+                            aria-expanded={deleteAccountOpen}
+                            aria-controls="delete-account-dropdown"
+                            className="
+                                group flex w-full items-center gap-3
+                                px-1 py-2.5 text-left
+                                transition-colors duration-200
+                                hover:bg-[#F5EFEB]/60
+                            "
+                        >
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#CBD9E6]/50">
+                                <UserRoundX size={16} color={TEAL} />
+                            </span>
 
-                        {activeTab ===
-                            "account" && (
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-[13px] font-semibold leading-5 text-[#2F416D]">
+                                    Yêu cầu xóa tài khoản
+                                </span>
+
+                                <span className="mt-0.5 block text-[12px] leading-5 text-[#587C8D]">
+                                    Kiểm tra điều kiện và xác nhận xóa tài khoản
+                                </span>
+                            </span>
+
+                            <ChevronRight
+                                size={16}
+                                className={`shrink-0 text-[#587C8D] transition-transform duration-200 ${
+                                    deleteAccountOpen ? "rotate-90" : ""
+                                }`}
+                            />
+                        </button>
+
+                        {deleteAccountOpen && (
                             <div
+                                id="delete-account-dropdown"
                                 className="
-                                    bg-white
-                                    border
-                                    border-sky/15
-                                    rounded-xl
-                                    p-5
-                                    shadow-xs
-                                    grid
-                                    grid-cols-1
-                                    md:grid-cols-2
-                                    gap-3
-                                    animate-fadeIn
-                                    text-[11px]
+                                    mb-3 rounded-xl
+                                    border border-[#CBD9E6]/60
+                                    bg-[#F5EFEB]/30 p-3
+                                    animate-[profileEnter_250ms_ease-out]
+                                    sm:ml-12 sm:mr-1
                                 "
                             >
+                                <DeleteAccountSection
+                                    onDeleted={() => {
+                                        localStorage.removeItem("token");
+                                        localStorage.removeItem("userName");
+                                        localStorage.removeItem("fullName");
+                                        localStorage.removeItem("userEmail");
+                                        localStorage.removeItem("userAvatar");
 
-                                {/* STATUS */}
-
-                                <div
-                                    className="
-                                        p-3
-                                        bg-slate-50/70
-                                        rounded-lg
-                                        flex
-                                        justify-between
-                                        items-center
-                                        border
-                                        border-sky/5
-                                    "
-                                >
-                                    <div>
-
-                                        <span className="text-[10px] font-semibold text-teal tracking-wider">
-                                            Trạng thái hệ thống
-                                        </span>
-
-                                        <p className="text-[10px] font-bold mt-0.5 text-navy flex items-center gap-1">
-
-                                            <span
-                                                className={`
-                                                    w-1.5
-                                                    h-1.5
-                                                    rounded-full
-
-                                                    ${
-                                                        userData.status ===
-                                                        "HOẠT ĐỘNG"
-                                                            ? "bg-emerald-500 animate-pulse"
-                                                            : "bg-red-500"
-                                                    }
-                                                `}
-                                            />
-
-                                            {
-                                                userData.status
-                                            }
-
-                                        </p>
-                                    </div>
-                                </div>
-
-
-                                {/* LAST LOGIN */}
-
-                                <div
-                                    className="
-                                        p-3
-                                        bg-slate-50/70
-                                        rounded-lg
-                                        border
-                                        border-sky/5
-                                    "
-                                >
-                                    <span className="text-[10px] font-semibold text-teal tracking-wider">
-                                        Đăng nhập gần nhất
-                                    </span>
-
-                                    <p className="text-xs font-bold mt-0.5 text-navy/80">
-                                        {
-                                            userData.last_login_at
-                                        }
-                                    </p>
-                                </div>
-
-
-                                {/* EMAIL VERIFIED */}
-
-                                <div
-                                    className="
-                                        p-3
-                                        bg-slate-50/70
-                                        rounded-lg
-                                        flex
-                                        justify-between
-                                        items-center
-                                        border
-                                        border-sky/5
-                                    "
-                                >
-                                    <div>
-
-                                        <span className="text-[10px] font-semibold text-teal tracking-wider">
-                                            Xác thực Email
-                                        </span>
-
-                                        <p className="text-xs font-semibold mt-0.5 text-navy/60 truncate max-w-[170px]">
-                                            {
-                                                userData.email
-                                            }
-                                        </p>
-
-                                    </div>
-
-                                    <ShieldCheck
-                                        className={
-                                            userData.email_verified
-                                                ? "text-emerald-500"
-                                                : "text-navy/20"
-                                        }
-                                        size={
-                                            18
-                                        }
-                                    />
-
-                                </div>
-
-
-                                {/* PHONE VERIFIED */}
-
-                                <div
-                                    className="
-                                        p-3
-                                        bg-slate-50/70
-                                        rounded-lg
-                                        flex
-                                        justify-between
-                                        items-center
-                                        border
-                                        border-sky/5
-                                    "
-                                >
-                                    <div>
-
-                                        <span className="text-[10px] font-semibold text-teal tracking-wider">
-                                            Xác thực số điện thoại
-                                        </span>
-
-                                        <p className="text-xs font-semibold mt-0.5 text-navy/60">
-                                            {
-                                                userData.phone
-                                            }
-                                        </p>
-
-                                    </div>
-
-                                    <ShieldCheck
-                                        className={
-                                            userData.phone_verified
-                                                ? "text-emerald-500"
-                                                : "text-navy/20"
-                                        }
-                                        size={
-                                            18
-                                        }
-                                    />
-
-                                </div>
-
+                                        window.location.replace("/login");
+                                    }}
+                                />
                             </div>
                         )}
+                    </div>
 
-
-                        {/* =====================================
-                            STATS
-                        ====================================== */}
-
-                        {activeTab ===
-                            "stats" && (
-                            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 animate-fadeIn text-[11px]">
-
-                                <StatCard
-                                    title="Tổng dịch vụ đã đặt"
-                                    value={`${userData.stats.total_bookings} đơn đặt`}
-                                />
-
-                                <StatCard
-                                    title="Tổng chi tiêu"
-                                    value={
-                                        userData
-                                            .stats
-                                            .total_spending
-                                    }
-                                />
-
-                                <StatCard
-                                    title="Số đánh giá"
-                                    value={`${userData.stats.total_reviews} phản hồi`}
-                                />
-
-                                <StatCard
-                                    title="Dịch vụ yêu thích"
-                                    value={`${userData.stats.total_favorites} mục lưu`}
-                                    valueClassName="text-red-500"
-                                />
-
-                                <StatCard
-                                    title="Điểm uy tín"
-                                    value={`${userData.stats.reputation_score} / 100`}
-                                    valueClassName="text-emerald-600"
-                                />
-
-                                <StatCard
-                                    title="Tỉ lệ hủy"
-                                    value={
-                                        userData
-                                            .stats
-                                            .cancellation_rate
-                                    }
-                                    valueClassName="text-red-600"
-                                />
-
-                            </div>
-                        )}
-
-
-                        {/* =====================================
-                            VIOLATIONS
-                        ====================================== */}
-
-                        {activeTab ===
-                            "violations" && (
-                            <div className="space-y-3 animate-fadeIn text-[11px]">
-
-                                <div className="flex justify-between items-center border-b border-sky/10 pb-1.5">
-
-                                    <h4 className="text-xs mt-1 font-bold text-teal">
-                                        Lịch sử vi phạm
-                                    </h4>
-
-                                </div>
-
-
-                                <div className="space-y-2.5">
-
-                                    {userData
-                                        .violations
-                                        .length ===
-                                    0 ? (
-                                        <div
-                                            className="
-                                                bg-white
-                                                border
-                                                border-sky/15
-                                                rounded-xl
-                                                p-6
-                                                text-center
-                                                text-navy/40
-                                                font-medium
-                                            "
-                                        >
-                                            Chưa ghi nhận vi phạm nào từ hệ thống.
-                                        </div>
-                                    ) : (
-                                        userData.violations.map(
-                                            (
-                                                violation
-                                            ) => (
-                                                <div
-                                                    key={
-                                                        violation.id
-                                                    }
-                                                    className={`
-                                                        p-3.5
-                                                        rounded-xl
-                                                        border
-                                                        flex
-                                                        flex-col
-                                                        justify-between
-                                                        gap-2
-                                                        transition-all
-
-                                                        ${
-                                                            violation.is_active
-                                                                ? "bg-red-50/30 border-red-200"
-                                                                : "bg-white border-sky/10"
-                                                        }
-                                                    `}
-                                                >
-
-                                                    <div className="space-y-1">
-
-                                                        <div className="flex items-center gap-2 flex-wrap">
-
-                                                            <span
-                                                                className={`
-                                                                    text-[9px]
-                                                                    font-bold
-                                                                    uppercase
-                                                                    px-1.5
-                                                                    py-1
-                                                                    rounded
-
-                                                                    ${
-                                                                        violation.severity ===
-                                                                        "Nghiêm trọng"
-                                                                            ? "bg-red-600 text-white"
-                                                                            : violation.severity ===
-                                                                                "Vừa"
-                                                                              ? "bg-amber-500 text-white"
-                                                                              : "bg-teal text-white"
-                                                                    }
-                                                                `}
-                                                            >
-                                                                Mức độ:{" "}
-                                                                {
-                                                                    violation.severity
-                                                                }
-                                                            </span>
-
-
-                                                            <span
-                                                                className={`
-                                                                    text-[9px]
-                                                                    font-bold
-
-                                                                    ${
-                                                                        violation.is_active
-                                                                            ? "text-red-600"
-                                                                            : "text-teal/60"
-                                                                    }
-                                                                `}
-                                                            >
-                                                                {violation.is_active
-                                                                    ? "• Còn hiệu lực"
-                                                                    : "✓ Hết hiệu lực"}
-                                                            </span>
-
-                                                        </div>
-
-
-                                                        <p className="text-navy font-bold leading-normal text-xs">
-                                                            {
-                                                                violation.reason
-                                                            }
-                                                        </p>
-
-
-                                                        <div
-                                                            className="
-                                                                text-[10px]
-                                                                text-teal/80
-                                                                flex
-                                                                gap-x-4
-                                                                gap-y-0.5
-                                                                flex-wrap
-                                                                font-medium
-                                                                border-t
-                                                                border-sky/5
-                                                                pt-1.5
-                                                                mt-1
-                                                            "
-                                                        >
-
-                                                            <span>
-                                                                Hình thức áp dụng:{" "}
-
-                                                                <strong className="text-navy/70">
-                                                                    {
-                                                                        violation.action
-                                                                    }
-                                                                </strong>
-                                                            </span>
-
-
-                                                            <span>
-                                                                Hết hạn:{" "}
-
-                                                                <strong className="text-navy/70">
-                                                                    {
-                                                                        violation.unlock_at
-                                                                    }
-                                                                </strong>
-                                                            </span>
-
-                                                        </div>
-
-                                                    </div>
-                                                </div>
-                                            )
-                                        )
-                                    )}
-
-                                </div>
-                            </div>
-                        )}
-
-
-                        {/* =====================================
-                            OCEANPAY
-                        ====================================== */}
-
-                        {activeTab ===
-                            "wallet" && (
-                            <OceanPayWalletPanel
-                                userData={
-                                    userData
-                                }
-                            />
-                        )}
-
-
-                        {/* =====================================
-                            REFUND
-                        ====================================== */}
-
-                        {activeTab ===
-                            "refund" && (
-                            <div className="bg-white border border-sky/15 rounded-xl p-5 shadow-xs animate-fadeIn">
-
-                                <div className="border-b border-sky/10 pb-3">
-
-                                    <h3 className="text-sm font-black text-navy">
-                                        Tài khoản nhận hoàn tiền
-                                    </h3>
-
-                                    <p className="text-[11px] text-navy/50 mt-1 leading-relaxed">
-                                        Tài khoản này sẽ được Ocean sử dụng
-                                        khi hoàn tiền cho các đơn đã thanh
-                                        toán trực tuyến.
-                                    </p>
-
-                                </div>
-
-
-                                <div className="mt-4 space-y-3 text-[11px]">
-
-                                    {/* BANK */}
-
-                                    <div>
-
-                                        <label className="text-[9px] font-bold text-teal uppercase block mb-1">
-                                            Ngân hàng
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            value={
-                                                refundForm.bankCode
-                                            }
-                                            onChange={(
-                                                event
-                                            ) =>
-                                                setRefundForm({
-                                                    ...refundForm,
-
-                                                    bankCode:
-                                                        event
-                                                            .target
-                                                            .value,
-                                                })
-                                            }
-                                            placeholder="Ví dụ: BIDV"
-                                            className="
-                                                w-full
-                                                bg-slate-50
-                                                border
-                                                border-sky/20
-                                                rounded-lg
-                                                p-2.5
-                                                text-navy
-                                                font-semibold
-                                                focus:outline-none
-                                                focus:border-teal
-                                            "
-                                        />
-
-                                    </div>
-
-
-                                    {/* ACCOUNT NUMBER */}
-
-                                    <div>
-
-                                        <label className="text-[9px] font-bold text-teal uppercase block mb-1">
-                                            Số tài khoản
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            value={
-                                                refundForm.accountNumber
-                                            }
-                                            onChange={(
-                                                event
-                                            ) =>
-                                                setRefundForm({
-                                                    ...refundForm,
-
-                                                    accountNumber:
-                                                        event
-                                                            .target
-                                                            .value,
-                                                })
-                                            }
-                                            placeholder="Nhập số tài khoản"
-                                            className="
-                                                w-full
-                                                bg-slate-50
-                                                border
-                                                border-sky/20
-                                                rounded-lg
-                                                p-2.5
-                                                text-navy
-                                                font-semibold
-                                                focus:outline-none
-                                                focus:border-teal
-                                            "
-                                        />
-
-                                    </div>
-
-
-                                    {/* ACCOUNT NAME */}
-
-                                    <div>
-
-                                        <label className="text-[9px] font-bold text-teal uppercase block mb-1">
-                                            Tên chủ tài khoản
-                                        </label>
-
-                                        <input
-                                            type="text"
-                                            value={
-                                                refundForm.accountName
-                                            }
-                                            onChange={(
-                                                event
-                                            ) =>
-                                                setRefundForm({
-                                                    ...refundForm,
-
-                                                    accountName:
-                                                        event
-                                                            .target
-                                                            .value
-                                                            .toUpperCase(),
-                                                })
-                                            }
-                                            placeholder="NGUYEN VAN A"
-                                            className="
-                                                w-full
-                                                bg-slate-50
-                                                border
-                                                border-sky/20
-                                                rounded-lg
-                                                p-2.5
-                                                text-navy
-                                                font-semibold
-                                                uppercase
-                                                focus:outline-none
-                                                focus:border-teal
-                                            "
-                                        />
-
-                                    </div>
-
-
-                                    <div className="flex justify-end pt-2">
-
-                                        <button
-                                            type="button"
-                                            onClick={
-                                                handleSaveRefundAccount
-                                            }
-                                            className="
-                                                bg-navy
-                                                hover:bg-teal
-                                                text-white
-                                                text-[11px]
-                                                font-bold
-                                                px-5
-                                                py-2.5
-                                                rounded-lg
-                                                transition-colors
-                                            "
-                                        >
-                                            Lưu tài khoản
-                                        </button>
-
-                                    </div>
-
-                                </div>
-                            </div>
-                        )}
 
                     </div>
-                </div>
-            </div>
+                ))}
+              </section>
+            )}
+          </main>
         </div>
-    );
-}
+      </div>
 
+      {/* EDIT PROFILE MODAL */}
 
-/* =========================================================
-   TAB BUTTON
-========================================================= */
-
-function TabButton({
-    active,
-    onClick,
-    children,
-}) {
-    return (
-        <button
-            type="button"
-            onClick={
-                onClick
-            }
-            className={`
-                py-2
-                px-3.5
-                font-bold
-                text-xs
-                transition-all
-                rounded-md
-                whitespace-nowrap
-
-                ${
-                    active
-                        ? "bg-navy text-white shadow-xs"
-                        : "text-teal hover:bg-sky/5"
-                }
-            `}
-        >
-            {children}
-        </button>
-    );
-}
-
-
-/* =========================================================
-   STAT CARD
-========================================================= */
-
-function StatCard({
-    title,
-    value,
-    valueClassName = "text-navy",
-}) {
-    return (
+      {editing && (
         <div
-            className="
-                bg-white
-                border
-                border-sky/10
-                p-3.5
-                rounded-xl
-                shadow-2xs
-            "
+          className="
+            fixed inset-0 z-[100]
+            flex items-center justify-center
+            bg-[#2F416D]/55 p-3
+            backdrop-blur-[2px]
+          "
+          onMouseDown={(event) => {
+            if (
+              event.target ===
+                event.currentTarget &&
+              !saving
+            ) {
+              setEditing(false);
+            }
+          }}
         >
-            <div className="flex justify-between items-start text-teal">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-profile-title"
+            className="
+              max-h-[92vh] w-full max-w-[460px]
+              overflow-y-auto
+              rounded-[16px]
+              border border-[#CBD9E6]/60
+              bg-white
+              p-4 shadow-2xl sm:p-5
+            "
+          >
+            {/* MODAL HEADER */}
 
-                <span className="text-[11px] font-bold">
-                    {title}
-                </span>
+            <div className="mb-3.5 flex items-center justify-between border-b border-[#CBD9E6]/60 pb-3">
+              <h2
+                id="edit-profile-title"
+                className="text-[15px] font-semibold tracking-tight leading-6 text-[#2F416D]"
+              >
+                Chỉnh sửa hồ sơ
+              </h2>
 
+              <button
+                type="button"
+                onClick={() =>
+                  setEditing(false)
+                }
+                disabled={saving}
+                className="
+                  rounded-lg p-1.5
+                  text-[#587C8D]
+                  transition-colors duration-200
+                  hover:bg-[#CBD9E6]/50
+                "
+              >
+                <X size={18} />
+              </button>
             </div>
 
-            <p
-                className={`
-                    text-sm
-                    font-bold
-                    mt-0.5
-                    ${valueClassName}
-                `}
+            {/* MODAL FORM */}
+
+            <form
+              onSubmit={handleSaveProfile}
+              className="space-y-3"
             >
-                {value}
-            </p>
+              {/* FULL NAME */}
+
+              <div>
+                <label className="mb-1 block text-[12px] font-medium leading-5 text-[#2F416D]">
+                  Họ và tên
+                </label>
+
+                <input
+                  className={inputClass}
+                  value={form.fullName}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      fullName:
+                        event.target.value,
+                    }))
+                  }
+                  required
+                />
+              </div>
+
+              {/* EMAIL */}
+
+              <div>
+                <label className="mb-1 block text-[12px] font-medium leading-5 text-[#2F416D]">
+                  Email
+                </label>
+
+                <input
+                  type="email"
+                  className={`${inputClass} cursor-not-allowed opacity-70`}
+                  value={form.email}
+                  disabled
+                />
+
+                <p className="mt-1 text-[11px] leading-5 text-[#587C8D]">
+                  Thay đổi email đăng nhập cần
+                  quy trình xác minh riêng.
+                </p>
+              </div>
+
+              {/* PHONE */}
+
+              <div>
+                <label className="mb-1 block text-[12px] font-medium leading-5 text-[#2F416D]">
+                  Số điện thoại
+                </label>
+
+                <input
+                  type="tel"
+                  className={inputClass}
+                  value={form.phone}
+                  onChange={(event) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      phone:
+                        event.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              {/* GENDER + DATE OF BIRTH */}
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium leading-5 text-[#2F416D]">
+                    Giới tính
+                  </label>
+
+                  <select
+                    className={inputClass}
+                    value={form.gender}
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        gender:
+                          event.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">
+                      Chưa cập nhật
+                    </option>
+
+                    <option value="Nam">
+                      Nam
+                    </option>
+
+                    <option value="Nữ">
+                      Nữ
+                    </option>
+
+                    <option value="Khác">
+                      Khác
+                    </option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[12px] font-medium leading-5 text-[#2F416D]">
+                    Ngày sinh
+                  </label>
+
+                  <input
+                    type="date"
+                    className={inputClass}
+                    value={
+                      form.dateOfBirth || ""
+                    }
+                    onChange={(event) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        dateOfBirth:
+                          event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+              </div>
+
+              {/* FORM ACTIONS */}
+
+              <div className="flex justify-end gap-2 border-t border-[#CBD9E6]/60 pt-3.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditing(false)
+                  }
+                  disabled={saving}
+                  className="
+                    rounded-lg
+                    border border-[#CBD9E6]
+                    bg-white
+                    px-4 py-2
+                    text-[12px] font-semibold leading-5
+                    text-[#587C8D]
+                    transition-colors duration-200
+                    hover:bg-[#F5EFEB]
+                  "
+                >
+                  Hủy
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="
+                    flex items-center gap-2
+                    rounded-lg bg-[#587C8D]
+                    px-4 py-2
+                    text-[12px] font-semibold leading-5
+                    text-white
+                    transition-all duration-200
+                    hover:bg-[#2F416D]
+                    disabled:cursor-not-allowed
+                    disabled:opacity-60
+                  "
+                >
+                  {saving ? (
+                    <LoaderCircle
+                      size={15}
+                      className="animate-spin"
+                    />
+                  ) : (
+                    <Check size={15} />
+                  )}
+
+                  {saving
+                    ? "Đang lưu..."
+                    : "Lưu thay đổi"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
-    );
+      )}
+
+      {/* ANIMATIONS */}
+
+      <style>{`
+        @keyframes profileEnter {
+          from {
+            opacity: 0;
+            transform: translateY(7px);
+          }
+
+          to {
+            opacity: 1;
+            transform: translateY(0);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          * {
+            animation-duration: 0.01ms !important;
+          }
+        }
+      `}</style>
+    </div>
+  );
 }

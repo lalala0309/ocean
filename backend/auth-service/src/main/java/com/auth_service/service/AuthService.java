@@ -92,9 +92,17 @@ public class AuthService {
 
         AuthUser user = authUserRepository
                 .findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
+                .orElseThrow(() -> new RuntimeException( "Email hoặc mật khẩu không chính xác."));
 
         String status = user.getStatus();
+
+
+        if ("DELETED".equalsIgnoreCase(status)
+                || "DELETION_PENDING".equalsIgnoreCase(status)
+                || user.getDeletedAt() != null) {
+
+            throw new RuntimeException("Email hoặc mật khẩu không chính xác.");
+        }
 
         if ("BANNED".equalsIgnoreCase(status)) {
             throw new RuntimeException("Tài khoản của bạn đã bị khóa vĩnh viễn.");
@@ -132,7 +140,7 @@ public class AuthService {
                 user.getPasswordHash());
 
         if (!isMatch) {
-            throw new RuntimeException("Mật khẩu không đúng");
+            throw new RuntimeException("Email hoặc mật khẩu không chính xác.");
         }
 
         log.info(
@@ -309,21 +317,74 @@ public class AuthService {
                 "Tạo tài khoản nhân viên thành công");
     }
 
-    public void updateAccountStatus(Long authId, UpdateAccountStatusRequestDTO request) {
+
+    public void updateAccountStatus(
+            Long authId,
+            UpdateAccountStatusRequestDTO request
+    ) {
 
         AuthUser user = authUserRepository.findById(authId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy tài khoản"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy tài khoản"
+                ));
 
-        user.setStatus(request.getStatus());
+        /*
+        * =====================================================
+        * ACCOUNT DELETION PROTECTION
+        * =====================================================
+        * Không cho phép thay đổi trạng thái của tài khoản
+        * đang xóa hoặc đã xóa.
+        */
+        if ("DELETED".equalsIgnoreCase(user.getStatus())
+                || "DELETION_PENDING".equalsIgnoreCase(user.getStatus())
+                || user.getDeletedAt() != null) {
+
+            throw new IllegalStateException(
+                    "Không thể thay đổi trạng thái của tài khoản "
+                    + "đang xóa hoặc đã bị xóa."
+            );
+        }
+
+        /*
+        * Không cho phép sử dụng chức năng quản trị trạng thái
+        * để chuyển tài khoản sang DELETED hoặc
+        * DELETION_PENDING, bỏ qua quy trình kiểm tra.
+        */
+        String requestedStatus = request.getStatus();
+
+        if (requestedStatus == null
+                || requestedStatus.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Trạng thái tài khoản không hợp lệ."
+            );
+        }
+
+        if ("DELETED".equalsIgnoreCase(requestedStatus)
+                || "DELETION_PENDING".equalsIgnoreCase(requestedStatus)) {
+
+            throw new IllegalArgumentException(
+                    "Không được xóa tài khoản bằng API "
+                    + "cập nhật trạng thái thông thường."
+            );
+        }
+
+        user.setStatus(requestedStatus);
         user.setBanReason(request.getReason());
 
-        if ("SUSPENDED".equalsIgnoreCase(request.getStatus())) {
+        if ("SUSPENDED".equalsIgnoreCase(requestedStatus)) {
 
-            if (request.getSuspendDays() == null || request.getSuspendDays() <= 0) {
-                throw new RuntimeException("Số ngày khóa phải lớn hơn 0.");
+            if (request.getSuspendDays() == null
+                    || request.getSuspendDays() <= 0) {
+
+                throw new RuntimeException(
+                        "Số ngày khóa phải lớn hơn 0."
+                );
             }
 
-            user.setSuspendedUntil(LocalDateTime.now().plusDays(request.getSuspendDays()));
+            user.setSuspendedUntil(
+                    LocalDateTime.now()
+                            .plusDays(request.getSuspendDays())
+            );
 
         } else {
             user.setSuspendedUntil(null);
@@ -333,5 +394,6 @@ public class AuthService {
 
         authUserRepository.save(user);
     }
+
 
 }

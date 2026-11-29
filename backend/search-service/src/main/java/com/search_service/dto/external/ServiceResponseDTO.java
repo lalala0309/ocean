@@ -39,6 +39,7 @@ public class ServiceResponseDTO {
     private BigDecimal discountValue;
 
     private BigDecimal originalMinPrice;
+    private LocalDateTime discountEndAt;
 
     private BigDecimal discountedMinPrice;
 

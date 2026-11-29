@@ -33,3 +33,7 @@ eureka:
   instance:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
+
+area:
+  boundaries:
+    directory: ${AREA_BOUNDARIES_DIR:geographic-data/geojson}

@@ -62,7 +62,9 @@ public class SecurityConfig {
                          */
                         .requestMatchers(
                                 "/ws-call",
-                                "/ws-call/**"
+                                "/ws-call/**",
+                                "/ws-call-native",
+                                "/ws-call-native/**"
                         ).permitAll()
 
                         .requestMatchers(

@@ -43,6 +43,7 @@ export default function ServiceSearchBox({
     const rootRef = useRef(null);
     const inputRef = useRef(null);
     const requestIdRef = useRef(0);
+    const suggestionAbortRef = useRef(null);
 
     useEffect(() => {
         setKeyword(initialValue);
@@ -71,35 +72,76 @@ export default function ServiceSearchBox({
         };
     }, []);
 
+    // =========================================================
+    // LOAD SEARCH SUGGESTIONS
+    // =========================================================
+
     useEffect(() => {
         const text = keyword.trim();
-        const requestId = ++requestIdRef.current;
 
-        if (text.length < 2) {
-            setSuggestions([]);
-            setLoading(false);
-            setActiveIndex(-1);
+        const requestId =
+            ++requestIdRef.current;
+
+        // Hủy request gợi ý trước đó.
+
+        suggestionAbortRef.current?.abort();
+
+        suggestionAbortRef.current = null;
+
+        setSuggestions([]);
+
+        setActiveIndex(-1);
+
+        setLoading(false);
+
+        // Không gọi API khi dropdown đang đóng
+        // hoặc từ khóa chưa đủ hai ký tự.
+
+        if (!open || text.length < 2) {
             return;
         }
 
+        const controller =
+            new AbortController();
+
+        suggestionAbortRef.current =
+            controller;
+
         const timer = setTimeout(async () => {
+            if (controller.signal.aborted) {
+                return;
+            }
+
             setLoading(true);
 
             try {
                 const data =
-                    await getServiceSearchSuggestions(text);
+                    await getServiceSearchSuggestions(
+                        text,
+                        {
+                            signal: controller.signal,
+                        }
+                    );
 
                 if (
+                    controller.signal.aborted ||
                     requestId !== requestIdRef.current
                 ) {
                     return;
                 }
 
-                setSuggestions(data.slice(0, 8));
+                setSuggestions(
+                    Array.isArray(data)
+                        ? data.slice(0, 8)
+                        : []
+                );
+
                 setActiveIndex(-1);
             } catch (error) {
                 if (
-                    requestId !== requestIdRef.current
+                    controller.signal.aborted ||
+                    requestId !== requestIdRef.current ||
+                    error?.code === "ERR_CANCELED"
                 ) {
                     return;
                 }
@@ -112,6 +154,7 @@ export default function ServiceSearchBox({
                 setSuggestions([]);
             } finally {
                 if (
+                    !controller.signal.aborted &&
                     requestId === requestIdRef.current
                 ) {
                     setLoading(false);
@@ -121,12 +164,23 @@ export default function ServiceSearchBox({
 
         return () => {
             clearTimeout(timer);
+
+            controller.abort();
+
+            if (
+                suggestionAbortRef.current ===
+                controller
+            ) {
+                suggestionAbortRef.current = null;
+            }
+
             requestIdRef.current += 1;
         };
-    }, [keyword]);
+    }, [keyword, open]);
 
     const submitSearch = (value) => {
-        const text = String(value ?? "").trim();
+        const text =
+            String(value ?? "").trim();
 
         if (!text) {
             return;
@@ -134,11 +188,21 @@ export default function ServiceSearchBox({
 
         requestIdRef.current += 1;
 
+        suggestionAbortRef.current?.abort();
+
+        suggestionAbortRef.current = null;
+
         setKeyword(text);
+
         setOpen(false);
+
         setSuggestions([]);
+
         setActiveIndex(-1);
+
         setLoading(false);
+
+        // Vẫn thực hiện tìm kiếm chính thức.
 
         onSearch?.(text);
     };
@@ -146,10 +210,18 @@ export default function ServiceSearchBox({
     const clearSearch = () => {
         requestIdRef.current += 1;
 
+        suggestionAbortRef.current?.abort();
+
+        suggestionAbortRef.current = null;
+
         setKeyword("");
+
         setSuggestions([]);
+
         setActiveIndex(-1);
+
         setLoading(false);
+
         setOpen(false);
 
         inputRef.current?.focus();

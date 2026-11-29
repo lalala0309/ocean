@@ -428,10 +428,7 @@ public class BookingNotificationOutboxService {
     // BASE PAYLOAD
     // =========================================================
 
-    private Map<String, Object>
-    buildBasePayload(
-            Booking booking
-    ) {
+    private Map<String, Object> buildBasePayload(Booking booking) {
 
         Map<String, Object> data =
                 new HashMap<>();
@@ -493,19 +490,21 @@ public class BookingNotificationOutboxService {
             );
         }
 
-
-        if (
-                booking.getScheduledTime()
-                != null
-        ) {
-
-            data.put(
-                    "scheduledTime",
-                    booking.getScheduledTime()
-                            .toString()
-            );
+        if (booking.getCancellationReason() != null) {
+                data.put(
+                        "cancellationReason",
+                        String.valueOf(booking.getCancellationReason())
+                );
         }
 
+        if (booking.getCancellationReason() != null
+                && !booking.getCancellationReason().isBlank()) {
+
+        data.put(
+                "cancellationReason",
+                booking.getCancellationReason()
+        );
+        }
 
         return data;
     }

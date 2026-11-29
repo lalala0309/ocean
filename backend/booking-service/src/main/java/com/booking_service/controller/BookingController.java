@@ -1,9 +1,9 @@
 package com.booking_service.controller;
-
+import java.util.UUID;
 import java.util.List;
 import java.time.LocalDateTime;
 import org.springframework.format.annotation.DateTimeFormat;
-
+import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,8 +17,11 @@ import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.server.ResponseStatusException;
-
+import com.booking_service.service.BookingServiceAreaValidator;
+import com.booking_service.dto.ServiceAreaEligibilityResponseDTO;
+import com.booking_service.client.CustomerDeletionOperationClient;
 import com.booking_service.dto.AssignStaffRequestDTO;
 import com.booking_service.dto.BookingDetailResponse;
 import com.booking_service.dto.BookingRecommendationDTO;
@@ -35,6 +38,8 @@ import com.booking_service.security.jwt.CurrentUserService;
 import com.booking_service.service.BookingArrivalService;
 import com.booking_service.service.BookingService;
 import com.booking_service.service.EmployeeStatisticsService;
+import com.booking_service.dto.CustomerBookingStatisticsDTO;
+import org.springframework.beans.factory.annotation.Value;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -48,8 +53,15 @@ public class BookingController {
     private final BookingArrivalService bookingArrivalService;
     private final CurrentUserService currentUserService;
     private final EmployeeStatisticsService employeeStatisticsService;
-   
-   // =========================================================
+    private final BookingServiceAreaValidator bookingServiceAreaValidator;
+    
+        private final CustomerDeletionOperationClient
+                customerDeletionOperationClient;
+
+        @Value("${ocean.deletion.internal-token}")
+        private String accountDeletionInternalToken;
+
+    // =========================================================
    // KIỂM TRA KHẢ DỤNG ĐẶT NGAY
    // =========================================================
 
@@ -75,10 +87,28 @@ public class BookingController {
         );
     }
 
+
+        @GetMapping("/providers/{providerId}/scheduled-availability")
+        public Map<String, Object> getIndividualScheduledAvailability(
+                @PathVariable Long providerId,
+
+                @RequestParam
+                @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                LocalDateTime scheduledTime,
+
+                @RequestParam Integer durationMinutes
+        ) {
+        return bookingService.getIndividualScheduledAvailability(
+                providerId,
+                scheduledTime,
+                durationMinutes
+        );
+        }
+
+
     /**
      * Khách hàng tạo booking.
      */
-
         @PostMapping
         public BookingResponseDTO createBooking(
                 @RequestBody CreateBookingRequestDTO request
@@ -89,22 +119,57 @@ public class BookingController {
         if (request == null
                 || request.getCustomerId() == null
                 || !currentUserId.equals(request.getCustomerId())) {
-
                 throw new ResponseStatusException(
                         HttpStatus.FORBIDDEN,
                         "Bạn không được tạo đơn cho tài khoản khác."
                 );
         }
 
-        Booking booking = bookingService.createBooking(
-                request
+        String operationId = UUID.randomUUID().toString();
+
+        /*
+        * Đăng ký thao tác tại Auth trước khi tạo Booking.
+        *
+        * Auth từ chối nếu:
+        * - CUSTOMER không ACTIVE;
+        * - CUSTOMER đang xóa;
+        * - CUSTOMER đã DELETED.
+        */
+        customerDeletionOperationClient.begin(
+                operationId,
+                currentUserId,
+                accountDeletionInternalToken
         );
 
-        return toResponse(
-                booking,
-                "Đặt dịch vụ thành công"
-        );
+        try {
+                /*
+                * Giữ nguyên BookingService.createBooking().
+                *
+                * Lệnh này hoàn thành transaction trước
+                * khi trả kết quả về Controller.
+                */
+                Booking booking = bookingService.createBooking(request);
+
+                return toResponse(
+                        booking,
+                        "Đặt dịch vụ thành công"
+                );
+
+        } finally {
+                /*
+                * Chỉ kết thúc phiếu sau khi phương thức
+                * transactional createBooking đã kết thúc.
+                *
+                * Nếu Auth mất kết nối, phiếu được giữ lại
+                * để ngăn xóa nhầm tài khoản.
+                */
+                customerDeletionOperationClient.finish(
+                        operationId,
+                        accountDeletionInternalToken
+                );
         }
+        }
+
 
 
     /**
@@ -598,6 +663,50 @@ public class BookingController {
                 "Đã xác nhận gặp người thực hiện");
     }
 
+
+
+        @GetMapping("/{bookingId}/provider-late-cancel-eligibility")
+        public ResponseEntity<Map<String, Boolean>>
+        checkProviderLateCancel(
+                @PathVariable Long bookingId
+        ) {
+        Long currentUserId =
+                currentUserService.getCurrentUserId();
+
+        boolean eligible =
+                bookingService.canCustomerCancelProviderLate(
+                        bookingId,
+                        currentUserId
+                );
+
+        return ResponseEntity.ok(
+                Map.of("eligible", eligible)
+        );
+        }
+
+        @PostMapping("/{bookingId}/cancel-provider-late")
+        public ResponseEntity<BookingResponseDTO>
+        cancelProviderLate(
+                @PathVariable Long bookingId
+        ) {
+        Long currentUserId =
+                currentUserService.getCurrentUserId();
+
+        Booking booking =
+                bookingService.cancelBecauseProviderLate(
+                        bookingId,
+                        currentUserId
+                );
+
+        return ResponseEntity.ok(
+                toResponse(
+                        booking,
+                        "Đã hủy miễn phạt do provider đến trễ"
+                )
+        );
+        }
+
+
     /**
      * Người thực hiện báo chưa gặp được khách.
      */
@@ -659,5 +768,43 @@ public class BookingController {
                         + "người thực hiện đã báo đến nơi."
         );
         }
+
+
+        /**
+         * Kiem tra Provider co phuc vu tai toa do
+         * ma khach hang lua chon hay khong.
+         *
+         * GET /api/bookings/providers/{providerId}/service-area-eligibility
+         */
+        @GetMapping("/providers/{providerId}/service-area-eligibility")
+        public ServiceAreaEligibilityResponseDTO checkServiceAreaEligibility(
+
+                @PathVariable Long providerId,
+
+                @RequestParam Double latitude,
+
+                @RequestParam Double longitude
+        ) {
+
+        return bookingServiceAreaValidator.check(
+                providerId,
+                latitude,
+                longitude
+        );
+        }
+
+        // =====================================================
+        // CUSTOMER ACTIVITY STATISTICS
+        // =====================================================
+
+        @GetMapping("/customer/me/statistics")
+        public ResponseEntity<CustomerBookingStatisticsDTO>
+        getCustomerActivityStatistics() {
+
+        return ResponseEntity.ok(
+                bookingService.getCustomerActivityStatistics()
+        );
+        }
+
 
 }

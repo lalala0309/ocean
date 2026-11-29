@@ -78,7 +78,6 @@ public class SecurityConfig {
                         .requestMatchers("/uploads/**").permitAll()
                         .requestMatchers("/health", "/actuator/health").permitAll()
 
-                        
                         // API thống kê doanh thu Provider bắt buộc đăng nhập
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -88,7 +87,10 @@ public class SecurityConfig {
 
                         // Tạm thời mở toàn bộ provider để debug
                         .requestMatchers("/api/providers/**").permitAll()
-
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/providers/profile/search-read/suggestion-sources"
+                        ).permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(
                         jwtAuthenticationFilter(),

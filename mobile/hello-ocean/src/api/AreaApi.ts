@@ -1,24 +1,30 @@
 import apiClient from "./apiClient";
 
+// =====================================================
+// LẤY DANH SÁCH TỈNH / THÀNH PHỐ
+// =====================================================
+
 export const getAllProvinces = async () => {
     const response = await apiClient.get(
-        "/api/areas/provinces",
+        "/api/areas/provinces"
     );
 
-    return Array.isArray(response.data)
-        ? response.data
-        : [];
+    return response.data;
 };
 
+// =====================================================
+// LẤY DANH SÁCH XÃ / PHƯỜNG THEO TỈNH
+// =====================================================
+
 export const getCommunesByProvince = async (
-    provinceCode: string,
+    provinceCode: string
 ) => {
     if (!provinceCode) {
         return [];
     }
 
     const response = await apiClient.get(
-        `/api/areas/provinces/${provinceCode}/communes`,
+        `/api/areas/provinces/${provinceCode}/communes`
     );
 
     return Array.isArray(response.data)
@@ -26,16 +32,36 @@ export const getCommunesByProvince = async (
         : [];
 };
 
+// =====================================================
+// LẤY THÔNG TIN ĐỊA CHỈ THEO MÃ XÃ / PHƯỜNG
+// =====================================================
+
+/**
+ * Response:
+ * {
+ *     province: {
+ *         id,
+ *         code,
+ *         name
+ *     },
+ *     commune: {
+ *         id,
+ *         code,
+ *         name
+ *     }
+ * }
+ */
+
 export const getAddressByCommuneCode = async (
-    communeCode: string,
+    communeCode: string
 ) => {
     if (!communeCode) {
         return null;
     }
 
     const response = await apiClient.get(
-        `/api/areas/address/${communeCode}`,
+        `/api/areas/address/${communeCode}`
     );
 
-    return response.data ?? null;
+    return response.data || null;
 };

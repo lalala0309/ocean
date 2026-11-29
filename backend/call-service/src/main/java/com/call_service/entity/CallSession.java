@@ -62,6 +62,25 @@ public class CallSession {
     )
     private Long receiverId;
 
+    /*
+        * Phiên WebSocket của thiết bị thực hiện cuộc gọi.
+        */
+        @Column(
+                name = "caller_socket_session_id",
+                length = 128
+        )
+        private String callerSocketSessionId;
+
+        /*
+        * Phiên WebSocket của thiết bị nhận cuộc gọi.
+        * Chỉ được cập nhật khi accept thành công.
+        */
+        @Column(
+                name = "receiver_socket_session_id",
+                length = 128
+        )
+        private String receiverSocketSessionId;
+
     @Enumerated(EnumType.STRING)
     @Column(
             name = "call_type",

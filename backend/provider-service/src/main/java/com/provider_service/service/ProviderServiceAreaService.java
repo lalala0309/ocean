@@ -52,6 +52,42 @@ public class ProviderServiceAreaService {
                 .toList();
     }
 
+
+        /**
+         * Danh sách khu vực phục vụ công khai theo profileId.
+         * Chỉ trả các khu vực đang hoạt động.
+         */
+        @Transactional(readOnly = true)
+        public List<ProviderServiceAreaResponseDTO> getPublicAreas(
+                Long providerId) {
+
+        if (providerId == null || providerId <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Mã nhà cung cấp không hợp lệ.");
+        }
+
+        ProviderProfile provider = profileRepository
+                .findById(providerId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy nhà cung cấp."));
+
+        if (!"ACTIVE".equalsIgnoreCase(provider.getStatus())) {
+                return List.of();
+        }
+
+        return areaRepository
+                .findByProvider_ProfileIdOrderByProvinceCodeAscCommuneCodeAsc(
+                        providerId)
+                .stream()
+                .filter(area ->
+                        Boolean.TRUE.equals(area.getIsActive()))
+                .map(this::toResponse)
+                .toList();
+        }
+
+
     @Transactional
     public List<ProviderServiceAreaResponseDTO> updateMyAreas(
             Long userId,

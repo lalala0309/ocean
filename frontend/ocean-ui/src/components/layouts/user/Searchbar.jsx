@@ -4,9 +4,12 @@ import { ChevronDown, MapPin, Search } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import {
-    getAllProvinces,
-    getCommunesByProvince,
-} from "../../api/AreaApi";
+    getCachedProvinces as getAllProvinces,
+
+    getCachedCommunesByProvince
+        as getCommunesByProvince,
+
+} from "../../api/areaSearchCache";
 
 export default function SearchBar({ resultsPath = "/user/search-result",}) {
     const navigate = useNavigate();

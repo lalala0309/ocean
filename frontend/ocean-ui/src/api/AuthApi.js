@@ -31,3 +31,38 @@ export const register = async (payload) => {
     const response = await apiClient.post(`${AUTH_BASE}/register`, payload);
     return response.data;
 };
+
+export const getAccountDeletionEligibility = async () => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.get(
+        `${AUTH_BASE}/me/deletion-eligibility`,
+        {
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        }
+    );
+
+    return response.data;
+};
+
+export const deleteCustomerAccount = async (password) => {
+    const token = localStorage.getItem("token");
+
+    const response = await apiClient.post(
+        `${AUTH_BASE}/me/deletion`,
+        {
+            password,
+            confirmation: "XOA",
+        },
+        {
+            headers: {
+                Authorization: `Bearer ${token}`,
+            },
+        }
+    );
+
+    return response.data;
+};
+

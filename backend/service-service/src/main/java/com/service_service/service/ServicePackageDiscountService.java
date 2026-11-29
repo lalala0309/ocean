@@ -196,20 +196,32 @@ public class ServicePackageDiscountService {
 
         ServicePackageDiscount appliedDiscount = cheapestDiscountedPackage.discount();
 
+
         return ServiceDiscountSummaryDTO.builder()
                 .serviceId(serviceId)
                 .hasDiscount(true)
+
                 .discountScope(
                         appliedDiscount.getScope())
+
                 .discountType(
                         appliedDiscount.getDiscountType())
+
                 .discountValue(
                         appliedDiscount.getValue())
+
                 .originalMinPrice(
                         cheapestDiscountedPackage.originalPrice())
+
                 .discountedMinPrice(
                         cheapestDiscountedPackage.finalPrice())
+
+                // Thời gian của đúng ưu đãi được chọn
+                .discountEndAt(
+                        appliedDiscount.getEndAt())
+
                 .build();
+
     }
 
     private PackagePriceResult calculatePackagePriceResult(

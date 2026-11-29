@@ -6,15 +6,22 @@ import com.complaint_service.dto.CreateComplaintRequest;
 import com.complaint_service.dto.CreateComplaintResponseRequest;
 import com.complaint_service.dto.ComplaintResponseResponse;
 import com.complaint_service.dto.ComplaintReplyEvidenceResponse;
+import com.common_security.jwt.JwtUser;
+import com.complaint_service.client.CustomerDeletionOperationClient;
 import com.complaint_service.dto.ComplaintBookingCheckResponse;
 
 import com.complaint_service.service.ComplaintService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
+import org.springframework.http.HttpStatus;
+import java.util.UUID;
 import java.util.List;
 
 @RestController
@@ -24,16 +31,57 @@ public class ComplaintController {
 
     private final ComplaintService complaintService;
 
+    private final CustomerDeletionOperationClient
+            customerDeletionOperationClient;
+
+    @Value("${ocean.deletion.internal-token}")
+    private String accountDeletionInternalToken;
+
+
     // =========================
     // Sprint 1 - Customer tạo khiếu nại
     // =========================
 
+
     @PostMapping
     public ComplaintResponse createComplaint(
-            @Valid @RequestBody CreateComplaintRequest request) {
+            @Valid @RequestBody CreateComplaintRequest request,
+            Authentication authentication
+    ) {
+        if (authentication == null
+                || !(authentication.getPrincipal() instanceof JwtUser user)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Bạn cần đăng nhập để tạo khiếu nại."
+            );
+        }
 
-        return complaintService.createComplaint(request);
+        if (!"CUSTOMER".equalsIgnoreCase(user.role())) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Chỉ CUSTOMER được tạo khiếu nại."
+            );
+        }
+
+        Long customerId = user.authId();
+        String operationId = UUID.randomUUID().toString();
+
+        customerDeletionOperationClient.begin(
+                operationId,
+                customerId,
+                accountDeletionInternalToken
+        );
+
+        try {
+            return complaintService.createComplaint(request);
+        } finally {
+            customerDeletionOperationClient.finish(
+                    operationId,
+                    accountDeletionInternalToken
+            );
+        }
     }
+
 
     @PostMapping(value = "/{complaintId}/evidences", consumes = "multipart/form-data")
     public List<ComplaintEvidenceResponse> uploadEvidences(

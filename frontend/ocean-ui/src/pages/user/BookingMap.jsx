@@ -21,15 +21,20 @@ import {
     getMapSearchCategories,
     searchMapCategories,
     searchProvidersForMap,
-    getRecentMapServiceHistory,
     saveMapServiceHistory,
     deleteMapServiceHistory,
     clearMapServiceHistory,
-    getRecentMapAddressHistory,
     saveMapAddressHistory,
     deleteMapAddressHistory,
     clearMapAddressHistory,
 } from "../../api/searchApi";
+
+import {
+    getCachedMapServiceHistory,
+    getCachedMapAddressHistory,
+    invalidateMapServiceHistoryCache,
+    invalidateMapAddressHistoryCache,
+} from "../../api/searchHistoryCache";
 
 import {
     autocompleteAddress,
@@ -770,11 +775,17 @@ const normalizeServicePackage = (
                 0
         );
 
-    const distanceKm =
-        Number(
-            provider.distanceKm ??
-                0
-        );
+
+    const rawRouteDistance = provider.routeDistanceKm;
+
+    const routeDistanceKm =
+        rawRouteDistance != null &&
+        rawRouteDistance !== "" &&
+        Number.isFinite(Number(rawRouteDistance)) &&
+        Number(rawRouteDistance) >= 0
+            ? Number(rawRouteDistance)
+            : null;
+
 
     const categoryName =
         categoryMap[
@@ -831,10 +842,12 @@ const normalizeServicePackage = (
                 true,
         },
 
+
         location:
-            `Cách vị trí tìm kiếm ${distanceKm.toFixed(
-                2
-            )} km`,
+            routeDistanceKm !== null
+                ? `Cách vị trí tìm kiếm ${routeDistanceKm.toFixed(2)} km đường đi`
+                : "Chưa xác định khoảng cách đường đi",
+
 
         rating:
             Number(
@@ -862,10 +875,14 @@ const normalizeServicePackage = (
         basePrice:
             priceValue,
 
-        distance:
-            distanceKm,
 
-        distanceKm,
+        // Khoảng cách đường đi dùng trên card dịch vụ.
+        distance: routeDistanceKm,
+        routeDistanceKm,
+
+        // Giữ khoảng cách đường thẳng để tương thích.
+        distanceKm: provider.distanceKm ?? null,
+
 
         badge:
             categoryName,
@@ -1012,6 +1029,19 @@ export default function ServiceBookingMap() {
 
         // Tránh kết quả gợi ý cũ ghi đè gợi ý mới
     const categoryRequestIdRef = useRef(0);
+    const categoryAbortRef = useRef(null);
+
+    // =========================================================
+    // MAP SEARCH REQUEST MANAGEMENT
+    // =========================================================
+
+    const mapSearchAbortRef = useRef(null);
+
+    const mapSearchRequestIdRef = useRef(0);
+
+    const mapSearchRunningRef = useRef(false);
+
+    const gpsRequestRef = useRef(null);
 
     // Không tải gợi ý lại khi khách vừa chọn danh mục
     const skipNextCategorySuggestionRef = useRef(false);
@@ -1054,69 +1084,165 @@ export default function ServiceBookingMap() {
 
     const getHistoryToken = () => localStorage.getItem("token") || null;
 
-    const loadServiceHistory = async () => {
+    // =====================================================
+    // LOAD MAP SERVICE HISTORY
+    // =====================================================
+
+    const loadServiceHistory = async ({
+        force = false,
+    } = {}) => {
+        syncHistoryAccount();
+
         const token = getHistoryToken();
-        const requestId = ++serviceHistoryRequestRef.current;
+
+        const requestId =
+            ++serviceHistoryRequestRef.current;
+
         if (!token) {
             setRecentServiceHistory([]);
+
             setLoadingServiceHistory(false);
+
             return;
         }
+
+        if (force) {
+            invalidateMapServiceHistoryCache();
+        }
+
+        const isCurrentRequest = () => {
+            return (
+                requestId ===
+                    serviceHistoryRequestRef.current &&
+
+                token === getHistoryToken()
+            );
+        };
+
         setLoadingServiceHistory(true);
+
         try {
-            const records = await getRecentMapServiceHistory();
-            if (requestId === serviceHistoryRequestRef.current &&
-                token === getHistoryToken()) {
-                setRecentServiceHistory(Array.isArray(records) ? records : []);
+            const records =
+                await getCachedMapServiceHistory();
+
+            if (!isCurrentRequest()) {
+                return;
             }
+
+            setRecentServiceHistory(
+                Array.isArray(records)
+                    ? records
+                    : []
+            );
         } catch (error) {
-            if (requestId === serviceHistoryRequestRef.current) {
-                setRecentServiceHistory([]);
+            if (!isCurrentRequest()) {
+                return;
             }
-            console.warn("Không tải được lịch sử dịch vụ:", error);
+
+            setRecentServiceHistory([]);
+
+            console.warn(
+                "Không tải được lịch sử dịch vụ:",
+                error
+            );
         } finally {
-            if (requestId === serviceHistoryRequestRef.current) {
+            if (isCurrentRequest()) {
                 setLoadingServiceHistory(false);
             }
         }
     };
 
-    const loadAddressHistory = async () => {
+    // =====================================================
+    // LOAD MAP ADDRESS HISTORY
+    // =====================================================
+
+    const loadAddressHistory = async ({
+        force = false,
+    } = {}) => {
+        syncHistoryAccount();
+
         const token = getHistoryToken();
-        const requestId = ++addressHistoryRequestRef.current;
+
+        const requestId =
+            ++addressHistoryRequestRef.current;
+
         if (!token) {
             setRecentAddressHistory([]);
+
             setLoadingAddressHistory(false);
+
             return;
         }
+
+        if (force) {
+            invalidateMapAddressHistoryCache();
+        }
+
+        const isCurrentRequest = () => {
+            return (
+                requestId ===
+                    addressHistoryRequestRef.current &&
+
+                token === getHistoryToken()
+            );
+        };
+
         setLoadingAddressHistory(true);
+
         try {
-            const records = await getRecentMapAddressHistory();
-            if (requestId === addressHistoryRequestRef.current &&
-                token === getHistoryToken()) {
-                setRecentAddressHistory(Array.isArray(records) ? records : []);
+            const records =
+                await getCachedMapAddressHistory();
+
+            if (!isCurrentRequest()) {
+                return;
             }
+
+            setRecentAddressHistory(
+                Array.isArray(records)
+                    ? records
+                    : []
+            );
         } catch (error) {
-            if (requestId === addressHistoryRequestRef.current) {
-                setRecentAddressHistory([]);
+            if (!isCurrentRequest()) {
+                return;
             }
-            console.warn("Không tải được lịch sử địa chỉ:", error);
+
+            setRecentAddressHistory([]);
+
+            console.warn(
+                "Không tải được lịch sử địa chỉ:",
+                error
+            );
         } finally {
-            if (requestId === addressHistoryRequestRef.current) {
+            if (isCurrentRequest()) {
                 setLoadingAddressHistory(false);
             }
         }
     };
 
-    // Mỗi lần mở dropdown, không dùng dữ liệu cache của tài khoản khác.
+    // =====================================================
+    // SYNC HISTORY ACCOUNT
+    // =====================================================
+
     const syncHistoryAccount = () => {
         const token = getHistoryToken();
-        if (historyTokenRef.current !== token) {
+
+        if (
+            historyTokenRef.current !== token
+        ) {
             historyTokenRef.current = token;
+
             serviceHistoryRequestRef.current += 1;
+
             addressHistoryRequestRef.current += 1;
+
             setRecentServiceHistory([]);
+
             setRecentAddressHistory([]);
+
+            setLoadingServiceHistory(false);
+
+            setLoadingAddressHistory(false);
         }
     };
 
@@ -1420,24 +1546,38 @@ export default function ServiceBookingMap() {
             return "";
         };
 
-    const resetSearchResultsForLocationChange =
-        () => {
-            setFilteredProviders(
-                []
-            );
 
-            setFilteredServices(
-                []
-            );
+    // =========================================================
+    // CANCEL CURRENT MAP SEARCH
+    // =========================================================
 
-            setSelectedItem(
-                null
-            );
+    const cancelCurrentMapSearch = () => {
+        mapSearchRequestIdRef.current += 1;
 
-            setHasSearched(
-                false
-            );
-        };
+        mapSearchAbortRef.current?.abort();
+
+        mapSearchAbortRef.current = null;
+
+        mapSearchRunningRef.current = false;
+
+        setIsSearching(false);
+    };
+
+    // =========================================================
+    // RESET SEARCH RESULTS WHEN LOCATION CHANGES
+    // =========================================================
+
+    const resetSearchResultsForLocationChange = () => {
+        cancelCurrentMapSearch();
+
+        setFilteredProviders([]);
+
+        setFilteredServices([]);
+
+        setSelectedItem(null);
+
+        setHasSearched(false);
+    };
 
     const focusMapToLocation =
         (
@@ -1643,23 +1783,63 @@ export default function ServiceBookingMap() {
         }, item.formattedAddress);
     };
 
-    const handleDeleteAddressHistory = async (historyId) => {
+    const handleDeleteAddressHistory = async (
+        historyId
+    ) => {
+        const token = getHistoryToken();
+
+        if (!token) {
+            return;
+        }
+
         try {
             await deleteMapAddressHistory(historyId);
-            await loadAddressHistory();
+
+            if (token !== getHistoryToken()) {
+                return;
+            }
+
+            await loadAddressHistory({
+                force: true,
+            });
         } catch (error) {
-            console.error("Không thể xóa lịch sử địa chỉ:", error);
-            setAddressError("Không thể xóa lịch sử địa chỉ. Vui lòng thử lại.");
+            console.error(
+                "Không thể xóa lịch sử địa chỉ:",
+                error
+            );
+
+            setAddressError(
+                "Không thể xóa lịch sử địa chỉ. Vui lòng thử lại."
+            );
         }
     };
 
     const handleClearAddressHistory = async () => {
+        const token = getHistoryToken();
+
+        if (!token) {
+            return;
+        }
+
         try {
             await clearMapAddressHistory();
-            await loadAddressHistory();
+
+            if (token !== getHistoryToken()) {
+                return;
+            }
+
+            await loadAddressHistory({
+                force: true,
+            });
         } catch (error) {
-            console.error("Không thể xóa lịch sử địa chỉ:", error);
-            setAddressError("Không thể xóa lịch sử địa chỉ. Vui lòng thử lại.");
+            console.error(
+                "Không thể xóa lịch sử địa chỉ:",
+                error
+            );
+
+            setAddressError(
+                "Không thể xóa lịch sử địa chỉ. Vui lòng thử lại."
+            );
         }
     };
 
@@ -1922,14 +2102,40 @@ export default function ServiceBookingMap() {
     // =====================================================
     // CLEANUP GEOCODING REQUESTS
     // =====================================================
-
     useEffect(() => {
         return () => {
-            addressAbortRef.current
-                ?.abort();
+            // Hủy gợi ý dịch vụ.
 
-            mapReverseAbortRef.current
-                ?.abort();
+            categoryRequestIdRef.current += 1;
+
+            categoryAbortRef.current?.abort();
+
+            // Hủy gợi ý địa chỉ.
+
+            addressSuggestionRequestIdRef.current += 1;
+
+            addressAbortRef.current?.abort();
+
+            // Hủy reverse geocoding.
+
+            mapReverseAbortRef.current?.abort();
+
+            // Hủy tìm kiếm chính thức.
+
+            mapSearchRequestIdRef.current += 1;
+
+            mapSearchAbortRef.current?.abort();
+
+            mapSearchAbortRef.current = null;
+
+            mapSearchRunningRef.current = false;
+
+            // Không cho lịch sử đang tải cập nhật
+            // component đã unmount.
+
+            serviceHistoryRequestRef.current += 1;
+
+            addressHistoryRequestRef.current += 1;
         };
     }, []);
 
@@ -2019,66 +2225,92 @@ export default function ServiceBookingMap() {
             }
         };
 
-    // =====================================================
-    // SEARCH CATEGORY SUGGESTIONS
-    // =====================================================
-
     const handleCategoryInput = (value) => {
-        // Mỗi lần nhập, hủy hiệu lực kết quả gợi ý cũ
+        // Hủy lượt tìm kiếm đang sử dụng từ khóa cũ.
+
+        cancelCurrentMapSearch();
+
         categoryRequestIdRef.current += 1;
+
+        categoryAbortRef.current?.abort();
 
         setServiceKeyword(value);
 
-        // Khách nhập lại chữ -> không dùng danh mục đã chọn trước đó
         setServiceType("");
 
         setErrorMessage("");
+
         setCategorySuggestions([]);
+
         setIsLoadingSuggestions(false);
 
-        // Chỉ hiển thị dropdown khi có nội dung
         setShowSuggestions(true);
     };
 
     
     useEffect(() => {
+        categoryAbortRef.current?.abort();
+
+        categoryAbortRef.current = null;
+
         if (skipNextCategorySuggestionRef.current) {
             skipNextCategorySuggestionRef.current = false;
+
             return;
         }
 
-        const keyword = serviceKeyword.trim();
+        const keyword =
+            serviceKeyword.trim();
 
-        // Đã chọn danh mục hoặc không nhập gì
         if (serviceType || !keyword) {
             setCategorySuggestions([]);
+
             setIsLoadingSuggestions(false);
+
             return;
         }
 
-        const requestId = ++categoryRequestIdRef.current;
+        const controller =
+            new AbortController();
+
+        categoryAbortRef.current =
+            controller;
+
+        const requestId =
+            ++categoryRequestIdRef.current;
+
         let cancelled = false;
 
         setIsLoadingSuggestions(true);
 
         const timer = setTimeout(async () => {
             try {
-                const data = await searchMapCategories(keyword);
+                const data =
+                    await searchMapCategories(
+                        keyword,
+                        {
+                            signal: controller.signal,
+                        }
+                    );
 
-                // Bỏ phản hồi của yêu cầu cũ
                 if (
                     cancelled ||
+                    controller.signal.aborted ||
                     requestId !== categoryRequestIdRef.current
                 ) {
                     return;
                 }
 
                 setCategorySuggestions(
-                    Array.isArray(data) ? data : []
+                    Array.isArray(data)
+                        ? data
+                        : []
                 );
             } catch (error) {
                 if (
                     cancelled ||
+                    controller.signal.aborted ||
+                    error?.code === "ERR_CANCELED" ||
                     requestId !== categoryRequestIdRef.current
                 ) {
                     return;
@@ -2093,6 +2325,7 @@ export default function ServiceBookingMap() {
             } finally {
                 if (
                     !cancelled &&
+                    !controller.signal.aborted &&
                     requestId === categoryRequestIdRef.current
                 ) {
                     setIsLoadingSuggestions(false);
@@ -2102,7 +2335,16 @@ export default function ServiceBookingMap() {
 
         return () => {
             cancelled = true;
+
             clearTimeout(timer);
+
+            controller.abort();
+
+            if (
+                categoryAbortRef.current === controller
+            ) {
+                categoryAbortRef.current = null;
+            }
         };
     }, [serviceKeyword, serviceType]);
 
@@ -2114,69 +2356,154 @@ export default function ServiceBookingMap() {
 
 
     const handleSelectCategory = (category) => {
-        if (!category || category.categoryId == null) {
+        if (
+            !category ||
+            category.categoryId == null
+        ) {
             return;
         }
 
-        categoryRequestIdRef.current += 1;
-        skipNextCategorySuggestionRef.current = true;
+        cancelCurrentMapSearch();
 
-        setServiceType(String(category.categoryId));
-        setServiceKeyword(category.name || "");
+        categoryRequestIdRef.current += 1;
+
+        categoryAbortRef.current?.abort();
+
+        skipNextCategorySuggestionRef.current =
+            true;
+
+        setServiceType(
+            String(category.categoryId)
+        );
+
+        setServiceKeyword(
+            category.name || ""
+        );
 
         setCategorySuggestions([]);
+
         setShowSuggestions(false);
+
         setIsLoadingSuggestions(false);
+
         setErrorMessage("");
     };
 
 
-    // Khôi phục lịch sử dịch vụ, không tự phát lệnh tìm kiếm.
     const handleSelectServiceHistory = (item) => {
-        if (!item) return;
+        if (!item) {
+            return;
+        }
+
+        cancelCurrentMapSearch();
+
         categoryRequestIdRef.current += 1;
+
+        categoryAbortRef.current?.abort();
+
         skipNextCategorySuggestionRef.current = true;
-        setServiceType(item.categoryId != null ? String(item.categoryId) : "");
-        setServiceKeyword(item.categoryName || item.keyword || "");
+
+        setServiceType(
+            item.categoryId != null
+                ? String(item.categoryId)
+                : ""
+        );
+
+        setServiceKeyword(
+            item.categoryName ||
+            item.keyword ||
+            ""
+        );
+
         setCategorySuggestions([]);
+
         setIsLoadingSuggestions(false);
+
         setShowSuggestions(false);
+
         setErrorMessage("");
     };
 
-    const handleDeleteServiceHistory = async (historyId) => {
+    const handleDeleteServiceHistory = async (
+        historyId
+    ) => {
+        const token = getHistoryToken();
+
+        if (!token) {
+            return;
+        }
+
         try {
             await deleteMapServiceHistory(historyId);
-            await loadServiceHistory();
+
+            if (token !== getHistoryToken()) {
+                return;
+            }
+
+            await loadServiceHistory({
+                force: true,
+            });
         } catch (error) {
-            console.error("Không thể xóa lịch sử dịch vụ:", error);
-            setErrorMessage("Không thể xóa lịch sử dịch vụ. Vui lòng thử lại.");
+            console.error(
+                "Không thể xóa lịch sử dịch vụ:",
+                error
+            );
+
+            setErrorMessage(
+                "Không thể xóa lịch sử dịch vụ. Vui lòng thử lại."
+            );
         }
     };
 
     const handleClearServiceHistory = async () => {
+        const token = getHistoryToken();
+
+        if (!token) {
+            return;
+        }
+
         try {
             await clearMapServiceHistory();
-            await loadServiceHistory();
+
+            if (token !== getHistoryToken()) {
+                return;
+            }
+
+            await loadServiceHistory({
+                force: true,
+            });
         } catch (error) {
-            console.error("Không thể xóa lịch sử dịch vụ:", error);
-            setErrorMessage("Không thể xóa lịch sử dịch vụ. Vui lòng thử lại.");
+            console.error(
+                "Không thể xóa lịch sử dịch vụ:",
+                error
+            );
+
+            setErrorMessage(
+                "Không thể xóa lịch sử dịch vụ. Vui lòng thử lại."
+            );
         }
     };
 
     // =====================================================
     // CLEAR CATEGORY
     // =====================================================
-
-
     const handleClearCategory = () => {
+        cancelCurrentMapSearch();
+
         categoryRequestIdRef.current += 1;
 
+        categoryAbortRef.current?.abort();
+
         setServiceType("");
+
         setServiceKeyword("");
+
         setCategorySuggestions([]);
+
         setShowSuggestions(false);
+
         setIsLoadingSuggestions(false);
+
         setErrorMessage("");
 
         searchInputRef.current
@@ -2209,7 +2536,32 @@ export default function ServiceBookingMap() {
         }
     };
 
+    // =========================================================
+    // SHARED GPS REQUEST
+    // =========================================================
 
+    const getSharedBrowserLocation = async () => {
+        // Nếu đang lấy GPS, dùng chung request hiện tại.
+
+        if (gpsRequestRef.current) {
+            return gpsRequestRef.current;
+        }
+
+        const request =
+            getCurrentBrowserLocation();
+
+        gpsRequestRef.current = request;
+
+        try {
+            return await request;
+        } finally {
+            if (
+                gpsRequestRef.current === request
+            ) {
+                gpsRequestRef.current = null;
+            }
+        }
+};
     // =====================================================
     // REQUEST CURRENT LOCATION
     // =====================================================
@@ -2224,7 +2576,7 @@ export default function ServiceBookingMap() {
                 );
 
                 const gps =
-                    await getCurrentBrowserLocation();
+                    await getSharedBrowserLocation();
 
                 const {
                     longitude,
@@ -2427,57 +2779,37 @@ export default function ServiceBookingMap() {
     // ADDRESS INPUT
     // =====================================================
 
-    const handleAddressInputChange =
-        (
-            value
-        ) => {
-            addressSuggestionRequestIdRef.current += 1;
-            addressAbortRef.current?.abort();
-            setAddressKeyword(
-                value
-            );
+    const handleAddressInputChange = (value) => {
+        cancelCurrentMapSearch();
 
-            setAddressError(
-                ""
-            );
+        addressSuggestionRequestIdRef.current += 1;
 
-            setDraftSearchLocation(
-                null
-            );
+        addressAbortRef.current?.abort();
 
-            setAddressSuggestions(
-                []
-            );
+        setAddressKeyword(value);
 
-            setShowAddressSuggestions(
-                true
-            );
+        setAddressError("");
 
-            if (
-                !value.trim()
-            ) {
-                setIsAddressDirty(
-                    false
-                );
+        setDraftSearchLocation(null);
 
-                setConfirmedSearchLocation(
-                    null
-                );
+        setAddressSuggestions([]);
 
-                setAddressSuggestions(
-                    []
-                );
+        setIsLoadingAddressSuggestions(false);
 
-                resetSearchResultsForLocationChange();
+        setShowAddressSuggestions(true);
 
-                return;
-            }
+        if (!value.trim()) {
+            setIsAddressDirty(false);
 
-            setIsAddressDirty(
-                true
-            );
-        };
+            setConfirmedSearchLocation(null);
 
+            resetSearchResultsForLocationChange();
+
+            return;
+        }
+
+        setIsAddressDirty(true);
+    };
     // =====================================================
     // USE CURRENT LOCATION
     // =====================================================
@@ -2777,36 +3109,75 @@ export default function ServiceBookingMap() {
     // =====================================================
 
     const handleConfirmSearchLocation = () => {
-        const location = draftSearchLocation;
-        if (!location) return;
+        const location =
+            draftSearchLocation;
 
-        // Giữ nguyên luồng xác nhận vị trí đã hoạt động.
+        if (!location) {
+            return;
+        }
+
+        // Xác nhận vị trí tìm kiếm.
+
         setConfirmedSearchLocation(location);
+
         setDraftSearchLocation(null);
+
         setIsAddressDirty(false);
+
         setAddressError("");
+
         setErrorMessage("");
 
-        // Lưu lịch sử chỉ khi khách chủ động xác nhận, không lưu khi gõ/GPS tự cập nhật.
-        const tokenAtConfirmation = getHistoryToken();
-        const formattedAddress = getLocationDisplayText(location);
-        const latitude = Number(location.latitude);
-        const longitude = Number(location.longitude);
-        if (!tokenAtConfirmation || !formattedAddress ||
-            !Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+        // Chỉ lưu lịch sử khi khách chủ động xác nhận.
+
+        const tokenAtConfirmation =
+            getHistoryToken();
+
+        const formattedAddress =
+            getLocationDisplayText(location);
+
+        const latitude =
+            Number(location.latitude);
+
+        const longitude =
+            Number(location.longitude);
+
+        if (
+            !tokenAtConfirmation ||
+            !formattedAddress ||
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude)
+        ) {
+            return;
+        }
 
         saveMapAddressHistory({
             formattedAddress,
-            placeId: location.placeId || null,
-            latitude,
-            longitude,
-        }).then(() => {
-            if (tokenAtConfirmation === getHistoryToken()) return loadAddressHistory();
-        }).catch((error) => {
-            console.warn("Không thể lưu lịch sử địa chỉ:", error);
-        });
-    };
 
+            placeId:
+                location.placeId || null,
+
+            latitude,
+
+            longitude,
+        })
+            .then(() => {
+                if (
+                    tokenAtConfirmation ===
+                    getHistoryToken()
+                ) {
+                    return loadAddressHistory({
+                        force: true,
+                    });
+                }
+            })
+            .catch((error) => {
+                console.warn(
+                    "Không thể lưu lịch sử địa chỉ:",
+                    error
+                );
+            });
+    };
     // =====================================================
     // CANCEL DRAFT SEARCH LOCATION
     // =====================================================
@@ -3057,35 +3428,102 @@ export default function ServiceBookingMap() {
             }
         };
 
-    // =====================================================
+    // =========================================================
     // SEARCH PROVIDERS
-    // =====================================================
-
+    // =========================================================
 
     const handleSearch = async () => {
-        // Chỉ lưu vào đúng tài khoản đã khởi tạo lượt tìm kiếm.
-        const historyTokenForSearch = getHistoryToken();
-        try {
-            // =========================================
-            // ĐÓNG CẢ HAI DANH SÁCH GỢI Ý
-            // =========================================
+        // Ngăn nhiều lượt tìm kiếm chạy đồng thời
+        // khi khách nhấn Enter hoặc nút tìm liên tục.
 
-            // Hủy hiệu lực gợi ý dịch vụ cũ
+        if (
+            mapSearchRunningRef.current ||
+            isLocating ||
+            isResolvingAddress
+        ) {
+            return;
+        }
+
+        // =====================================================
+        // KIỂM TRA TỪ KHÓA
+        // =====================================================
+
+        const keyword =
+            serviceKeyword.trim();
+
+        if (!keyword && !serviceType) {
+            setErrorMessage(
+                "Vui lòng nhập tên hoặc loại dịch vụ cần tìm."
+            );
+
+            searchInputRef.current
+                ?.querySelector("input")
+                ?.focus();
+
+            return;
+        }
+
+        // =====================================================
+        // QUẢN LÝ REQUEST
+        // =====================================================
+
+        mapSearchAbortRef.current?.abort();
+
+        const controller =
+            new AbortController();
+
+        mapSearchAbortRef.current =
+            controller;
+
+        const requestId =
+            ++mapSearchRequestIdRef.current;
+
+        mapSearchRunningRef.current = true;
+
+        const historyTokenForSearch =
+            getHistoryToken();
+
+        const isCurrentRequest = () => {
+            return (
+                !controller.signal.aborted &&
+
+                requestId ===
+                    mapSearchRequestIdRef.current &&
+
+                historyTokenForSearch ===
+                    getHistoryToken()
+            );
+        };
+
+        try {
+            // =================================================
+            // ĐÓNG GỢI Ý DỊCH VỤ
+            // =================================================
+
             categoryRequestIdRef.current += 1;
 
+            categoryAbortRef.current?.abort();
+
             setShowSuggestions(false);
+
             setCategorySuggestions([]);
+
             setIsLoadingSuggestions(false);
 
-            // Hủy hiệu lực gợi ý địa chỉ cũ
+            // =================================================
+            // ĐÓNG GỢI Ý ĐỊA CHỈ
+            // =================================================
+
             addressSuggestionRequestIdRef.current += 1;
+
             addressAbortRef.current?.abort();
 
             setShowAddressSuggestions(false);
+
             setAddressSuggestions([]);
+
             setIsLoadingAddressSuggestions(false);
 
-            // Bỏ focus khỏi hai ô nhập
             searchInputRef.current
                 ?.querySelector("input")
                 ?.blur();
@@ -3094,453 +3532,461 @@ export default function ServiceBookingMap() {
                 ?.querySelector("input")
                 ?.blur();
 
-            // =========================================
-            // KIỂM TRA TỪ KHÓA
-            // =========================================
-            const keyword = serviceKeyword.trim();
+            // =================================================
+            // UPDATE SEARCH STATUS
+            // =================================================
 
-            if (!keyword && !serviceType) {
+            setRadarCenterOverride(null);
+
+            setIsSearching(true);
+
+            setSelectedItem(null);
+
+            setErrorMessage("");
+
+            // =================================================
+            // KIỂM TRA ĐỊA CHỈ TÌM KIẾM
+            // =================================================
+
+            if (isAddressDirty) {
+                setHasSearched(true);
+
                 setErrorMessage(
-                    "Vui lòng nhập tên hoặc loại dịch vụ cần tìm."
+                    "Bạn đã nhập địa chỉ nhưng chưa chọn một địa chỉ phù hợp."
                 );
-
-                searchInputRef.current
-                    ?.querySelector("input")
-                    ?.focus();
 
                 return;
             }
 
-            // Giữ nguyên phần còn lại của handleSearch
-            // bắt đầu từ setRadarCenterOverride(null)
-
-
-                setRadarCenterOverride(
-                    null
-                );
-
-                setIsSearching(
-                    true
-                );
-
-                setSelectedItem(
-                    null
-                );
+            if (draftSearchLocation) {
+                setHasSearched(true);
 
                 setErrorMessage(
-                    ""
+                    'Vui lòng bấm "Chọn vị trí này" trước khi tìm nhà cung cấp.'
                 );
 
-                setShowSuggestions(
-                    false
-                );
+                return;
+            }
 
-                setShowAddressSuggestions(
-                    false
-                );
+            // =================================================
+            // XÁC ĐỊNH TÂM TÌM KIẾM
+            // =================================================
 
-                // =================================================
-                // XÁC ĐỊNH TÂM TÌM KIẾM
-                // =================================================
+            let currentLocation = null;
 
-                if (
-                    isAddressDirty
-                ) {
-                    setHasSearched(
-                        true
-                    );
+            if (confirmedSearchLocation) {
+                currentLocation = [
+                    Number(
+                        confirmedSearchLocation.longitude
+                    ),
 
-                    setErrorMessage(
-                        "Bạn đã nhập địa chỉ nhưng chưa chọn một địa chỉ phù hợp."
-                    );
+                    Number(
+                        confirmedSearchLocation.latitude
+                    ),
+                ];
+            } else {
+                // Giữ nguyên cơ chế GPS thật.
+                // Không sử dụng tọa độ cache thay thế
+                // cho yêu cầu định vị hiện tại.
 
+                currentLocation =
+                    await requestCurrentLocation(false);
+
+                if (!isCurrentRequest()) {
                     return;
                 }
 
                 if (
-                    draftSearchLocation
-                ) {
-                    setHasSearched(
-                        true
-                    );
-
-                    setErrorMessage(
-                        'Vui lòng bấm "Chọn vị trí này" trước khi tìm nhà cung cấp.'
-                    );
-
-                    return;
-                }
-
-                let currentLocation =
-                    null;
-
-                /*
-                 * Ưu tiên vị trí đã được khách xác nhận.
-                 */
-                if (
-                    confirmedSearchLocation
+                    !currentLocation &&
+                    userLocationRef.current
                 ) {
                     currentLocation =
-                        [
-                            Number(
-                                confirmedSearchLocation.longitude
-                            ),
-
-                            Number(
-                                confirmedSearchLocation.latitude
-                            ),
-                        ];
-                } else {
-                    /*
-                     * Không chọn địa chỉ khác:
-                     * giữ hành vi cũ và dùng GPS thật.
-                     */
-                    currentLocation =
-                        await requestCurrentLocation(
-                            false
-                        );
-
-                    if (
-                        !currentLocation &&
-                        userLocationRef.current
-                    ) {
-                        currentLocation =
-                            userLocationRef.current;
-                    }
+                        userLocationRef.current;
                 }
+            }
 
-                if (
-                    !currentLocation
-                ) {
-                    setHasSearched(
-                        true
-                    );
+            if (!isCurrentRequest()) {
+                return;
+            }
 
-                    setErrorMessage(
-                        "Không xác định được vị trí tìm kiếm."
-                    );
+            if (!currentLocation) {
+                setHasSearched(true);
 
-                    return;
-                }
+                setErrorMessage(
+                    "Không xác định được vị trí tìm kiếm."
+                );
 
-                const [
-                    longitude,
-                    latitude,
-                ] =
-                    currentLocation;
+                return;
+            }
 
-                const {
-                    minPrice,
-                    maxPrice,
-                } =
-                    getPriceFilter(
-                        priceRange
-                    );
+            const [
+                longitude,
+                latitude,
+            ] = currentLocation;
 
-                // =================================================
-                // PAYLOAD
-                // =================================================
+            const {
+                minPrice,
+                maxPrice,
+            } = getPriceFilter(priceRange);
 
-                const payload = {
-                    longitude,
-                    latitude,
+            // =================================================
+            // SEARCH PAYLOAD
+            // =================================================
 
-                    serviceCategoryId: serviceType
+            const payload = {
+                longitude,
+
+                latitude,
+
+                serviceCategoryId:
+                    serviceType
                         ? Number(serviceType)
                         : null,
 
-                    keyword: serviceType
+                keyword:
+                    serviceType
                         ? null
-                        : serviceKeyword.trim() || null,
+                        : keyword || null,
 
-                    radiusKm: Number(radius),
+                radiusKm:
+                    Number(radius),
 
-                    minPrice,
-                    maxPrice,
+                minPrice,
 
-                    // Ưu tiên kết quả phù hợp nhất
-                    sort: "BEST_MATCH",
-                };
-                const result =
-                    await searchProvidersForMap(
-                        payload
-                    );
+                maxPrice,
 
-                const resultList =
-                    Array.isArray(
-                        result
-                    )
-                        ? result
-                        : [];
+                sort: "BEST_MATCH",
+            };
 
-                // =================================================
-                // NORMALIZE SERVICES
-                // =================================================
+            // =================================================
+            // CALL SEARCH API
+            // =================================================
 
-                const rawServices =
-                    resultList.flatMap(
-                        (
-                            provider
-                        ) =>
-                            getProviderPackages(
-                                provider
-                            ).map(
-                                (
-                                    pkg
-                                ) =>
-                                    normalizeServicePackage(
-                                        pkg,
-                                        provider,
-                                        categoryMap
-                                    )
-                            )
-                    );
+            const result =
+                await searchProvidersForMap(
+                    payload,
+                    {
+                        signal: controller.signal,
+                    }
+                );
 
-                const groupedServices =
-                    groupServicesByLowestPrice(
-                        rawServices
-                    );
+            if (!isCurrentRequest()) {
+                return;
+            }
 
-                // =================================================
-                // NORMALIZE PROVIDERS
-                // =================================================
+            const resultList =
+                Array.isArray(result)
+                    ? result
+                    : [];
 
-                const providers =
-                    resultList
-                        .filter(
-                            (
-                                item
-                            ) =>
-                                item.longitude !=
-                                    null &&
-                                item.latitude !=
-                                    null
-                        )
-                        .map(
-                            (
-                                item
-                            ) => {
-                                const rawProviderServices =
-                                    getProviderPackages(
-                                        item
-                                    ).map(
-                                        (
-                                            pkg
-                                        ) =>
-                                            normalizeServicePackage(
-                                                pkg,
-                                                item,
-                                                categoryMap
-                                            )
-                                    );
+            // =================================================
+            // NORMALIZE SERVICES
+            //
+            // Mỗi package chỉ được chuẩn hóa một lần.
+            // =================================================
 
-                                const providerServices =
-                                    groupServicesByLowestPrice(
-                                        rawProviderServices
-                                    );
+            const normalizedProviders =
+                resultList.map((provider) => {
+                    const rawProviderServices =
+                        getProviderPackages(provider)
 
-                                return {
-                                    id:
-                                        item.providerId,
+                            .map((pkg) =>
+                                normalizeServicePackage(
+                                    pkg,
+                                    provider,
+                                    categoryMap
+                                )
+                            );
 
-                                    providerId:
-                                        item.providerId,
-
-                                    userId:
-                                        item.userId,
-                                    providerType: item.providerType ?? null,
-                                    name:
-                                        item.shopName ||
-                                        "Nhà cung cấp",
-
-                                    shopName:
-                                        item.shopName ||
-                                        "Nhà cung cấp",
-
-                                    lon:
-                                        Number(
-                                            item.longitude
-                                        ),
-
-                                    lat:
-                                        Number(
-                                            item.latitude
-                                        ),
-
-                                    longitude:
-                                        Number(
-                                            item.longitude
-                                        ),
-
-                                    latitude:
-                                        Number(
-                                            item.latitude
-                                        ),
-
-                                    distance:
-                                        Number(
-                                            item.distanceKm ??
-                                                0
-                                        ),
-
-                                    distanceKm:
-                                        Number(
-                                            item.distanceKm ??
-                                                0
-                                        ),
-
-                                    priceMin:
-                                        Number(
-                                            item.minPrice ??
-                                                0
-                                        ),
-
-                                    minPrice:
-                                        Number(
-                                            item.minPrice ??
-                                                0
-                                        ),
-
-                                    rating:
-                                        Number(
-                                            item.ratingAvg ??
-                                                0
-                                        ),
-
-                                    ratingAvg:
-                                        Number(
-                                            item.ratingAvg ??
-                                                0
-                                        ),
-
-                                    ratingCount:
-                                        Number(
-                                            item.ratingCount ??
-                                                0
-                                        ),
-
-                                    avatar:
-                                        resolveApiUrl(
-                                            item.avatarUrl
-                                        ) ||
-                                        DEFAULT_AVATAR,
-
-                                    avatarUrl:
-                                        resolveApiUrl(
-                                            item.avatarUrl
-                                        ) ||
-                                        DEFAULT_AVATAR,
-
-                                    // =========================================
-                                    // PROVIDER MAP STATUS
-                                    // =========================================
-
-                                    isOpen:
-                                        Boolean(
-                                            item.isOpen
-                                        ),
-
-                                    address:
-                                        item.address ||
-                                        "Nhà cung cấp dịch vụ",
-
-                                    services:
-                                        providerServices,
-
-                                    serviceCount:
-                                        providerServices.length,
-
-                                    type:
-                                        "provider",
-
-                                    verified:
-                                        true,
-                                };
-                            }
+                    const providerServices =
+                        groupServicesByLowestPrice(
+                            rawProviderServices
                         );
 
-                // =================================================
-                // UPDATE UI
-                // =================================================
+                    return {
+                        provider,
 
-                setFilteredProviders(
-                    providers
+                        rawProviderServices,
+
+                        providerServices,
+                    };
+                });
+
+            // =================================================
+            // GROUP ALL SERVICES
+            // =================================================
+
+            const rawServices =
+                normalizedProviders.flatMap(
+                    (entry) =>
+                        entry.rawProviderServices
                 );
 
-                setFilteredServices(
-                    groupedServices
+            const groupedServices =
+                groupServicesByLowestPrice(
+                    rawServices
                 );
 
-                setHasSearched(
-                    true
-                );
+            // =================================================
+            // NORMALIZE PROVIDERS
+            // =================================================
 
-                if (
-                    providers.length ===
-                        0 &&
-                    groupedServices.length ===
-                        0
-                ) {
-                    setErrorMessage(
-                        "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
-                    );
-                }
+            const providers =
+                normalizedProviders
 
-                // Tìm kiếm thành công (kể cả 0 kết quả): lưu lịch sử riêng.
-                // Lỗi API lịch sử không làm ảnh hưởng kết quả tìm kiếm bản đồ.
-                const tokenAtSearch = historyTokenForSearch;
-                if (tokenAtSearch && tokenAtSearch === getHistoryToken()) {
-                    const selectedCategoryId = serviceType ? Number(serviceType) : null;
-                    saveMapServiceHistory({
-                        keyword: selectedCategoryId ? null : serviceKeyword.trim(),
-                        categoryId: selectedCategoryId,
-                        categoryName: selectedCategoryId
-                            ? (categoryMap[selectedCategoryId] || serviceKeyword.trim())
-                            : null,
-                        resultCount: groupedServices.length,
-                    }).then(() => {
-                        if (tokenAtSearch === getHistoryToken()) return loadServiceHistory();
-                    }).catch((error) => {
-                        console.warn("Không thể lưu lịch sử dịch vụ:", error);
+                    .filter(({ provider }) =>
+                        provider.longitude != null &&
+                        provider.latitude != null
+                    )
+
+                    .map(({
+                        provider: item,
+                        providerServices,
+                    }) => {
+                        const avatarUrl =
+                            resolveApiUrl(
+                                item.avatarUrl
+                            ) ||
+                            DEFAULT_AVATAR;
+
+                        const minPrice =
+                            Number(
+                                item.minPrice ?? 0
+                            );
+
+                        const rating =
+                            Number(
+                                item.ratingAvg ?? 0
+                            );
+
+                        return {
+                            id:
+                                item.providerId,
+
+                            providerId:
+                                item.providerId,
+
+                            userId:
+                                item.userId,
+
+                            providerType:
+                                item.providerType ?? null,
+
+                            name:
+                                item.shopName ||
+                                "Nhà cung cấp",
+
+                            shopName:
+                                item.shopName ||
+                                "Nhà cung cấp",
+
+                            lon:
+                                Number(
+                                    item.longitude
+                                ),
+
+                            lat:
+                                Number(
+                                    item.latitude
+                                ),
+
+                            longitude:
+                                Number(
+                                    item.longitude
+                                ),
+
+                            latitude:
+                                Number(
+                                    item.latitude
+                                ),
+
+                            // Khoảng cách đường chim bay.
+
+                            distanceKm:
+                                item.distanceKm ?? null,
+
+                            // Khoảng cách đường đi thực tế.
+
+                            routeDistanceKm:
+                                item.routeDistanceKm ?? null,
+
+                            distance:
+                                item.routeDistanceKm ?? null,
+
+                            priceMin:
+                                minPrice,
+
+                            minPrice,
+
+                            rating,
+
+                            ratingAvg:
+                                rating,
+
+                            ratingCount:
+                                Number(
+                                    item.ratingCount ?? 0
+                                ),
+
+                            avatar:
+                                avatarUrl,
+
+                            avatarUrl,
+
+                            isOpen:
+                                Boolean(
+                                    item.isOpen
+                                ),
+
+                            address:
+                                item.address ||
+                                "Nhà cung cấp dịch vụ",
+
+                            services:
+                                providerServices,
+
+                            serviceCount:
+                                providerServices.length,
+
+                            type:
+                                "provider",
+
+                            verified:
+                                true,
+                        };
                     });
-                }
-            } catch (
-                error
+
+            // =================================================
+            // CHECK REQUEST BEFORE UPDATE UI
+            // =================================================
+
+            if (!isCurrentRequest()) {
+                return;
+            }
+
+            setFilteredProviders(
+                providers
+            );
+
+            setFilteredServices(
+                groupedServices
+            );
+
+            setHasSearched(true);
+
+            if (
+                providers.length === 0 &&
+                groupedServices.length === 0
             ) {
-                console.error(
-                    "Lỗi quét nhà cung cấp:",
-                    error
-                );
-
-                console.error(
-                    "Response:",
-                    error
-                        ?.response
-                        ?.data
-                );
-
-                setFilteredProviders(
-                    []
-                );
-
-                setFilteredServices(
-                    []
-                );
-
-                setHasSearched(
-                    true
-                );
-
                 setErrorMessage(
-                    "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại."
-                );
-            } finally {
-                setIsSearching(
-                    false
+                    "Không tìm thấy nhà cung cấp hoặc dịch vụ phù hợp trong khu vực này."
                 );
             }
-        };
 
+            // =================================================
+            // SAVE SEARCH HISTORY
+            //
+            // Không chờ lưu lịch sử để hiển thị kết quả.
+            // =================================================
+
+            const tokenAtSearch =
+                historyTokenForSearch;
+
+            if (
+                tokenAtSearch &&
+                tokenAtSearch === getHistoryToken()
+            ) {
+                const selectedCategoryId =
+                    serviceType
+                        ? Number(serviceType)
+                        : null;
+
+                saveMapServiceHistory({
+                    keyword:
+                        selectedCategoryId
+                            ? null
+                            : keyword,
+
+                    categoryId:
+                        selectedCategoryId,
+
+                    categoryName:
+                        selectedCategoryId
+                            ? (
+                                categoryMap[selectedCategoryId] ||
+                                keyword
+                            )
+                            : null,
+
+                    resultCount:
+                        groupedServices.length,
+                })
+                    .then(() => {
+                        if (
+                            tokenAtSearch ===
+                            getHistoryToken()
+                        ) {
+                            return loadServiceHistory({
+                                force: true,
+                            });
+                        }
+                    })
+                    .catch((error) => {
+                        console.warn(
+                            "Không thể lưu lịch sử dịch vụ:",
+                            error
+                        );
+                    });
+            }
+        } catch (error) {
+            // Request bị hủy không phải lỗi tìm kiếm.
+
+            if (
+                !isCurrentRequest() ||
+                error?.code === "ERR_CANCELED" ||
+                error?.name === "CanceledError" ||
+                error?.name === "AbortError"
+            ) {
+                return;
+            }
+
+            console.error(
+                "Lỗi quét nhà cung cấp:",
+                error
+            );
+
+            setFilteredProviders([]);
+
+            setFilteredServices([]);
+
+            setHasSearched(true);
+
+            setErrorMessage(
+                "Không thể quét nhà cung cấp dịch vụ. Vui lòng thử lại."
+            );
+        } finally {
+            // Chỉ request hiện tại được phép
+            // thay đổi trạng thái loading.
+
+            if (
+                requestId ===
+                    mapSearchRequestIdRef.current
+            ) {
+                mapSearchRunningRef.current =
+                    false;
+
+                setIsSearching(false);
+            }
+
+            if (
+                mapSearchAbortRef.current ===
+                controller
+            ) {
+                mapSearchAbortRef.current =
+                    null;
+            }
+        }
+    };
     // =====================================================
     // SELECT CARD
     // =====================================================
@@ -4643,12 +5089,12 @@ export default function ServiceBookingMap() {
                         {/* RADIUS */}
 
                         <RadiusSlider
-                            value={
-                                radius
-                            }
-                            onChange={
-                                setRadius
-                            }
+                            value={radius}
+                            onChange={(value) => {
+                                cancelCurrentMapSearch();
+
+                                setRadius(value);
+                            }}
                         />
 
                         {/* PRICE */}
@@ -4656,7 +5102,11 @@ export default function ServiceBookingMap() {
                             className="min-w-0"
                             label="Mức giá"
                             value={priceRange}
-                            onChange={setPriceRange}
+                            onChange={(value) => {
+                                cancelCurrentMapSearch();
+
+                                setPriceRange(value);
+                            }}
                             options={[
                                 {
                                     value: "all",

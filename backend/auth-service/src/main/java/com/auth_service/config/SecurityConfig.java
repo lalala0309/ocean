@@ -1,3 +1,4 @@
+
 package com.auth_service.config;
 
 import org.springframework.context.annotation.Bean;
@@ -24,72 +25,97 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    /*
-     * Bean mã hoá password
-     * BCrypt mã hoá mật khẩu khi đăng ký và so sánh khi login
-     */
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    /*
-     * AuthenticationManager dùng để xử lý đăng nhập
-     * kiểm tra username/password có đúng không
-     */
     @Bean
-    public AuthenticationManager authenticationManager(AuthenticationConfiguration config) throws Exception {
+    public AuthenticationManager authenticationManager(
+            AuthenticationConfiguration config
+    ) throws Exception {
         return config.getAuthenticationManager();
     }
 
-    /*
-     * Cấu hình bảo mật chính của hệ thống
-     */
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http
+    ) throws Exception {
+
         http
                 .cors(cors -> {
                 })
-                /*
-                 * Tắt CSRF vì dùng JWT (stateless API)
-                 */
+
                 .csrf(csrf -> csrf.disable())
 
-                /*
-                 * Không dùng session, REST API dùng JWT
-                 * Mỗi request đều phải có token riêng
-                 */
                 .sessionManagement(session -> session
-                        .sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                /*
-                 * Phân quyền endpoint
-                 */
+                        .sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
+                )
+
                 .authorizeHttpRequests(auth -> auth
-                        /*
-                         * Cho phép truy cập tự do (không cần token)
-                         * - login
-                         * - register
-                         */
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/internal/**").permitAll()
-                        .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/api/users/**").permitAll()
+
+                        // CORS
+                        .requestMatchers(
+                                HttpMethod.OPTIONS,
+                                "/**"
+                        ).permitAll()
+
+                        // ACCOUNT DELETION
+                        // Phải đặt trước /api/auth/**
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/auth/me/deletion-eligibility"
+                        ).authenticated()
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/auth/me/deletion"
+                        ).authenticated()
+
+                        .requestMatchers(
+                                "/api/auth/internal/deletion-operations/**"
+                        ).permitAll()
+                        // Các API xác thực nội bộ hiện tại
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/auth/internal/**"
+                        ).permitAll()
+
+                        // Thay đổi mật khẩu
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/users/me/password"
+                        ).authenticated()
+
+                        // Giữ nguyên chính sách route Auth hiện tại
+                        .requestMatchers(
+                                "/api/auth/**"
+                        ).permitAll()
+
+                        .requestMatchers(
+                                "/api/users/**"
+                        ).permitAll()
+
                         .requestMatchers(
                                 "/api/auth/login",
                                 "/api/auth/register",
                                 "/api/auth/google",
                                 "/api/auth/provider-owner",
                                 "/api/users/profile",
-                                "/uploads/**")
-                        .permitAll()
-                        .requestMatchers("/error").permitAll()
-                        .anyRequest().authenticated())
+                                "/uploads/**"
+                        ).permitAll()
 
-                /*
-                 * Thêm JWT Filter vào trước filter mặc định của Spring
-                 * check token trước khi vào controller
-                 */
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                        .requestMatchers("/error").permitAll()
+
+                        .anyRequest().authenticated()
+                )
+
+                .addFilterBefore(
+                        jwtAuthenticationFilter,
+                        UsernamePasswordAuthenticationFilter.class
+                );
 
         return http.build();
     }

@@ -1,3 +1,4 @@
+
 package com.booking_service.service;
 
 import com.booking_service.entity.Booking;
@@ -32,6 +33,7 @@ public class BookingRefundOutboxService {
             );
         }
 
+        // Chỉ hoàn tiền cho Booking đã thanh toán SePay.
         boolean isSepay =
                 "SEPAY".equalsIgnoreCase(
                         booking.getPaymentMethod()
@@ -44,20 +46,47 @@ public class BookingRefundOutboxService {
             return;
         }
 
+        // 1. Khách chủ động hủy đơn.
         boolean customerCancelled =
                 "CUSTOMER_CANCELLED".equals(reason)
-                && booking.getStatus() == BookingStatus.CANCELLED;
+                && booking.getStatus() == BookingStatus.CANCELLED
+                && "CUSTOMER_CANCELLED".equals(
+                        booking.getCancellationReason()
+                );
 
+        // 2. Provider chủ động từ chối đơn.
         boolean providerRejected =
                 "PROVIDER_REJECTED".equals(reason)
                 && booking.getStatus() == BookingStatus.REJECTED;
 
-        if (!customerCancelled && !providerRejected) {
-            throw new IllegalStateException(
-                    "Lý do hoàn tiền không khớp trạng thái Booking."
-            );
+        // 3. Hệ thống tự hủy do Provider không phản hồi.
+        boolean providerResponseTimeout =
+                "PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                && booking.getStatus() == BookingStatus.CANCELLED
+                && "PROVIDER_RESPONSE_TIMEOUT".equals(
+                        booking.getCancellationReason()
+                );
+
+        boolean providerLate =
+                "PROVIDER_LATE".equals(reason)
+                && booking.getStatus() == BookingStatus.CANCELLED
+                && "PROVIDER_LATE".equals(
+                        booking.getCancellationReason()
+                );
+
+
+        if (!customerCancelled
+                && !providerRejected
+                && !providerResponseTimeout
+                && !providerLate) {
+
+        throw new IllegalStateException(
+                "Lý do hoàn tiền không khớp trạng thái Booking."
+        );
         }
 
+
+        // Kiểm tra yêu cầu hoàn tiền đã tồn tại.
         var existing = repository.findByBookingId(
                 booking.getBookingId()
         );
@@ -70,6 +99,7 @@ public class BookingRefundOutboxService {
                 );
             }
 
+            // Không tạo Refund Outbox trùng.
             return;
         }
 

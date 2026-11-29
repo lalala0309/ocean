@@ -16,7 +16,13 @@ import {
     useNavigate,
     useSearchParams,
 } from "react-router-dom";
-import { getAllProvinces, getCommunesByProvince } from "../../api/AreaApi";
+import {
+    getCachedProvinces as getAllProvinces,
+
+    getCachedCommunesByProvince
+        as getCommunesByProvince,
+
+} from "../../api/areaSearchCache";
 import { getAdminCategories, getProvidersByAdminCategory, searchServicesFull } from "../../api/SearchApi";
 import { resolveApiUrl } from "../../utils/apiUrl";
 import ProviderServiceCard from "../../components/card/ProviderServiceCard";
@@ -83,6 +89,7 @@ export default function SearchResult() {
     const [page, setPage] = useState(0);
 
     const requestIdRef = useRef(0);
+    const searchAbortRef = useRef(null);
     const sortRef = useRef(null);
     const filterRef = useRef(null);
 
@@ -237,59 +244,164 @@ export default function SearchResult() {
         return () => { active = false; };
     }, [categoryId]);
 
+    // ========================================================
+    // LOAD SEARCH RESULTS
+    // ========================================================
+
     const fetchServices = useCallback(async () => {
-        const requestId = ++requestIdRef.current;
+        // Hủy việc chờ request tìm kiếm trước đó.
+
+        searchAbortRef.current?.abort();
+
+        const controller =
+            new AbortController();
+
+        searchAbortRef.current =
+            controller;
+
+        const requestId =
+            ++requestIdRef.current;
+
         setLoading(true);
+
         setError(null);
+
         try {
-            const data = await searchServicesFull({
-                keyword: keyword.trim(),
-                adminCategoryId: categoryId || null,
-                providerIds: [],
-                provinceCode: provinceCode || null,
-                communeCode: communeCode || null,
+            const data =
+                await searchServicesFull(
+                    {
+                        keyword:
+                            keyword.trim(),
 
-                minPrice:
-                    priceFilter.minPrice === ""
-                        ? null
-                        : Number(priceFilter.minPrice),
+                        adminCategoryId:
+                            categoryId || null,
 
-                maxPrice:
-                    priceFilter.maxPrice === ""
-                        ? null
-                        : Number(priceFilter.maxPrice),
+                        providerIds: [],
 
-                hasDiscount: priceFilter.hasDiscount,
-                sortBy,
+                        provinceCode:
+                            provinceCode || null,
 
-                page,
-                size: PAGE_SIZE,
-            });
+                        communeCode:
+                            communeCode || null,
 
-            if (requestId !== requestIdRef.current) return;
-            const content = Array.isArray(data) ? data : Array.isArray(data?.content) ? data.content : [];
-            setServices(content);
-            setTotalElements(Number(data?.totalElements ?? content.length));
-            if (keyword.trim() && page === 0) {
-                window.dispatchEvent(new CustomEvent("search-history-updated"));
+                        minPrice:
+                            priceFilter.minPrice === ""
+                                ? null
+                                : Number(
+                                    priceFilter.minPrice
+                                ),
+
+                        maxPrice:
+                            priceFilter.maxPrice === ""
+                                ? null
+                                : Number(
+                                    priceFilter.maxPrice
+                                ),
+
+                        hasDiscount:
+                            priceFilter.hasDiscount,
+
+                        sortBy,
+
+                        page,
+
+                        size: PAGE_SIZE,
+                    },
+                    {
+                        signal:
+                            controller.signal,
+                    }
+                );
+
+            // Không cho response cũ ghi đè
+            // kết quả tìm kiếm mới.
+
+            if (
+                controller.signal.aborted ||
+                requestId !== requestIdRef.current
+            ) {
+                return;
             }
-        } catch (err) {
-            if (requestId !== requestIdRef.current) return;
-            console.error("SEARCH ERROR:", err);
-            setError(err?.response?.data?.message || err?.message || "Không thể tải kết quả tìm kiếm");
+
+            const content =
+                Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.content)
+                        ? data.content
+                        : [];
+
+            setServices(content);
+
+            setTotalElements(
+                Number(
+                    data?.totalElements ??
+                    content.length
+                )
+            );
+
+            // Giữ nguyên sự kiện cập nhật lịch sử.
+
+            if (
+                keyword.trim() &&
+                page === 0
+            ) {
+                window.dispatchEvent(
+                    new CustomEvent(
+                        "search-history-updated"
+                    )
+                );
+            }
+        } catch (error) {
+            if (
+                controller.signal.aborted ||
+                requestId !== requestIdRef.current ||
+                error?.code === "ERR_CANCELED"
+            ) {
+                return;
+            }
+
+            console.error(
+                "SEARCH ERROR:",
+                error
+            );
+
+            setError(
+                error?.response?.data?.message ||
+                error?.message ||
+                "Không thể tải kết quả tìm kiếm"
+            );
+
             setServices([]);
+
             setTotalElements(0);
         } finally {
-            if (requestId === requestIdRef.current) setLoading(false);
+            if (
+                !controller.signal.aborted &&
+                requestId === requestIdRef.current
+            ) {
+                setLoading(false);
+            }
+
+            if (
+                searchAbortRef.current === controller
+            ) {
+                searchAbortRef.current = null;
+            }
         }
     }, [
         keyword,
+
         categoryId,
+
         provinceCode,
+
         communeCode,
+
         priceFilter,
+
         sortBy,
-        page
+
+        page,
     ]);
 
     useEffect(() => {
@@ -297,8 +409,16 @@ export default function SearchResult() {
 
         return () => {
             requestIdRef.current += 1;
+
+            searchAbortRef.current?.abort();
+
+            searchAbortRef.current = null;
         };
-    }, [fetchServices, searchRequestId]);
+    }, [
+        fetchServices,
+
+        searchRequestId,
+    ]);
 
     useEffect(() => {
         let active = true;

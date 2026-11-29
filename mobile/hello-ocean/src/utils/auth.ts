@@ -140,10 +140,14 @@ export function createUserFromAuthResponse(
             payload?.name,
 
         phone:
-            response.user?.phone,
+            response.user?.phone?.trim() ||
+            response.phone?.trim() ||
+            "",
 
         avatarUrl:
-            response.user?.avatarUrl ?? null,
+            response.user?.avatarUrl ||
+            response.avatarUrl ||
+            null,
 
         role: normalizeRole(rawRole),
     };

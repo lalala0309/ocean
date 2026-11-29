@@ -1,23 +1,10 @@
-import type {
-    ReactNode,
-} from "react";
-
-import {
-    KeyboardAvoidingView,
-    Platform,
-    StatusBar,
-    View,
-} from "react-native";
-
-import {
-    SafeAreaView,
-} from "react-native-safe-area-context";
+import type { ReactNode } from "react";
+import { KeyboardAvoidingView, Platform, StatusBar, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 type UserLayoutProps = {
     children: ReactNode;
-
     backgroundColor?: string;
-
     keyboardAvoiding?: boolean;
 };
 
@@ -27,46 +14,19 @@ export default function UserLayout({
     keyboardAvoiding = true,
 }: UserLayoutProps) {
     const content = (
-        <View
-            className="flex-1"
-            style={{
-                backgroundColor,
-            }}
-        >
+        <View className="flex-1" style={{ backgroundColor }}>
             {children}
         </View>
     );
 
     return (
-        <SafeAreaView
-            edges={["top"]}
-            className="flex-1"
-            style={{
-                backgroundColor,
-            }}
-        >
-            <StatusBar
-                barStyle="dark-content"
-                backgroundColor={
-                    backgroundColor
-                }
-            />
-
+        <SafeAreaView edges={["top"]} className="flex-1" style={{ backgroundColor }}>
+            <StatusBar barStyle="dark-content" />
             {keyboardAvoiding ? (
-                <KeyboardAvoidingView
-                    className="flex-1"
-                    behavior={
-                        Platform.OS ===
-                        "ios"
-                            ? "padding"
-                            : undefined
-                    }
-                >
+                <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === "ios" ? "padding" : undefined}>
                     {content}
                 </KeyboardAvoidingView>
-            ) : (
-                content
-            )}
+            ) : content}
         </SafeAreaView>
     );
 }

@@ -52,7 +52,9 @@ public class SecurityConfig {
                         .requestMatchers("/api/staff/**").hasRole("STAFF")
                         .requestMatchers("/api/favorites/internal/**").permitAll()
                         .requestMatchers("/api/favorites/**").authenticated()
-                .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET,"/api/documents",
+                            "/api/documents/**").permitAll()
+                        .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter(), UsernamePasswordAuthenticationFilter.class);
 
         return http.build();

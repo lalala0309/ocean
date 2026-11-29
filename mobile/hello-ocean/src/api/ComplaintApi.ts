@@ -1,4 +1,15 @@
-import apiClient from "./apiClient";
+import apiClient, {
+    API_BASE_URL,
+    getAuthHeaders,
+} from "./apiClient";
+
+// =====================================================
+// ENDPOINTS
+// =====================================================
+
+const COMPLAINT_BASE = "/api/complaints";
+
+const ADMIN_COMPLAINT_BASE = "/api/admin/complaints";
 
 // =====================================================
 // TYPES
@@ -57,6 +68,14 @@ export type ProviderComplaint = {
     providerName?: string | null;
     providerAvatarUrl?: string | null;
 
+    // Thông tin dịch vụ
+    serviceId?: number | null;
+    serviceName?: string | null;
+    serviceImage?: string | null;
+
+    packageId?: number | null;
+    packageName?: string | null;
+
     title?: string | null;
     description?: string | null;
 
@@ -81,95 +100,149 @@ export type ComplaintResponsePayload = {
 };
 
 // =====================================================
+// ASSET URL
+// =====================================================
+
+/**
+ * Xử lý đường dẫn ảnh khiếu nại.
+ *
+ * Sử dụng baseURL chung của apiClient.
+ * Không hard-code IP trong component.
+ */
+export const resolveComplaintAssetUrl = (
+    value?: string | null,
+): string => {
+    if (!value?.trim()) {
+        return "";
+    }
+
+    const path = value.trim();
+
+    if (
+        /^(https?:\/\/|file:|content:|data:|blob:)/i.test(
+            path,
+        )
+    ) {
+        return path;
+    }
+
+    const baseURL =
+        apiClient.defaults.baseURL ??
+        API_BASE_URL;
+
+    const origin =
+        baseURL.match(
+            /^https?:\/\/[^/]+/i,
+        )?.[0] ??
+        baseURL.replace(/\/+$/, "");
+
+    return `${origin}/${path.replace(/^\/+/, "")}`;
+};
+
+// =====================================================
 // CUSTOMER
 // =====================================================
 
 /**
  * Tạo khiếu nại mới.
  */
-export const createComplaint =
-    async (
-        data: any,
-    ) => {
-        return apiClient.post(
-            "/api/complaints",
-            data,
-        );
-    };
+export const createComplaint = async (
+    data: any,
+) => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.post(
+        COMPLAINT_BASE,
+        data,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Upload minh chứng cho khiếu nại.
  */
-export const uploadComplaintEvidences =
-    async (
-        complaintId: number,
-        files: MobileComplaintFile[],
-    ) => {
-        const formData =
-            new FormData();
+export const uploadComplaintEvidences = async (
+    complaintId: number,
+    files: MobileComplaintFile[],
+) => {
+    const headers = await getAuthHeaders();
 
-        files.forEach(
-            (
-                file,
-            ) => {
-                formData.append(
-                    "files",
-                    {
-                        uri: file.uri,
-                        name: file.name,
-                        type: file.type,
-                    } as any,
-                );
-            },
-        );
+    const formData = new FormData();
 
-        return apiClient.post(
-            `/api/complaints/${complaintId}/evidences`,
-            formData,
+    files.forEach((file) => {
+        formData.append(
+            "files",
             {
-                headers: {
-                    "Content-Type":
-                        "multipart/form-data",
-                },
-            },
+                uri: file.uri,
+                name: file.name,
+                type: file.type,
+            } as any,
         );
-    };
+    });
+
+    return apiClient.post(
+        `${COMPLAINT_BASE}/${complaintId}/evidences`,
+        formData,
+        {
+            headers: {
+                ...headers,
+
+                "Content-Type":
+                    "multipart/form-data",
+            },
+        },
+    );
+};
 
 /**
  * Lấy danh sách khiếu nại
  * của người dùng hiện tại.
  */
-export const getMyComplaints =
-    async () => {
-        return apiClient.get(
-            "/api/complaints/my",
-        );
-    };
+export const getMyComplaints = async () => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.get(
+        `${COMPLAINT_BASE}/my`,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Lấy chi tiết khiếu nại.
  */
-export const getComplaintDetail =
-    async (
-        complaintId: number,
-    ) => {
-        return apiClient.get(
-            `/api/complaints/${complaintId}`,
-        );
-    };
+export const getComplaintDetail = async (
+    complaintId: number,
+) => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.get(
+        `${COMPLAINT_BASE}/${complaintId}`,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Khách hàng hủy khiếu nại.
  */
-export const cancelComplaint =
-    async (
-        complaintId: number,
-    ) => {
-        return apiClient.put(
-            `/api/complaints/${complaintId}/cancel`,
-            null,
-        );
-    };
+export const cancelComplaint = async (
+    complaintId: number,
+) => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.put(
+        `${COMPLAINT_BASE}/${complaintId}/cancel`,
+        null,
+        {
+            headers,
+        },
+    );
+};
 
 // =====================================================
 // PROVIDER / STAFF
@@ -179,91 +252,96 @@ export const cancelComplaint =
  * Lấy danh sách khiếu nại
  * liên quan đến Provider.
  */
-export const getProviderComplaints =
-    async () => {
-        return apiClient.get<
-            ProviderComplaint[]
-        >(
-            "/api/complaints/provider",
-        );
-    };
+export const getProviderComplaints = async () => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.get<ProviderComplaint[]>(
+        `${COMPLAINT_BASE}/provider`,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Lấy danh sách khiếu nại
  * liên quan đến Staff.
  */
-export const getStaffComplaints =
-    async () => {
-        return apiClient.get<
-            StaffComplaint[]
-        >(
-            "/api/complaints/staff",
-        );
-    };
+export const getStaffComplaints = async () => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.get<StaffComplaint[]>(
+        `${COMPLAINT_BASE}/staff`,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Provider / Staff phản hồi
  * một khiếu nại.
  */
-export const createComplaintResponse =
-    async (
-        complaintId: number,
-        data:
-            | ComplaintResponsePayload
-            | any,
-    ) => {
-        return apiClient.post(
-            `/api/complaints/${complaintId}/responses`,
-            data,
-        );
-    };
+export const createComplaintResponse = async (
+    complaintId: number,
+    data: ComplaintResponsePayload | any,
+) => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.post(
+        `${COMPLAINT_BASE}/${complaintId}/responses`,
+        data,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Upload minh chứng cho
  * phản hồi khiếu nại.
  */
-export const uploadResponseEvidences =
-    async (
-        complaintId: number,
-        responseId: number,
-        files:
-            | MobileComplaintFile[]
-            | ComplaintImageFile[],
-    ) => {
-        const formData =
-            new FormData();
+export const uploadResponseEvidences = async (
+    complaintId: number,
+    responseId: number,
+    files:
+        | MobileComplaintFile[]
+        | ComplaintImageFile[],
+) => {
+    const headers = await getAuthHeaders();
 
-        files.forEach(
-            (
-                file,
-                index,
-            ) => {
-                formData.append(
-                    "files",
-                    {
-                        uri: file.uri,
-                        name:
-                            file.name ??
-                            `complaint-response-${Date.now()}-${index}.jpg`,
-                        type:
-                            file.type ??
-                            "image/jpeg",
-                    } as any,
-                );
-            },
-        );
+    const formData = new FormData();
 
-        return apiClient.post(
-            `/api/complaints/${complaintId}/responses/${responseId}/evidences`,
-            formData,
+    files.forEach((file, index) => {
+        formData.append(
+            "files",
             {
-                headers: {
-                    "Content-Type":
-                        "multipart/form-data",
-                },
-            },
+                uri: file.uri,
+
+                name:
+                    file.name ??
+                    `complaint-response-${Date.now()}-${index}.jpg`,
+
+                type:
+                    file.type ??
+                    "image/jpeg",
+            } as any,
         );
-    };
+    });
+
+    return apiClient.post(
+        `${COMPLAINT_BASE}/${complaintId}/responses/${responseId}/evidences`,
+        formData,
+        {
+            headers: {
+                ...headers,
+
+                "Content-Type":
+                    "multipart/form-data",
+            },
+        },
+    );
+};
 
 // =====================================================
 // ADMIN
@@ -275,49 +353,56 @@ export const uploadResponseEvidences =
  *
  * Có thể lọc theo status.
  */
-export const getAdminComplaints =
-    async (
-        status?: string | null,
-    ) => {
-        const params =
-            status
-                ? {
-                    status,
-                }
-                : {};
+export const getAdminComplaints = async (
+    status?: string | null,
+) => {
+    const headers = await getAuthHeaders();
 
-        return apiClient.get(
-            "/api/admin/complaints",
-            {
-                params,
-            },
-        );
-    };
+    const params = status
+        ? { status }
+        : {};
+
+    return apiClient.get(
+        ADMIN_COMPLAINT_BASE,
+        {
+            headers,
+            params,
+        },
+    );
+};
 
 /**
  * Lấy chi tiết khiếu nại
  * dành cho Admin.
  */
-export const getAdminComplaintDetail =
-    async (
-        complaintId: number,
-    ) => {
-        return apiClient.get(
-            `/api/admin/complaints/${complaintId}`,
-        );
-    };
+export const getAdminComplaintDetail = async (
+    complaintId: number,
+) => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.get(
+        `${ADMIN_COMPLAINT_BASE}/${complaintId}`,
+        {
+            headers,
+        },
+    );
+};
 
 /**
  * Admin đưa ra quyết định
  * xử lý khiếu nại.
  */
-export const decideAdminComplaint =
-    async (
-        complaintId: number,
-        data: any,
-    ) => {
-        return apiClient.put(
-            `/api/admin/complaints/${complaintId}/decision`,
-            data,
-        );
-    };
+export const decideAdminComplaint = async (
+    complaintId: number,
+    data: any,
+) => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.put(
+        `${ADMIN_COMPLAINT_BASE}/${complaintId}/decision`,
+        data,
+        {
+            headers,
+        },
+    );
+};

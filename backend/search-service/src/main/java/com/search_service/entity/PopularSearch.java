@@ -3,7 +3,7 @@ package com.search_service.entity;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-
+import jakarta.persistence.Index;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -15,7 +15,23 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "popular_search")
+@Table(
+        name = "popular_search",
+        indexes = {
+                @Index(
+                        name = "idx_popular_keyword_category_date",
+                        columnList = "keyword, category, date_recorded"
+                ),
+                @Index(
+                        name = "idx_popular_date_count",
+                        columnList = "date_recorded, search_count"
+                ),
+                @Index(
+                        name = "idx_popular_category_count",
+                        columnList = "category, search_count"
+                )
+        }
+)
 @Data
 @NoArgsConstructor
 @AllArgsConstructor

@@ -50,3 +50,7 @@ logging:
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY:ocean-booking-call-secret-2026}
+
+app:
+  websocket:
+    allowed-origins: "${CALL_WS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}"

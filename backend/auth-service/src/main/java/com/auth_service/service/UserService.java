@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.auth_service.dto.ChangePasswordRequestDTO;
 import com.auth_service.dto.ProfileResponseDTO;
@@ -416,11 +417,65 @@ public class UserService {
         }
     }
 
-    public UserInfoResponseDTO updateUserStatus(Long authId, String status) {
-        AuthUser user = authUserRepository.findById(authId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
 
-        user.setStatus(status);
+    @Transactional
+    public UserInfoResponseDTO updateUserStatus(
+            Long authId,
+            String status
+    ) {
+
+        // Khóa bản ghi để tránh cập nhật đồng thời
+        AuthUser user = authUserRepository
+                .findByIdForUpdate(authId)
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy người dùng"
+                ));
+
+        // Không được mở lại tài khoản đã xóa
+        if ("DELETED".equalsIgnoreCase(user.getStatus())
+                || "DELETION_PENDING".equalsIgnoreCase(user.getStatus())
+                || user.getDeletedAt() != null) {
+
+            throw new IllegalStateException(
+                    "Không thể cập nhật trạng thái tài khoản "
+                    + "đang xóa hoặc đã xóa."
+            );
+        }
+
+        // Kiểm tra trạng thái được yêu cầu
+        if (status == null || status.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Trạng thái tài khoản không hợp lệ."
+            );
+        }
+
+        String newStatus = status.trim().toUpperCase(
+                java.util.Locale.ROOT
+        );
+
+        // Không được bỏ qua quy trình xóa tài khoản
+        if ("DELETED".equals(newStatus)
+                || "DELETION_PENDING".equals(newStatus)) {
+
+            throw new IllegalArgumentException(
+                    "Không được thay đổi trực tiếp "
+                    + "sang trạng thái xóa tài khoản."
+            );
+        }
+
+        // Chỉ cho phép các trạng thái quản trị thông thường
+        if (!java.util.Set.of(
+                "ACTIVE",
+                "SUSPENDED",
+                "BANNED"
+        ).contains(newStatus)) {
+
+            throw new IllegalArgumentException(
+                    "Trạng thái tài khoản không được hỗ trợ."
+            );
+        }
+
+        user.setStatus(newStatus);
         user.setUpdatedAt(LocalDateTime.now());
 
         AuthUser saved = authUserRepository.save(user);
@@ -438,6 +493,7 @@ public class UserService {
                 .lastLoginAt(saved.getLastLoginAt())
                 .build();
     }
+
 
     // Đổi mk
     public void changeInternalUserPassword(
@@ -628,4 +684,64 @@ public class UserService {
                 .accountName(user.getRefundAccountName())
                 .build();
     }
+
+
+    @Transactional
+    public void changeMyPassword(
+            String email,
+            ChangePasswordRequestDTO request) {
+
+        AuthUser user = authUserRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Không tìm thấy tài khoản."));
+
+        if (request == null
+                || request.getCurrentPassword() == null
+                || request.getCurrentPassword().isBlank()
+                || request.getNewPassword() == null
+                || request.getNewPassword().isBlank()
+                || request.getConfirmPassword() == null
+                || request.getConfirmPassword().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Vui lòng nhập đầy đủ thông tin mật khẩu.");
+        }
+
+        if (user.getPasswordHash() == null
+                || user.getPasswordHash().isBlank()) {
+            throw new IllegalArgumentException(
+                    "Tài khoản chưa thiết lập mật khẩu đăng nhập.");
+        }
+
+        if (!passwordEncoder.matches(
+                request.getCurrentPassword(),
+                user.getPasswordHash())) {
+            throw new IllegalArgumentException(
+                    "Mật khẩu hiện tại không đúng.");
+        }
+
+        if (request.getNewPassword().length() < 8) {
+            throw new IllegalArgumentException(
+                    "Mật khẩu mới phải có ít nhất 8 ký tự.");
+        }
+
+        if (!request.getNewPassword()
+                .equals(request.getConfirmPassword())) {
+            throw new IllegalArgumentException(
+                    "Xác nhận mật khẩu mới không khớp.");
+        }
+
+        if (passwordEncoder.matches(
+                request.getNewPassword(),
+                user.getPasswordHash())) {
+            throw new IllegalArgumentException(
+                    "Mật khẩu mới không được trùng mật khẩu hiện tại.");
+        }
+
+        user.setPasswordHash(
+                passwordEncoder.encode(request.getNewPassword()));
+        user.setUpdatedAt(LocalDateTime.now());
+
+        authUserRepository.save(user);
+    }
+
 }

@@ -1,8 +1,11 @@
 import axios from "axios";
 
+// BỔ SUNG
+import { getAuthSession } from "../storage/authStorage";
+
 const API_BASE_URL =
     process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.198:8080";
+    "http://192.168.1.16:8080";
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,
@@ -86,5 +89,40 @@ apiClient.interceptors.response.use(
 export const authHeaders = (token: string) => ({
     Authorization: `Bearer ${token}`,
 });
+
+// =====================================================
+// BỔ SUNG: EXPORT API BASE URL
+// =====================================================
+
+export { API_BASE_URL };
+
+// =====================================================
+// BỔ SUNG: GET AUTH TOKEN
+// =====================================================
+
+export const requireAuthToken =
+    async (): Promise<string> => {
+        const session = await getAuthSession();
+
+        const token = session?.accessToken;
+
+        if (!token) {
+            throw new Error(
+                "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.",
+            );
+        }
+
+        return token;
+    };
+
+// =====================================================
+// BỔ SUNG: GET AUTH HEADERS
+// =====================================================
+
+export const getAuthHeaders = async () => {
+    const token = await requireAuthToken();
+
+    return authHeaders(token);
+};
 
 export default apiClient;

@@ -13,7 +13,8 @@ import org.springframework.data.repository.query.Param;
 
 import com.service_service.dto.admin.service.AdminServiceSearchDTO;
 import com.service_service.entity.Service;
-
+import com.service_service.dto.ServiceSearchSuggestionDTO;
+import com.service_service.dto.ServiceBookingCountDTO;
 import jakarta.persistence.LockModeType;
 
 public interface ServiceRepository extends JpaRepository<Service, Long> {
@@ -236,4 +237,41 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
             @Param("filterByProvider") boolean filterByProvider,
 
             Pageable pageable);
+
+
+    // =========================================================
+    // DỮ LIỆU NHẸ PHỤC VỤ GỢI Ý TÌM KIẾM
+    // =========================================================
+
+    @Query("""
+            SELECT new com.service_service.dto.ServiceSearchSuggestionDTO(
+                s.serviceId,
+                c.provider,
+                s.name,
+                c.name
+            )
+            FROM Service s
+            LEFT JOIN s.category c
+            WHERE s.isActive = true
+            ORDER BY s.serviceId ASC
+            """)
+    List<ServiceSearchSuggestionDTO> findSearchSuggestionSources();
+
+    // =========================================================
+    // LẤY LƯỢT ĐẶT DỊCH VỤ PHỤC VỤ TÌM KIẾM MAP
+    // =========================================================
+
+    @Query("""
+            SELECT new com.service_service.dto.ServiceBookingCountDTO(
+                s.serviceId,
+                COALESCE(s.bookingCount, 0L)
+            )
+            FROM Service s
+            WHERE s.serviceId IN :serviceIds
+            """)
+    List<ServiceBookingCountDTO> findBookingCountsByServiceIds(
+
+            @Param("serviceIds") List<Long> serviceIds
+
+    );
 }

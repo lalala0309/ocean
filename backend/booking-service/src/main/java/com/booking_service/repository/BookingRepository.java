@@ -4,16 +4,19 @@ package com.booking_service.repository;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-
-import com.booking_service.entity.Booking;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.PaymentStatus;
+import com.booking_service.entity.Booking;
+
 
 import jakarta.persistence.LockModeType;
 
@@ -44,22 +47,45 @@ public interface BookingRepository
     List<Booking> findByCustomerIdOrderByCreatedAtDesc(
             Long customerId);
 
+        // =====================================================
+        // DANH SÁCH ĐƠN KHÁCH HÀNG - CẬP NHẬT MỚI NHẤT
+        // =====================================================
+
+        @Query("""
+                SELECT b
+                FROM Booking b
+                WHERE b.customerId = :customerId
+                ORDER BY
+                COALESCE(b.updatedAt, b.completedAt, b.createdAt) DESC,
+                b.bookingId DESC
+                """)
+        List<Booking> findCustomerBookingsOrderByLatestUpdate(
+                @Param("customerId") Long customerId);
+
     List<Booking> findByProviderIdOrderByCreatedAtDesc(
             Long providerId);
 
-    @Query("""
-            SELECT booking
-            FROM Booking booking
-            WHERE booking.providerId = :providerId
-            AND (
-                    LOWER(booking.paymentMethod) IN ('cash', 'cod')
-                    OR booking.paymentStatus = :paidStatus
-            )
-            ORDER BY booking.createdAt DESC
-            """)
-    List<Booking> findVisibleBookingsForProvider(
-            @Param("providerId") Long providerId,
-            @Param("paidStatus") PaymentStatus paidStatus);
+
+        @Query("""
+        SELECT booking
+        FROM Booking booking
+        WHERE booking.providerId = :providerId
+
+        AND booking.status <>
+                com.booking_service.entity.BookingStatus.PENDING_PAYMENT
+
+        AND (
+                LOWER(booking.paymentMethod) IN ('cash', 'cod')
+                OR booking.paymentStatus = :paidStatus
+        )
+
+        ORDER BY booking.createdAt DESC
+        """)
+        List<Booking> findVisibleBookingsForProvider(
+                @Param("providerId") Long providerId,
+                @Param("paidStatus") PaymentStatus paidStatus
+        );
+
 
     // =========================================================
     // KIỂM TRA TRẠNG THÁI BOOKING
@@ -200,7 +226,8 @@ public interface BookingRepository
             @Param("statuses") List<BookingStatus> statuses);
 
     // =========================================================
-    // KIỂM TRA LỊCH HẸN TRÙNG VỚI ĐẶT NGAY
+    // KIEM TRA SCHEDULED TRUNG VOI INSTANT
+    // Kiem tra giao nhau cua TOAN BO khoang thoi gian.
     // =========================================================
 
     @Query("""
@@ -212,13 +239,19 @@ public interface BookingRepository
                   com.booking_service.entity.BookingType.SCHEDULED
               AND b.status =
                   com.booking_service.entity.BookingStatus.CONFIRMED
-              AND b.scheduledTime >= :startTime
               AND b.scheduledTime < :endTime
+              AND FUNCTION(
+                  'TIMESTAMPADD',
+                  MINUTE,
+                  b.durationMinutes,
+                  b.scheduledTime
+              ) > :startTime
             """)
     boolean existsConfirmedScheduledConflictWithInstant(
             @Param("providerId") Long providerId,
             @Param("startTime") LocalDateTime startTime,
             @Param("endTime") LocalDateTime endTime);
+
 
     // =========================================================
     // ĐẾM ĐƠN HOÀN THÀNH CỦA PROVIDER
@@ -228,4 +261,70 @@ public interface BookingRepository
     long countByProviderIdAndStatus(
             Long providerId,
             BookingStatus status);
+
+
+
+        @Query("""
+        SELECT b.bookingId
+        FROM Booking b
+        WHERE b.status =
+                com.booking_service.entity.BookingStatus.PENDING
+        AND b.responseDeadline IS NOT NULL
+        AND b.responseDeadline <= :now
+        ORDER BY b.responseDeadline ASC
+        """)
+        List<Long> findPendingResponseTimeoutIds(
+                @Param("now") LocalDateTime now,
+                org.springframework.data.domain.Pageable pageable
+        );
+
+
+        // =====================================================
+        // CUSTOMER BOOKING STATISTICS
+        // =====================================================
+
+        long countByCustomerIdAndStatus(
+                Long customerId,
+                BookingStatus status
+        );
+
+        // =====================================================
+        // CUSTOMER TOTAL SPENDING
+        // =====================================================
+
+        @Query("""
+                SELECT SUM(b.totalPrice)
+                FROM Booking b
+                WHERE b.customerId = :customerId
+                AND b.status = :status
+                AND b.paymentStatus = :paymentStatus
+                """)
+        BigDecimal sumCustomerTotalSpending(
+
+                @Param("customerId")
+                Long customerId,
+
+                @Param("status")
+                BookingStatus status,
+
+                @Param("paymentStatus")
+                PaymentStatus paymentStatus
+        );
+
+        @Query("""
+        SELECT b
+        FROM Booking b
+        WHERE b.customerId = :customerId
+        ORDER BY
+                COALESCE(
+                b.updatedAt,
+                b.completedAt,
+                b.createdAt
+                ) DESC,
+                b.bookingId DESC
+        """)
+        Page<Booking> findCustomerBookingsPage(
+                @Param("customerId") Long customerId,
+                Pageable pageable
+        );
 }
