@@ -187,9 +187,12 @@ function TransactionRow({
 
             <div className="min-w-0 flex-1">
                 <p className="text-[9px] font-extrabold text-[#2F416D]">
-                    {getTransactionTitle(
-                        type
-                    )}
+                    {type === "ADJUSTMENT" &&
+                    transaction?.description
+                        ? transaction.description
+                        : getTransactionTitle(
+                              type
+                          )}
                 </p>
 
                 <p className="mt-0.5 text-[7.5px] text-[#587C8D]/50">

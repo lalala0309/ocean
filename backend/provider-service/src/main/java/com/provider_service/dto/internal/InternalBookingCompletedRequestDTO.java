@@ -1,5 +1,6 @@
 package com.provider_service.dto.internal;
 
+import java.math.BigDecimal;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -16,4 +17,6 @@ public class InternalBookingCompletedRequestDTO {
     private Long providerId;
 
     private Long employeeId;
+
+    private BigDecimal commissionBase;
 }

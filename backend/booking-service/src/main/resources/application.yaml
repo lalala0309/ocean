@@ -1,47 +1,62 @@
-
+# ============================================================
+# SERVER - CỔNG VÀ ĐỊA CHỈ LẮNG NGHE
+# ============================================================
 server:
   port: ${SERVER_PORT}
   address: ${SERVER_ADDRESS}
 
 spring:
+  # Đọc .env khi chạy local; Kubernetes có thể cấp ENV trực tiếp.
   config:
     import: optional:file:.env[.properties]
 
   application:
     name: ${SPRING_APPLICATION_NAME}
 
+  # Giới hạn dung lượng upload.
   servlet:
     multipart:
       max-file-size: ${SPRING_MULTIPART_MAX_FILE_SIZE}
       max-request-size: ${SPRING_MULTIPART_MAX_REQUEST_SIZE}
 
+  # Các vị trí phục vụ tài nguyên tĩnh.
   web:
     resources:
       static-locations:
         - ${SPRING_STATIC_CLASSPATH_LOCATION}
         - ${SPRING_STATIC_FILE_LOCATION}
 
+  # MySQL: kết nối và thông tin xác thực từ môi trường.
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+  # Hibernate: chiến lược schema và log SQL.
   jpa:
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO}
     show-sql: ${JPA_SHOW_SQL}
 
+  # Tự khởi động lại khi phát triển; tắt trên production.
   devtools:
     restart:
       enabled: ${DEVTOOLS_RESTART_ENABLED}
 
+# ============================================================
+# JWT - KHÓA KÝ VÀ THỜI HẠN TOKEN (MS)
+# ============================================================
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS}
 
+# API Gateway dùng cho giao tiếp theo cấu hình hiện có.
 services:
   gateway-url: ${GATEWAY_URL}
 
+# ============================================================
+# EUREKA - ĐĂNG KÝ VÀ KHÁM PHÁ SERVICE
+# ============================================================
 eureka:
   client:
     register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
@@ -53,27 +68,45 @@ eureka:
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
     instance-id: ${EUREKA_INSTANCE_ID}
 
+# Khóa xác thực giao tiếp nội bộ, cấp từ Secret/ENV.
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
   payment-service-key: ${PAYMENT_INTERNAL_SERVICE_KEY}
 
+# Các thư mục upload cần được lưu trên volume phù hợp.
 app:
   upload:
     completion-dir: ${BOOKING_COMPLETION_UPLOAD_DIR}
     proof-dir: ${BOOKING_PROOF_UPLOAD_DIR}
     completed-dir: ${BOOKING_COMPLETED_UPLOAD_DIR}
 
+# ============================================================
+# NOTIFICATION OUTBOX - GỬI SỰ KIỆN THÔNG BÁO
+# ============================================================
 notification:
   internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
 
   outbox:
+    # Chu kỳ polling (ms), số bản ghi mỗi batch, giới hạn retry.
     poll-delay-ms: ${NOTIFICATION_OUTBOX_POLL_DELAY_MS}
     batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE}
     max-attempts: ${NOTIFICATION_OUTBOX_MAX_ATTEMPTS}
+    # Ngưỡng bản ghi xử lý quá hạn (giây).
     stale-seconds: ${NOTIFICATION_OUTBOX_STALE_SECONDS}
 
+# ============================================================
+# BOOKING OUTBOX - REFUND VÀ PAYOUT
+# ============================================================
 booking:
+  # Giữ nguyên cấu hình bắt buộc từ main, không tự tắt hoàn tiền.
   refund-outbox:
     enabled: ${BOOKING_REFUND_OUTBOX_ENABLED}
     poll-ms: ${BOOKING_REFUND_OUTBOX_POLL_MS}
     batch-size: ${BOOKING_REFUND_OUTBOX_BATCH_SIZE}
+
+  # Tính năng mới từ HoangTram: quyết toán cho provider.
+  # Giữ giá trị mặc định của nhánh HoangTram; ENV có thể ghi đè.
+  payout-outbox:
+    enabled: ${BOOKING_PAYOUT_OUTBOX_ENABLED:true}
+    poll-ms: ${BOOKING_PAYOUT_OUTBOX_POLL_MS:5000}
+    batch-size: ${BOOKING_PAYOUT_OUTBOX_BATCH_SIZE:20}

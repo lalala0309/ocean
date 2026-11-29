@@ -1872,6 +1872,18 @@ export default function StaffOrders() {
         if (user?.authId) { loadStaffBookings(); }
     }, [user?.authId]);
 
+    // Có thông báo đơn hàng mới (vd khách xác nhận hoàn thành) thì tải lại danh sách
+    useEffect(() => {
+        const handler = () => {
+            loadStaffBookings();
+        };
+
+        window.addEventListener("ocean:order-notification", handler);
+
+        return () => {
+            window.removeEventListener("ocean:order-notification", handler);
+        };
+    }, [user?.authId]);
 
     const handleResolveNoShow = async (
         order,

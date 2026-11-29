@@ -198,6 +198,9 @@ public class ProviderEmployeeService {
                 .avatarUrl(request.getAvatarUrl())
                 .workStatus("AVAILABLE")
                 .isActive(true)
+                .commissionRate(resolveCommissionRate(
+                        request.getCommissionRate(),
+                        profile.getDefaultCommissionRate()))
                 .build();
 
         ProviderEmployee savedEmployee = providerEmployeeRepository.save(employee);
@@ -267,7 +270,31 @@ public class ProviderEmployeeService {
                         employee.getBookingCount() != null
                                 ? employee.getBookingCount()
                                 : 0L)
+                
+                .commissionRate(
+                        employee.getCommissionRate() != null
+                                ? employee.getCommissionRate()
+                                : java.math.BigDecimal.ZERO)
                 .build();
+    }
+
+    private java.math.BigDecimal validateCommissionRate(java.math.BigDecimal rate) {
+        if (rate.compareTo(java.math.BigDecimal.ZERO) < 0
+                || rate.compareTo(new java.math.BigDecimal("100")) > 0) {
+            throw new RuntimeException("Tỷ lệ hoa hồng phải từ 0 đến 100");
+        }
+        return rate.setScale(2, java.math.RoundingMode.HALF_UP);
+    }
+
+    private java.math.BigDecimal resolveCommissionRate(
+            java.math.BigDecimal requested,
+            java.math.BigDecimal shopDefault) {
+        if (requested != null) {
+            return validateCommissionRate(requested);
+        }
+        return shopDefault != null
+                ? shopDefault
+                : new java.math.BigDecimal("10.00");
     }
 
     @Transactional
@@ -294,6 +321,11 @@ public class ProviderEmployeeService {
 
         if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()) {
             employee.setAvatarUrl(request.getAvatarUrl());
+        }
+
+        if (request.getCommissionRate() != null) {
+            employee.setCommissionRate(
+                    validateCommissionRate(request.getCommissionRate()));
         }
 
         ProviderEmployee savedEmployee = providerEmployeeRepository.save(employee);

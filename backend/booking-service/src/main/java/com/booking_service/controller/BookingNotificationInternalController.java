@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.booking_service.dto.notification.BookingStaffNearbyRequestDTO;
+import com.booking_service.dto.notification.BookingReviewCreatedRequestDTO;
 import com.booking_service.service.BookingNotificationCommandService;
 
 import lombok.RequiredArgsConstructor;
@@ -113,5 +114,49 @@ public class BookingNotificationInternalController {
         return ResponseEntity
                 .noContent()
                 .build();
+    }
+
+    // =========================================================
+    // REVIEW CREATED
+    // =========================================================
+
+    /**
+     * Internal API: REVIEW-SERVICE -> BOOKING-SERVICE.
+     * Không expose qua Gateway.
+     */
+    @PostMapping("/{bookingId}/notifications/review-created")
+    public ResponseEntity<Void> notifyReviewCreated(
+
+            @PathVariable
+            Long bookingId,
+
+            @RequestHeader(
+                    value = INTERNAL_KEY_HEADER,
+                    required = false
+            )
+            String serviceKey,
+
+            @RequestBody
+            BookingReviewCreatedRequestDTO request
+    ) {
+
+        if (
+                serviceKey == null
+                || serviceKey.isBlank()
+                || !Objects.equals(internalServiceKey, serviceKey)
+        ) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Internal service key không hợp lệ"
+            );
+        }
+
+        notificationCommandService.notifyReviewCreated(
+                bookingId,
+                request == null ? null : request.getReviewId(),
+                request == null ? null : request.getRating()
+        );
+
+        return ResponseEntity.noContent().build();
     }
 }

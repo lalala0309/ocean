@@ -149,26 +149,53 @@ public class NotificationTemplateService {
                 .actionType("OPEN_BOOKING");
         }
 
-        case "BOOKING_CANCELLED" -> {
+                case "BOOKING_CANCELLED" -> {
 
         boolean scheduled = isScheduledBooking(request);
 
-        builder
-                .category("BOOKING")
-                .title(
-                        scheduled
-                                ? "Lịch hẹn đã bị hủy"
-                                : "Đơn đặt dịch vụ đã bị hủy"
-                )
-                .content(
-                        scheduled
-                                ? "Lịch hẹn của bạn"
-                                        + scheduledTimeDescription(request)
-                                        + " đã được hủy. "
-                                        + "Xem chi tiết đơn để biết thêm thông tin."
-                                : "Đơn đặt dịch vụ của bạn đã bị hủy."
-                )
-                .actionType("OPEN_BOOKING");
+        Map<String, Object> cancelData = request.getData();
+
+        boolean byProvider = cancelData != null
+                && "PROVIDER".equals(
+                        String.valueOf(cancelData.get("cancelledBy")));
+
+        if (byProvider) {
+
+            Object reasonValue = cancelData.get("reason");
+
+            builder
+                    .category("BOOKING")
+                    .title("Nhà cung cấp đã hủy lịch hẹn")
+                    .content(
+                            "Nhà cung cấp đã hủy lịch hẹn của bạn"
+                                    + scheduledTimeDescription(request)
+                                    + (reasonValue == null
+                                            ? "."
+                                            : ". Lý do: " + reasonValue + ".")
+                                    + " Nếu bạn đã thanh toán qua SePay, "
+                                    + "tiền sẽ được hoàn lại.")
+                    .actionType("OPEN_BOOKING");
+
+        } else {
+
+            // Khách tự hủy: giữ nguyên nội dung cũ.
+            builder
+                    .category("BOOKING")
+                    .title(
+                            scheduled
+                                    ? "Lịch hẹn đã bị hủy"
+                                    : "Đơn đặt dịch vụ đã bị hủy"
+                    )
+                    .content(
+                            scheduled
+                                    ? "Lịch hẹn của bạn"
+                                            + scheduledTimeDescription(request)
+                                            + " đã được hủy. "
+                                            + "Xem chi tiết đơn để biết thêm thông tin."
+                                    : "Đơn đặt dịch vụ của bạn đã bị hủy."
+                    )
+                    .actionType("OPEN_BOOKING");
+        }
         }
 
         // =====================================================
@@ -640,10 +667,16 @@ case "PAYMENT_EXPIRED" ->
             // UNKNOWN EVENT
             // =====================================================
 
-            default -> throw new IllegalArgumentException(
-                    "Notification event type không được hỗ trợ: "
-                            + eventType
-            );
+            default -> {
+                if (!ProviderNotificationTemplates.apply(
+                        builder, request, eventType)) {
+
+                    throw new IllegalArgumentException(
+                            "Notification event type không được hỗ trợ: "
+                                    + eventType
+                    );
+                }
+            }
         }
 
 

@@ -236,4 +236,15 @@ public interface ServiceRepository extends JpaRepository<Service, Long> {
             @Param("filterByProvider") boolean filterByProvider,
 
             Pageable pageable);
+
+    // Số dịch vụ đang bật (dùng cho dashboard admin).
+    @Query("SELECT COUNT(s) FROM Service s WHERE s.isActive = true")
+    long countActiveServices();
+
+    // Tổng số sao và tổng số lượt đánh giá của mọi dịch vụ.
+    @Query("SELECT SUM(s.ratingSum) FROM Service s")
+    Long sumRatingSum();
+
+    @Query("SELECT SUM(s.ratingCount) FROM Service s")
+    Long sumRatingCount();
 }

@@ -843,7 +843,11 @@ function TransactionRow({
                         text-[#2F416D]
                     "
                 >
-                    {config.name}
+                    {transaction?.transactionType ===
+                        "ADJUSTMENT" &&
+                    transaction?.description
+                        ? transaction.description
+                        : config.name}
                 </p>
 
                 <p
@@ -910,7 +914,19 @@ function TransactionRow({
                     `}
                 >
                     {!failed &&
-                        config.sign}
+                        (transaction?.transactionType ===
+                            "ADJUSTMENT" &&
+                        transaction?.balanceBefore != null &&
+                        transaction?.balanceAfter != null
+                            ? Number(
+                                  transaction.balanceAfter
+                              ) <
+                              Number(
+                                  transaction.balanceBefore
+                              )
+                                ? "-"
+                                : "+"
+                            : config.sign)}
 
                     {formatCurrency(
                         transaction
@@ -1046,7 +1062,19 @@ function TransactionDetail({
                     `}
                 >
                     {!failed &&
-                        info.sign}
+                        (transaction?.transactionType ===
+                            "ADJUSTMENT" &&
+                        transaction?.balanceBefore != null &&
+                        transaction?.balanceAfter != null
+                            ? Number(
+                                  transaction.balanceAfter
+                              ) <
+                              Number(
+                                  transaction.balanceBefore
+                              )
+                                ? "-"
+                                : "+"
+                            : info.sign)}
 
                     {formatCurrency(
                         transaction

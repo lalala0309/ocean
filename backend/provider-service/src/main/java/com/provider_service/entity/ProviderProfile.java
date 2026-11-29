@@ -89,4 +89,9 @@ public class ProviderProfile {
     @Column(name = "experience_description", columnDefinition = "TEXT")
     private String experienceDescription;
 
+    @Column(name = "default_commission_rate", precision = 5, scale = 2,
+            columnDefinition = "DECIMAL(5,2) NOT NULL DEFAULT 10.00")
+    @Builder.Default
+    private BigDecimal defaultCommissionRate = new BigDecimal("10.00");
+
 }

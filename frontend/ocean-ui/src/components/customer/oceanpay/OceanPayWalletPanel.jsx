@@ -41,6 +41,7 @@ import {
 export default function OceanPayWalletPanel({
     userData,
     token: tokenProp,
+    containerClassName,
 }) {
     /*
      * =========================================================
@@ -880,7 +881,9 @@ export default function OceanPayWalletPanel({
     return (
         <>
             <div
-                className="
+                className={
+                    containerClassName ||
+                    `
                     animate-fadeIn
                     rounded-2xl
                     border
@@ -889,7 +892,8 @@ export default function OceanPayWalletPanel({
                     p-4
                     shadow-[0_5px_22px_rgba(47,65,109,0.05)]
                     md:p-5
-                "
+                    `
+                }
             >
                 {!locked ? (
                     <>
@@ -1142,6 +1146,9 @@ export default function OceanPayWalletPanel({
                 open={
                     withdrawOpen
                 }
+                token={
+                    token
+                }
                 balance={
                     Number(
                         wallet
@@ -1149,12 +1156,17 @@ export default function OceanPayWalletPanel({
                         0
                     )
                 }
-                initialScreen="WITHDRAW"
+                bankAccounts={
+                    bankAccounts
+                }
                 onClose={() => {
                     setWithdrawOpen(
                         false
                     );
                 }}
+                onDone={
+                    refreshWalletAfterTopUp
+                }
             />
 
 

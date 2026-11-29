@@ -23,6 +23,7 @@ import {
     confirmBooking,
     getProviderBookings,
     markArriving,
+    providerCancelBooking,
     rejectBooking,
     requestCompleteBooking,
     resolveArrivalNoShow,
@@ -637,6 +638,30 @@ export default function OrderConfirmation() {
         }
     };
 
+    const handleProviderCancel = async (bookingId) => {
+        const reason = window.prompt(
+            "Nhập lý do hủy lịch hẹn (khách sẽ nhận được thông báo):"
+        );
+
+        if (reason === null) {
+            return;
+        }
+
+        if (!reason.trim()) {
+            alert("Vui lòng nhập lý do hủy.");
+            return;
+        }
+
+        try {
+            await providerCancelBooking(bookingId, reason.trim());
+            updateStatus(bookingId, "CANCELLED");
+            setActiveTab("CANCELLED");
+        } catch (error) {
+            console.error("PROVIDER CANCEL ERROR", error);
+            alert(error.response?.data?.message || "Hủy lịch hẹn thất bại");
+        }
+    };
+
     const handleArriving = async (bookingId) => {
         try {
             await markArriving(bookingId);
@@ -1183,26 +1208,26 @@ export default function OrderConfirmation() {
                     </div>
                 </div>
             )}
-            <div className="mx-auto p-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm">
+            <div className="mx-auto w-full max-w-[1440px] px-4 pb-5 pt-3 xl:px-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm">
                 <div className="flex items-center justify-between pb-2 shrink-0">
                     <div>
-                        <h1 className="text-md font-extrabold text-navy uppercase">
+                        <h1 className="text-[18px] font-bold text-navy">
                             Quản lý đơn
                         </h1>
-                        <p className="text-[11px] text-teal">
+                        <p className="text-[10px] text-teal">
                             Xem và xử lý nhanh các yêu cầu dịch vụ từ khách hàng.
                         </p>
                     </div>
 
                     <button
                         onClick={loadBookings}
-                        className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm"
+                        className="flex h-8 items-center gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[10px] font-semibold hover:bg-beige transition shadow-sm"
                     >
-                        <RefreshCcw size={12} /> Làm mới
+                        <RefreshCcw size={14} /> Làm mới
                     </button>
                 </div>
 
-                <section className="bg-white border border-sky rounded-lg flex shadow-sm overflow-hidden shrink-0 mb-3">
+                <section className="bg-white border border-sky rounded-[14px] flex shadow-sm overflow-hidden shrink-0 mb-3">
                     {TAB_LABELS.map(({ key, label }) => {
                         const isActive = activeTab === key;
 
@@ -1210,7 +1235,7 @@ export default function OrderConfirmation() {
                             <button
                                 key={key}
                                 onClick={() => setActiveTab(key)}
-                                className={`flex-1 text-center py-2 text-xs font-semibold transition-all border-b-2 ${isActive
+                                className={`flex-1 text-center py-2 text-[10px] font-semibold transition-all border-b-2 ${isActive
                                     ? "text-navy border-navy bg-slate-50/50"
                                     : "text-teal border-transparent bg-white hover:text-navy"
                                     }`}
@@ -1225,10 +1250,10 @@ export default function OrderConfirmation() {
                     })}
                 </section>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 overflow-hidden">
-                    <section className="lg:col-span-5 space-y-2 overflow-y-auto h-full pr-1 scrollbar-thin">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0 overflow-hidden">
+                    <section className="lg:col-span-5 space-y-2.5 overflow-y-auto h-full pr-1 scrollbar-thin">
                         {filteredOrders.length === 0 ? (
-                            <div className="bg-white border border-sky rounded-xl p-8 text-center text-teal text-xs">
+                            <div className="bg-white border border-sky rounded-[14px] p-8 text-center text-teal text-[11px]">
                                 Không tìm thấy đơn hàng nào.
                             </div>
                         ) : (
@@ -1240,7 +1265,7 @@ export default function OrderConfirmation() {
                                     <div
                                         key={order.booking_id}
                                         onClick={() => setSelectedOrder(order)}
-                                        className={`border rounded shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
+                                        className={`border rounded-[14px] shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
                                             ? "bg-sky/20 border-sky/30 translate-x-0.5"
                                             : "bg-white border-sky/70 hover:border-teal/50"
                                             }`}
@@ -1280,7 +1305,7 @@ export default function OrderConfirmation() {
                                             />
 
                                             <div className="flex-1 min-w-0 space-y-0.5">
-                                                <h4 className="font-bold text-navy text-xs truncate leading-tight">
+                                                <h4 className="font-bold text-navy text-[11px] truncate leading-tight">
                                                     {order.service.name}
                                                 </h4>
 
@@ -1308,7 +1333,7 @@ export default function OrderConfirmation() {
                                                 : "bg-slate-50/10 border-sky/20"
                                                 }`}
                                         >
-                                            <span className="text-teal/70 text-[12px]">
+                                            <span className="text-teal/70 text-[10px]">
                                                 Tổng thu:
                                             </span>
 
@@ -1321,7 +1346,7 @@ export default function OrderConfirmation() {
                                                     </span>
                                                 )}
 
-                                                <span className="font-bold text-base text-red-500">
+                                                <span className="font-bold text-[16px] text-red-500">
                                                     {formatMoney(
                                                         order.total_price
                                                     )}
@@ -1334,7 +1359,7 @@ export default function OrderConfirmation() {
                         )}
                     </section>
 
-                    <section className="lg:col-span-7 bg-white border border-sky rounded shadow-sm h-full overflow-hidden flex flex-col">
+                    <section className="lg:col-span-7 bg-white border border-sky rounded-[14px] shadow-sm h-full overflow-hidden flex flex-col">
                         {selectedOrder ? (
                             <OrderDetailPane
 
@@ -1346,6 +1371,12 @@ export default function OrderConfirmation() {
                                 }
                                 onReject={() =>
                                     handleReject(
+                                        selectedOrder.booking_id
+                                    )
+                                }
+
+                                onProviderCancel={() =>
+                                    handleProviderCancel(
                                         selectedOrder.booking_id
                                     )
                                 }
@@ -1403,7 +1434,7 @@ export default function OrderConfirmation() {
                                     <UserRound size={24} className="opacity-60 text-navy" />
                                 </div>
 
-                                <h3 className="text-xs font-bold text-navy mb-1">
+                                <h3 className="text-[11px] font-bold text-navy mb-1">
                                     Chưa chọn đơn hàng
                                 </h3>
 
@@ -1466,6 +1497,7 @@ function OrderDetailPane({
     order,
     onConfirm,
     onReject,
+    onProviderCancel,
     onStart,
     onComplete,
     onOpenRoute,
@@ -1528,9 +1560,9 @@ function OrderDetailPane({
         }, []);
     return (
         <div className="flex flex-col h-full text-xs">
-            <div className="px-4 py-2 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
+            <div className="px-4 py-3 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                 <div>
-                    <h2 className="text-xs font-bold text-navy">
+                    <h2 className="text-[13px] font-bold text-navy">
                         Chi tiết đơn #SO{order.booking_id}
                     </h2>
                     <p className="text-[10px] text-teal">
@@ -1869,7 +1901,7 @@ function OrderDetailPane({
                         <button
                             type="button"
                             onClick={onReject}
-                            className="h-7 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white"
+                            className="h-8 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white"
                         >
                             <X size={12} />
                             Từ chối
@@ -1878,7 +1910,7 @@ function OrderDetailPane({
                         <button
                             type="button"
                             onClick={onConfirm}
-                            className="h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
+                            className="h-8 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                         >
                             <Check size={12} />
                             Xác nhận
@@ -1890,7 +1922,7 @@ function OrderDetailPane({
                     <button
                         type="button"
                         onClick={onOpenRoute}
-                        className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
+                        className="w-full h-8 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                     >
                         <Map size={12} />
 
@@ -1900,11 +1932,22 @@ function OrderDetailPane({
                     </button>
                 )}
 
+                {order.status === "CONFIRMED" && order.bookingType === "SCHEDULED" && (
+                    <button
+                        type="button"
+                        onClick={onProviderCancel}
+                        className="w-full h-8 mt-2 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white"
+                    >
+                        <X size={12} />
+                        Hủy lịch hẹn
+                    </button>
+                )}
+
                 {order.status === "ON_THE_WAY" && (
                     <button
                         type="button"
                         onClick={onOpenRoute}
-                        className="w-full h-7 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
+                        className="w-full h-8 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 transition flex items-center justify-center gap-1 text-xs"
                     >
                         <Map size={12} />
                         Bản đồ chỉ đường
@@ -2106,7 +2149,7 @@ function OrderDetailPane({
 
                 {order.status === "IN_PROGRESS" && (
                     <div className="space-y-2">
-                        <label className="w-full h-7 rounded-lg border border-sky bg-white text-navy font-semibold hover:bg-beige transition flex items-center justify-center gap-1 text-xs cursor-pointer">
+                        <label className="w-full h-8 rounded-lg border border-sky bg-white text-navy font-semibold hover:bg-beige transition flex items-center justify-center gap-1 text-xs cursor-pointer">
                             {completionImages.length > 0
                                 ? `Đã chọn ${completionImages.length} ảnh`
                                 : "Chọn ảnh nghiệm thu"}
@@ -2149,7 +2192,7 @@ function OrderDetailPane({
                         <button
                             type="button"
                             onClick={onComplete}
-                            className="w-full h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
+                            className="w-full h-8 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
                         >
                             <Check size={12} />
                             Gửi yêu cầu hoàn thành
@@ -2158,19 +2201,19 @@ function OrderDetailPane({
                 )}
 
                 {order.status === "COMPLETION_CONFIRMING" && (
-                    <div className="h-7 rounded-lg bg-yellow-50 text-yellow-600 font-semibold flex items-center justify-center text-[10px] border border-yellow-100">
+                    <div className="h-8 rounded-lg bg-yellow-50 text-yellow-600 font-semibold flex items-center justify-center text-[10px] border border-yellow-100">
                         Đang chờ khách hàng xác nhận hoàn thành
                     </div>
                 )}
 
                 {order.status === "COMPLETED" && (
-                    <div className="h-7 rounded-lg bg-green-50 text-green-600 font-semibold flex items-center justify-center text-[10px] border border-green-100">
+                    <div className="h-8 rounded-lg bg-green-50 text-green-600 font-semibold flex items-center justify-center text-[10px] border border-green-100">
                         Đơn này đã hoàn thành.
                     </div>
                 )}
 
                 {order.status === "REJECTED" && (
-                    <div className="h-7 rounded-lg bg-red-50/50 text-red-400 font-medium flex items-center justify-center text-[10px] border border-red-100">
+                    <div className="h-8 rounded-lg bg-red-50/50 text-red-400 font-medium flex items-center justify-center text-[10px] border border-red-100">
                         Đơn này đã bị từ chối.
                     </div>
                 )}
@@ -2341,8 +2384,8 @@ function ArrivalCountdown({
 
 function InfoCard({ title, children }) {
     return (
-        <div className="border border-sky rounded-lg p-1.5 px-2 bg-white shadow-xs">
-            <h4 className="text-[10px] font-bold text-navy mb-1 pb-0.5 border-b border-slate-100">
+        <div className="border border-sky rounded-lg p-2.5 bg-white shadow-xs">
+            <h4 className="text-[11px] font-bold text-navy mb-1 pb-0.5 border-b border-slate-100">
                 {title}
             </h4>
             <div className="min-w-0">{children}</div>

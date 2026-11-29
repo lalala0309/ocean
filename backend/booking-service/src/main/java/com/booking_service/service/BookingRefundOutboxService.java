@@ -52,7 +52,11 @@ public class BookingRefundOutboxService {
                 "PROVIDER_REJECTED".equals(reason)
                 && booking.getStatus() == BookingStatus.REJECTED;
 
-        if (!customerCancelled && !providerRejected) {
+        boolean providerCancelled =
+                "PROVIDER_CANCELLED".equals(reason)
+                && booking.getStatus() == BookingStatus.CANCELLED;
+
+        if (!customerCancelled && !providerRejected && !providerCancelled) {
             throw new IllegalStateException(
                     "Lý do hoàn tiền không khớp trạng thái Booking."
             );

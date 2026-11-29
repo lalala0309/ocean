@@ -53,7 +53,8 @@ public class SecurityConfig {
                         // Tạm mở để test Booking -> Payment bằng Postman.
                         .requestMatchers(
                                 "/internal/payments/**",
-                                "/internal/payment-refunds/**"
+                                "/internal/payment-refunds/**",
+                                "/internal/provider-payouts/**"
                         ).permitAll()
 
                         // Cho phép SePay gọi webhook mà không cần JWT.

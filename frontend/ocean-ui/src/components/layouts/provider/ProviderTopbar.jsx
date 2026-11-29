@@ -1,5 +1,4 @@
 import {
-    Bell,
     CalendarClock,
     ChevronDown,
     MessageCircle,
@@ -11,6 +10,7 @@ import { API_BASE_URL } from "../../../api/apiClient";
 import { getProviderProfile } from "../../../api/ProviderApi";
 import { useAuth } from "../../../context/AuthContext";
 import useChatTopbar from "../../../hooks/useChatTopbar";
+import NotificationBell from "../../notification/NotificationBell";
 export default function ProviderTopbar() {
     const navigate = useNavigate();
     const { user } = useAuth();
@@ -23,6 +23,7 @@ export default function ProviderTopbar() {
     // Dropdown tài khoản
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
     const accountMenuRef = useRef(null);
+    // Chuẩn hóa URL ảnh dựa trên API_BASE_URL từ cấu hình runtime.
     const getImageUrl = (url) => {
         if (!url) return null;
         if (
@@ -36,7 +37,7 @@ export default function ProviderTopbar() {
         return `${API_BASE_URL}${url}`;
     };
     // =========================
-    // LOAD PROVIDER PROFILE
+    // CHAT: CACHE, BADGE VÀ TOAST
     // =========================
     // Cache và đồng bộ badge Chat dùng chung.
     const unreadChatCount = useChatTopbar((room, event) => ({
@@ -66,6 +67,7 @@ export default function ProviderTopbar() {
             room?.avatarUrl,
     }));
 
+    // Tải hồ sơ provider; bỏ qua kết quả nếu component đã unmount.
     useEffect(() => {
         if (!user?.authId) return;
         let active = true;
@@ -127,7 +129,7 @@ export default function ProviderTopbar() {
         };
     }, []);
     // =========================
-    // CHAT WEBSOCKET
+    // ĐIỀU HƯỚNG CHAT
     // =========================
     const handleOpenMessages = () => {
         if (
@@ -141,6 +143,7 @@ export default function ProviderTopbar() {
         }
         navigate("/provider/messages");
     };
+    // Đóng menu tài khoản trước khi điều hướng.
     const handleNavigateAccount = (path) => {
         setAccountMenuOpen(false);
         navigate(path);
@@ -175,16 +178,17 @@ export default function ProviderTopbar() {
                     )}
                 </button>
                 {/* NOTIFICATION */}
-                <button
-                    type="button"
-                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
-                >
-                    <Bell
-                        size={20}
-                        className="text-[#2F4156]"
-                    />
-                    <span className="absolute top-[8px] right-[8px] w-[8px] h-[8px] rounded-full bg-red-500" />
-                </button>
+                <NotificationBell
+                    ordersPath={
+                        user?.role === "SERVICE_PROVIDER_INDIVIDUAL"
+                            ? "/provider/order-individual"
+                            : "/provider/order-organization"
+                    }
+                    leavePath="/provider/leave-requests"
+                    complaintPath="/provider/complaints"
+                    walletPath="/provider/wallet"
+                />
+
                 {/* ACCOUNT */}
                 <div
                     ref={

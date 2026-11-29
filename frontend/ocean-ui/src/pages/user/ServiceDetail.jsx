@@ -888,7 +888,6 @@ export default function ServiceDetail() {
         !serviceDetail?.serviceId ||
         !selectedPackage?.packageId ||
         (Boolean(serviceDetail?.providerId) && !provider) ||
-        isInstantAvailabilityBlocked ||
         instantBookingSubmitting;
 
     // =========================================================
@@ -896,69 +895,37 @@ export default function ServiceDetail() {
     // =========================================================
 
     /** Kiểm tra lại lịch bận trước khi mở trang đặt dịch vụ. */
-    const handleBookInstant = async () => {
+    const handleBookInstant = () => {
         if (isInstantBookingDisabled) {
             return;
         }
 
-        try {
-            setInstantBookingSubmitting(true);
-
-            // Kiểm tra lần cuối trước khi chuyển trang.
-            if (isIndividualProvider) {
-                const latest = await getInstantAvailability(
-                    serviceDetail.providerId,
+        const instantAvailable =
+            !isIndividualProvider ||
+            (
+                !instantAvailabilityLoading &&
+                instantAvailability?.available === true &&
+                instantAvailability?.durationMinutes ===
                     selectedInstantDuration
-                );
+            );
 
-                if (latest?.available !== true) {
-                    setInstantAvailability({
-                        available: false,
-                        reason:
-                            latest?.reason ||
-                            "Nhà cung cấp hiện không thể nhận đơn Đặt ngay.",
-                    });
+        navigate(
+            `/user/booking/${serviceDetail.serviceId}`,
+            {
+                state: {
+                    ...bookingData,
 
-                    return;
-                }
-
-                setInstantAvailability({
-                    ...latest,
-                    durationMinutes: selectedInstantDuration,
-                });
-            }
-
-            // Giữ nguyên điều hướng hiện tại.
-            navigate(
-                `/user/booking/${serviceDetail.serviceId}`,
-                {
-                    // Cửa hàng tổ chức ngoài giờ: chuyển sang đặt lịch trước.
-                    // BookingPage và backend vẫn phải xác minh khả dụng.
-                    state: {
-                        ...bookingData,
-                        initialBookingType: isProviderClosed
+                    // Provider bận hoặc cửa hàng ngoài giờ:
+                    // vẫn cho vào trang đặt lịch trước.
+                    initialBookingType:
+                        isProviderClosed || !instantAvailable
                             ? "SCHEDULED"
                             : "INSTANT",
-                    },
-                }
-            );
-        } catch (error) {
-            console.error(
-                "CHECK INSTANT BOOKING ERROR:",
-                error
-            );
-
-            if (isIndividualProvider) {
-                setInstantAvailability({
-                    available: false,
-                    reason:
-                        "Không thể kiểm tra trạng thái nhà cung cấp. Vui lòng thử lại sau.",
-                });
+                },
             }
-        } finally {
-            setInstantBookingSubmitting(false);
-        }
+        );
     };
+
 
     /** Thêm hoặc xóa dịch vụ trong danh sách yêu thích. */
     const handleToggleFavorite = async () => {

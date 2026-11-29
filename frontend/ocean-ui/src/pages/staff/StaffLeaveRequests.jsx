@@ -280,6 +280,18 @@ export default function StaffLeaveRequests() {
         loadLeaveRequests();
     }, [authId]);
 
+    // Có thông báo nghỉ phép mới (được duyệt/từ chối) thì tải lại danh sách
+    useEffect(() => {
+        const handler = () => {
+            loadLeaveRequests();
+        };
+
+        window.addEventListener("ocean:leave-notification", handler);
+
+        return () => {
+            window.removeEventListener("ocean:leave-notification", handler);
+        };
+    }, [authId]);
 
     const requestCount =
         useMemo(

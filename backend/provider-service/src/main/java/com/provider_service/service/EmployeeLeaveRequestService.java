@@ -30,6 +30,7 @@ public class EmployeeLeaveRequestService {
     private final ProviderEmployeeRepository providerEmployeeRepository;
     private final ProviderProfileRepository providerProfileRepository;
     private final AuthClient authClient;
+    private final LeaveNotificationService leaveNotificationService;
 
     // =========================================================
     // 1. NHÂN VIÊN GỬI YÊU CẦU NGHỈ
@@ -154,6 +155,8 @@ public class EmployeeLeaveRequestService {
 
         EmployeeLeaveRequest saved =
                 leaveRequestRepository.save(leaveRequest);
+
+        leaveNotificationService.notifyProviderNewRequest(saved);
 
         return toResponseDTO(saved);
     }
@@ -313,6 +316,8 @@ public class EmployeeLeaveRequestService {
 
         EmployeeLeaveRequest saved =
                 leaveRequestRepository.save(leaveRequest);
+
+        leaveNotificationService.notifyEmployeeReviewed(saved);
 
         return toResponseDTO(saved);
     }

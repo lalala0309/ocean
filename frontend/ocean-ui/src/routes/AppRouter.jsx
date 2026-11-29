@@ -52,6 +52,10 @@ const ModerationTest = lazy(() => import("../pages/admin/ModerationTest"));
 const PaymentRefundManagement = lazy(() => import("../pages/admin/PaymentRefundManagement"));
 const ComplaintManagement = lazy(() => import("../pages/admin/support/complaints/ComplaintManagement"));
 
+// Trang mới từ nhánh HoangTram, vẫn tải theo nhu cầu.
+const AdminBookingsPage = lazy(() => import("../pages/admin/business/bookings/AdminBookingsPage"));
+const PlatformFeeManagement = lazy(() => import("../pages/admin/PlatformFeeManagement"));
+
 // =========================
 // PUBLIC
 // =========================
@@ -82,6 +86,11 @@ const RevenueStatistics = lazy(() => import("../pages/provider/RevenueStatistics
 const EmployeeStatistics = lazy(() => import("../pages/provider/EmployeeStatistics"));
 const ServicePackages = lazy(() => import("../pages/provider/ServicePackages"));
 
+// Trang mới từ nhánh HoangTram, vẫn tải theo nhu cầu.
+const ProviderEarnings = lazy(() => import("../pages/provider/ProviderEarnings"));
+const ProviderWallet = lazy(() => import("../pages/provider/ProviderWallet"));
+const ProviderPayroll = lazy(() => import("../pages/provider/ProviderPayroll"));
+
 // =========================
 // STAFF
 // =========================
@@ -94,8 +103,11 @@ const StaffPackages = lazy(() => import("../pages/staff/StaffPackages"));
 const StaffProfile = lazy(() => import("../pages/staff/StaffProfile"));
 const StaffReviews = lazy(() => import("../pages/staff/StaffReviews"));
 
+// Trang mới từ nhánh HoangTram, vẫn tải theo nhu cầu.
+const StaffPayroll = lazy(() => import("../pages/staff/StaffPayroll"));
+
 // =========================
-// TEST
+// HÀM RENDER TRANG VÀ SUSPENSE
 // =========================
 
 // FE12 / FE13: chỉ tải module trang khi route được truy cập.
@@ -108,6 +120,7 @@ function renderPage(Page) {
     );
 }
 
+// Cấu hình định tuyến theo từng layout; không thay đổi cơ chế xác thực hiện có.
 const AppRouter = () => {
     return (
         <BrowserRouter>
@@ -299,6 +312,16 @@ const AppRouter = () => {
                         path="business/services"
                         element={renderPage(ServiceManagement)}
                     />
+
+                    {/* =========================
+                        BOOKING
+                    ========================= */}
+
+                    <Route
+                        path="bookings"
+                        element={renderPage(AdminBookingsPage)}
+                    />
+
                     {/* =========================
                         ĐĂNG KÝ KINH DOANH
                     ========================= */}
@@ -332,6 +355,11 @@ const AppRouter = () => {
                     <Route
                         path="refunds"
                         element={renderPage(PaymentRefundManagement)}
+                    />
+
+                    <Route
+                        path="platform-fee"
+                        element={renderPage(PlatformFeeManagement)}
                     />
 
                     {/* =========================
@@ -383,6 +411,16 @@ const AppRouter = () => {
                     />
 
                     <Route
+                        path="earnings"
+                        element={renderPage(ProviderEarnings)}
+                    />
+
+                    <Route
+                        path="wallet"
+                        element={renderPage(ProviderWallet)}
+                    />
+
+                    <Route
                         path="employee-statistics"
                         element={renderPage(EmployeeStatistics)}
                     />
@@ -405,6 +443,11 @@ const AppRouter = () => {
                     <Route
                         path="staffs"
                         element={renderPage(ProviderStaffManagement)}
+                    />
+
+                    <Route
+                        path="payroll"
+                        element={renderPage(ProviderPayroll)}
                     />
 
                     <Route
@@ -469,6 +512,11 @@ const AppRouter = () => {
                     <Route
                         path="packages"
                         element={renderPage(StaffPackages)}
+                    />
+
+                    <Route
+                        path="payroll"
+                        element={renderPage(StaffPayroll)}
                     />
 
                     <Route

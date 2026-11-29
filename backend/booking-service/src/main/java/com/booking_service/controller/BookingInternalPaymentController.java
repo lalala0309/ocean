@@ -156,6 +156,8 @@ public ResponseEntity<BookingRefundVerificationDTO> verifyRefund(
         boolean validReason =
                 ("CANCELLED".equals(status)
                         && "CUSTOMER_CANCELLED".equals(reason))
+                || ("CANCELLED".equals(status)
+                        && "PROVIDER_CANCELLED".equals(reason))
                 || ("REJECTED".equals(status)
                         && "PROVIDER_REJECTED".equals(reason));
 

@@ -266,4 +266,35 @@ public class BookingNotificationCommandService {
                         : null
         );
     }
+
+    /**
+     * Nhận command từ REVIEW-SERVICE khi khách đánh giá đơn.
+     * Tạo thông báo cho provider và nhân viên thực hiện.
+     */
+    @Transactional
+    public void notifyReviewCreated(
+            Long bookingId,
+            Long reviewId,
+            Integer rating
+    ) {
+
+        if (bookingId == null || reviewId == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "bookingId và reviewId không được để trống"
+            );
+        }
+
+        Booking booking =
+                bookingRepository
+                        .findById(bookingId)
+                        .orElseThrow(
+                                () -> new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "Không tìm thấy booking: " + bookingId
+                                )
+                        );
+
+        outboxService.enqueueReviewCreated(booking, reviewId, rating);
+    }
 }

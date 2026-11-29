@@ -66,7 +66,7 @@ function AutoResizeTextarea({ value, onChange, placeholder, rows = 2, className 
     return (
         <textarea ref={textareaRef} rows={rows} placeholder={placeholder}
             value={value} onChange={onChange} onInput={adjustHeight}
-            className={`w-full px-2.5 py-1.5 rounded-lg border border-sky bg-white text-xs font-medium outline-none resize-none focus:border-navy transition-all duration-100 ${className}`}
+            className={`w-full px-2.5 py-1.5 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none resize-none focus:border-navy transition-all duration-100 ${className}`}
         />
     );
 }
@@ -306,27 +306,27 @@ function ReviewView({ service, onBack }) {
     };
 
     return (
-        <div className="space-y-1 max-w-7xl mx-auto p-3 select-none animate-in fade-in duration-300">
+        <div className="space-y-3.5 mx-auto w-full max-w-[1440px] px-4 pb-5 pt-3 xl:px-5 select-none animate-in fade-in duration-300">
             {/* HEADER */}
             <div className="flex items-center justify-between border-b border-sky/40 pb-3">
                 <div>
-                    <h1 className="text-xl font-black text-navy uppercase tracking-tight">Đánh giá dịch vụ</h1>
-                    <p className="text-xs text-teal font-bold mt-0.5 truncate max-w-xs">{service?.name || "Dịch vụ"}</p>
+                    <h1 className="text-[18px] font-bold text-navy leading-tight">Đánh giá dịch vụ</h1>
+                    <p className="text-[11px] text-teal font-bold mt-0.5 truncate max-w-xs">{service?.name || "Dịch vụ"}</p>
                 </div>
                 <button onClick={onBack}
-                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition shadow-sm">
+                    className="flex items-center h-8 gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm">
                     <ArrowLeft size={14} /> Trở lại
                 </button>
             </div>
 
             {/* TỔNG QUAN */}
-            <div className="bg-white border border-sky/60 rounded-md p-5 shadow-sm">
-                <div className="grid grid-cols-12 gap-6 items-center">
+            <div className="bg-white border border-sky/60 rounded-[14px] p-4 shadow-sm">
+                <div className="grid grid-cols-12 gap-3.5 items-center">
                     {/* ĐIỂM TRUNG BÌNH */}
                     <div className="col-span-12 sm:col-span-3 flex flex-col items-center justify-center border-r border-sky/30 pr-6">
                         <div className="text-5xl font-black text-navy leading-none">{avgRating}</div>
                         <StarDisplay rating={Math.round(avgRating)} size={18} />
-                        <p className="text-xs text-slate-400 font-semibold mt-1.5">{reviews.length} đánh giá</p>
+                        <p className="text-[11px] text-slate-400 font-semibold mt-1.5">{reviews.length} đánh giá</p>
                     </div>
                     {/* PHÂN BỐ SAO */}
                     <div className="col-span-12 sm:col-span-5">
@@ -384,8 +384,8 @@ function ReviewView({ service, onBack }) {
                 {loadingReviews && (
                     <>
                         {[1, 2, 3].map((i) => (
-                            <div key={i} className="bg-white border border-sky/60 rounded-md p-4 shadow-sm animate-pulse">
-                                <div className="grid grid-cols-12 gap-4">
+                            <div key={i} className="bg-white border border-sky/60 rounded-[14px] p-4 shadow-sm animate-pulse">
+                                <div className="grid grid-cols-12 gap-3.5">
                                     <div className="col-span-12 md:col-span-7 space-y-3">
                                         <div className="flex items-start gap-3">
                                             <div className="w-9 h-9 rounded-full bg-slate-200"></div>
@@ -410,13 +410,13 @@ function ReviewView({ service, onBack }) {
                     </>
                 )}
                 {!loadingReviews && filtered.length === 0 && (
-                    <div className="py-12 text-center text-xs text-slate-400 font-semibold bg-white border border-dashed border-sky rounded-md">
+                    <div className="py-12 text-center text-[11px] text-slate-400 font-semibold bg-white border border-dashed border-sky rounded-md">
                         Không tìm thấy đánh giá nào phù hợp với bộ lọc.
                     </div>
                 )}
                 {filtered.map((review) => (
-                    <div key={review.reviewId} className="bg-white border border-sky/60 rounded-md p-4 shadow-sm animate-in fade-in duration-200">
-                        <div className="grid grid-cols-12 gap-4">
+                    <div key={review.reviewId} className="bg-white border border-sky/60 rounded-[14px] p-4 shadow-sm animate-in fade-in duration-200">
+                        <div className="grid grid-cols-12 gap-3.5">
                             {/* NỘI DUNG TRÁI */}
                             <div className="col-span-12 md:col-span-7 space-y-3">
                                 {/* HEADER REVIEW */}
@@ -431,7 +431,7 @@ function ReviewView({ service, onBack }) {
 
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2 flex-wrap">
-                                                <span className="text-xs font-bold text-navy">
+                                                <span className="text-[11px] font-bold text-navy">
                                                     {review.customerName}
                                                 </span>
 
@@ -490,7 +490,7 @@ function ReviewView({ service, onBack }) {
 
                                 {/* NỘI DUNG */}
                                 {review.content && (
-                                    <p className="text-xs text-slate-600 leading-relaxed font-normal pl-12">
+                                    <p className="text-[11px] text-slate-600 leading-relaxed font-normal pl-12">
                                         {review.content}
                                     </p>
                                 )}
@@ -500,7 +500,7 @@ function ReviewView({ service, onBack }) {
                                 {replyingId === review.reviewId && (
                                     <div className="pl-12 space-y-2 animate-in slide-in-from-bottom duration-150">
                                         <div className="bg-beige/40 border border-sky/60 rounded-lg p-3 space-y-2">
-                                            <p className="text-[12px] font-bold text-navy">Trả lời đánh giá</p>
+                                            <p className="text-[13px] font-bold text-navy">Trả lời đánh giá</p>
                                             <AutoResizeTextarea
                                                 rows={3}
                                                 placeholder="Nhập nội dung trả lời..."
@@ -509,9 +509,9 @@ function ReviewView({ service, onBack }) {
                                             />
                                             <div className="flex justify-end gap-2">
                                                 <button onClick={() => { setReplyingId(null); setReplyText(""); }}
-                                                    className="px-3 h-7 rounded-lg border border-sky text-xs font-semibold text-teal hover:bg-beige">Hủy</button>
+                                                    className="px-3 h-7 rounded-lg border border-sky text-[11px] font-semibold text-teal hover:bg-beige">Hủy</button>
                                                 <button onClick={() => handleReply(review.reviewId)}
-                                                    className="px-4 h-7 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal transition">
+                                                    className="px-4 h-7 rounded-lg bg-navy text-white text-[11px] font-bold hover:bg-teal transition">
                                                     Gửi
                                                 </button>
                                             </div>
@@ -538,7 +538,7 @@ function ReviewView({ service, onBack }) {
                                                     </button>
                                                 </div>
                                             </div>
-                                            <p className="text-xs text-slate-600 leading-relaxed font-normal">{review.reply}</p>
+                                            <p className="text-[11px] text-slate-600 leading-relaxed font-normal">{review.reply}</p>
                                         </div>
                                     </div>
                                 )}
@@ -685,29 +685,29 @@ function CategoryView({ providerProfile, onBack, services }) {
     };
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto p-3 select-none animate-in fade-in duration-300">
+        <div className="space-y-3.5 mx-auto w-full max-w-[1440px] px-4 pb-5 pt-3 xl:px-5 select-none animate-in fade-in duration-300">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-sky/40 pb-3">
                 <div>
-                    <h1 className="text-xl font-black text-navy uppercase tracking-tight">Cấu hình loại dịch vụ</h1>
-                    <p className="text-xs text-teal font-bold mt-0.5">
+                    <h1 className="text-[18px] font-bold text-navy leading-tight">Cấu hình loại dịch vụ</h1>
+                    <p className="text-[11px] text-teal font-bold mt-0.5">
                         Hình thức kinh doanh:&nbsp;
                         <span className="text-navy">{providerProfile?.serviceCategoryName || "Đang tải..."}</span>
                     </p>
                 </div>
                 <button onClick={onBack}
-                    className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition">
+                    className="flex items-center h-8 gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition">
                     <ArrowLeft size={14} />
                 </button>
             </div>
-            <div className="grid grid-cols-12 gap-3 items-start">
-                <div className="col-span-12 lg:col-span-4 bg-white border-2 border-navy/20 rounded-md p-4 shadow-sm space-y-3">
+            <div className="grid grid-cols-12 gap-3.5 items-start">
+                <div className="col-span-12 lg:col-span-4 bg-white border-2 border-navy/20 rounded-[14px] p-4 shadow-sm space-y-3">
                     <div className="flex items-center justify-between border-b border-sky/40 pb-2">
-                        <h3 className="text-xs font-extrabold text-navy flex items-center gap-2 uppercase">
+                        <h3 className="text-[11px] font-extrabold text-navy flex items-center gap-2 uppercase">
                             {isEditing ? "Cập nhật loại dịch vụ" : "Tạo loại dịch vụ mới"}
                         </h3>
                         {isEditing && (
                             <button type="button" onClick={handleResetToAdd}
-                                className="text-xs font-bold text-red-500 hover:underline">Hủy</button>
+                                className="text-[11px] font-bold text-red-500 hover:underline">Hủy</button>
                         )}
                     </div>
                     {providerProfile?.serviceCategoryName && (
@@ -724,7 +724,7 @@ function CategoryView({ providerProfile, onBack, services }) {
                             <input type="text" placeholder="Nhập tên loại dịch vụ..."
                                 value={form.name}
                                 onChange={(e) => setForm({ ...form, name: e.target.value })}
-                                className="w-full h-9 px-2.5 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                className="w-full h-9 px-2.5 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy"
                                 required />
                         </div>
                         <div>
@@ -735,31 +735,31 @@ function CategoryView({ providerProfile, onBack, services }) {
                         </div>
                         <div className="flex justify-end gap-2 pt-2 border-t border-sky/20">
                             <button type="button" onClick={handleResetToAdd}
-                                className="px-3 h-8 rounded-lg border border-sky text-teal text-xs font-semibold hover:bg-beige">
+                                className="px-3 h-8 rounded-lg border border-sky text-teal text-[11px] font-semibold hover:bg-beige">
                                 Làm mới
                             </button>
                             <button type="submit" disabled={saving}
-                                className="px-8 h-8 rounded-lg bg-navy text-white text-xs font-semibold hover:bg-teal transition disabled:opacity-60">
+                                className="px-8 h-8 rounded-lg bg-navy text-white text-[11px] font-semibold hover:bg-teal transition disabled:opacity-60">
                                 {saving ? "Đang lưu..." : "Lưu"}
                             </button>
                         </div>
                     </form>
                 </div>
-                <div className="col-span-12 lg:col-span-8 bg-white border border-sky/70 rounded-md overflow-hidden shadow-sm">
+                <div className="col-span-12 lg:col-span-8 bg-white border border-sky/70 rounded-[14px] overflow-hidden shadow-sm">
                     {loading ? (
-                        <div className="py-12 text-center text-xs text-slate-400 font-semibold">Đang tải danh mục...</div>
+                        <div className="py-12 text-center text-[11px] text-slate-400 font-semibold">Đang tải danh mục...</div>
                     ) : (
                         <div className="overflow-x-auto">
                             <table className="w-full text-left table-fixed">
                                 <thead>
-                                    <tr className="bg-beige border-b border-sky text-[12px] font-bold text-navy">
+                                    <tr className="bg-beige border-b border-sky text-[13px] font-bold text-navy">
                                         <th className="py-3 px-4 w-1/3">Tên loại dịch vụ</th>
                                         <th className="py-3 px-4">Mô tả chi tiết</th>
                                         <th className="py-3 px-4 w-20 text-center">Số DV</th>
                                         <th className="py-3 px-4 w-24 text-center">Thao tác</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-sky/40 text-xs font-medium text-navy">
+                                <tbody className="divide-y divide-sky/40 text-[11px] font-medium text-navy">
                                     {categories.length === 0 ? (
                                         <tr>
                                             <td colSpan="4" className="py-8 text-center text-slate-400 font-semibold">
@@ -1171,11 +1171,11 @@ function DiscountView({
         `Gói #${packageId}`;
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto p-3 select-none animate-in fade-in duration-300">
+        <div className="space-y-3.5 mx-auto w-full max-w-[1440px] px-4 pb-5 pt-3 xl:px-5 select-none animate-in fade-in duration-300">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-sky/40 pb-3">
                 <div>
-                    <h1 className="text-xl font-black text-navy uppercase tracking-tight flex items-center gap-2">
+                    <h1 className="text-[18px] font-bold text-navy leading-tight flex items-center gap-2">
                         <BadgePercent
                             size={20}
                             className="text-red-500"
@@ -1184,7 +1184,7 @@ function DiscountView({
                         Quản lý giảm giá
                     </h1>
 
-                    <p className="text-xs text-teal font-bold mt-0.5">
+                    <p className="text-[11px] text-teal font-bold mt-0.5">
                         {service?.name ||
                             "Dịch vụ"}
                     </p>
@@ -1195,7 +1195,7 @@ function DiscountView({
                         <button
                             type="button"
                             onClick={openAddForm}
-                            className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal transition shadow-sm"
+                            className="flex items-center h-8 gap-1.5 px-3 rounded-lg bg-navy text-white text-[11px] font-bold hover:bg-teal transition shadow-sm"
                         >
                             <Plus size={14} />
                             Tạo giảm giá
@@ -1205,7 +1205,7 @@ function DiscountView({
                     <button
                         type="button"
                         onClick={onBack}
-                        className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition shadow-sm"
+                        className="flex items-center h-8 gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm"
                     >
                         <ArrowLeft size={14} />
                         Trở lại
@@ -1215,10 +1215,10 @@ function DiscountView({
 
             {/* Form riêng */}
             {formMode && (
-                <section className="bg-white border border-sky/60 rounded-md p-5 shadow-sm animate-in slide-in-from-bottom duration-200">
+                <section className="bg-white border border-sky/60 rounded-[14px] p-4 shadow-sm animate-in slide-in-from-bottom duration-200">
                     <div className="flex items-center justify-between border-b border-sky/30 pb-3 mb-4">
                         <div>
-                            <h2 className="text-sm font-extrabold text-navy uppercase">
+                            <h2 className="text-[13px] font-bold text-navy">
                                 {formMode === "add"
                                     ? "Tạo chương trình giảm giá"
                                     : "Chỉnh sửa chương trình giảm giá"}
@@ -1240,7 +1240,7 @@ function DiscountView({
 
                     <form
                         onSubmit={handleSave}
-                        className="grid grid-cols-12 gap-4"
+                        className="grid grid-cols-12 gap-3.5"
                     >
                         {/* Phạm vi */}
                         <div className="col-span-12">
@@ -1265,7 +1265,7 @@ function DiscountView({
                                         : "border-sky bg-white hover:bg-beige"
                                         }`}
                                 >
-                                    <p className="text-xs font-bold text-navy">
+                                    <p className="text-[11px] font-bold text-navy">
                                         Toàn bộ dịch vụ
                                     </p>
 
@@ -1289,7 +1289,7 @@ function DiscountView({
                                         : "border-sky bg-white hover:bg-beige"
                                         }`}
                                 >
-                                    <p className="text-xs font-bold text-navy">
+                                    <p className="text-[11px] font-bold text-navy">
                                         Một gói dịch vụ
                                     </p>
 
@@ -1323,7 +1323,7 @@ function DiscountView({
                                                         .value,
                                             })
                                         }
-                                        className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy"
+                                        className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-semibold text-navy outline-none focus:border-navy"
                                         required
                                     >
                                         <option value="">
@@ -1370,7 +1370,7 @@ function DiscountView({
                                                 .value,
                                     })
                                 }
-                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy"
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-semibold text-navy outline-none focus:border-navy"
                             >
                                 <option value="PERCENT">
                                     Giảm theo phần trăm
@@ -1417,11 +1417,11 @@ function DiscountView({
                                             ? "Ví dụ: 20"
                                             : "Ví dụ: 50000"
                                     }
-                                    className="w-full h-9 px-3 pr-12 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                    className="w-full h-9 px-3 pr-12 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy"
                                     required
                                 />
 
-                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-teal">
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-bold text-teal">
                                     {form.discountType ===
                                         "PERCENT"
                                         ? "%"
@@ -1450,7 +1450,7 @@ function DiscountView({
                                                 .value,
                                     })
                                 }
-                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy"
                                 required
                             />
                         </div>
@@ -1479,7 +1479,7 @@ function DiscountView({
                                                 .value,
                                     })
                                 }
-                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy"
                                 required
                             />
                         </div>
@@ -1505,7 +1505,7 @@ function DiscountView({
                                             "true",
                                     })
                                 }
-                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy"
+                                className="w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-semibold text-navy outline-none focus:border-navy"
                             >
                                 <option value="true">
                                     Đang hoạt động
@@ -1521,7 +1521,7 @@ function DiscountView({
                             <button
                                 type="button"
                                 onClick={resetForm}
-                                className="px-4 h-9 rounded-lg border border-sky text-teal text-xs font-semibold hover:bg-beige"
+                                className="px-4 h-9 rounded-lg border border-sky text-teal text-[11px] font-semibold hover:bg-beige"
                             >
                                 Hủy bỏ
                             </button>
@@ -1529,7 +1529,7 @@ function DiscountView({
                             <button
                                 type="submit"
                                 disabled={saving}
-                                className="px-8 h-9 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal disabled:opacity-60"
+                                className="px-8 h-9 rounded-lg bg-navy text-white text-[11px] font-bold hover:bg-teal disabled:opacity-60"
                             >
                                 {saving
                                     ? "Đang lưu..."
@@ -1545,15 +1545,15 @@ function DiscountView({
 
             {/* Danh sách */}
             {!formMode && (
-                <section className="bg-white border border-sky/60 rounded-md shadow-sm overflow-hidden">
+                <section className="bg-white border border-sky/60 rounded-[14px] shadow-sm overflow-hidden">
                     <div className="px-4 py-3 border-b border-sky/40 bg-beige/30">
-                        <h2 className="text-xs font-extrabold text-navy uppercase">
+                        <h2 className="text-[13px] font-bold text-navy">
                             Danh sách chương trình giảm giá
                         </h2>
                     </div>
 
                     {loading ? (
-                        <div className="py-12 text-center text-xs text-slate-400 font-semibold">
+                        <div className="py-12 text-center text-[11px] text-slate-400 font-semibold">
                             Đang tải chương trình giảm giá...
                         </div>
                     ) : discounts.length ===
@@ -1564,14 +1564,14 @@ function DiscountView({
                                 className="mx-auto text-slate-200 mb-2"
                             />
 
-                            <p className="text-xs text-slate-400 font-semibold">
+                            <p className="text-[11px] text-slate-400 font-semibold">
                                 Dịch vụ chưa có chương trình giảm giá.
                             </p>
 
                             <button
                                 type="button"
                                 onClick={openAddForm}
-                                className="mt-3 px-4 py-2 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal"
+                                className="mt-3 px-4 py-2 rounded-lg bg-navy text-white text-[11px] font-bold hover:bg-teal"
                             >
                                 Tạo giảm giá đầu tiên
                             </button>
@@ -1610,7 +1610,7 @@ function DiscountView({
                                                 key={
                                                     discount.packageDiscountId
                                                 }
-                                                className="text-xs hover:bg-beige/30"
+                                                className="text-[11px] hover:bg-beige/30"
                                             >
                                                 <td className="px-4 py-3">
                                                     <span className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${discount.scope ===
@@ -1968,14 +1968,14 @@ function MainServiceView({
     };
 
     return (
-        <div className="space-y-4 max-w-7xl mx-auto p-2 select-none animate-in fade-in duration-300">
+        <div className="space-y-3.5 mx-auto w-full max-w-[1440px] px-4 pb-5 pt-3 xl:px-5 select-none animate-in fade-in duration-300">
             {/* HEADER */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-sky/40 pb-3">
                 <div>
-                    <h1 className="text-xl font-black text-navy uppercase tracking-tight">
+                    <h1 className="text-[18px] font-bold text-navy leading-tight">
                         {selectedServiceId && !serviceFormMode ? "Chi tiết dịch vụ" : "Quản lý dịch vụ"}
                     </h1>
-                    <p className="text-xs text-teal font-bold mt-0.5">
+                    <p className="text-[11px] text-teal font-bold mt-0.5">
                         Hình thức kinh doanh: {providerProfile?.serviceCategoryName || "Đang tải..."}
                     </p>
                 </div>
@@ -1983,17 +1983,17 @@ function MainServiceView({
                     <div className="flex items-center gap-2">
                         {selectedServiceId ? (
                             <button onClick={() => { setSelectedServiceId(null); resetPackageForm(); }}
-                                className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition shadow-sm">
+                                className="flex items-center h-8 gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm">
                                 <ArrowLeft size={14} />
                             </button>
                         ) : (
                             <>
                                 <button onClick={onGoToCategory}
-                                    className="flex items-center gap-1.5 px-3 py-2 rounded-lg border border-sky bg-white text-navy text-xs font-semibold hover:bg-beige transition shadow-sm">
+                                    className="flex items-center h-8 gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm">
                                     <FolderPlus size={14} /> Loại dịch vụ
                                 </button>
                                 <button onClick={openAddServiceForm}
-                                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal transition shadow-sm">
+                                    className="flex items-center h-8 gap-1.5 px-3 rounded-lg bg-navy text-white text-[11px] font-bold hover:bg-teal transition shadow-sm">
                                     <Plus size={14} /> Thêm dịch vụ
                                 </button>
                             </>
@@ -2004,20 +2004,20 @@ function MainServiceView({
 
             {/* FORM THÊM / CẬP NHẬT DỊCH VỤ */}
             {serviceFormMode && (
-                <section className="bg-white border border-sky/60 rounded-md p-5 shadow-sm space-y-4 animate-in slide-in-from-bottom duration-200">
+                <section className="bg-white border border-sky/60 rounded-[14px] p-4 shadow-sm space-y-4 animate-in slide-in-from-bottom duration-200">
                     <div className="flex items-center justify-between border-b border-sky/30 pb-3">
                         <div className="flex items-center text-navy">
                             <Tag size={15} className="mr-2 text-teal" />
-                            <h2 className="text-xs font-extrabold uppercase tracking-wider">
+                            <h2 className="text-[11px] font-extrabold uppercase tracking-wider">
                                 {serviceFormMode === "add" ? "Tạo mới dịch vụ" : "Chỉnh sửa dịch vụ"}
                             </h2>
                         </div>
                         <button type="button" onClick={() => setServiceFormMode(null)}
-                            className="p-1.5 text-xs text-navy bg-beige hover:bg-sky/40 rounded-lg transition">
+                            className="p-1.5 text-[11px] text-navy bg-beige hover:bg-sky/40 rounded-lg transition">
                             <X size={13} />
                         </button>
                     </div>
-                    <form onSubmit={handleSaveService} className="grid grid-cols-12 gap-4">
+                    <form onSubmit={handleSaveService} className="grid grid-cols-12 gap-3.5">
                         <div className="col-span-12 md:col-span-4 space-y-4">
                             <div>
                                 <label className="text-[11px] font-bold text-navy block mb-1.5">Ảnh đại diện dịch vụ</label>
@@ -2089,7 +2089,7 @@ function MainServiceView({
                                 <label className="text-[11px] font-bold text-navy">Loại danh mục <span className="text-red-500">*</span></label>
                                 <select value={currentService.categoryId}
                                     onChange={(e) => setCurrentService({ ...currentService, categoryId: e.target.value })}
-                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy" required>
+                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-semibold text-navy outline-none focus:border-navy" required>
                                     <option value="" disabled>-- Chọn danh mục --</option>
                                     {categories.map(c => <option key={c.categoryId} value={c.categoryId}>{c.name}</option>)}
                                 </select>
@@ -2099,14 +2099,14 @@ function MainServiceView({
                                 <input type="text" placeholder="Tên gọi dịch vụ..."
                                     value={currentService.name}
                                     onChange={(e) => setCurrentService({ ...currentService, name: e.target.value })}
-                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy" required />
+                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy" required />
                             </div>
                             <div className="sm:col-span-2">
                                 <label className="text-[11px] font-bold text-navy">Mô tả tóm tắt</label>
                                 <input type="text" placeholder="Giới thiệu sơ lược..."
                                     value={currentService.shortDescription || ""}
                                     onChange={(e) => setCurrentService({ ...currentService, shortDescription: e.target.value })}
-                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy" />
+                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy" />
                             </div>
                             <div className="sm:col-span-2">
                                 <label className="text-[11px] font-bold text-navy">Mô tả chi tiết</label>
@@ -2142,7 +2142,7 @@ function MainServiceView({
                                 <label className="text-[11px] font-bold text-navy">Trạng thái</label>
                                 <select value={currentService.isActive ? "true" : "false"}
                                     onChange={(e) => setCurrentService({ ...currentService, isActive: e.target.value === "true" })}
-                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy">
+                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-semibold text-navy outline-none focus:border-navy">
                                     <option value="true">Đang hoạt động</option>
                                     <option value="false">Tạm dừng</option>
                                 </select>
@@ -2151,9 +2151,9 @@ function MainServiceView({
 
                         <div className="col-span-12 flex justify-end gap-2 pt-3 border-t border-sky/20">
                             <button type="button" onClick={() => setServiceFormMode(null)}
-                                className="px-4 h-9 rounded-lg border border-sky text-teal text-xs font-semibold hover:bg-beige">Hủy bỏ</button>
+                                className="px-4 h-9 rounded-lg border border-sky text-teal text-[11px] font-semibold hover:bg-beige">Hủy bỏ</button>
                             <button type="submit" disabled={savingService}
-                                className="px-8 h-9 rounded-lg bg-navy text-white text-xs font-bold hover:bg-teal disabled:opacity-60">
+                                className="px-8 h-9 rounded-lg bg-navy text-white text-[11px] font-bold hover:bg-teal disabled:opacity-60">
                                 {savingService ? "Đang lưu..." : "Lưu"}
                             </button>
                         </div>
@@ -2169,14 +2169,14 @@ function MainServiceView({
                             {/* FILTER */}
                             <div className="flex flex-wrap items-center gap-1.5 border-b border-sky/30 pb-2">
                                 <button onClick={() => setSelectedCategoryId("all")}
-                                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${selectedCategoryId === "all" ? "bg-navy text-white shadow-sm" : "bg-white text-navy border border-sky hover:bg-beige"}`}>
+                                    className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${selectedCategoryId === "all" ? "bg-navy text-white shadow-sm" : "bg-white text-navy border border-sky hover:bg-beige"}`}>
                                     Tất cả ({services.length})
                                 </button>
                                 {categories.map((cat) => {
                                     const count = services.filter(s => String(s.categoryId) === String(cat.categoryId)).length;
                                     return (
                                         <button key={cat.categoryId} onClick={() => setSelectedCategoryId(cat.categoryId)}
-                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${String(selectedCategoryId) === String(cat.categoryId) ? "bg-navy text-white shadow-sm" : "bg-white text-navy border border-sky hover:bg-beige"}`}>
+                                            className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all ${String(selectedCategoryId) === String(cat.categoryId) ? "bg-navy text-white shadow-sm" : "bg-white text-navy border border-sky hover:bg-beige"}`}>
                                             {cat.name} ({count})
                                         </button>
                                     );
@@ -2184,14 +2184,14 @@ function MainServiceView({
                             </div>
 
                             {/* GRID CARD */}
-                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
                                 {filteredServices.length === 0 ? (
-                                    <div className="col-span-4 py-12 text-center text-xs text-slate-400 font-semibold bg-slate-50 border border-dashed border-sky rounded-lg">
+                                    <div className="col-span-4 py-12 text-center text-[11px] text-slate-400 font-semibold bg-slate-50 border border-dashed border-sky rounded-lg">
                                         Chưa có dịch vụ nào. Nhấn "Thêm dịch vụ mới" để bắt đầu.
                                     </div>
                                 ) : filteredServices.map((ser) => (
                                     <div key={ser.serviceId} onClick={() => setSelectedServiceId(ser.serviceId)}
-                                        className="bg-white border border-sky rounded-lg p-3 flex flex-col justify-between hover:border-navy hover:shadow-sm transition-all group cursor-pointer">
+                                        className="bg-white border border-sky rounded-[14px] p-3 flex flex-col justify-between hover:border-navy hover:shadow-sm transition-all group cursor-pointer">
                                         <div className="space-y-2">
                                             <div className="h-32 w-full rounded overflow-hidden border border-sky/30 bg-beige/20">
                                                 {ser.imageUrl ? (
@@ -2203,7 +2203,7 @@ function MainServiceView({
                                                     </div>
                                                 )}
                                             </div>
-                                            <h3 className="text-xs font-bold text-navy line-clamp-1">{ser.name}</h3>
+                                            <h3 className="text-[11px] font-bold text-navy line-clamp-1">{ser.name}</h3>
                                             <p className="text-[11px] text-slate-500 line-clamp-2 leading-tight font-normal">
                                                 {ser.shortDescription || "Chưa cập nhật mô tả."}
                                             </p>
@@ -2244,13 +2244,13 @@ function MainServiceView({
                             </div>
                         </div>
                     ) : activeServiceObj && (
-                        <div className="space-y-5 animate-in fade-in duration-200">
+                        <div className="space-y-3.5 animate-in fade-in duration-200">
                             {/* THÔNG TIN CHI TIẾT */}
-                            <div className="bg-white border border-sky rounded-md p-4 md:p-6 shadow-xs">
+                            <div className="bg-white border border-sky rounded-[14px] p-4 shadow-xs">
                                 <div className="flex items-center justify-between border-b border-sky/30 pb-3 mb-5">
                                     <div className="flex items-center gap-2">
                                         <div className="w-1 h-3.5 bg-navy rounded-full"></div>
-                                        <h2 className="text-xs font-extrabold text-navy uppercase">Thông Tin Chi Tiết Dịch Vụ</h2>
+                                        <h2 className="text-[13px] font-bold text-navy">Thông Tin Chi Tiết Dịch Vụ</h2>
                                     </div>
                                     <div className="flex items-center gap-1.5">
                                         <button
@@ -2279,7 +2279,7 @@ function MainServiceView({
                                         </button>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-12 gap-6 items-start">
+                                <div className="grid grid-cols-12 gap-3.5 items-start">
                                     <div className="col-span-12 md:col-span-5 space-y-2.5 sticky top-2">
                                         <div className="w-full aspect-square bg-beige/10 rounded-md border border-sky/50 overflow-hidden flex items-center justify-center">
                                             {activeImage
@@ -2299,9 +2299,9 @@ function MainServiceView({
                                             </div>
                                         )}
                                     </div>
-                                    <div className="col-span-12 md:col-span-7 text-xs text-slate-600 space-y-4">
+                                    <div className="col-span-12 md:col-span-7 text-[11px] text-slate-600 space-y-4">
                                         <div>
-                                            <h3 className="text-base font-bold text-navy leading-tight">{activeServiceObj.name}</h3>
+                                            <h3 className="text-[14px] font-bold text-navy leading-tight">{activeServiceObj.name}</h3>
                                             <div className="flex items-center gap-3 mt-1.5 text-[11px] text-slate-400">
                                                 <div>Trạng thái:&nbsp;
                                                     <span className={`font-bold px-1.5 rounded text-[10px] ${activeServiceObj.isActive ? "text-emerald-600 bg-emerald-50" : "text-red-500 bg-red-50"}`}>
@@ -2317,11 +2317,11 @@ function MainServiceView({
                                             </div>
                                         </div>
                                         {activeServiceObj.shortDescription && (
-                                            <p className="font-normal text-slate-500 text-xs italic border-l-2 border-slate-300 pl-3 py-0.5 leading-relaxed">
+                                            <p className="font-normal text-slate-500 text-[11px] italic border-l-2 border-slate-300 pl-3 py-0.5 leading-relaxed">
                                                 {activeServiceObj.shortDescription}
                                             </p>
                                         )}
-                                        <div className="space-y-4 border-t border-slate-100 pt-3">
+                                        <div className="space-y-3.5 border-t border-slate-100 pt-3">
                                             {activeServiceObj.description && (
                                                 <div className="space-y-1">
                                                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-700 uppercase tracking-wide">
@@ -2372,16 +2372,16 @@ function MainServiceView({
                                 <div className="text-[11px] font-extrabold text-navy uppercase tracking-wider mb-2.5 flex items-center gap-1">
                                     <Layers size={13} className="text-teal" /> Phân loại cấu hình gói dịch vụ
                                 </div>
-                                <div className="grid grid-cols-12 gap-3 items-start">
-                                    <div className="col-span-12 lg:col-span-5 bg-white border border-sky rounded-md p-4 shadow-sm space-y-3">
+                                <div className="grid grid-cols-12 gap-3.5 items-start">
+                                    <div className="col-span-12 lg:col-span-5 bg-white border border-sky rounded-[14px] p-4 shadow-sm space-y-3">
                                         <div className="flex items-center justify-between border-b border-sky/30 pb-2">
-                                            <h3 className="text-xs font-bold text-navy flex items-center gap-1">
+                                            <h3 className="text-[11px] font-bold text-navy flex items-center gap-1">
                                                 <Plus size={13} className="text-teal" />
                                                 {packageFormMode === "edit" ? "Cập nhật gói" : "Thêm gói mới"}
                                             </h3>
                                             {packageFormMode && (
                                                 <button type="button" onClick={resetPackageForm}
-                                                    className="text-xs font-bold text-red-500 hover:underline">Hủy</button>
+                                                    className="text-[11px] font-bold text-red-500 hover:underline">Hủy</button>
                                             )}
                                         </div>
                                         <form onSubmit={handleSavePackage} className="space-y-3">
@@ -2392,7 +2392,7 @@ function MainServiceView({
                                                 <input type="text" placeholder="Gói cơ bản, Gói nâng cao..."
                                                     value={currentPackage.name}
                                                     onChange={(e) => setCurrentPackage({ ...currentPackage, name: e.target.value })}
-                                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy"
                                                     required />
                                             </div>
                                             <div className="grid grid-cols-2 gap-2">
@@ -2403,7 +2403,7 @@ function MainServiceView({
                                                     <input type="number" min="0" placeholder="150000"
                                                         value={currentPackage.basePrice}
                                                         onChange={(e) => setCurrentPackage({ ...currentPackage, basePrice: e.target.value })}
-                                                        className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy"
+                                                        className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy"
                                                         required />
                                                 </div>
                                                 <div>
@@ -2411,7 +2411,7 @@ function MainServiceView({
                                                     <input type="text" placeholder="lần, giờ, buổi, gói..."
                                                         value={currentPackage.unit}
                                                         onChange={(e) => setCurrentPackage({ ...currentPackage, unit: e.target.value })}
-                                                        className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy" />
+                                                        className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy" />
                                                 </div>
                                             </div>
                                             <div>
@@ -2419,13 +2419,13 @@ function MainServiceView({
                                                 <input type="number" min="0" placeholder="60"
                                                     value={currentPackage.durationMinutes}
                                                     onChange={(e) => setCurrentPackage({ ...currentPackage, durationMinutes: e.target.value })}
-                                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-medium outline-none focus:border-navy" />
+                                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-medium outline-none focus:border-navy" />
                                             </div>
                                             <div>
                                                 <label className="text-[11px] font-bold text-navy block">Trạng thái</label>
                                                 <select value={currentPackage.isActive ? "true" : "false"}
                                                     onChange={(e) => setCurrentPackage({ ...currentPackage, isActive: e.target.value === "true" })}
-                                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-xs font-semibold text-navy outline-none focus:border-navy">
+                                                    className="mt-1 w-full h-9 px-3 rounded-lg border border-sky bg-white text-[11px] font-semibold text-navy outline-none focus:border-navy">
                                                     <option value="true">Đang hoạt động</option>
                                                     <option value="false">Tạm dừng</option>
                                                 </select>
@@ -2438,23 +2438,23 @@ function MainServiceView({
                                             </div>
                                             <div className="flex justify-end gap-2 pt-2 border-t border-sky/20">
                                                 <button type="button" onClick={resetPackageForm}
-                                                    className="px-3 h-8 rounded-lg border border-sky text-teal text-xs font-semibold hover:bg-beige">Làm mới</button>
+                                                    className="px-3 h-8 rounded-lg border border-sky text-teal text-[11px] font-semibold hover:bg-beige">Làm mới</button>
                                                 <button type="submit" disabled={savingPackage}
-                                                    className="px-5 h-8 rounded-lg bg-navy text-white text-xs font-semibold hover:bg-teal transition shadow-sm disabled:opacity-60">
+                                                    className="px-5 h-8 rounded-lg bg-navy text-white text-[11px] font-semibold hover:bg-teal transition shadow-sm disabled:opacity-60">
                                                     {savingPackage ? "Đang lưu..." : packageFormMode === "edit" ? "Cập nhật" : "Thêm gói"}
                                                 </button>
                                             </div>
                                         </form>
                                     </div>
 
-                                    <div className="col-span-12 lg:col-span-7 bg-white border border-sky rounded-md p-4 shadow-sm">
+                                    <div className="col-span-12 lg:col-span-7 bg-white border border-sky rounded-[14px] p-4 shadow-sm">
                                         <div className="text-[11px] font-bold text-slate-400 uppercase tracking-tight mb-2.5">
                                             Danh sách gói ({packages.length})
                                         </div>
                                         {packagesLoading ? (
-                                            <div className="text-center py-8 text-xs text-slate-400">Đang tải...</div>
+                                            <div className="text-center py-8 text-[11px] text-slate-400">Đang tải...</div>
                                         ) : packages.length === 0 ? (
-                                            <div className="text-center py-8 text-xs text-slate-400 bg-slate-50 border border-dashed border-sky rounded-lg">
+                                            <div className="text-center py-8 text-[11px] text-slate-400 bg-slate-50 border border-dashed border-sky rounded-lg">
                                                 Chưa cấu hình gói nào cho dịch vụ này.
                                             </div>
                                         ) : (
@@ -2466,7 +2466,7 @@ function MainServiceView({
                                                             className={`py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${isEditingThis ? "bg-beige/40 px-2 rounded" : ""}`}>
                                                             <div className="space-y-0.5 flex-1">
                                                                 <div className="flex items-center gap-2">
-                                                                    <h4 className="text-xs font-bold text-navy">{pkg.name}</h4>
+                                                                    <h4 className="text-[11px] font-bold text-navy">{pkg.name}</h4>
                                                                     <span className={`px-1.5 rounded text-[9px] font-bold ${pkg.isActive ? "bg-emerald-50 text-emerald-600" : "bg-red-50 text-red-500"}`}>
                                                                         {pkg.isActive ? "Hoạt động" : "Tạm dừng"}
                                                                     </span>
@@ -2480,7 +2480,7 @@ function MainServiceView({
                                                                 </div>
                                                             </div>
                                                             <div className="flex sm:flex-col items-end justify-between sm:justify-center gap-1.5 w-full sm:w-auto shrink-0 border-t sm:border-0 pt-2 sm:pt-0 border-slate-100">
-                                                                <span className="text-xs font-bold text-navy">
+                                                                <span className="text-[11px] font-bold text-navy">
                                                                     {Number(pkg.basePrice).toLocaleString("vi-VN")} ₫
                                                                 </span>
                                                                 <div className="flex items-center gap-1">
@@ -2578,7 +2578,7 @@ export default function ServicePackages() {
 
     if (loading) {
         return (
-            <div className="flex items-center justify-center py-24 text-xs text-slate-400 font-semibold">
+            <div className="flex items-center justify-center py-24 text-[11px] text-slate-400 font-semibold">
                 Đang tải dữ liệu...
             </div>
         );

@@ -227,6 +227,19 @@ export default function ProviderLeaveRequests() {
         loadRequests();
     }, [loadRequests]);
 
+    // Có thông báo nghỉ phép mới (nhân viên xin nghỉ) thì tải lại danh sách
+    useEffect(() => {
+        const handler = () => {
+            loadRequests();
+        };
+
+        window.addEventListener("ocean:leave-notification", handler);
+
+        return () => {
+            window.removeEventListener("ocean:leave-notification", handler);
+        };
+    }, [loadRequests]);
+
     // =================================================
     // COUNTS
     // =================================================

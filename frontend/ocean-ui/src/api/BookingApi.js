@@ -789,3 +789,27 @@ export const getPublicProviderCompletedCount = async (
 
     return response.data;
 };
+
+/**
+ * Provider hủy lịch hẹn đã xác nhận (chưa đi).
+ * Status: CONFIRMED -> CANCELLED
+ */
+export const providerCancelBooking = async (bookingId, reason) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Bạn chưa đăng nhập. Vui lòng đăng nhập lại."
+        );
+    }
+
+    const response = await apiClient.put(
+        `/api/bookings/${Number(bookingId)}/provider-cancel`,
+        { reason },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};

@@ -5,6 +5,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -208,4 +211,127 @@ public class PaymentNotificationOutboxService {
 
             repository.save(outbox);
         }
+
+    // =========================================================
+    // THÔNG BÁO VÍ (nạp, rút, nhận tiền đơn, phí sàn)
+    // =========================================================
+
+    public static String formatMoney(BigDecimal amount) {
+        if (amount == null) {
+            return "0";
+        }
+
+        long value = amount.setScale(0, RoundingMode.HALF_UP).longValue();
+
+        return String.format("%,d", value).replace(',', '.');
+    }
+
+    /** Nạp tiền thành công. */
+    @Transactional
+    public void enqueueWalletTopUp(Long authId, Long transactionId, BigDecimal amount) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("amount", formatMoney(amount));
+
+        enqueueWalletEvent(
+                authId, "WALLET_TOPUP_SUCCESS",
+                "WALLET_TX:" + transactionId + ":WALLET_TOPUP_SUCCESS",
+                "WALLET_TRANSACTION", transactionId, data);
+    }
+
+    /** Rút tiền thành công hoặc thất bại. */
+    @Transactional
+    public void enqueueWithdrawResult(
+            Long authId, Long transactionId, BigDecimal amount, boolean success) {
+        String eventType = success
+                ? "WALLET_WITHDRAW_SUCCESS"
+                : "WALLET_WITHDRAW_FAILED";
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("amount", formatMoney(amount));
+
+        enqueueWalletEvent(
+                authId, eventType,
+                "WALLET_TX:" + transactionId + ":" + eventType,
+                "WALLET_TRANSACTION", transactionId, data);
+    }
+
+    /** Provider nhận tiền đơn online (đã trừ phí sàn). */
+    @Transactional
+    public void enqueueProviderPayoutReceived(
+            Long authId, Long bookingId, String payoutCode,
+            BigDecimal netAmount, BigDecimal platformFee) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("bookingId", bookingId);
+        data.put("amount", formatMoney(netAmount));
+        data.put("platformFee", formatMoney(platformFee));
+
+        enqueueWalletEvent(
+                authId, "WALLET_PAYOUT_RECEIVED",
+                "WALLET:" + payoutCode + ":PAYOUT_RECEIVED",
+                "BOOKING", bookingId, data);
+    }
+
+    /** Provider bị trừ phí sàn của đơn tiền mặt. */
+    @Transactional
+    public void enqueueProviderFeeDeducted(
+            Long authId, Long bookingId, String payoutCode, BigDecimal platformFee) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("bookingId", bookingId);
+        data.put("amount", formatMoney(platformFee));
+
+        enqueueWalletEvent(
+                authId, "WALLET_PLATFORM_FEE_DEDUCTED",
+                "WALLET:" + payoutCode + ":FEE_DEDUCTED",
+                "BOOKING", bookingId, data);
+    }
+
+    /** Hàm chung. Lỗi tạo thông báo không được làm hỏng giao dịch ví. */
+    private void enqueueWalletEvent(
+            Long recipientUserId, String eventType, String dedupKey,
+            String referenceType, Long referenceId, Map<String, Object> data) {
+
+        if (recipientUserId == null || referenceId == null) {
+            return;
+        }
+
+        if (repository.existsByDedupKey(dedupKey)) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        String eventId = UUID.randomUUID().toString();
+
+        Map<String, Object> event = new HashMap<>();
+        event.put("eventId", eventId);
+        event.put("sourceService", "PAYMENT_SERVICE");
+        event.put("recipientUserId", recipientUserId);
+        event.put("eventType", eventType);
+        event.put("referenceType", referenceType);
+        event.put("referenceId", referenceId);
+        event.put("occurredAt", now.toString());
+        event.put("data", data);
+
+        String payload;
+
+        try {
+            payload = objectMapper.writeValueAsString(event);
+        } catch (JsonProcessingException exception) {
+            return;
+        }
+
+        repository.save(
+                PaymentNotificationOutbox.builder()
+                        .eventId(eventId)
+                        .dedupKey(dedupKey)
+                        .recipientUserId(recipientUserId)
+                        .eventType(eventType)
+                        .referenceType(referenceType)
+                        .referenceId(referenceId)
+                        .payload(payload)
+                        .status("PENDING")
+                        .retryCount(0)
+                        .nextRetryAt(now)
+                        .createdAt(now)
+                        .build());
+    }
 }

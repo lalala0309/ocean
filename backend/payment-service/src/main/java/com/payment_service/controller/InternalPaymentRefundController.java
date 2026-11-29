@@ -125,7 +125,8 @@ public class InternalPaymentRefundController {
         // =================================================
 
         if (!"CUSTOMER_CANCELLED".equals(reason)
-                && !"PROVIDER_REJECTED".equals(reason)) {
+                && !"PROVIDER_REJECTED".equals(reason)
+                && !"PROVIDER_CANCELLED".equals(reason)) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -169,20 +170,25 @@ public class InternalPaymentRefundController {
         // =================================================
         // 4. VALIDATE BOOKING STATUS
         // =================================================
-
         boolean customerCancelled =
                 "CUSTOMER_CANCELLED".equals(reason)
                         && "CANCELLED".equals(
                                 booking.bookingStatus()
                         );
-
+        
         boolean providerRejected =
                 "PROVIDER_REJECTED".equals(reason)
                         && "REJECTED".equals(
                                 booking.bookingStatus()
                         );
 
-        if (!customerCancelled && !providerRejected) {
+        boolean providerCancelled =
+                "PROVIDER_CANCELLED".equals(reason)
+                        && "CANCELLED".equals(
+                                booking.bookingStatus()
+                        );
+
+        if (!customerCancelled && !providerRejected && !providerCancelled) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

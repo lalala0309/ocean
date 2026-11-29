@@ -30,6 +30,7 @@ import com.booking_service.dto.arrival.ResolveArrivalRequestDTO;
 import com.booking_service.dto.payment.PaymentDetailResponseDTO;
 import com.booking_service.dto.payment.PaymentQrResponseDTO;
 import com.booking_service.dto.EmployeeStatisticsDTO;
+import com.booking_service.dto.ProviderCancelBookingRequestDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.security.jwt.CurrentUserService;
 import com.booking_service.service.BookingArrivalService;
@@ -295,7 +296,29 @@ public class BookingController {
                 booking,
                 "Hủy đơn thành công"
         );
-        }
+    }
+
+    /**
+     * Provider hủy lịch hẹn đã xác nhận (chưa đi).
+     * CONFIRMED -> CANCELLED
+     */
+    @PutMapping("/{bookingId}/provider-cancel")
+    public BookingResponseDTO providerCancelBooking(
+            @PathVariable Long bookingId,
+            @RequestBody ProviderCancelBookingRequestDTO request) {
+
+        Long currentUserId =
+                currentUserService.getCurrentUserId();
+
+        Booking booking = bookingService.providerCancelBooking(
+                bookingId,
+                currentUserId,
+                request == null ? null : request.getReason());
+
+        return toResponse(
+                booking,
+                "Đã hủy lịch hẹn");
+    }
 
     /**
      * Provider phân công nhân viên.

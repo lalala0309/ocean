@@ -72,7 +72,7 @@ public class ComplaintNotificationOutboxService {
             "referenceId",
             String.valueOf(complaint.getComplaintId())
         );
-        payload.put("occurredAt", Instant.now().toString());
+        payload.put("occurredAt", LocalDateTime.now().toString());
         payload.put("data", data);
 
         String json;
@@ -103,5 +103,77 @@ public class ComplaintNotificationOutboxService {
                 .build();
 
         repository.save(outbox);
+    }
+
+    /** Giống enqueue nhưng chọn người nhận (provider, nhân viên). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueForRecipient(
+            Complaint complaint,
+            Long recipientUserId,
+            String eventType,
+            String eventId,
+            Map<String, Object> additionalData
+    ) {
+        if (complaint == null
+                || complaint.getComplaintId() == null
+                || recipientUserId == null) {
+            return;
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+
+        data.put("complaintId", complaint.getComplaintId());
+        data.put("bookingId", complaint.getBookingId());
+        data.put("complaintTitle", complaint.getTitle());
+        data.put(
+            "status",
+            complaint.getStatus() != null
+                ? complaint.getStatus().name()
+                : null
+        );
+
+        if (additionalData != null) {
+            data.putAll(additionalData);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+
+        payload.put("eventId", eventId);
+        payload.put("sourceService", "COMPLAINT-SERVICE");
+        payload.put("recipientUserId", recipientUserId);
+        payload.put("eventType", eventType);
+        payload.put("referenceType", "COMPLAINT");
+        payload.put(
+            "referenceId",
+            String.valueOf(complaint.getComplaintId())
+        );
+        payload.put("occurredAt", LocalDateTime.now().toString());
+        payload.put("data", data);
+
+        String json;
+
+        try {
+            json = objectMapper.writeValueAsString(payload);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException(
+                "Không thể chuyển sự kiện thông báo sang JSON",
+                exception
+            );
+        }
+
+        repository.save(
+            ComplaintNotificationOutbox.builder()
+                .eventId(eventId)
+                .recipientUserId(recipientUserId)
+                .eventType(eventType)
+                .referenceType("COMPLAINT")
+                .referenceId(String.valueOf(complaint.getComplaintId()))
+                .payload(json)
+                .status("PENDING")
+                .retryCount(0)
+                .nextRetryAt(LocalDateTime.now())
+                .createdAt(LocalDateTime.now())
+                .build()
+        );
     }
 }

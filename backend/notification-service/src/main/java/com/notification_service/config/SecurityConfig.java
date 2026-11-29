@@ -85,7 +85,7 @@ public class SecurityConfig {
                                 .requestMatchers(
                                         "/api/notifications/**"
                                 )
-                                .hasRole("CUSTOMER")
+                                .authenticated()
 
                                 .anyRequest()
                                 .authenticated()

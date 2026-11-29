@@ -1,0 +1,33 @@
+/* Ví OceanPay của provider: nâng cỡ chữ cho đều với các trang provider.
+   Panel dùng chung với trang khách nên chỉ áp dụng trong khung này. */
+.provider-wallet-scale [class*="text-[6.5px]"],
+.provider-wallet-scale [class*="text-[7px]"] {
+    font-size: 9px !important;
+}
+
+.provider-wallet-scale [class*="text-[7.5px]"] {
+    font-size: 9.5px !important;
+}
+
+.provider-wallet-scale [class*="text-[8px]"] {
+    font-size: 10px !important;
+}
+
+.provider-wallet-scale [class*="text-[8.5px]"],
+.provider-wallet-scale [class*="text-[9px]"] {
+    font-size: 10.5px !important;
+}
+
+.provider-wallet-scale [class*="text-[9.5px]"],
+.provider-wallet-scale [class*="text-[10px]"] {
+    font-size: 11px !important;
+}
+
+.provider-wallet-scale [class*="text-[11px]"] {
+    font-size: 12px !important;
+}
+
+.provider-wallet-scale [class*="text-[24px]"],
+.provider-wallet-scale [class*="text-[27px]"] {
+    font-size: 28px !important;
+}

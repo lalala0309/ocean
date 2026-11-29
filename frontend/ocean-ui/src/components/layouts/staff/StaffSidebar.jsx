@@ -1,5 +1,6 @@
 import {
     AlertTriangle,
+    Banknote,
     BriefcaseBusiness,
     CalendarOff,
     ChevronDown,
@@ -81,6 +82,12 @@ const groups = [
                 icon: CalendarOff,
                 title: "Nghỉ phép",
             },
+            // Tính năng bảng lương từ HoangTram.
+            {
+                to: "/staff/payroll",
+                icon: Banknote,
+                title: "Lương của tôi",
+            },
         ],
     },
     {
@@ -135,7 +142,9 @@ export default function StaffSidebar() {
     const [openGroups, setOpenGroups] = useState(() => ({
         orders: true,
         services: isPathActive(pathname, "/staff/packages"),
-        staff: isPathActive(pathname, "/staff/leave-requests"),
+        staff:
+            isPathActive(pathname, "/staff/leave-requests") ||
+            isPathActive(pathname, "/staff/payroll"),
         interaction:
             isPathActive(pathname, "/staff/complaints") ||
             isPathActive(pathname, "/staff/reviews"),
