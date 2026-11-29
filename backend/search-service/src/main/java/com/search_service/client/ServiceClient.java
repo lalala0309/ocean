@@ -15,6 +15,8 @@ import com.search_service.dto.ServiceMinPriceDTO;
 import com.search_service.dto.external.ServiceCategoryProviderDTO;
 import com.search_service.dto.external.ServiceDiscountSourceDTO;
 import com.search_service.dto.external.ServiceResponseDTO;
+import com.search_service.dto.external.ServiceSearchSuggestionDTO;
+import com.search_service.dto.external.ServiceBookingCountDTO;
 
 @FeignClient(name = "SERVICE-SERVICE", contextId = "serviceClient")
 public interface ServiceClient {
@@ -61,4 +63,23 @@ public interface ServiceClient {
     List<ServiceDiscountSourceDTO> getRandomDiscountedServices(
             @RequestParam("limit") Integer limit,
             @RequestBody List<Long> excludedServiceIds);
+
+
+     // =========================================================
+        // DỮ LIỆU NHẸ CHO CACHE GỢI Ý
+        // =========================================================
+
+        @GetMapping("/api/services/search-read/suggestion-sources")
+        List<ServiceSearchSuggestionDTO> getSearchSuggestionSources();
+
+        // =========================================================
+        // LẤY LƯỢT ĐẶT DỊCH VỤ PHỤC VỤ MAP
+        // =========================================================
+
+        @PostMapping("/api/services/search-read/booking-counts")
+        List<ServiceBookingCountDTO> getBookingCountsByServiceIds(
+
+                @RequestBody List<Long> serviceIds
+
+        );
 }

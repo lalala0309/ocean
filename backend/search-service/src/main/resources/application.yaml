@@ -1,18 +1,41 @@
+# ==================================================
+# OCEAN SEARCH SERVICE
+# ==================================================
+
+# ==================================================
+# SERVER
+# ==================================================
+
 server:
   port: ${SERVER_PORT}
   address: ${SERVER_ADDRESS}
 
+# ==================================================
+# SPRING BOOT
+# ==================================================
+
 spring:
+
+  # Nạp biến môi trường khi chạy local.
   config:
     import: optional:file:.env[.properties]
 
+  # Tên service đăng ký với Eureka.
   application:
     name: ${SPRING_APPLICATION_NAME}
+
+  # ==================================================
+  # MYSQL DATABASE
+  # ==================================================
 
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+
+  # ==================================================
+  # JPA / HIBERNATE
+  # ==================================================
 
   jpa:
     hibernate:
@@ -20,25 +43,88 @@ spring:
 
     show-sql: ${JPA_SHOW_SQL}
 
+  # ==================================================
+  # DEVTOOLS
+  # ==================================================
+
   devtools:
     restart:
       enabled: ${DEVTOOLS_RESTART_ENABLED}
+
+# ==================================================
+# JWT AUTHENTICATION
+# ==================================================
 
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS}
 
+# ==================================================
+# EUREKA SERVICE DISCOVERY
+# ==================================================
+
 eureka:
+
   client:
+
+    # Đăng ký service với Eureka.
     register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+
+    # Lấy danh sách các service đã đăng ký.
     fetch-registry: ${EUREKA_FETCH_REGISTRY}
 
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
+
+    # Ưu tiên đăng ký bằng địa chỉ IP.
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
-    instance-id: ${spring.application.name}:${server.port}
+
+    # Định danh instance.
+    instance-id: ${EUREKA_INSTANCE_ID}
+
+# ==================================================
+# INTERNAL SERVICE AUTHENTICATION
+# ==================================================
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
+
+# ==================================================
+# SEARCH PERFORMANCE
+# ==================================================
+
+app:
+
+  search:
+
+    # Bật hoặc tắt luồng tìm kiếm tối ưu.
+    optimized-search-enabled: ${SEARCH_OPTIMIZED_ENABLED}
+
+    # Số lượng dịch vụ lấy chi tiết trong mỗi batch.
+    detail-batch-size: ${SEARCH_DETAIL_BATCH_SIZE}
+
+    # ==================================================
+    # SEARCH SUGGESTIONS CACHE
+    # ==================================================
+
+    suggestions:
+
+      # Bật hoặc tắt cache gợi ý tìm kiếm.
+      cache-enabled: ${SEARCH_SUGGESTIONS_CACHE_ENABLED}
+
+      # Thời gian tồn tại của cache, tính bằng giây.
+      cache-ttl-seconds: ${SEARCH_SUGGESTIONS_CACHE_TTL_SECONDS}
+
+    # ==================================================
+    # MAP CATEGORIES CACHE
+    # ==================================================
+
+    map-categories:
+
+      # Bật hoặc tắt cache danh mục tìm kiếm bản đồ.
+      cache-enabled: ${SEARCH_MAP_CATEGORIES_CACHE_ENABLED}
+
+      # Thời gian tồn tại của cache, tính bằng giây.
+      cache-ttl-seconds: ${SEARCH_MAP_CATEGORIES_CACHE_TTL_SECONDS}

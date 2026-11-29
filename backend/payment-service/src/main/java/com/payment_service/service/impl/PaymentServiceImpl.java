@@ -24,7 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -340,6 +341,138 @@ public class PaymentServiceImpl implements PaymentService {
         // Scheduler sẽ xử lý sau khi transaction commit.
         }
 
+        // =====================================================
+        // CONFIRM CASH PAYMENT
+        // =====================================================
+
+        @Override
+        @Transactional
+        public void confirmCashPayment(Long bookingId) {
+
+        // =================================================
+        // 1. VALIDATE BOOKING ID
+        // =================================================
+
+        if (bookingId == null || bookingId <= 0) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Booking ID không hợp lệ."
+                );
+        }
+
+        // =================================================
+        // 2. LOCK PAYMENT
+        // =================================================
+
+        Payment payment = paymentRepository
+                .findByBookingIdForUpdate(bookingId)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Không tìm thấy Payment của Booking: "
+                                        + bookingId
+                        )
+                );
+
+        // =================================================
+        // 3. CHỈ ÁP DỤNG CHO CASH
+        // =================================================
+
+        if (payment.getPaymentMethod() != PaymentMethod.CASH) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Chỉ hỗ trợ xác nhận thanh toán tiền mặt."
+                );
+        }
+
+        // =================================================
+        // 4. IDEMPOTENCY - CHỐNG XỬ LÝ TRÙNG
+        // =================================================
+
+        if (payment.getStatus() == PaymentStatus.PAID) {
+
+                log.info(
+                        "Cash payment already paid: "
+                                + "paymentId={}, bookingId={}",
+                        payment.getPaymentId(),
+                        bookingId
+                );
+
+                return;
+        }
+
+        // =================================================
+        // 5. VALIDATE PAYMENT STATUS
+        // =================================================
+
+        if (payment.getStatus() != PaymentStatus.PENDING) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Trạng thái thanh toán tiền mặt không hợp lệ: "
+                                + payment.getStatus()
+                );
+        }
+
+        // =================================================
+        // 6. UPDATE PAYMENT
+        // =================================================
+
+        LocalDateTime now = LocalDateTime.now();
+
+        PaymentStatus oldStatus = payment.getStatus();
+
+        payment.setStatus(PaymentStatus.PAID);
+
+        payment.setPaidAt(now);
+
+        payment.setUpdatedAt(now);
+
+        /*
+        * Không đưa CASH vào cơ chế đồng bộ
+        * Payment -> Booking dành cho SEPAY.
+        *
+        * Booking Service sẽ tự cập nhật paymentStatus
+        * sau khi API này trả về thành công.
+        */
+
+        payment.setBookingSyncPending(false);
+
+        Payment savedPayment =
+                paymentRepository.save(payment);
+
+        // =================================================
+        // 7. PAYMENT STATUS LOG
+        // =================================================
+
+        PaymentStatusLog statusLog =
+                PaymentStatusLog.builder()
+                        .payment(savedPayment)
+                        .oldStatus(oldStatus)
+                        .newStatus(PaymentStatus.PAID)
+                        .changedBy("SYSTEM")
+                        .note(
+                                "Ghi nhận thanh toán tiền mặt "
+                                + "khi hoàn thành đơn dịch vụ."
+                        )
+                        .build();
+
+        paymentStatusLogRepository.save(statusLog);
+
+        // =================================================
+        // 8. LOG
+        // =================================================
+
+        log.info(
+                "Cash payment confirmed: "
+                        + "paymentId={}, bookingId={}, amount={}",
+                savedPayment.getPaymentId(),
+                bookingId,
+                savedPayment.getAmount()
+        );
+        }
     // =====================================================
     // VALIDATE CREATE REQUEST
     // =====================================================

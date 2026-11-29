@@ -1,39 +1,94 @@
+# ==================================================
+# OCEAN AREA SERVICE
+# ==================================================
+
+# ==================================================
+# SERVER
+# Cấu hình cổng và địa chỉ lắng nghe của service.
+# ==================================================
+
 server:
   port: ${SERVER_PORT}
   address: ${SERVER_ADDRESS}
 
+# ==================================================
+# SPRING BOOT
+# ==================================================
+
 spring:
+
+  # Nạp cấu hình từ file .env khi chạy local.
+  # Kubernetes có thể truyền trực tiếp biến môi trường.
   config:
     import: optional:file:.env[.properties]
 
+  # Tên service đăng ký với Eureka.
   application:
     name: ${SPRING_APPLICATION_NAME}
+
+  # ==================================================
+  # MYSQL DATABASE
+  # ==================================================
 
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+  # ==================================================
+  # JPA / HIBERNATE
+  # ==================================================
+
   jpa:
     hibernate:
       ddl-auto: ${JPA_DDL_AUTO}
+
     show-sql: ${JPA_SHOW_SQL}
+
+# ==================================================
+# JWT AUTHENTICATION
+# ==================================================
 
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS}
 
+# ==================================================
+# EUREKA SERVICE DISCOVERY
+# ==================================================
+
 eureka:
+
   client:
+
+    # Đăng ký service với Eureka Server.
     register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+
+    # Cho phép lấy danh sách service đã đăng ký.
     fetch-registry: ${EUREKA_FETCH_REGISTRY}
+
+    # Địa chỉ Eureka Server.
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
-    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+
+    # Ưu tiên đăng ký bằng địa chỉ IP.
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+
+    # Định danh instance của Area Service.
     instance-id: ${SPRING_APPLICATION_NAME}:${SERVER_PORT}
 
+# ==================================================
+# GEOGRAPHIC BOUNDARIES
+# Dữ liệu ranh giới hành chính GeoJSON.
+# ==================================================
+
 area:
+
   boundaries:
-    directory: ${AREA_BOUNDARIES_DIR}
+
+    # Thư mục chứa dữ liệu ranh giới tỉnh và xã/phường.
+    # Ưu tiên giá trị từ biến môi trường.
+    # Nếu không khai báo, sử dụng thư mục mặc định.
+    directory: ${AREA_BOUNDARIES_DIR:geographic-data/geojson}

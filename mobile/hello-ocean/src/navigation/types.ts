@@ -643,6 +643,13 @@ export type UserStackParamList = {
 
         providerName?: string;
 
+        // BỔ SUNG
+        providerType?: string | null;
+
+        providerUserId?: number | null;
+
+        initialBookingType?: "INSTANT" | "SCHEDULED";
+
         packageId: number;
 
         packageName: string;
@@ -670,6 +677,9 @@ export type UserStackParamList = {
         note?: string;
     };
 
+    UserBookingDetail: { bookingId: number };
+    UserBookingTracking: { bookingId: number };
+
     UserProfileDetail: undefined;
 
     UserFavorites: undefined;
@@ -681,6 +691,17 @@ export type UserStackParamList = {
     UserViolations: undefined;
 
     UserRefunds: undefined;
+
+    UserComplaints: undefined;
+
+    UserSupport: undefined;
+
+    UserHelpDocument: {
+        slug: string;
+        sectionId?: string;
+    };
+
+    UserSettings: undefined;
 
     UserChatRoom: {
         roomId: number;

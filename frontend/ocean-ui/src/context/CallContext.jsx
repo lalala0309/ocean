@@ -10,11 +10,13 @@ import {
 
 import {
     acceptCallSocket,
+    addCallConnectionListener,
     addCallErrorListener,
     addCallEventListener,
     addCallSignalListener,
     cancelCallSocket,
     connectCallSocket,
+    disconnectCallSocket,
     endCallSocket,
     rejectCallSocket,
     sendCallSignal,
@@ -22,6 +24,7 @@ import {
 
 import { getMyActiveCall } from "../api/CallApi";
 import { getUserInfoById } from "../api/UserApi";
+import { useAuth } from "./AuthContext";
 
 import CurrentCallPanel from "../components/call/CurrentCallPanel";
 import FinishedCallToast from "../components/call/FinishedCallToast";
@@ -51,7 +54,7 @@ const TERMINAL_CALL_STATUSES = new Set([
 ]);
 
 /*
- * Lưu cuộc gọi vừa kết thúc vào localStorage.
+ * Lưu cuộc gọi vừa kết thúc vào sessionStorage.
  *
  * Mục đích:
  * Trong một khoảng thời gian rất ngắn, backend có thể vẫn trả về
@@ -103,7 +106,11 @@ export function CallProvider({ children }) {
     const finishedTimerRef = useRef(null);
     const reconnectTimerRef = useRef(null);
 
-    const currentUserId = Number(localStorage.getItem("authId"));
+    const { user, token } = useAuth();
+    const currentUserId = Number(user?.authId || 0);
+    const isAuthenticated = Boolean(token && currentUserId > 0);
+    const dismissedCallsRef = useRef(new Set());
+    const mediaGenerationRef = useRef(0);
 
     const endedCallStorageKey =
         `${ENDED_CALL_STORAGE_PREFIX}.${currentUserId || "anonymous"}`;
@@ -122,7 +129,7 @@ export function CallProvider({ children }) {
                 return;
             }
 
-            localStorage.setItem(
+            sessionStorage.setItem(
                 endedCallStorageKey,
                 JSON.stringify({
                     callSessionId,
@@ -145,7 +152,7 @@ export function CallProvider({ children }) {
             }
 
             try {
-                const raw = localStorage.getItem(endedCallStorageKey);
+                const raw = sessionStorage.getItem(endedCallStorageKey);
 
                 if (!raw) {
                     return;
@@ -154,10 +161,10 @@ export function CallProvider({ children }) {
                 const saved = JSON.parse(raw);
 
                 if (Number(saved?.callSessionId) === callSessionId) {
-                    localStorage.removeItem(endedCallStorageKey);
+                    sessionStorage.removeItem(endedCallStorageKey);
                 }
             } catch {
-                localStorage.removeItem(endedCallStorageKey);
+                sessionStorage.removeItem(endedCallStorageKey);
             }
         },
         [endedCallStorageKey],
@@ -175,7 +182,7 @@ export function CallProvider({ children }) {
             }
 
             try {
-                const raw = localStorage.getItem(endedCallStorageKey);
+                const raw = sessionStorage.getItem(endedCallStorageKey);
 
                 if (!raw) {
                     return false;
@@ -188,7 +195,7 @@ export function CallProvider({ children }) {
                     > ENDED_CALL_TTL_MS;
 
                 if (expired) {
-                    localStorage.removeItem(endedCallStorageKey);
+                    sessionStorage.removeItem(endedCallStorageKey);
 
                     return false;
                 }
@@ -198,7 +205,7 @@ export function CallProvider({ children }) {
                     === callSessionId
                 );
             } catch {
-                localStorage.removeItem(endedCallStorageKey);
+                sessionStorage.removeItem(endedCallStorageKey);
 
                 return false;
             }
@@ -288,6 +295,7 @@ export function CallProvider({ children }) {
     }, []);
 
     const cleanupWebRTC = useCallback(() => {
+        mediaGenerationRef.current += 1;
         console.log("[WEBRTC] Cleanup");
 
         stopCallRingtone();
@@ -402,6 +410,7 @@ export function CallProvider({ children }) {
                 "[WEBRTC] Request microphone",
             );
 
+            const generation = mediaGenerationRef.current;
             const stream =
                 await navigator.mediaDevices.getUserMedia({
                     audio: {
@@ -413,6 +422,10 @@ export function CallProvider({ children }) {
                     video: false,
                 });
 
+            if (generation !== mediaGenerationRef.current) {
+                stream.getTracks().forEach((track) => track.stop());
+                throw new Error("Phiên gọi đã thay đổi");
+            }
             localStreamRef.current = stream;
 
             setIsMuted(false);
@@ -882,6 +895,7 @@ export function CallProvider({ children }) {
                     TERMINAL_CALL_STATUSES.has(
                         restoredStatus,
                     )
+                    || dismissedCallsRef.current.has(Number(call.callSessionId))
                     || wasRecentlyEnded(call)
                 ) {
                     console.warn(
@@ -1130,10 +1144,12 @@ export function CallProvider({ children }) {
         );
 
     useEffect(() => {
-        const token =
-            localStorage.getItem("token");
-
-        if (!token) {
+        if (!isAuthenticated) {
+            cleanupWebRTC();
+            clearCallState();
+            dismissedCallsRef.current.clear();
+            setCallError("");
+            Promise.resolve(disconnectCallSocket()).catch(console.error);
             return undefined;
         }
 
@@ -1151,6 +1167,32 @@ export function CallProvider({ children }) {
                     "[CALL CONTEXT] EVENT:",
                     event,
                 );
+
+                const id = Number(call.callSessionId);
+                const current = currentCallRef.current;
+                const matches = Number(current?.callSessionId) === id;
+
+                if (eventType === "CALL_ANSWERED_ELSEWHERE") {
+                    dismissedCallsRef.current.add(id);
+                    if (matches) {
+                        cleanupWebRTC();
+                        clearCallState();
+                        setCallError("");
+                    }
+                    return;
+                }
+
+                if (TERMINAL_CALL_STATUSES.has(call.status)) {
+                    dismissedCallsRef.current.add(id);
+                    if (!matches) return;
+                } else if (dismissedCallsRef.current.has(id) || (current && !matches)) {
+                    return;
+                }
+
+                if (matches && current.status === "ACCEPTED" &&
+                    (call.status === "RINGING" || eventType === "CALL_ACCEPTED")) {
+                    return;
+                }
 
                 setCallError("");
 
@@ -1252,6 +1294,15 @@ export function CallProvider({ children }) {
                 );
             });
 
+        const removeConnectionListener = addCallConnectionListener((ready) => {
+            if (ready) {
+                void restoreActiveCall();
+            } else {
+                cleanupWebRTC();
+                clearCallState();
+            }
+        });
+
         connectCallSocket()
             .then(async () => {
                 console.log(
@@ -1278,6 +1329,7 @@ export function CallProvider({ children }) {
             removeEventListener();
             removeSignalListener();
             removeErrorListener();
+            removeConnectionListener();
 
             clearReconnectTimer();
             cleanupWebRTC();
@@ -1289,7 +1341,10 @@ export function CallProvider({ children }) {
              */
         };
     }, [
+        isAuthenticated,
+        token,
         currentUserId,
+        clearCallState,
         cleanupWebRTC,
         clearReconnectTimer,
         clearEndedCallMarker,
@@ -1321,6 +1376,8 @@ export function CallProvider({ children }) {
                 await ensurePeerConnection(
                     incomingCall.callSessionId,
                 );
+
+                if (Number(currentCallRef.current?.callSessionId) !== Number(incomingCall.callSessionId) || currentCallRef.current?.status !== "RINGING") return;
 
                 acceptCallSocket(
                     incomingCall.callSessionId,
@@ -1595,6 +1652,8 @@ export function CallProvider({ children }) {
     const registerOutgoingCall =
         useCallback(
             (call) => {
+                const id = Number(call?.callSessionId);
+                if (dismissedCallsRef.current.has(id) || Number(currentCallRef.current?.callSessionId) === id) return;
                 cleanupWebRTC();
 
                 setCallActionLoading(false);

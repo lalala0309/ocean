@@ -30,7 +30,7 @@ import {
 
 import ChatAvatar from "../../components/chat/ChatAvatar";
 
-import UserNotificationModal from "../../components/user/UserNotificationModal";
+import UserNotificationModal from "../../components/notification/UserNotificationModal";
 
 import UserScreenHeader from "../../components/user/header/UserScreenHeader";
 

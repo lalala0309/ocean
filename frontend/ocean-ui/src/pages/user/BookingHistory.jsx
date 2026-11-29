@@ -19,22 +19,34 @@ import {
     Star,
     Trash2,
     X,
-    Check ,
+    Check,
+    Images,
 } from "lucide-react";
-import { useEffect, useMemo, useState, useRef} from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import {
+    createReview,
+    getMyReviewByBookingId,
+    getReviewEligibility,
+    getReviewRemainingMs,
+    formatReviewRemaining,
+} from "../../api/ReviewApi";
 import {
     cancelBooking,
     confirmCompletion,
     getCustomerBookings,
+    getInstantAvailability,
 } from "../../api/BookingApi";
+import {
+    getPackagesByService,
+    getServiceById,
+} from "../../api/ServiceApi";
 
 import {
-    createBookingStaffCustomerRoom,
-    createStoreCustomerRoom,
-} from "../../api/ChatApi";
-
-import { repayPayment } from "../../api/PaymentApi";
+    getProviderCurrentOpenStatus,
+    getPublicProviderProfile,
+} from "../../api/ProviderApi";
+import { API_BASE_URL } from "../../api/apiClient";
 
 import { useAuth } from "../../context/AuthContext";
 
@@ -43,8 +55,66 @@ import ComplaintModal from "../../components/complaint/ComplaintModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
 import { resolveApiUrl } from "../../utils/apiUrl";
 
+// =========================================================
+// STYLE CHUNG - NÚT THAO TÁC ĐƠN DỊCH VỤ
+// =========================================================
+
+const ACTION_BUTTON_BASE =
+    "inline-flex h-7 shrink-0 items-center justify-center " +
+    "gap-1 whitespace-nowrap rounded-md border px-2.5 " +
+    "text-[11px] font-medium transition-all duration-150 " +
+    "active:scale-[0.97] focus-visible:outline-none " +
+    "focus-visible:ring-2 focus-visible:ring-[#8CA7D0] " +
+    "disabled:cursor-not-allowed disabled:opacity-50";
+
+const ACTION_BUTTON_OUTLINE =
+    `${ACTION_BUTTON_BASE} border-[#DCE5F1] bg-white ` +
+    "text-[#2F416D] hover:border-[#A8B9D1] hover:bg-[#F4F7FC]";
+
+const ACTION_BUTTON_PRIMARY =
+    `${ACTION_BUTTON_BASE} border-[#2F416D] bg-[#2F416D] ` +
+    "text-white hover:border-[#405683] hover:bg-[#405683]";
+
+const ACTION_BUTTON_DANGER =
+    `${ACTION_BUTTON_BASE} border-[#F2D5D8] bg-[#FFF5F5] ` +
+    "text-[#B45359] hover:border-[#E6A9AF] hover:bg-[#FDEBEC]";
+
+    // =====================================================
+// THỜI GIAN CẬP NHẬT ĐƠN GẦN NHẤT
+// =====================================================
+
+const getBookingUpdatedTime = (booking) => {
+    const dates = [
+        booking?.updatedAt,
+        booking?.completedAt,
+        booking?.createdAt,
+    ];
+
+    for (const value of dates) {
+        if (!value) continue;
+
+        const timestamp = new Date(value).getTime();
+
+        if (Number.isFinite(timestamp)) {
+            return timestamp;
+        }
+    }
+
+    return 0;
+};
+
+const sortBookingsByLatestUpdate = (a, b) => {
+    return (
+        getBookingUpdatedTime(b) -
+        getBookingUpdatedTime(a) ||
+        Number(b.bookingId) - Number(a.bookingId)
+    );
+};
+
 const normalizeStatus = (rawStatus = "") => {
     switch (rawStatus?.toUpperCase()) {
+        case "PENDING_PAYMENT":
+            return "pending_payment";
         case "PENDING":
             return "pending";
 
@@ -79,6 +149,12 @@ const normalizeStatus = (rawStatus = "") => {
 
 const getStatusConfig = (status) => {
     switch (status) {
+        case "pending_payment":
+            return {
+                label: "Chờ thanh toán",
+                bg: "bg-amber-50 text-amber-700 border-amber-200",
+                dotBg: "bg-amber-500",
+            };
         case "pending":
             return {
                 label: "Chờ xác nhận",
@@ -109,7 +185,7 @@ const getStatusConfig = (status) => {
 
         case "completed":
             return {
-                label: "Đã hoàn thành",
+                label: "Hoàn thành",
                 bg: "bg-slate-100 text-slate-700 border-slate-200",
                 dotBg: "bg-emerald-500",
             };
@@ -175,16 +251,198 @@ const getPaymentStatusConfig = (rawPaymentStatus = "") => {
                 dotBg: "bg-slate-500",
             };
 
+        case "REFUND_PENDING":
+            return {
+                label: "Đang hoàn tiền",
+                bg: "bg-amber-50 text-amber-700 border-amber-200",
+                dotBg: "bg-amber-500",
+            };
+
         case "REFUNDED":
             return {
                 label: "Đã hoàn tiền",
-                bg: "bg-indigo-50 text-indigo-700 border-indigo-200",
-                dotBg: "bg-indigo-500",
+                bg: "bg-emerald-50 text-emerald-700 border-emerald-200",
+                dotBg: "bg-emerald-500",
             };
 
         default:
             return null;
     }
+};
+// =========================================================
+// REFUND HELPERS
+// =========================================================
+
+const REFUND_STATUS_CONFIG = {
+    PENDING: {
+        label: "Chờ hoàn tiền",
+        color: "text-amber-600",
+    },
+
+    PROCESSING: {
+        label: "Đang hoàn tiền",
+        color: "text-amber-600",
+    },
+
+    COMPLETED: {
+        label: "Đã hoàn tiền",
+        color: "text-emerald-600",
+    },
+
+    WAITING_BANK_INFO: {
+        label: "Chờ thông tin nhận tiền",
+        color: "text-amber-600",
+    },
+
+    REVIEW_REQUIRED: {
+        label: "Cần kiểm tra hoàn tiền",
+        color: "text-rose-600",
+    },
+
+    FAILED: {
+        label: "Hoàn tiền chưa thành công",
+        color: "text-rose-600",
+    },
+};
+
+// =========================================================
+// XÁC ĐỊNH TRẠNG THÁI HOÀN TIỀN
+// =========================================================
+
+const getRefundDisplay = (
+    booking,
+    refundDetail = null
+) => {
+    const paymentStatus = String(
+        booking?.paymentStatus || ""
+    ).toUpperCase();
+
+    const refundStatus = String(
+        refundDetail?.status || ""
+    ).toUpperCase();
+
+    // Ưu tiên dữ liệu trực tiếp từ Payment Refund.
+    if (refundStatus) {
+        return REFUND_STATUS_CONFIG[refundStatus] || {
+            label: "Chưa xác định trạng thái hoàn tiền",
+            color: "text-slate-500",
+        };
+    }
+
+    // Sử dụng trạng thái thanh toán đã được đồng bộ
+    // nếu chưa tải được chi tiết hoàn tiền.
+    if (paymentStatus === "REFUNDED") {
+        return REFUND_STATUS_CONFIG.COMPLETED;
+    }
+
+    if (paymentStatus === "REFUND_PENDING") {
+        return REFUND_STATUS_CONFIG.PROCESSING;
+    }
+
+    return null;
+};
+
+// =========================================================
+// XÁC ĐỊNH ĐƠN CẦN KIỂM TRA HOÀN TIỀN
+// =========================================================
+
+const shouldCheckRefund = (booking) => {
+    const paymentMethod = String(
+        booking?.paymentMethod || ""
+    ).toUpperCase();
+
+    const paymentStatus = String(
+        booking?.paymentStatus || ""
+    ).toUpperCase();
+
+    const bookingStatus = normalizeStatus(
+        booking?.status
+    );
+
+    if (paymentMethod !== "SEPAY") {
+        return false;
+    }
+
+    if (
+        ["REFUND_PENDING", "REFUNDED"].includes(
+            paymentStatus
+        )
+    ) {
+        return true;
+    }
+
+    return (
+        bookingStatus === "cancelled" &&
+        ["PAID", "SUCCESS"].includes(paymentStatus)
+    );
+};
+
+// =========================================================
+// TẢI THÔNG TIN HOÀN TIỀN THEO BOOKING
+// =========================================================
+
+async function fetchBookingRefundDetail(
+    bookingId,
+    token,
+    signal
+) {
+    const baseUrl = String(
+        API_BASE_URL || ""
+    ).replace(/\/$/, "");
+
+    const response = await fetch(
+        `${baseUrl}/api/payment-refunds/booking/${encodeURIComponent(bookingId)}`,
+        {
+            method: "GET",
+            headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${token}`,
+            },
+            signal,
+        }
+    );
+
+    if (
+        response.status === 404 ||
+        response.status === 204
+    ) {
+        return null;
+    }
+
+    if (!response.ok) {
+        throw new Error(
+            `Không thể tải thông tin hoàn tiền (${response.status}).`
+        );
+    }
+
+    const data = await response.json();
+
+    return data?.data ?? data;
+}
+
+// =========================================================
+// ĐỊNH DẠNG NGÀY GIỜ
+// =========================================================
+
+const formatBookingDateTime = (value) => {
+    if (!value) return "—";
+
+    const date = new Date(
+        String(value).replace(" ", "T")
+    );
+
+    if (Number.isNaN(date.getTime())) {
+        return "—";
+    }
+
+    return date.toLocaleString("vi-VN", {
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+        hour12: false,
+    });
 };
 
 const formatScheduledTime = (isoString) => {
@@ -250,37 +508,47 @@ const getBookingPriceInfo = (booking) => {
     };
 }
 
-const canOpenPaymentQr = (booking) => {
-    const paymentMethod =
-        booking.paymentMethod?.toUpperCase();
+const canCancelBooking = (booking) => {
+    const status = String(
+        booking?.status || ""
+    ).toUpperCase();
 
-    const paymentStatus =
-        booking.paymentStatus?.toUpperCase();
-
-    const bookingStatus =
-        booking.status?.toUpperCase();
-
-    const payablePaymentStatuses = [
-        "UNPAID",
+    return [
         "PENDING",
-        "PENDING_PAYMENT",
-    ];
+        "CONFIRMED",
+        "ON_THE_WAY",
+    ].includes(status);
+};
 
-    const closedBookingStatuses = [
-        "CANCELLED",
-        "REJECTED",
-        "COMPLETED",
-    ];
+const canOpenPaymentQr = (booking) => {
+    const paymentMethod = String(
+        booking?.paymentMethod || ""
+    ).toUpperCase();
+
+    const paymentStatus = String(
+        booking?.paymentStatus || ""
+    ).toUpperCase();
+
+    const bookingStatus = String(
+        booking?.status || ""
+    ).toUpperCase();
 
     return (
         paymentMethod === "SEPAY" &&
-        payablePaymentStatuses.includes(paymentStatus) &&
-        !closedBookingStatuses.includes(bookingStatus)
+        bookingStatus === "PENDING_PAYMENT" &&
+        ["UNPAID", "PENDING", "PENDING_PAYMENT"].includes(
+            paymentStatus
+        )
     );
 };
 
-const canComplain = (booking) => {
-    if (booking.status?.toUpperCase() !== "COMPLETED") {
+
+const canComplain = (booking, now = Date.now()) => {
+    if (booking?.status?.toUpperCase() !== "COMPLETED") {
+        return false;
+    }
+
+    if (booking.hasComplaint || booking.complaintId != null) {
         return false;
     }
 
@@ -288,10 +556,17 @@ const canComplain = (booking) => {
         return false;
     }
 
-    const completedTime = new Date(booking.completedAt).getTime();
-    const deadline = completedTime + 48 * 60 * 60 * 1000;
+    const completedTime =
+        new Date(booking.completedAt).getTime();
 
-    return Date.now() <= deadline;
+    if (!Number.isFinite(completedTime)) {
+        return false;
+    }
+
+    const deadline =
+        completedTime + 48 * 60 * 60 * 1000;
+
+    return now < deadline;
 };
 
 // =========================================================
@@ -379,12 +654,1660 @@ function BookingDetailSkeleton() {
     );
 }
 
+// =========================================================
+// DỮ LIỆU ĐÁNH GIÁ THẬT TỪ REVIEW SERVICE
+// =========================================================
+const getReviewInfo = (
+    booking,
+    reviewResults,
+    now = Date.now()
+) => {
+    const result =
+        reviewResults[String(booking.bookingId)];
+
+    const data = result?.data;
+    const eligibility = result?.eligibility;
+
+    let state = result?.state || "loading";
+
+    const remainingMs = getReviewRemainingMs(
+        eligibility,
+        now
+    );
+
+    // Chỉ kiểm tra hết hạn với đơn chưa đánh giá.
+    // Đơn đã đánh giá luôn được giữ nguyên.
+    if (
+        state === "unrated" &&
+        remainingMs !== null &&
+        remainingMs <= 0
+    ) {
+        state = "expired";
+    }
+
+    return {
+        state,
+
+        isRated: state === "rated",
+
+        canReview: state === "unrated",
+
+        reviewExpired: state === "expired",
+
+        reviewDeadline:
+            eligibility?.reviewDeadline ?? null,
+
+        remainingMs,
+
+        remainingLabel:
+            state === "unrated"
+                ? formatReviewRemaining(eligibility, now)
+                : "",
+
+        rating: data?.rating ?? null,
+
+        content: data?.comment ?? null,
+
+        reviewedAt: data?.createdAt ?? null,
+
+        images: Array.isArray(data?.imageUrls)
+            ? data.imageUrls
+            : [],
+
+        reply: data?.reply ?? null,
+
+        replyAt: data?.replyAt ?? null,
+
+        moderationStatus:
+            data?.moderationStatus ?? null,
+    };
+};
+
+const formatReviewDate = (value) => {
+    if (!value) return "";
+    const date = new Date(String(value).replace(" ", "T"));
+    return Number.isNaN(date.getTime()) ? "" : date.toLocaleDateString("vi-VN");
+};
+
+function CompactStars({ rating, onChange, size = 13 }) {
+    return (
+        <div className="flex items-center gap-0.5" aria-label={rating ? `${rating}/5 sao` : "Chưa có số sao"}>
+            {[1, 2, 3, 4, 5].map((star) => onChange ? (
+                <button key={star} type="button" aria-label={`${star} sao`} onClick={() => onChange(star)}>
+                    <Star size={size} className={star <= rating ? "fill-amber-400 text-amber-400" : "text-slate-300"} />
+                </button>
+            ) : (
+                <Star
+                    key={star}
+                    size={size}
+                    className={star <= rating ? "fill-amber-400 text-amber-400" : "text-slate-300"}
+                />
+            ))}
+        </div>
+    );
+}
+
+// =========================================================
+// THÔNG TIN CARD ĐƠN DỊCH VỤ DÙNG CHUNG
+// =========================================================
+function BookingCardContent({
+    booking,
+    onOpenBooking,
+    onOpenProvider,
+    showStatus = true,
+    refundDetail = null,
+}) {
+    const status = normalizeStatus(booking.status);
+    const cfg = getStatusConfig(status);
+    const priceInfo = getBookingPriceInfo(booking);
+
+    const isScheduled =
+        String(booking.bookingType || "INSTANT")
+            .toUpperCase() === "SCHEDULED";
+
+    const { date, time } = formatScheduledTime(
+        booking.scheduledTime
+    );
+
+    return (
+        <div className="w-full min-w-0 px-3.5 pb-2.5 pt-2">
+
+            {/* NHÀ CUNG CẤP + TRẠNG THÁI */}
+            <div className="mb-0 flex items-center justify-between gap-2">
+
+                <button
+                    type="button"
+                    onClick={(event) => {
+                        event.stopPropagation();
+                        onOpenProvider(booking);
+                    }}
+                    className="
+                        group flex min-w-0 items-center gap-1
+                        rounded-full py-0 pl-0 pr-1.5
+                        text-left transition-all duration-200
+                        hover:bg-[#EDF3FB]
+                        active:scale-[0.98]
+                    "
+                    title={`Xem cửa hàng ${booking.providerName || "Nhà cung cấp"}`}
+                >
+                    {/* AVATAR NHÀ CUNG CẤP */}
+                    <div className="
+                        flex h-6 w-6 shrink-0
+                        items-center justify-center
+                        overflow-hidden rounded-full
+                        border border-[#DCE5F1]
+                        bg-[#EAF0F9]
+                        text-[11px] font-bold text-[#2F416D]
+                        transition-all duration-200
+                        group-hover:border-[#8CA7D0]
+                    ">
+                        {booking.providerAvatar ||
+                        booking.providerAvatarUrl ? (
+                            <img
+                                src={resolveApiUrl(
+                                    booking.providerAvatar ||
+                                    booking.providerAvatarUrl
+                                )}
+                                alt={booking.providerName || "Nhà cung cấp"}
+                                loading="lazy"
+                                decoding="async"
+                                className="h-full w-full object-cover"
+                            />
+                        ) : (
+                            booking.providerName
+                                ?.charAt(0)
+                                ?.toUpperCase() || "N"
+                        )}
+                    </div>
+
+                    {/* TÊN NHÀ CUNG CẤP */}
+                    <span className="
+                        truncate text-[11px]
+                        font-semibold leading-[14px]
+                        text-[#2F416D]
+                        transition-colors
+                        group-hover:text-[#2563A6]
+                    ">
+                        {booking.providerName || "Nhà cung cấp"}
+                    </span>
+
+                    <ChevronRight
+                        size={13}
+                        className="
+                            -ml-1 shrink-0
+                            text-[#8AA1BC] opacity-0
+                            transition-all duration-200
+                            group-hover:translate-x-0.5
+                            group-hover:opacity-100
+                        "
+                    />
+                </button>
+
+                {/* TRẠNG THÁI ĐƠN VÀ HOÀN TIỀN */}
+                <div className="
+                    flex shrink-0 items-center
+                    justify-end gap-x-2
+                ">
+                    {showStatus ? (
+                        <span className={`
+                            text-[11px] font-bold
+                            ${
+                                ["cancelled", "boom"].includes(status)
+                                    ? "text-[#DC2626]"
+                                    : status === "completed"
+                                        ? "text-[#059669]"
+                                        : ["pending", "pending_payment"].includes(status)
+                                            ? "text-[#D97706]"
+                                            : "text-[#2563EB]"
+                            }
+                        `}>
+                            {cfg.label}
+                        </span>
+                    ) : status === "cancelled" &&
+                        getRefundDisplay(booking, refundDetail) ? (
+                        <span className={`
+                            text-[11px] font-semibold
+                            ${getRefundDisplay(booking, refundDetail).color}
+                        `}>
+                            {getRefundDisplay(booking, refundDetail).label}
+                        </span>
+                    ) : null}
+                </div>
+            </div>
+
+            {/* NỘI DUNG ĐƠN DỊCH VỤ */}
+            <button
+                type="button"
+                onClick={(event) => {
+                    event.stopPropagation();
+                    onOpenBooking(booking);
+                }}
+                className="
+                    flex w-full min-w-0 items-center
+                    gap-2.5 rounded-lg text-left
+                    transition hover:bg-[#FAFCFF]
+                "
+            >
+                {/* ẢNH DỊCH VỤ */}
+                <div className="
+                    h-[82px] w-[82px] shrink-0
+                    overflow-hidden rounded-xl
+                    border border-[#E4EAF2]
+                    bg-[#F1F5F9]
+                ">
+                    {booking.serviceImage ? (
+                        <img
+                            src={resolveApiUrl(booking.serviceImage)}
+                            alt={booking.serviceName || "Dịch vụ"}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-full w-full object-cover"
+                        />
+                    ) : (
+                        <div className="
+                            flex h-full items-center
+                            justify-center text-[10px]
+                            text-[#94A3B8]
+                        ">
+                            Dịch vụ
+                        </div>
+                    )}
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1.5">
+
+                    {/* MÃ ĐƠN + NGÀY TẠO */}
+                    <div className="flex items-center gap-1.5">
+                        <span className="
+                            text-[11px] font-bold
+                            text-[#2F416D]
+                        ">
+                            #{booking.bookingId}
+                        </span>
+
+                        <span className="
+                            truncate text-[10px]
+                            text-[#8A98AC]
+                        ">
+                            · {new Date(
+                                booking.createdAt ||
+                                booking.scheduledTime
+                            ).toLocaleDateString("vi-VN")}
+                        </span>
+                    </div>
+
+                    {/* TÊN DỊCH VỤ + GÓI */}
+                    <div className="min-w-0 space-y-0.5">
+                        <h3 className="
+                            truncate text-[13.5px]
+                            font-semibold leading-5
+                            text-[#2F416D]
+                        ">
+                            {booking.serviceName || "Dịch vụ"}
+                        </h3>
+
+                        {booking.packageName && (
+                            <p className="
+                                truncate text-[12px]
+                                font-medium leading-4
+                                text-[#64748B]
+                            ">
+                                {booking.packageName}
+                            </p>
+                        )}
+                    </div>
+
+                    {/* LOẠI ĐẶT + THỜI GIAN + GIÁ */}
+                    <div className="
+                        flex min-w-0 items-center
+                        justify-between gap-2
+                    ">
+                        <div className="
+                            flex min-w-0 items-center gap-1.5
+                        ">
+                            <span className={`
+                                inline-flex shrink-0
+                                items-center gap-1
+                                text-[10px] font-bold
+                                ${isScheduled
+                                    ? "text-[#0F766E]"
+                                    : "text-[#2563EB]"
+                                }
+                            `}>
+                                {isScheduled ? (
+                                    <CalendarDays size={13} />
+                                ) : (
+                                    <Zap size={13} />
+                                )}
+
+                                {isScheduled
+                                    ? "Đặt lịch hẹn"
+                                    : "Đặt ngay"}
+                            </span>
+
+                            {isScheduled && (
+                                <span className="
+                                    min-w-0 truncate
+                                    text-[10px] text-[#71829E]
+                                ">
+                                    · {time}, {date}
+                                </span>
+                            )}
+                        </div>
+
+                        <span className="
+                            shrink-0 whitespace-nowrap
+                            text-[14px] font-semibold
+                            tabular-nums text-[#2F416D]
+                        ">
+                            {formatVND(priceInfo.totalPrice)}
+                        </span>
+                    </div>
+                </div>
+            </button>
+        </div>
+    );
+}
+
+function ReviewBookingCard({
+    booking,
+    review,
+    onReview,
+    onRetry,
+    submitting = false,
+}) {
+    const navigate = useNavigate();
+
+    const [replyOpen, setReplyOpen] = useState(false);
+    const [expanded, setExpanded] = useState(false);
+    const [hasMoreContent, setHasMoreContent] = useState(false);
+    const [imagesOpen, setImagesOpen] = useState(false);
+    const [imagePreviewIndex, setImagePreviewIndex] = useState(null);
+
+    const imageCount = review.images.length;
+
+    const closeImagePreview = () => {
+        setImagePreviewIndex(null);
+    };
+
+    const showPreviousImage = () => {
+        setImagePreviewIndex((previous) => {
+            if (previous === null || imageCount === 0) {
+                return null;
+            }
+
+            return (previous - 1 + imageCount) % imageCount;
+        });
+    };
+
+    const showNextImage = () => {
+        setImagePreviewIndex((previous) => {
+            if (previous === null || imageCount === 0) {
+                return null;
+            }
+
+            return (previous + 1) % imageCount;
+        });
+    };
+
+    useEffect(() => {
+        if (imagePreviewIndex === null) return;
+
+        const onKeyDown = (event) => {
+            if (event.key === "Escape") {
+                setImagePreviewIndex(null);
+            }
+        };
+
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [imagePreviewIndex]);
+
+    const contentRef = useRef(null);
+
+    const viewBooking = () => {
+        navigate(`/user/booking-detail/${booking.bookingId}`);
+    };
+
+    const openProvider = (item) => {
+        if (item?.providerId == null) return;
+
+        navigate(`/user/provider-store/${item.providerId}`);
+    };
+
+    // Chỉ hiển thị "Xem thêm" nếu nội dung thực sự quá 2 dòng.
+    useEffect(() => {
+        if (!review.isRated || !review.content) {
+            setHasMoreContent(false);
+            return;
+        }
+
+        const checkOverflow = () => {
+            const element = contentRef.current;
+
+            if (!element) return;
+
+            // Khi đang mở rộng, không đo lại phần đã mở.
+            if (expanded) return;
+
+            setHasMoreContent(
+                element.scrollHeight > element.clientHeight + 1
+            );
+        };
+
+        checkOverflow();
+
+        window.addEventListener("resize", checkOverflow);
+
+        return () => {
+            window.removeEventListener("resize", checkOverflow);
+        };
+    }, [review.isRated, review.content, expanded]);
+
+    return (
+        <div
+            onClick={() => {
+                if (review.state === "unrated") {
+                    viewBooking();
+                }
+            }}
+            onKeyDown={(event) => {
+                if (
+                    review.state === "unrated" &&
+                    event.target === event.currentTarget &&
+                    (event.key === "Enter" || event.key === " ")
+                ) {
+                    event.preventDefault();
+                    viewBooking();
+                }
+            }}
+            role={
+                review.state === "unrated"
+                    ? "link"
+                    : undefined
+            }
+            tabIndex={
+                review.state === "unrated"
+                    ? 0
+                    : undefined
+            }
+            className="
+                flex min-w-0 flex-col
+                rounded-[17px]
+                border border-[#DCE5F1]
+                bg-white
+                shadow-[0_4px_18px_rgba(47,65,109,0.045)]
+                transition
+                hover:border-[#A8B9D1]
+            "
+        >
+            <BookingCardContent
+                booking={booking}
+                onOpenBooking={viewBooking}
+                onOpenProvider={openProvider}
+                showStatus={false}
+            />
+
+            {/* =========================================
+                ĐƠN ĐÃ ĐÁNH GIÁ
+            ========================================= */}
+
+            {review.isRated ? (
+                <div
+                    className="
+                        flex min-w-0 flex-col
+                        rounded-b-[16px]
+                        border-t border-[#EDF0F4]
+                        bg-[#FAFBFD]
+                        px-3.5 py-2
+                    "
+                >
+                    {/* Số sao và ngày đánh giá */}
+                    <div
+                        className="
+                            flex shrink-0 items-center
+                            justify-between gap-2
+                        "
+                    >
+                        <CompactStars
+                            rating={Number(review.rating || 0)}
+                            size={13}
+                        />
+
+                        {review.reviewedAt && (
+                            <span
+                                className="
+                                    text-[10px]
+                                    text-[#94A3B8]
+                                "
+                            >
+                                {formatReviewDate(
+                                    review.reviewedAt
+                                )}
+                            </span>
+                        )}
+                    </div>
+
+                    {/* =================================
+                        NỘI DUNG NHẬN XÉT
+                    ================================= */}
+
+                    {review.content && (
+                        <div className="mt-1.5 shrink-0">
+                            <p
+                                ref={contentRef}
+                                className="
+                                    whitespace-pre-wrap
+                                    break-words
+                                    text-[11px]
+                                    leading-[17px]
+                                    text-[#475569]
+                                "
+                                style={
+                                    expanded
+                                        ? undefined
+                                        : {
+                                              display: "-webkit-box",
+                                              WebkitLineClamp: 2,
+                                              WebkitBoxOrient: "vertical",
+                                              overflow: "hidden",
+                                          }
+                                }
+                            >
+                                {review.content}
+                            </p>
+
+                            {/* Xem thêm / Thu gọn */}
+                            {(hasMoreContent || expanded) && (
+                                <button
+                                    type="button"
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+
+                                        setExpanded(
+                                            (previous) => !previous
+                                        );
+                                    }}
+                                    aria-expanded={expanded}
+                                    className="
+                                        mt-0.5 text-[10px]
+                                        font-semibold
+                                        text-[#2F416D]
+                                        hover:underline
+                                    "
+                                >
+                                    {expanded
+                                        ? "Thu gọn"
+                                        : "Xem thêm"}
+                                </button>
+                            )}
+                        </div>
+                    )}
+ 
+                    {/* Ảnh đánh giá: xổ ảnh nhỏ 40 x 40 px khi cần */}
+                    {imageCount > 0 && (
+                        <div className="mt-1.5 shrink-0">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="flex items-center gap-1.5 text-[10px] text-[#718198]">
+                                    <Images size={13} className="text-[#64748B]" />
+                                    {imageCount} ảnh đính kèm
+                                </span>
+
+                                <button
+                                    type="button"
+                                    onClick={(event) => {
+                                        event.stopPropagation();
+                                        setImagesOpen((previous) => !previous);
+                                    }}
+                                    aria-expanded={imagesOpen}
+                                    className="flex items-center gap-1 text-[10px] font-semibold text-[#2F416D] transition-colors hover:text-blue-600"
+                                >
+                                    {imagesOpen ? "Ẩn ảnh" : "Xem ảnh"}
+                                    <ChevronDown
+                                        size={13}
+                                        className={`transition-transform duration-200 ${imagesOpen ? "rotate-180" : ""}`}
+                                    />
+                                </button>
+                            </div>
+
+                            {imagesOpen && (
+                                <div className="mt-1.5 flex flex-wrap gap-1.5 border-t border-[#E5EAF1] pt-1.5">
+                                    {review.images.map((url, index) => (
+                                        <button
+                                            key={`${url}-${index}`}
+                                            type="button"
+                                            title={`Xem ảnh ${index + 1}`}
+                                            onClick={(event) => {
+                                                event.stopPropagation();
+                                                setImagePreviewIndex(index);
+                                            }}
+                                            className="group relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-[#DCE5F1] bg-white transition-all duration-200 hover:border-[#2F416D]"
+                                        >
+                                            <img
+                                                src={resolveApiUrl(url)}
+                                                alt={`Ảnh đánh giá ${index + 1}`}
+                                                loading="lazy"
+                                                className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                                            />
+                                        </button>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* =================================
+                        PHẢN HỒI NHÀ CUNG CẤP
+                    ================================= */}
+
+                    {review.reply && (
+                        <div className="shrink-0">
+                            <button
+                                type="button"
+                                onClick={(event) => {
+                                    event.stopPropagation();
+
+                                    setReplyOpen(
+                                        (previous) => !previous
+                                    );
+                                }}
+                                aria-expanded={replyOpen}
+                                className="
+                                    mt-1.5 flex w-full
+                                    items-center justify-between
+                                    text-left text-[10px]
+                                    font-medium text-[#64748B]
+                                "
+                            >
+                                <span
+                                    className="
+                                        flex items-center gap-1
+                                    "
+                                >
+                                    <MessageSquare size={12} />
+                                    Phản hồi nhà cung cấp
+                                </span>
+
+                                <ChevronDown
+                                    size={13}
+                                    className={
+                                        replyOpen
+                                            ? "rotate-180"
+                                            : ""
+                                    }
+                                />
+                            </button>
+
+                            {replyOpen && (
+                                <div
+                                    className="
+                                        mt-1.5 rounded-md
+                                        border-l-2 border-[#CBD5E1]
+                                        bg-white px-2.5 py-2
+                                        text-[11px] text-[#64748B]
+                                    "
+                                >
+                                    <p
+                                        className="
+                                            whitespace-pre-wrap
+                                            break-words
+                                        "
+                                    >
+                                        {review.reply}
+                                    </p>
+
+                                    {review.replyAt && (
+                                        <span
+                                            className="
+                                                mt-1 block
+                                                text-[10px]
+                                                text-[#94A3B8]
+                                            "
+                                        >
+                                            {formatReviewDate(
+                                                review.replyAt
+                                            )}
+                                        </span>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
+            ) : review.state === "unrated" ? (
+                <div
+                    className="
+                        flex items-center justify-between gap-2
+                        rounded-b-[16px]
+                        border-t border-[#EDF0F4]
+                        bg-[#FAFBFD]
+                        px-3.5 py-1.5
+                    "
+                    onClick={(event) => event.stopPropagation()}
+                >
+                    {/* THỜI HẠN ĐÁNH GIÁ */}
+                    <span
+                        className={`
+                            inline-flex min-w-0 items-center gap-1
+                            text-[10px] font-medium
+                            ${
+                                review.remainingMs !== null &&
+                                review.remainingMs <= 24 * 60 * 60 * 1000
+                                    ? "text-amber-600"
+                                    : "text-[#718198]"
+                            }
+                        `}
+                    >
+                        <Clock3
+                            size={12}
+                            className="shrink-0"
+                        />
+
+                        <span>
+                            {review.remainingLabel}
+                        </span>
+                    </span>
+
+                    {/* VIẾT ĐÁNH GIÁ */}
+                    <button
+                        type="button"
+                        disabled={
+                            submitting || !review.canReview
+                        }
+                        onClick={(event) => {
+                            event.stopPropagation();
+                            onReview(booking, 5);
+                        }}
+                        className={ACTION_BUTTON_PRIMARY}
+                    >
+                        <FileText
+                            size={14}
+                            strokeWidth={1.8}
+                        />
+
+                        Viết đánh giá
+                    </button>
+                </div>
+            ) : (
+                /* =====================================
+                    ĐANG TẢI / LỖI REVIEW API
+                ===================================== */
+
+                <div
+                    className="
+                        mt-2 flex items-center
+                        justify-between
+                        border-t border-[#EDF1F5]
+                        pt-2
+                    "
+                >
+                    <span
+                        className="
+                            text-[10px] text-[#94A3B8]
+                        "
+                    >
+                        {review.state === "error"
+                            ? "Không thể kiểm tra đánh giá"
+                            : "Đang kiểm tra đánh giá..."}
+                    </span>
+
+                    {review.state === "error" && (
+                        <button
+                            type="button"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                onRetry();
+                            }}
+                            className="
+                                text-[10px] font-semibold
+                                text-[#2F416D] underline
+                            "
+                        >
+                            Thử lại
+                        </button>
+                    )}
+
+
+                </div>
+            )}
+
+            {/* =========================================
+                POPUP XEM ẢNH ĐÁNH GIÁ
+            ========================================= */}
+
+            {imagePreviewIndex !== null && imageCount > 0 && (
+                <div
+                    role="presentation"
+                    onClick={closeImagePreview}
+                    className="
+                        fixed inset-0 z-[150]
+                        flex items-center justify-center
+                        bg-black/80 p-4
+                        backdrop-blur-sm
+                    "
+                >
+                    {/* Khung xem ảnh */}
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Xem ảnh đánh giá"
+                        onClick={(event) => {
+                            event.stopPropagation();
+                        }}
+                        className="
+                            relative flex w-full max-w-4xl
+                            flex-col items-center
+                            rounded-2xl
+                            bg-[#111827] p-3
+                            shadow-2xl
+                            sm:p-5
+                        "
+                    >
+                        {/* Thanh tiêu đề */}
+                        <div
+                            className="
+                                mb-3 flex w-full
+                                items-center justify-between
+                                gap-3
+                            "
+                        >
+                            <div className="min-w-0">
+                                <p className="text-[12px] font-semibold text-white">
+                                    Ảnh đánh giá dịch vụ
+                                </p>
+
+                                <p className="mt-0.5 text-[10px] text-slate-400">
+                                    Ảnh {imagePreviewIndex + 1}/{imageCount}
+                                </p>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={closeImagePreview}
+                                aria-label="Đóng xem ảnh"
+                                className="
+                                    flex h-8 w-8
+                                    items-center justify-center
+                                    rounded-full
+                                    bg-white/10 text-white
+                                    hover:bg-white/20
+                                "
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Ảnh hiện tại */}
+                        <div
+                            className="
+                                relative flex w-full
+                                items-center justify-center
+                                overflow-hidden
+                                rounded-xl
+                                bg-black/30
+                            "
+                        >
+                            <img
+                                src={resolveApiUrl(
+                                    review.images[imagePreviewIndex]
+                                )}
+                                alt={`Ảnh đánh giá ${imagePreviewIndex + 1}`}
+                                className="
+                                    max-h-[70vh] max-w-full
+                                    object-contain
+                                "
+                            />
+
+                            {/* Chuyển ảnh trước */}
+                            {imageCount > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={showPreviousImage}
+                                    aria-label="Ảnh trước"
+                                    className="
+                                        absolute left-2 top-1/2
+                                        flex h-9 w-9
+                                        -translate-y-1/2
+                                        items-center justify-center
+                                        rounded-full
+                                        bg-black/55 text-white
+                                        hover:bg-black/75
+                                    "
+                                >
+                                    <ChevronRight
+                                        size={20}
+                                        className="rotate-180"
+                                    />
+                                </button>
+                            )}
+
+                            {/* Chuyển ảnh tiếp theo */}
+                            {imageCount > 1 && (
+                                <button
+                                    type="button"
+                                    onClick={showNextImage}
+                                    aria-label="Ảnh tiếp theo"
+                                    className="
+                                        absolute right-2 top-1/2
+                                        flex h-9 w-9
+                                        -translate-y-1/2
+                                        items-center justify-center
+                                        rounded-full
+                                        bg-black/55 text-white
+                                        hover:bg-black/75
+                                    "
+                                >
+                                    <ChevronRight size={20} />
+                                </button>
+                            )}
+                        </div>
+
+                        {/* Số thứ tự ảnh */}
+                        {imageCount > 1 && (
+                            <p className="mt-3 text-[11px] text-slate-300">
+                                {imagePreviewIndex + 1} / {imageCount}
+                            </p>
+                        )}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
+}
+
+
+// =========================================================
+// MODAL VIẾT ĐÁNH GIÁ DỊCH VỤ
+// =========================================================
+
+function ReviewModal({
+    booking,
+    onClose,
+    onSubmit,
+    submitting,
+    error,
+    reviewInfo,
+    initialRating = 5,
+}) {
+    const [rating, setRating] = useState(initialRating);
+    const [hoverRating, setHoverRating] = useState(0);
+    const [content, setContent] = useState("");
+    const [images, setImages] = useState([]);
+
+    const displayRating = hoverRating || rating;
+
+    const ratingLabels = {
+        1: "Rất không hài lòng",
+        2: "Không hài lòng",
+        3: "Bình thường",
+        4: "Hài lòng",
+        5: "Rất hài lòng",
+    };
+
+    // =====================================================
+    // ĐÓNG MODAL BẰNG PHÍM ESC
+    // =====================================================
+
+    useEffect(() => {
+        const handleKeyDown = (event) => {
+            if (
+                event.key === "Escape" &&
+                !submitting
+            ) {
+                onClose();
+            }
+        };
+
+        window.addEventListener(
+            "keydown",
+            handleKeyDown
+        );
+
+        return () => {
+            window.removeEventListener(
+                "keydown",
+                handleKeyDown
+            );
+        };
+    }, [onClose, submitting]);
+
+    if (!booking) return null;
+
+    return (
+        <div
+            className="
+                fixed inset-0 z-[9999]
+                flex items-center justify-center
+                bg-[#0F172A]/45 p-4
+                backdrop-blur-[2px]
+            "
+            onMouseDown={(event) => {
+                if (
+                    event.target === event.currentTarget &&
+                    !submitting
+                ) {
+                    onClose();
+                }
+            }}
+        >
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Đánh giá dịch vụ"
+                className="
+                    flex w-full max-w-[480px]
+                    max-h-[calc(100dvh-32px)]
+                    min-h-0 flex-col
+                    overflow-hidden rounded-[18px]
+                    border border-[#E0E7F0]
+                    bg-white
+                    shadow-[0_24px_80px_rgba(15,23,42,0.22)]
+                "
+            >
+                {/* =====================================
+                    HEADER
+                ===================================== */}
+
+                <div className="
+                    flex shrink-0 items-center
+                    justify-between gap-3
+                    border-b border-[#EDF0F4]
+                    px-4 py-3
+                ">
+                    <div className="
+                        flex min-w-0 items-center gap-2.5
+                    ">
+                        <div className="
+                            flex h-10 w-10 shrink-0
+                            items-center justify-center
+                            rounded-xl
+                            bg-[#EDF3FB]
+                            text-[#2F416D]
+                        ">
+                            <MessageSquare
+                                size={21}
+                                strokeWidth={1.8}
+                            />
+                        </div>
+
+                        <div className="min-w-0">
+                            <h2 className="
+                                text-[17px] font-bold
+                                tracking-tight
+                                text-[#2F416D]
+                            ">
+                                Đánh giá dịch vụ
+                            </h2>
+
+                            <p className="
+                                mt-0.5 text-[11px]
+                                text-[#718198]
+                            ">
+                                Chia sẻ trải nghiệm của bạn với Ocean
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* NÚT ĐÓNG */}
+
+                    <button
+                        type="button"
+                        disabled={submitting}
+                        aria-label="Đóng"
+                        title="Đóng"
+                        onClick={onClose}
+                        className="
+                            flex h-8 w-8 shrink-0
+                            items-center justify-center
+                            rounded-lg
+                            text-[#94A3B8]
+                            transition-colors duration-150
+                            hover:bg-[#F1F5F9]
+                            hover:text-[#2F416D]
+                            disabled:cursor-not-allowed
+                            disabled:opacity-50
+                        "
+                    >
+                        <X
+                            size={20}
+                            strokeWidth={1.8}
+                        />
+                    </button>
+                </div>
+
+                {/* =====================================
+                    NỘI DUNG MODAL
+                ===================================== */}
+
+                <div className="
+                    min-h-0 flex-1
+                    space-y-3.5
+                    overflow-y-auto
+                    px-4 py-3.5
+                    scrollbar-thin
+                ">
+
+                    {/* =================================
+                        THÔNG TIN ĐƠN DỊCH VỤ
+                    ================================= */}
+
+                    <div className="
+                        flex min-w-0 items-center gap-3
+                        rounded-xl
+                        border border-[#E7EDF5]
+                        bg-[#F6F8FB]
+                        p-2.5
+                    ">
+                        <div className="
+                            flex h-[60px] w-[60px]
+                            shrink-0 items-center
+                            justify-center
+                            overflow-hidden rounded-lg
+                            border border-[#E0E7F0]
+                            bg-[#EAF0F7]
+                        ">
+                            {booking.serviceImage ? (
+                                <img
+                                    src={resolveApiUrl(
+                                        booking.serviceImage
+                                    )}
+                                    alt={
+                                        booking.serviceName ||
+                                        "Dịch vụ"
+                                    }
+                                    className="
+                                        h-full w-full
+                                        object-cover
+                                    "
+                                />
+                            ) : (
+                                <FileText
+                                    size={24}
+                                    className="text-[#94A3B8]"
+                                />
+                            )}
+                        </div>
+
+                        <div className="
+                            min-w-0 flex-1 space-y-0.5
+                        ">
+                            <p className="
+                                text-[10px] font-medium
+                                text-[#718198]
+                            ">
+                                Đơn dịch vụ #{booking.bookingId}
+                            </p>
+
+                            <h3 className="
+                                truncate text-[13px]
+                                font-bold text-[#2F416D]
+                            ">
+                                {booking.serviceName || "Dịch vụ"}
+                            </h3>
+
+                            {booking.packageName && (
+                                <p className="
+                                    truncate text-[11px]
+                                    text-[#64748B]
+                                ">
+                                    {booking.packageName}
+                                </p>
+                            )}
+
+                            <p className="
+                                truncate text-[11px]
+                                text-[#718198]
+                            ">
+                                {booking.providerName ||
+                                    "Nhà cung cấp"}
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* =================================
+                        CHỌN SỐ SAO
+                    ================================= */}
+
+                    <div className="
+                        flex flex-col items-center
+                        gap-2 py-1.5
+                    ">
+                        <h3 className="
+                            text-center text-[13px]
+                            font-semibold text-[#2F416D]
+                        ">
+                            Bạn hài lòng với dịch vụ như thế nào?
+                        </h3>
+
+                        <div
+                            role="group"
+                            aria-label="Chọn số sao đánh giá"
+                            className="flex items-center gap-1.5"
+                            onMouseLeave={() => setHoverRating(0)}
+                        >
+                            {[1, 2, 3, 4, 5].map((star) => (
+                                <button
+                                    key={star}
+                                    type="button"
+                                    disabled={submitting}
+                                    title={ratingLabels[star]}
+                                    aria-label={`${star} sao`}
+                                    aria-pressed={rating === star}
+                                    onMouseEnter={() => {
+                                        if (!submitting) {
+                                            setHoverRating(star);
+                                        }
+                                    }}
+                                    onClick={() => {
+                                        setRating(star);
+                                        setHoverRating(0);
+                                    }}
+                                    className="
+                                        flex h-10 w-10
+                                        items-center justify-center
+                                        rounded-lg
+                                        transition-transform
+                                        duration-150
+                                        hover:scale-110
+                                        active:scale-95
+                                        focus-visible:outline-none
+                                        focus-visible:ring-2
+                                        focus-visible:ring-amber-300
+                                        disabled:cursor-not-allowed
+                                        disabled:opacity-60
+                                    "
+                                >
+                                    <Star
+                                        size={32}
+                                        strokeWidth={1.5}
+                                        className={`
+                                            transition-colors
+                                            duration-150
+                                            ${
+                                                star <= displayRating
+                                                    ? "fill-amber-400 text-amber-400"
+                                                    : "fill-transparent text-[#CBD5E1]"
+                                            }
+                                        `}
+                                    />
+                                </button>
+                            ))}
+                        </div>
+
+                        {/* MỨC ĐỘ HÀI LÒNG */}
+
+                        <span className="
+                            min-h-[18px]
+                            text-[13px] font-semibold
+                            text-[#B77912]
+                        ">
+                            {ratingLabels[displayRating] ||
+                                "Chọn mức độ hài lòng"}
+                        </span>
+                    </div>
+
+                    {/* =================================
+                        NỘI DUNG ĐÁNH GIÁ
+                    ================================= */}
+
+                    <div>
+                        <div className="
+                            mb-1.5 flex items-center
+                            justify-between gap-2
+                        ">
+                            <label
+                                htmlFor="review-comment"
+                                className="
+                                    text-[12px] font-semibold
+                                    text-[#2F416D]
+                                "
+                            >
+                                Nội dung đánh giá
+                            </label>
+
+                            <span className="
+                                text-[10px] text-[#94A3B8]
+                            ">
+                                Không bắt buộc
+                            </span>
+                        </div>
+
+                        <textarea
+                            id="review-comment"
+                            rows={4}
+                            disabled={submitting}
+                            value={content}
+                            onChange={(event) =>
+                                setContent(event.target.value)
+                            }
+                            placeholder="Chia sẻ cảm nhận của bạn về chất lượng dịch vụ, thái độ nhân viên..."
+                            className="
+                                block min-h-[100px] w-full
+                                resize-none rounded-xl
+                                border border-[#DCE5F1]
+                                bg-white
+                                px-3 py-2.5
+                                text-[12px] leading-[19px]
+                                text-[#334155]
+                                outline-none
+                                transition-all duration-150
+                                placeholder:text-[#A0AEC0]
+                                focus:border-[#8CA7D0]
+                                focus:ring-2
+                                focus:ring-[#EDF3FB]
+                                disabled:bg-[#F8FAFC]
+                            "
+                        />
+
+                        <div className="
+                            mt-1 flex justify-end
+                            text-[10px] text-[#94A3B8]
+                        ">
+                            {content.length} ký tự
+                        </div>
+                    </div>
+
+                    {/* =================================
+                        HÌNH ẢNH ĐÁNH GIÁ
+                    ================================= */}
+
+                    <div>
+                        <div className="
+                            mb-1.5 flex items-center
+                            justify-between gap-2
+                        ">
+                            <h3 className="
+                                text-[12px] font-semibold
+                                text-[#2F416D]
+                            ">
+                                Hình ảnh đánh giá
+                            </h3>
+
+                            <span className="
+                                text-[10px] text-[#94A3B8]
+                            ">
+                                {images.length > 0
+                                    ? `${images.length} ảnh đã chọn`
+                                    : "Không bắt buộc"}
+                            </span>
+                        </div>
+
+                        {/* KHU VỰC THÊM ẢNH */}
+
+                        <label className={`
+                            flex w-full items-center
+                            justify-center gap-2.5
+                            rounded-xl
+                            border border-dashed
+                            border-[#C8D5E5]
+                            bg-[#F8FAFD]
+                            px-3 py-3
+                            transition-colors duration-150
+                            ${
+                                submitting
+                                    ? "cursor-not-allowed opacity-60"
+                                    : "cursor-pointer hover:border-[#8CA7D0] hover:bg-[#EDF3FB]"
+                            }
+                        `}>
+                            <Images
+                                size={23}
+                                strokeWidth={1.6}
+                                className="
+                                    shrink-0 text-[#718198]
+                                "
+                            />
+
+                            <div className="min-w-0">
+                                <p className="
+                                    text-[11px] font-semibold
+                                    text-[#2F416D]
+                                ">
+                                    Thêm hình ảnh
+                                </p>
+
+                                <p className="
+                                    mt-0.5 text-[10px]
+                                    text-[#94A3B8]
+                                ">
+                                    Chia sẻ hình ảnh trải nghiệm thực tế
+                                </p>
+                            </div>
+
+                            <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                disabled={submitting}
+                                className="sr-only"
+                                onChange={(event) => {
+                                    const files = Array.from(
+                                        event.target.files || []
+                                    );
+
+                                    setImages((previous) => [
+                                        ...previous,
+                                        ...files,
+                                    ]);
+
+                                    event.target.value = "";
+                                }}
+                            />
+                        </label>
+
+                        {/* DANH SÁCH ẢNH ĐÃ CHỌN */}
+
+                        {images.length > 0 && (
+                            <div className="
+                                mt-2 flex flex-col gap-1
+                            ">
+                                {images.map((file, index) => (
+                                    <div
+                                        key={`${file.name}-${index}`}
+                                        className="
+                                            flex min-w-0
+                                            items-center gap-2
+                                            rounded-lg
+                                            border border-[#E5EBF3]
+                                            bg-[#FAFBFD]
+                                            px-2.5 py-1.5
+                                        "
+                                    >
+                                        <Images
+                                            size={15}
+                                            className="
+                                                shrink-0
+                                                text-[#718198]
+                                            "
+                                        />
+
+                                        <span className="
+                                            min-w-0 flex-1
+                                            truncate text-[11px]
+                                            text-[#64748B]
+                                        ">
+                                            {file.name}
+                                        </span>
+
+                                        <button
+                                            type="button"
+                                            disabled={submitting}
+                                            title="Xóa ảnh"
+                                            aria-label={`Xóa ảnh ${file.name}`}
+                                            onClick={() =>
+                                                setImages((previous) =>
+                                                    previous.filter(
+                                                        (_, i) => i !== index
+                                                    )
+                                                )
+                                            }
+                                            className="
+                                                flex h-6 w-6
+                                                shrink-0
+                                                items-center
+                                                justify-center
+                                                rounded-md
+                                                text-[#94A3B8]
+                                                transition-colors
+                                                hover:bg-rose-50
+                                                hover:text-rose-600
+                                                disabled:opacity-50
+                                            "
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* =================================
+                        THÔNG BÁO HẾT HẠN
+                    ================================= */}
+
+                    {reviewInfo?.reviewExpired && (
+                        <div className="
+                            flex items-center gap-2
+                            rounded-lg
+                            border border-amber-200
+                            bg-amber-50
+                            px-3 py-2
+                            text-[11px] text-amber-700
+                        ">
+                            <Clock3
+                                size={15}
+                                className="shrink-0"
+                            />
+
+                            Đã hết thời hạn đánh giá dịch vụ.
+                        </div>
+                    )}
+
+                    {/* =================================
+                        THÔNG BÁO LỖI
+                    ================================= */}
+
+                    {error && (
+                        <div
+                            role="alert"
+                            className="
+                                flex items-start gap-2
+                                rounded-lg
+                                border border-rose-200
+                                bg-rose-50
+                                px-3 py-2
+                                text-[11px] leading-4
+                                text-rose-600
+                            "
+                        >
+                            <AlertCircle
+                                size={15}
+                                className="mt-0.5 shrink-0"
+                            />
+
+                            <span>{error}</span>
+                        </div>
+                    )}
+                </div>
+
+                {/* =====================================
+                    FOOTER - CHỈ GIỮ NÚT GỬI ĐÁNH GIÁ
+                ===================================== */}
+
+                <div className="
+                    shrink-0
+                    border-t border-[#EDF0F4]
+                    bg-white
+                    px-4 py-3
+                ">
+                    <button
+                        type="button"
+                        disabled={
+                            submitting ||
+                            rating < 1 ||
+                            rating > 5 ||
+                            !reviewInfo?.canReview
+                        }
+                        onClick={() =>
+                            onSubmit({
+                                bookingId: booking.bookingId,
+                                rating,
+                                comment: content.trim(),
+                                images,
+                            })
+                        }
+                        className="
+                            inline-flex h-10 w-full
+                            items-center justify-center
+                            gap-2 rounded-lg
+                            bg-[#2F416D]
+                            px-4
+                            text-[13px] font-semibold
+                            text-white
+                            shadow-[0_3px_8px_rgba(47,65,109,0.12)]
+                            transition-all duration-150
+                            hover:bg-[#405683]
+                            active:scale-[0.99]
+                            disabled:cursor-not-allowed
+                            disabled:opacity-50
+                        "
+                    >
+                        {submitting ? (
+                            <RefreshCw
+                                size={16}
+                                className="animate-spin"
+                            />
+                        ) : (
+                            <CheckCircle2
+                                size={17}
+                                strokeWidth={1.8}
+                            />
+                        )}
+
+                        {submitting
+                            ? "Đang gửi đánh giá..."
+                            : "Gửi đánh giá"}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+const HISTORY_BATCH = 12;
+
+function HistoryLoadMore({ onClick }) {
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            className="mx-auto block rounded-lg border border-[#DCE5F1] bg-white px-4 py-2 text-[11px] font-semibold text-[#2F416D]"
+        >
+            Xem thêm đơn dịch vụ
+        </button>
+    );
+}
+
 export default function BookingHistory() {
+    const { user } = useAuth();
+    return <BookingHistoryContent key={user?.authId ?? "guest"} />;
+}
+
+function BookingHistoryContent() {
     const navigate = useNavigate();
     const { user, token } = useAuth();
-
+    const [rebookingId, setRebookingId] = useState(null);
+    const rebookingRef = useRef(false);
     const [activeTab, setActiveTab] = useState("all");
     const [activeType, setActiveType] = useState("ALL");
+    const [reviewTab, setReviewTab] = useState("unrated");
+    const [reviewResults, setReviewResults] = useState({});
+    const [reviewNow, setReviewNow] = useState(() => Date.now());
+    const [reviewLookupVersion, setReviewLookupVersion] = useState(0);
+    const [reviewModalBooking, setReviewModalBooking] = useState(null);
+    const [submittingReview, setSubmittingReview] = useState(false);
+    const [reviewSubmitError, setReviewSubmitError] = useState("");
+    const [reviewInitialRating, setReviewInitialRating] = useState(5);
+    const reviewSubmittingRef = useRef(false);
     const [typeMenuOpen, setTypeMenuOpen] = useState(false);
     const typeMenuRef = useRef(null);
 
@@ -412,9 +2335,47 @@ export default function BookingHistory() {
             document.removeEventListener("keydown", handleEscape);
         };
     }, []);
+
+    // =====================================================
+    // CẬP NHẬT THỜI HẠN ĐÁNH GIÁ
+    // =====================================================
+
+    useEffect(() => {
+        const timer = window.setInterval(() => {
+            setReviewNow(Date.now());
+        }, 10000);
+        const refreshClock = () => setReviewNow(Date.now());
+        window.addEventListener("focus", refreshClock);
+        return () => {
+            window.clearInterval(timer);
+            window.removeEventListener("focus", refreshClock);
+        };
+    }, []);
+
     const [searchQuery, setSearchQuery] = useState("");
+    const [debouncedSearch, setDebouncedSearch] = useState("");
+    const [renderLimit, setRenderLimit] = useState(HISTORY_BATCH);
+    const bookingRequestRef = useRef(null);
+
+    useEffect(() => {
+        const timer = window.setTimeout(() => {
+            setDebouncedSearch(searchQuery);
+        }, 250);
+        return () => window.clearTimeout(timer);
+    }, [searchQuery]);
+
+    useEffect(() => {
+        setRenderLimit(HISTORY_BATCH);
+    }, [activeTab, activeType, reviewTab, debouncedSearch]);
+
+    const increaseRenderLimit = () => {
+        setRenderLimit((previous) => previous + HISTORY_BATCH);
+    };
     const [selectedBooking, setSelectedBooking] = useState(null);
     const [bookings, setBookings] = useState([]);
+    const [refundResults, setRefundResults] = useState({});
+    const [refundLookupVersion, setRefundLookupVersion] =
+        useState(0);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
     const [showComplaintModal, setShowComplaintModal] = useState(false);
@@ -430,8 +2391,9 @@ export default function BookingHistory() {
             return;
         }
 
-        loadBookings();
-    }, [user?.authId]);
+        void loadBookings();
+        return () => bookingRequestRef.current?.abort();
+    }, [user?.authId, token]);
 
     const loadBookings = async () => {
         if (!user?.authId) {
@@ -439,17 +2401,31 @@ export default function BookingHistory() {
             return;
         }
 
+        bookingRequestRef.current?.abort();
+        const controller = new AbortController();
+        bookingRequestRef.current = controller;
         setLoading(true);
         setError("");
 
         try {
-            const data = await getCustomerBookings(user.authId);
-            setBookings(data || []);
+            const data = await getCustomerBookings(user.authId, {
+                signal: controller.signal,
+            });
+            if (!controller.signal.aborted) {
+                if (!Array.isArray(data)) {
+                    throw new Error("Dữ liệu booking không hợp lệ.");
+                }
+                setBookings(data);
+            }
         } catch (err) {
-            console.error("Load bookings error:", err);
-            setError("Không thể tải dữ liệu. Vui lòng thử lại.");
+            if (!controller.signal.aborted) {
+                console.error("Load bookings error:", err);
+                setError("Không thể tải dữ liệu. Vui lòng thử lại.");
+            }
         } finally {
-            setLoading(false);
+            if (!controller.signal.aborted) {
+                setLoading(false);
+            }
         }
     };
 
@@ -471,68 +2447,6 @@ export default function BookingHistory() {
         } catch (error) {
             console.error(error);
             alert(error.response?.data?.message || "Xác nhận hoàn thành thất bại");
-        }
-    };
-
-    const handleOpenStoreChat = async (booking) => {
-        try {
-            const res = await createStoreCustomerRoom(token, {
-                providerId: booking.providerId,
-                customerId: user.authId,
-            });
-
-            navigate("/user/chat", {
-                state: {
-                    openedRoomId: res.data.roomId,
-                },
-            });
-        } catch (error) {
-            console.error("OPEN STORE CHAT ERROR:", error);
-            alert("Không thể mở cuộc trò chuyện với cửa hàng.");
-        }
-    };
-
-    const handleOpenStaffChat = async (booking) => {
-        try {
-            const res = await createBookingStaffCustomerRoom(token, {
-                bookingId: booking.bookingId,
-            });
-
-            navigate("/user/chat", {
-                state: {
-                    openedRoomId: res.data.roomId,
-                },
-            });
-        } catch (error) {
-            console.error("OPEN STAFF CHAT ERROR:", error);
-            alert(
-                error.response?.data?.message ||
-                "Không thể mở cuộc trò chuyện với nhân viên."
-            );
-        }
-    };
-
-    const handleOpenBookingChat = async (booking) => {
-        try {
-            if (!booking?.bookingId) return;
-
-            const res = await createBookingStaffCustomerRoom(token, {
-                bookingId: booking.bookingId,
-            });
-
-            const room = res.data;
-
-            navigate("/user/chat", {
-                state: {
-                    openedRoomId: room.roomId,
-                },
-            });
-        } catch (error) {
-            console.error("OPEN BOOKING CHAT ERROR:", error);
-            alert(
-                error.response?.data?.message ||
-                "Không thể mở cuộc trò chuyện với nhân viên."
-            );
         }
     };
 
@@ -563,58 +2477,986 @@ export default function BookingHistory() {
         navigate(`/user/provider-store/${profileId}`);
     };
 
+    // =========================================================
+    // ĐẶT LẠI DỊCH VỤ
+    // =========================================================
+
+    const handleRebook = async (booking) => {
+        if (rebookingRef.current) return;
+
+        if (
+            !booking?.serviceId ||
+            !booking?.providerId ||
+            !booking?.packageId
+        ) {
+            alert("Không tìm thấy thông tin dịch vụ cần đặt lại.");
+            return;
+        }
+
+        rebookingRef.current = true;
+        setRebookingId(booking.bookingId);
+
+        try {
+            // =============================================
+            // 1. LẤY DỮ LIỆU MỚI NHẤT
+            // =============================================
+
+            const [service, packages, provider] =
+                await Promise.all([
+                    getServiceById(booking.serviceId),
+
+                    getPackagesByService(booking.serviceId),
+
+                    getPublicProviderProfile(booking.providerId),
+                ]);
+
+            if (
+                !service?.serviceId ||
+                Number(service.providerId) !==
+                    Number(booking.providerId)
+            ) {
+                throw new Error(
+                    "Dịch vụ này không còn khả dụng."
+                );
+            }
+
+            if (!provider) {
+                throw new Error(
+                    "Không tìm thấy nhà cung cấp."
+                );
+            }
+
+            if (
+                String(provider.status || "").toUpperCase() ===
+                "SUSPENDED"
+            ) {
+                throw new Error(
+                    "Nhà cung cấp đang tạm ngừng hoạt động."
+                );
+            }
+
+            // =============================================
+            // 2. TÌM ĐÚNG GÓI DỊCH VỤ CỦA ĐƠN CŨ
+            // =============================================
+
+            const selectedPackage = Array.isArray(packages)
+                ? packages.find(
+                    (pkg) =>
+                        Number(pkg.packageId) ===
+                        Number(booking.packageId)
+                )
+                : null;
+
+            if (!selectedPackage) {
+                throw new Error(
+                    "Gói dịch vụ này không còn khả dụng."
+                );
+            }
+
+            // =============================================
+            // 3. LẤY GIÁ VÀ KHUYẾN MÃI HIỆN TẠI
+            // =============================================
+
+            const originalPrice = Number(
+                selectedPackage.originalPrice ??
+                selectedPackage.basePrice ??
+                0
+            );
+
+            const basePrice = Number(
+                selectedPackage.basePrice ?? originalPrice
+            );
+
+            const discountedPrice = Number(
+                selectedPackage.discountedPrice ?? basePrice
+            );
+
+            const discountEndRaw =
+                selectedPackage.discountEndAt ??
+                selectedPackage.discountEndsAt ??
+                selectedPackage.discountEndDate ??
+                selectedPackage.discountEndTime ??
+                selectedPackage.promotionEndAt ??
+                selectedPackage.endAt;
+
+            const discountEndTime = discountEndRaw
+                ? new Date(discountEndRaw).getTime()
+                : null;
+
+            const isDiscountExpired =
+                discountEndTime !== null &&
+                (
+                    !Number.isFinite(discountEndTime) ||
+                    discountEndTime <= Date.now()
+                );
+
+            const hasDiscount =
+                Boolean(selectedPackage.hasDiscount) &&
+                originalPrice > discountedPrice &&
+                discountedPrice >= 0 &&
+                !isDiscountExpired;
+
+            const finalPrice = hasDiscount
+                ? discountedPrice
+                : basePrice;
+
+            if (
+                !Number.isFinite(originalPrice) ||
+                !Number.isFinite(finalPrice) ||
+                originalPrice <= 0 ||
+                finalPrice <= 0
+            ) {
+                throw new Error(
+                    "Giá gói dịch vụ không hợp lệ."
+                );
+            }
+
+            // =============================================
+            // 4. KIỂM TRA THỜI LƯỢNG VÀ NHÀ CUNG CẤP
+            // =============================================
+
+            const durationMinutes = Number(
+                selectedPackage.durationMinutes
+            );
+
+            if (
+                !Number.isInteger(durationMinutes) ||
+                durationMinutes <= 0
+            ) {
+                throw new Error(
+                    "Thời lượng gói dịch vụ không hợp lệ."
+                );
+            }
+
+            const providerType = String(
+                provider.providerType || ""
+            ).toUpperCase();
+
+            if (
+                !["INDIVIDUAL", "ORGANIZATION"].includes(
+                    providerType
+                )
+            ) {
+                throw new Error(
+                    "Không xác định được loại nhà cung cấp."
+                );
+            }
+
+            if (
+                providerType === "ORGANIZATION" &&
+                (
+                    !Number.isInteger(Number(provider.userId)) ||
+                    Number(provider.userId) <= 0
+                )
+            ) {
+                throw new Error(
+                    "Không xác định được tài khoản nhà cung cấp."
+                );
+            }
+
+            let initialBookingType =
+                booking.bookingType === "SCHEDULED"
+                    ? "SCHEDULED"
+                    : "INSTANT";
+
+            // =============================================
+            // 5. KIỂM TRA KHẢ DỤNG ĐẶT NGAY
+            // =============================================
+
+            if (initialBookingType === "INSTANT") {
+                if (providerType === "INDIVIDUAL") {
+                    const availability =
+                        await getInstantAvailability(
+                            service.providerId,
+                            durationMinutes
+                        );
+
+                    if (availability?.available !== true) {
+                        initialBookingType = "SCHEDULED";
+                    }
+                }
+
+                if (providerType === "ORGANIZATION") {
+                    const openStatus =
+                        await getProviderCurrentOpenStatus(
+                            provider.userId
+                        );
+
+                    if (
+                        openStatus !== true &&
+                        openStatus !== "true"
+                    ) {
+                        initialBookingType = "SCHEDULED";
+                    }
+                }
+            }
+
+            // =============================================
+            // 6. CHUYỂN TRỰC TIẾP ĐẾN BOOKING PAGE
+            // =============================================
+
+            navigate(`/user/booking/${service.serviceId}`, {
+                state: {
+                    rebook: true,
+
+                    // Dịch vụ
+                    serviceId: service.serviceId,
+                    serviceName: service.name,
+                    serviceImage: service.imageUrl
+                        ? resolveApiUrl(service.imageUrl)
+                        : "",
+
+                    serviceCategoryName:
+                        service.categoryName ??
+                        service.name ??
+                        "Dịch vụ",
+
+                    // Nhà cung cấp
+                    providerId: service.providerId,
+                    providerName: provider.shopName,
+                    providerType,
+                    providerUserId: provider.userId,
+                    providerStatus: provider.status,
+                    isOpen: provider.isOpen,
+
+                    // Gói dịch vụ
+                    packageId: selectedPackage.packageId,
+                    packageName: selectedPackage.name,
+                    packageDescription:
+                        selectedPackage.description,
+
+                    durationMinutes,
+
+                    // Giá hiện tại
+                    packagePrice: hasDiscount
+                        ? originalPrice
+                        : basePrice,
+
+                    finalPrice,
+                    hasDiscount,
+
+                    discountScope: hasDiscount
+                        ? selectedPackage.discountScope ?? null
+                        : null,
+
+                    discountType: hasDiscount
+                        ? selectedPackage.discountType ?? null
+                        : null,
+
+                    discountValue: hasDiscount
+                        ? Number(
+                            selectedPackage.discountValue ?? 0
+                        )
+                        : 0,
+
+                    discountAmount: hasDiscount
+                        ? originalPrice - finalPrice
+                        : 0,
+
+                    initialBookingType,
+                },
+            });
+
+        } catch (error) {
+            console.error("REBOOK ERROR:", error);
+
+            alert(
+                error?.response?.data?.message ||
+                error?.message ||
+                "Không thể đặt lại dịch vụ. Vui lòng thử lại."
+            );
+        } finally {
+            rebookingRef.current = false;
+            setRebookingId(null);
+        }
+    };
+
     const openPaymentModal = (bookingId) => {
         setPaymentBookingId(bookingId);
         setPaymentModalOpen(true);
     };
 
-    const handleRepay = async (bookingId) => {
-        try {
-            await repayPayment(bookingId, token);
+    // =========================================================
+    // KIỂM TRA ĐÁNH GIÁ CỦA KHÁCH HÀNG
+    // =========================================================
+    useEffect(() => {
 
-            setPaymentBookingId(bookingId);
-            setPaymentModalOpen(true);
+        let active = true;
+        const controller = new AbortController();
 
-            await loadBookings();
-        } catch (error) {
-            console.error(error);
+        const completed = bookings.filter(
+            (booking) =>
+                normalizeStatus(booking.status) === "completed"
+        ).sort(sortBookingsByLatestUpdate);
 
-            alert(
-                error.response?.data?.message ||
-                "Không thể tạo lại yêu cầu thanh toán."
+        if (!token || !user?.authId) {
+
+            setReviewResults({});
+
+            return () => {
+                active = false;
+            };
+        }
+
+        setReviewResults({});
+
+        const loadReviewStatuses = async () => {
+
+            for (let i = 0; i < completed.length; i += 5) {
+
+                if (!active) return;
+
+                const batch = completed.slice(i, i + 5);
+
+                const results = await Promise.all(
+
+                    batch.map(async (booking) => {
+
+                        const key = String(booking.bookingId);
+
+                        try {
+
+                            // =================================
+                            // 1. KIỂM TRA QUYỀN ĐÁNH GIÁ
+                            // =================================
+
+                            const eligibilityData =
+                                await getReviewEligibility(
+                                    token,
+                                    booking.bookingId,
+                                    { signal: controller.signal }
+                                );
+
+                            const eligibility = {
+                                ...eligibilityData,
+                                receivedAt: Date.now(),
+                            };
+
+                            // =================================
+                            // 2. ĐƠN ĐÃ ĐÁNH GIÁ
+                            // =================================
+
+                            if (eligibility.reviewed === true) {
+
+                                const data =
+                                    await getMyReviewByBookingId(
+                                        token,
+                                        booking.bookingId,
+                                        { signal: controller.signal }
+                                    );
+
+                                if (
+                                    !data ||
+                                    String(data.userId) !==
+                                        String(user.authId)
+                                ) {
+
+                                    return [
+                                        key,
+                                        {
+                                            state: "conflict",
+                                            data: null,
+                                            eligibility,
+                                        },
+                                    ];
+                                }
+
+                                return [
+                                    key,
+                                    {
+                                        state: "rated",
+                                        data,
+                                        eligibility,
+                                    },
+                                ];
+                            }
+
+                            // =================================
+                            // 3. ĐƠN ĐÃ HẾT HẠN
+                            // =================================
+
+                            if (eligibility.reviewExpired === true) {
+
+                                return [
+                                    key,
+                                    {
+                                        state: "expired",
+                                        data: null,
+                                        eligibility,
+                                    },
+                                ];
+                            }
+
+                            // =================================
+                            // 4. ĐƠN CÒN QUYỀN ĐÁNH GIÁ
+                            // =================================
+
+                            if (eligibility.canReview === true) {
+
+                                return [
+                                    key,
+                                    {
+                                        state: "unrated",
+                                        data: null,
+                                        eligibility,
+                                    },
+                                ];
+                            }
+
+                            // =================================
+                            // 5. KHÔNG ĐỦ ĐIỀU KIỆN KHÁC
+                            // =================================
+
+                            return [
+                                key,
+                                {
+                                    state: "unavailable",
+                                    data: null,
+                                    eligibility,
+                                },
+                            ];
+
+                        } catch (err) {
+                            if (controller.signal.aborted) {
+                                return [key, { state: "loading", data: null }];
+                            }
+
+                            const status =
+                                err?.response?.status;
+
+                            if (status === 409) {
+
+                                return [
+                                    key,
+                                    {
+                                        state: "conflict",
+                                        data: null,
+                                    },
+                                ];
+                            }
+
+                            console.error(
+                                `LOAD REVIEW #${booking.bookingId} ERROR`,
+                                err
+                            );
+
+                            return [
+                                key,
+                                {
+                                    state: "error",
+                                    data: null,
+                                },
+                            ];
+                        }
+                    })
+                );
+
+                if (active) {
+
+                    setReviewResults((previous) => ({
+                        ...previous,
+                        ...Object.fromEntries(
+                            results.filter(([key]) => !previous[key]?.justSubmitted)
+                        ),
+                    }));
+                }
+            }
+        };
+
+        void loadReviewStatuses();
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+
+    }, [
+        bookings,
+        token,
+        user?.authId,
+        reviewLookupVersion,
+    ]);
+
+
+// =====================================================
+// GỬI ĐÁNH GIÁ DỊCH VỤ
+// =====================================================
+
+const submitBookingReview = async ({
+    booking,
+    rating,
+    comment = "",
+    images = [],
+}) => {
+    if (reviewSubmittingRef.current) {
+        return {
+            success: false,
+            message: "Đánh giá đang được gửi. Vui lòng chờ.",
+        };
+    }
+
+    if (!token || !user?.authId) {
+        return {
+            success: false,
+            message: "Vui lòng đăng nhập lại trước khi đánh giá.",
+        };
+    }
+
+    if (
+        !booking?.bookingId ||
+        normalizeStatus(booking.status) !== "completed"
+    ) {
+        return {
+            success: false,
+            message: "Đơn dịch vụ không đủ điều kiện đánh giá.",
+        };
+    }
+
+    if (
+        !Number.isInteger(rating) ||
+        rating < 1 ||
+        rating > 5
+    ) {
+        return {
+            success: false,
+            message: "Vui lòng chọn từ 1 đến 5 sao.",
+        };
+    }
+
+    // Kiểm tra thời hạn đánh giá hiện tại
+    const reviewInfo = getReviewInfo(
+        booking,
+        reviewResults,
+        Date.now()
+    );
+
+    if (reviewInfo.reviewExpired) {
+        return {
+            success: false,
+            message: "Đã hết thời hạn đánh giá dịch vụ.",
+        };
+    }
+
+    if (!reviewInfo.canReview) {
+        return {
+            success: false,
+            message: "Đơn dịch vụ không còn đủ điều kiện đánh giá.",
+        };
+    }
+
+    reviewSubmittingRef.current = true;
+
+    setSubmittingReview(true);
+
+    try {
+        // Kiểm tra lại điều kiện từ backend trước khi gửi
+        const eligibility = await getReviewEligibility(
+            token,
+            booking.bookingId
+        );
+
+        if (
+            eligibility?.reviewed === true ||
+            eligibility?.reviewExpired === true ||
+            eligibility?.canReview !== true
+        ) {
+            setReviewLookupVersion((v) => v + 1);
+
+            return {
+                success: false,
+                message: eligibility?.reviewed
+                    ? "Đơn dịch vụ đã được đánh giá."
+                    : eligibility?.reviewExpired
+                        ? "Đã hết thời hạn đánh giá."
+                        : "Đơn không còn đủ điều kiện đánh giá.",
+            };
+        }
+
+        const response = await createReview(token, {
+            bookingId: booking.bookingId,
+            rating,
+            comment: comment.trim(),
+            images,
+        });
+
+        // Cập nhật dữ liệu đánh giá
+        setReviewResults((previous) => ({
+            ...previous,
+            [String(booking.bookingId)]: {
+                state: "rated",
+                data: response,
+                justSubmitted: true,
+            },
+        }));
+
+        // Đóng modal nếu đang mở
+        setReviewModalBooking(null);
+        setReviewSubmitError("");
+
+        // Chuyển sang danh sách đã đánh giá
+        setActiveTab("reviews");
+        setReviewTab("rated");
+        setSelectedBooking(null);
+
+        return {
+            success: true,
+        };
+
+    } catch (error) {
+        console.error("CREATE REVIEW ERROR:", error);
+
+        if (error?.response?.status === 409) {
+            setReviewLookupVersion((v) => v + 1);
+        }
+
+        return {
+            success: false,
+            message:
+                error?.response?.data?.message ||
+                error?.response?.data?.detail ||
+                "Gửi đánh giá thất bại. Vui lòng thử lại.",
+        };
+
+    } finally {
+        reviewSubmittingRef.current = false;
+        setSubmittingReview(false);
+    }
+};
+
+
+    // =====================================================
+    // GỬI ĐÁNH GIÁ TỪ MODAL
+    // =====================================================
+
+    const handleSubmitReview = async (payload) => {
+        if (!reviewModalBooking) return;
+
+        if (
+            String(reviewModalBooking.bookingId) !==
+            String(payload.bookingId)
+        ) {
+            setReviewSubmitError(
+                "Thông tin đơn đánh giá không hợp lệ."
             );
+
+            return;
+        }
+
+        setReviewSubmitError("");
+
+        const result = await submitBookingReview({
+            booking: reviewModalBooking,
+            rating: payload.rating,
+            comment: payload.comment,
+            images: payload.images,
+        });
+
+        if (!result.success) {
+            setReviewSubmitError(result.message);
         }
     };
 
-    const getCount = (tabId) => bookings.filter((booking) =>
-        (activeType === "ALL" || String(booking.bookingType || "INSTANT").toUpperCase() === activeType) &&
-        (tabId === "all" || normalizeStatus(booking.status) === tabId)
+    // =====================================================
+    // MỞ FORM VIẾT ĐÁNH GIÁ
+    // =====================================================
+
+    const handleOpenReviewModal = (booking, rating = 5) => {
+        if (reviewSubmittingRef.current) return;
+
+        const reviewInfo = getReviewInfo(
+            booking,
+            reviewResults,
+            Date.now()
+        );
+
+        if (!reviewInfo.canReview) return;
+
+        setReviewInitialRating(
+            Number.isInteger(rating) &&
+            rating >= 1 &&
+            rating <= 5
+                ? rating
+                : 5
+        );
+
+        setReviewSubmitError("");
+        setReviewModalBooking(booking);
+    };
+
+    const reviewBookings = useMemo(() => {
+
+        const query = debouncedSearch.trim().toLowerCase();
+
+        return bookings.filter((booking) => {
+
+            const reviewInfo = getReviewInfo(
+                booking,
+                reviewResults,
+                reviewNow
+            );
+
+            const matchesStatus =
+                normalizeStatus(booking.status) === "completed";
+
+            const matchesType =
+                activeType === "ALL" ||
+                String(
+                    booking.bookingType || "INSTANT"
+                ).toUpperCase() === activeType;
+
+            const matchesReview =
+                reviewTab === "rated"
+                    ? reviewInfo.isRated
+                    : reviewInfo.canReview;
+
+            const matchesSearch =
+                !query ||
+                [
+                    booking.serviceName,
+                    booking.packageName,
+                    booking.providerName,
+                    booking.bookingId,
+                ].some((value) =>
+                    String(value ?? "")
+                        .toLowerCase()
+                        .includes(query)
+                );
+
+            return (
+                matchesStatus &&
+                matchesType &&
+                matchesReview &&
+                matchesSearch
+            );
+
+        }).sort(sortBookingsByLatestUpdate);
+
+    }, [
+        bookings,
+        activeType,
+        reviewTab,
+        reviewResults,
+        debouncedSearch,
+        reviewNow,
+    ]);
+
+    const pendingReviewLookups = bookings.filter((b) => normalizeStatus(b.status) === "completed" &&
+        ["loading", "error"].includes(getReviewInfo(b, reviewResults).state)).length;
+
+    const conflictingReviewCount = bookings.filter(
+        (booking) => {
+
+            return (
+                normalizeStatus(booking.status) === "completed" &&
+
+                (
+                    activeType === "ALL" ||
+                    String(
+                        booking.bookingType || "INSTANT"
+                    ).toUpperCase() === activeType
+                ) &&
+
+                getReviewInfo(
+                    booking,
+                    reviewResults
+                ).state === "conflict"
+            );
+        }
     ).length;
 
+    const getCount = (tabId) => {
+
+        return bookings.filter((booking) => {
+
+            const matchesType =
+                activeType === "ALL" ||
+                String(
+                    booking.bookingType || "INSTANT"
+                ).toUpperCase() === activeType;
+
+            if (!matchesType) return false;
+
+            const status = normalizeStatus(booking.status);
+
+            if (tabId === "reviews") {
+
+                if (status !== "completed") {
+                    return false;
+                }
+
+                const reviewInfo = getReviewInfo(
+                    booking,
+                    reviewResults,
+                    reviewNow
+                );
+
+                return (
+                    reviewInfo.isRated ||
+                    reviewInfo.canReview
+                );
+            }
+            return (
+                tabId === "all" ||
+                status === tabId ||
+                (
+                    tabId === "inprogress" &&
+                    status === "waiting_confirmation"
+                )
+            );
+
+        }).length;
+    };
+
     const filteredBookings = useMemo(() => {
-        const q = searchQuery.trim().toLowerCase();
+        const q = debouncedSearch.trim().toLowerCase();
         return bookings.filter((booking) => {
             const type = String(booking.bookingType || "INSTANT").toUpperCase();
             const matchesType = activeType === "ALL" || type === activeType;
-            const matchesStatus = activeTab === "all" || normalizeStatus(booking.status) === activeTab;
+            const status = normalizeStatus(booking.status);
+            const matchesStatus =
+                activeTab === "all" ||
+                status === activeTab ||
+                (
+                    activeTab === "inprogress" &&
+                    status === "waiting_confirmation"
+                );
             const matchesSearch = !q || [booking.serviceName, booking.packageName, booking.providerName, booking.bookingId]
                 .some((value) => String(value ?? "").toLowerCase().includes(q));
             return matchesType && matchesStatus && matchesSearch;
-        }).sort((a, b) => {
-            const ta = new Date(a.createdAt || a.scheduledTime || 0).getTime();
-            const tb = new Date(b.createdAt || b.scheduledTime || 0).getTime();
-            return tb - ta || Number(b.bookingId) - Number(a.bookingId);
-        });
-    }, [bookings, activeType, activeTab, searchQuery]);
+        })
+        .sort(sortBookingsByLatestUpdate);
+    }, [bookings, activeType, activeTab, debouncedSearch]);
+
+    const visibleBookings = filteredBookings.slice(0, renderLimit);
+    const visibleReviewBookings = reviewBookings.slice(0, renderLimit);
+
+    const handleListScroll = (event, total) => {
+        const element = event.currentTarget;
+        if (renderLimit < total &&
+            element.scrollHeight - element.scrollTop - element.clientHeight < 240) {
+            setRenderLimit((previous) => Math.min(total, previous + HISTORY_BATCH));
+        }
+    };
 
     // Giữ thông tin đơn đang chọn luôn mới sau khi tải lại dữ liệu.
     const activeBooking = filteredBookings.find((item) =>
         item.bookingId === selectedBooking?.bookingId
     ) || null;
 
+    const refundSelectedId = activeTab === "cancelled"
+        ? ""
+        : String(activeBooking?.bookingId ?? "");
+
+    // =========================================================
+    // TẢI DỮ LIỆU HOÀN TIỀN
+    // =========================================================
+
+    useEffect(() => {
+        const controller = new AbortController();
+
+        let active = true;
+
+        setRefundResults({});
+
+        if (!token || !user?.authId) {
+            return () => {
+                active = false;
+                controller.abort();
+            };
+        }
+
+        const eligibleBookings = bookings.filter((booking) =>
+            shouldCheckRefund(booking) && (
+                activeTab === "cancelled" ||
+                String(booking.bookingId) === refundSelectedId
+            )
+        );
+
+        const loadRefundResults = async () => {
+            // Giới hạn tối đa 5 request đồng thời.
+            for (
+                let i = 0;
+                i < eligibleBookings.length;
+                i += 5
+            ) {
+                if (!active) return;
+
+                const batch = eligibleBookings.slice(
+                    i,
+                    i + 5
+                );
+
+                const results = await Promise.all(
+                    batch.map(async (booking) => {
+                        const key = String(
+                            booking.bookingId
+                        );
+
+                        try {
+                            const data =
+                                await fetchBookingRefundDetail(
+                                    booking.bookingId,
+                                    token,
+                                    controller.signal
+                                );
+
+                            return [
+                                key,
+                                {
+                                    state: data
+                                        ? "success"
+                                        : "empty",
+                                    data,
+                                },
+                            ];
+                        } catch (error) {
+                            if (
+                                error.name !== "AbortError"
+                            ) {
+                                console.error(
+                                    `LOAD REFUND #${key} ERROR`,
+                                    error
+                                );
+                            }
+
+                            return [
+                                key,
+                                {
+                                    state: "error",
+                                    data: null,
+                                },
+                            ];
+                        }
+                    })
+                );
+
+                if (!active) return;
+
+                setRefundResults((previous) => ({
+                    ...previous,
+                    ...Object.fromEntries(results),
+                }));
+            }
+        };
+
+        void loadRefundResults();
+
+        return () => {
+            active = false;
+            controller.abort();
+        };
+    }, [
+        bookings,
+        token,
+        user?.authId,
+        refundLookupVersion,
+        activeTab,
+        refundSelectedId,
+    ]);
+
     return (
-        <div className="flex h-[calc(100dvh-112px)] min-h-[560px] flex-col overflow-hidden bg-[#F5EFEB] font-sans text-[#2F416D]">
-            <div className="shrink-0 border-b border-[#DCE5F1] bg-white px-3 py-3 sm:px-4">
+        <div className="flex flex-col h-[calc(100dvh-64px)] min-h-[600px] overflow-hidden bg-[#F5EFEB] font-sans text-[#2F416D]">
+            <div className="shrink-0 border-b border-[#DCE5F1] bg-white px-3 py-2 sm:px-4">
                 <div className="mx-auto w-full max-w-[1300px]">
                     <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
                         <div className="flex items-center gap-3">
@@ -645,26 +3487,32 @@ export default function BookingHistory() {
                         </div>
                         <div className="relative w-full md:w-[340px]">
                             <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#6E8097]" />
-                            <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                            <input
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Tìm theo mã đơn, dịch vụ, nhà cung cấp..."
-                                className="h-10 w-full rounded-xl border border-[#D5DFEA] bg-white pl-10 pr-4 text-[12px] outline-none transition focus:border-[#2F416D]" />
+                                className="h-10 w-full rounded-xl border border-[#D5DFEA] bg-white pl-10 pr-4 text-[12px] outline-none transition focus:border-[#2F416D]"
+                            />
                         </div>
                     </div>
                     {/* TRẠNG THÁI ĐƠN + LỌC LOẠI ĐẶT */}
-                    <div className="mt-3 flex min-w-0 items-center justify-between gap-3 border-b border-[#DDE5EC]">
+                    <div className="mt-2 flex min-w-0 items-center justify-between gap-3 border-b border-[#DDE5EC]">
 
                         {/* DANH SÁCH TRẠNG THÁI */}
                         <div className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto scrollbar-thin">
 
                             {[
                                 { id: "all", label: "Tất cả" },
+                                { id: "pending_payment", label: "Chờ thanh toán" },
                                 { id: "pending", label: "Chờ xác nhận" },
                                 { id: "arriving", label: "Đang đến" },
                                 { id: "inprogress", label: "Đang thực hiện" },
-                                { id: "completed", label: "Đã hoàn thành" },
+                                { id: "completed", label: "Hoàn thành" },
                                 { id: "cancelled", label: "Đã hủy" },
                                 { id: "boom", label: "Khách không tiếp nhận" },
+                                { id: "reviews", label: "Đánh giá" },
                             ].map((tab) => (
+
                                 <button
                                     type="button"
                                     key={tab.id}
@@ -673,22 +3521,40 @@ export default function BookingHistory() {
                                         setSelectedBooking(null);
                                     }}
                                     className={`
-                                        shrink-0 whitespace-nowrap
-                                        border-b-2 px-1 pb-3 pt-2
-                                        text-[12px] font-bold
-                                        transition-all duration-200
-                                        sm:text-[13px]
+                                        relative shrink-0 whitespace-nowrap
+                                        border-b-[3px] px-1 pb-3 pt-2
+                                        transition-all duration-200 ease-out
+
                                         ${
                                             activeTab === tab.id
-                                                ? "border-[#2F416D] font-bold text-[#2F416D]"
-                                                : "border-transparent text-[#657895] hover:text-[#2F416D]"
+                                                ? `
+                                                    -translate-y-[2px]
+                                                    border-[#2F416D]
+                                                    text-[12px] sm:text-[13px]
+                                                    font-bold
+                                                    text-[#2F416D]
+                                                `
+                                                : `
+                                                    translate-y-0
+                                                    border-transparent
+                                                    text-[12px] sm:text-[13px]
+                                                    font-medium
+                                                    text-[#657895]
+                                                    hover:text-[#2F416D]
+                                                `
                                         }
                                     `}
-
                                 >
                                     {tab.label}
 
-                                    <span className="font-normal">
+                                    <span className={`
+                                        tabular-nums transition-colors duration-200
+                                        ${
+                                            activeTab === tab.id
+                                                ? "font-semibold text-[#2F416D]"
+                                                : "font-normal text-[#8693A5]"
+                                        }
+                                    `}>
                                         {" "}({getCount(tab.id)})
                                     </span>
                                 </button>
@@ -722,16 +3588,15 @@ export default function BookingHistory() {
                                     {activeType === "ALL"
                                         ? "Tất cả"
                                         : activeType === "INSTANT"
-                                        ? "Đặt ngay"
-                                        : "Đặt lịch hẹn"}
+                                            ? "Đặt ngay"
+                                            : "Đặt lịch hẹn"}
                                 </span>
 
                                 <ChevronDown
                                     size={16}
                                     strokeWidth={2}
-                                    className={`transition-transform duration-200 ${
-                                        typeMenuOpen ? "rotate-180" : ""
-                                    }`}
+                                    className={`transition-transform duration-200 ${typeMenuOpen ? "rotate-180" : ""
+                                        }`}
                                 />
                             </button>
 
@@ -781,10 +3646,9 @@ export default function BookingHistory() {
                                                     rounded-[11px] px-3
                                                     text-left transition-colors
                                                     duration-150
-                                                    ${
-                                                        isActive
-                                                            ? "bg-[#E0E2E7] text-[#252525]"
-                                                            : "text-[#666666] hover:bg-[#E9EAED]"
+                                                    ${isActive
+                                                        ? "bg-[#E0E2E7] text-[#252525]"
+                                                        : "text-[#666666] hover:bg-[#E9EAED]"
                                                     }
                                                 `}
                                             >
@@ -795,11 +3659,10 @@ export default function BookingHistory() {
                                                 />
 
                                                 <span
-                                                    className={`flex-1 text-[13px] ${
-                                                        isActive
+                                                    className={`flex-1 text-[13px] ${isActive
                                                             ? "font-semibold"
                                                             : "font-normal"
-                                                    }`}
+                                                        }`}
                                                 >
                                                     {label}
                                                 </span>
@@ -822,241 +3685,433 @@ export default function BookingHistory() {
                 </div>
             </div>
 
-            <main className="mx-auto grid min-h-0 w-full max-w-[1300px] flex-1 grid-cols-1 items-stretch gap-2 px-3 py-3 sm:px-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
-                <div className="min-h-0 min-w-0 space-y-2 overflow-y-auto pb-4 pr-1 scrollbar-thin">
-                    {loading ? (
-                        <div role="status" aria-label="Đang tải danh sách đơn dịch vụ" className="space-y-2">
-                            {[0, 1, 2, 3].map((item) => (
-                                <BookingCardSkeleton key={item} />
-                            ))}
-                            <span className="sr-only">Đang tải danh sách đơn dịch vụ...</span>
-                        </div>
-                    ) : error ? (
-                        <div className="rounded-xl bg-white p-6 text-center text-[12px]">
-                            <AlertCircle size={22} className="mx-auto mb-2" />{error}
-                            <button type="button" onClick={loadBookings} className="mx-auto mt-3 block rounded-lg bg-[#2F416D] px-4 py-2 text-white">Thử lại</button>
-                        </div>
-                    ) : filteredBookings.length === 0 ? (
-                        <div className="rounded-2xl border border-[#DCE4EC] bg-white px-4 py-14 text-center text-[12px] text-[#76879B]">Không có đơn dịch vụ phù hợp.</div>
-                    ) : filteredBookings.map((booking) => {
-                        const status = normalizeStatus(booking.status);
-                        const cfg = getStatusConfig(status);
-                        const isScheduled = String(booking.bookingType || "INSTANT").toUpperCase() === "SCHEDULED";
-                        const {date,time} = formatScheduledTime(booking.scheduledTime);
-                        const priceInfo = getBookingPriceInfo(booking);
-                        const selected = activeBooking?.bookingId === booking.bookingId;
-                        return (
-                            <div key={booking.bookingId} className={`min-w-0 overflow-hidden rounded-[17px] border bg-white transition ${selected ? "border-[#2F416D] shadow-[0_0_0_1px_#2F416D]" : "border-[#DCE5F1] shadow-[0_4px_18px_rgba(47,65,109,0.045)] hover:border-[#A8B9D1]"}`}>
-                            
-                                <div className="w-full min-w-0 px-3.5 pb-3.5 pt-2.5">
+            {activeTab === "reviews" ? (
+                    <main className="
+                        mx-auto flex flex-col
+                        w-full max-w-[1300px]
+                        min-h-0 flex-1
+                        gap-1.5 overflow-hidden
+                        px-3 py-1.5 sm:px-4
+                    ">
+                    <div className="flex h-10 w-full shrink-0 items-center gap-1 rounded-xl border border-[#DCE5F1] bg-white p-1">
+                        {[
+                            { id: "unrated", label: "Chưa đánh giá" },
+                            { id: "rated", label: "Đã đánh giá" },
+                        ].map((tab) => (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => setReviewTab(tab.id)}
+                                className={`
+                                    flex h-full flex-1
+                                    items-center justify-center
+                                    rounded-lg px-3
+                                    text-[12px] font-semibold
+                                    transition-colors duration-200
+                                    ${reviewTab === tab.id
+                                        ? "bg-[#2F416D] text-white"
+                                        : "text-[#718198] hover:bg-[#F3F6FA]"
+                                    }
+                                `}
+                            >
+                                {tab.label} ({
+                                    bookings.filter((booking) => {
 
-                                    {/* HÀNG F1: NHÀ CUNG CẤP + TRẠNG THÁI */}
-                                    <div className="mb-1.5 flex items-center justify-between gap-3">
+                                        return (
+                                            normalizeStatus(booking.status) === "completed" &&
 
-                                        {/* NHẤN ĐỂ MỞ TRANG NHÀ CUNG CẤP */}
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                handleOpenProvider(booking);
-                                            }}
-                                            className="
-                                                group flex min-w-0 items-center gap-2
-                                                rounded-full py-1 pr-3 pl-1
-                                                text-left
-                                                transition-all duration-200 ease-out
-                                                hover:bg-[#EDF3FB]
-                                                active:scale-[0.98]
-                                            "
-                                            title={`Xem cửa hàng ${booking.providerName || "Nhà cung cấp"}`}
-                                        >
-                                            {/* AVATAR NHÀ CUNG CẤP */}
-                                            <div
-                                                className="
-                                                    flex h-8 w-8 shrink-0 items-center justify-center
-                                                    overflow-hidden rounded-full
-                                                    border border-[#DCE5F1]
-                                                    bg-[#EAF0F9]
-                                                    text-[11px] font-bold text-[#2F416D]
-                                                    transition-all duration-200 ease-out
-                                                    group-hover:scale-105
-                                                    group-hover:border-[#8CA7D0]
-                                                    group-hover:shadow-[0_0_0_3px_rgba(47,65,109,0.09)]
-                                                "
-                                            >
-                                                {booking.providerAvatar || booking.providerAvatarUrl ? (
-                                                    <img
-                                                        src={resolveApiUrl(
-                                                            booking.providerAvatar ||
-                                                            booking.providerAvatarUrl
-                                                        )}
-                                                        alt={booking.providerName || "Nhà cung cấp"}
-                                                        className="h-full w-full object-cover"
-                                                    />
-                                                ) : (
-                                                    booking.providerName?.charAt(0)?.toUpperCase() || "N"
-                                                )}
-                                            </div>
+                                            (
+                                                activeType === "ALL" ||
+                                                String(
+                                                    booking.bookingType || "INSTANT"
+                                                ).toUpperCase() === activeType
+                                            ) &&
 
-                                            {/* TÊN CỬA HÀNG */}
-                                            <span
-                                                className="
-                                                    truncate text-[11px] font-extrabold
-                                                    text-[#2F416D]
-                                                    transition-colors duration-200
-                                                    group-hover:text-[#2563A6]
-                                                "
-                                            >
-                                                {booking.providerName || "Nhà cung cấp"}
-                                            </span>
+                                            getReviewInfo(
+                                                booking,
+                                                reviewResults,
+                                                reviewNow
+                                            ).state === tab.id
+                                        );
 
-                                            <ChevronRight
-                                                size={13}
-                                                className="
-                                                    -ml-1 shrink-0
-                                                    text-[#8AA1BC] opacity-0
-                                                    transition-all duration-200
-                                                    group-hover:translate-x-0.5
-                                                    group-hover:opacity-100
-                                                "
-                                            />
-                                        </button>
+                                    }).length
+                                })
+                            </button>
+                        ))}
+                    </div>
+                    <div
+                        className="booking-history-scroll min-h-0 min-w-0 w-full flex-1 space-y-1.5 overflow-y-auto overflow-x-hidden pb-1 pr-1"
+                        onScroll={(event) => handleListScroll(event, reviewBookings.length)}
+                    >
+                        {!loading && conflictingReviewCount > 0 && (
 
+                            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
 
-                                        {/* TRẠNG THÁI: CHỈ HIỂN THỊ CHỮ */}
-                                        <span
-                                            className={`shrink-0 text-[11px] font-bold ${
-                                                ["cancelled", "boom"].includes(status)
-                                                    ? "text-[#DC2626]"
-                                                    : status === "completed"
-                                                        ? "text-[#059669]"
-                                                        : status === "pending"
-                                                            ? "text-[#D97706]"
-                                                            : "text-[#2563EB]"
-                                            }`}
-                                        >
-                                            {cfg.label}
-                                        </span>
-                                    </div>
+                                <AlertCircle
+                                    size={15}
+                                    className="mt-0.5 shrink-0 text-amber-600"
+                                />
 
-                                    {/* NỘI DUNG ĐƠN - BẤM ĐỂ CHỌN */}
-                                    <button
-                                        type="button"
-                                        onClick={() => setSelectedBooking(booking)}
-                                        className="flex w-full min-w-0 items-center gap-3 rounded-lg text-left transition hover:bg-[#FAFCFF]"
-                                    >
-                                        {/* ẢNH DỊCH VỤ LỚN HƠN */}
-                                        <div className="h-[82px] w-[82px] shrink-0 overflow-hidden rounded-xl border border-[#E4EAF2] bg-[#F1F5F9]">
-                                            {booking.serviceImage ? (
-                                                <img
-                                                    src={resolveApiUrl(booking.serviceImage)}
-                                                    alt={booking.serviceName || "Dịch vụ"}
-                                                    className="h-full w-full object-cover"
-                                                />
-                                            ) : (
-                                                <div className="flex h-full w-full items-center justify-center text-[10px] text-[#94A3B8]">
-                                                    Dịch vụ
-                                                </div>
-                                            )}
-                                        </div>
+                                <div className="min-w-0 flex-1">
 
-                                        <div className="min-w-0 flex-1 space-y-1.5">
+                                    <p className="text-[11px] font-semibold text-amber-700">
 
-                                            {/* MÃ ĐƠN + NGÀY TẠO */}
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="text-[11px] font-bold text-[#2F416D]">
-                                                    #{booking.bookingId}
-                                                </span>
+                                        Có {conflictingReviewCount} đơn có dữ liệu đánh giá không nhất quán.
 
-                                                <span className="truncate text-[10px] text-[#8A98AC]">
-                                                    · {new Date(
-                                                        booking.createdAt || booking.scheduledTime
-                                                    ).toLocaleDateString("vi-VN")}
-                                                </span>
-                                            </div>
+                                    </p>
 
-                                            {/* TÊN DỊCH VỤ + GÓI */}
-                                            <p className="truncate text-[12px] font-bold leading-5 text-[#0F766E]">
-                                                {booking.serviceName || "Dịch vụ"}
+                                    <p className="mt-0.5 text-[10px] leading-4 text-amber-700">
 
-                                                {booking.packageName && (
-                                                    <>
-                                                        <span className="mx-1.5 text-[#91A4B1]">·</span>
-                                                        {booking.packageName}
-                                                    </>
-                                                )}
-                                            </p>
+                                        Các đơn này tạm thời không được phân loại đánh giá. Vui lòng liên hệ hỗ trợ.
 
-                                            {/* LOẠI ĐƠN + THỜI GIAN + GIÁ */}
-                                            <div className="flex min-w-0 items-center justify-between gap-2">
-                                                <div className="flex min-w-0 items-center gap-1.5">
-                                                    <span
-                                                        className={`inline-flex shrink-0 items-center gap-1 text-[10px] font-bold ${
-                                                            isScheduled
-                                                                ? "text-[#0F766E]"
-                                                                : "text-[#2563EB]"
-                                                        }`}
-                                                    >
-                                                        {isScheduled ? (
-                                                            <CalendarDays size={13} />
-                                                        ) : (
-                                                            <Zap size={13} />
-                                                        )}
+                                    </p>
 
-                                                        {isScheduled ? "Đặt lịch hẹn" : "Đặt ngay"}
-                                                    </span>
-
-                                                    {isScheduled && (
-                                                        <span className="min-w-0 truncate text-[10px] text-[#71829E]">
-                                                            · {time}, {date}
-                                                        </span>
-                                                    )}
-                                                </div>
-
-                                                <span className="shrink-0 whitespace-nowrap text-[12px] font-extrabold tabular-nums text-[#2F416D]">
-                                                    {formatVND(priceInfo.totalPrice)}
-                                                </span>
-                                            </div>
-                                        </div>
-                                    </button>
                                 </div>
 
-                                {selected && (
-                                    <div className="border-t border-[#EDF0F4] px-3 py-2" onClick={(e) => e.stopPropagation()}>
-                                        <div className="flex flex-wrap justify-end gap-1.5">
-                                            <button type="button" onClick={() => handleOpenStoreChat(booking)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold hover:bg-[#F5F7FA]">Liên hệ</button>
-                                            {booking.staffUserId != null && <button type="button" onClick={() => handleOpenStaffChat(booking)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold hover:bg-[#F5F7FA]">Nhắn nhân viên</button>}
-                                            {booking.paymentStatus?.toUpperCase() === "EXPIRED" ? (
-                                                <button type="button" onClick={() => handleRepay(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Thanh toán lại</button>
-                                            ) : canOpenPaymentQr(booking) && (
-                                                <button type="button" onClick={() => openPaymentModal(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Thanh toán ngay</button>
-                                            )}
-                                            {status === "pending" && <button type="button" onClick={() => handleCancelBooking(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Hủy đơn</button>}
-                                            {status === "waiting_confirmation" && <button type="button" onClick={() => handleConfirmCompletion(booking.bookingId)} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Xác nhận hoàn thành</button>}
-                                            {status === "completed" && !booking.isRated && <button type="button" className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Đánh giá</button>}
-                                            {canComplain(booking) && <button type="button" onClick={() => {if (booking.hasComplaint === true) {setSelectedComplaintId(booking.complaintId);setShowComplaintDetailModal(true);} else {setSelectedComplaintBooking(booking);setShowComplaintModal(true);}}} className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">{booking.hasComplaint ? "Xem khiếu nại" : "Khiếu nại"}</button>}
-                                            {(["completed", "cancelled", "boom"].includes(status)) && <button type="button" className="rounded-lg border border-[#DDE5ED] px-2.5 py-1.5 text-[10px] font-semibold">Đặt lại</button>}
-                                            <button type="button" onClick={() => navigate(`/user/booking-detail/${booking.bookingId}`)} className="rounded-lg bg-[#2F416D] px-3 py-1.5 text-[10px] font-semibold text-white">Xem đơn</button>
-                                        </div>
-                                    </div>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setReviewLookupVersion(
+                                            (previous) => previous + 1
+                                        )
+                                    }
+                                    className="shrink-0 text-[10px] font-bold text-[#2F416D] hover:underline"
+                                >
+                                    Tải lại
+                                </button>
+
                             </div>
-                        );
-                    })}
-                </div>
-                <div className={`fixed inset-0 z-[70] flex items-end bg-black/35 lg:static lg:z-auto lg:block lg:min-h-0 lg:min-w-0 lg:bg-transparent ${activeBooking ? "" : "pointer-events-none opacity-0 lg:pointer-events-auto lg:opacity-100"}`}>
-                    <div className="absolute inset-0 lg:hidden" onClick={() => setSelectedBooking(null)} />
-                    {loading ? (
-                        <BookingDetailSkeleton />
-                    ) : activeBooking ? (
-                        <BookingDetail booking={activeBooking} onClose={() => setSelectedBooking(null)} onViewDetail={() => navigate(`/user/booking-detail/${activeBooking.bookingId}`)} />
-                    ) : (
-                        <div className="hidden h-full min-h-[320px] items-center justify-center rounded-[17px] border border-[#DCE5F1] bg-white text-center shadow-[0_4px_18px_rgba(47,65,109,0.045)] lg:flex">
-                            <div><FileText size={26} className="mx-auto mb-3 text-[#94A2B2]" /><h3 className="text-[13px] font-semibold">Xem chi tiết đơn</h3><p className="mt-1 text-[11px] text-[#8693A5]">Chọn một đơn ở danh sách bên trái</p></div>
-                        </div>
-                    )}
-                </div>
-            </main>
+
+                        )}
+                        {!loading && pendingReviewLookups > 0 && (
+                            <div className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-[11px] text-[#718198]">
+                                <span>Đang kiểm tra đánh giá / có đơn chưa tải được ({pendingReviewLookups})</span>
+                                <button
+                                    type="button"
+                                    onClick={() => setReviewLookupVersion((v) => v + 1)}
+                                    className="shrink-0 font-semibold text-[#2F416D] underline"
+                                >Tải lại</button>
+                            </div>
+                        )}
+                        {loading ? <BookingCardSkeleton /> : error ? (
+                            <div className="rounded-xl bg-white p-5 text-center text-[12px]">{error} <button type="button" onClick={loadBookings} className="font-bold underline">Thử lại</button></div>
+                        ) : reviewBookings.length === 0 ? (
+                            <div className="rounded-xl border border-[#DCE5F1] bg-white px-4 py-12 text-center text-[12px] text-[#76879B]">
+                                {pendingReviewLookups ? "Chưa có kết quả xác minh đánh giá đầy đủ. Có thể thử tải lại." : "Không có đơn dịch vụ phù hợp."}
+                            </div>
+                        ) : (
+                            <div className="grid grid-cols-1 items-start content-start gap-1.5 lg:grid-cols-2">
+                                {visibleReviewBookings.map((booking) => (
+                                    <ReviewBookingCard
+                                        key={booking.bookingId}
+                                        booking={booking}
+
+                                        review={
+                                            getReviewInfo(
+                                                booking,
+                                                reviewResults,
+                                                reviewNow
+                                            )
+                                        }
+
+                                        onReview={handleOpenReviewModal}
+
+                                        submitting={submittingReview}
+
+                                        onRetry={() =>
+                                            setReviewLookupVersion((v) => v + 1)
+                                        }
+                                    />
+                                ))}
+                            </div>
+                        )}
+                        {!loading && !error && renderLimit < reviewBookings.length && (
+                            <HistoryLoadMore onClick={increaseRenderLimit} />
+                        )}
+                    </div>
+                </main>
+            ) : (
+                <main className="
+                    mx-auto grid
+                    w-full max-w-[1300px]
+                    min-h-0 flex-1
+                    grid-cols-1
+                    grid-rows-[minmax(0,1fr)]
+                    items-stretch gap-2
+                    overflow-hidden
+                    px-3 py-1.5 sm:px-4
+                    lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]
+                ">
+                    <div
+                        className="booking-history-scroll h-full min-h-0 min-w-0 space-y-1.5 overflow-y-auto overflow-x-hidden pb-1 pr-1.5"
+                        onScroll={(event) => handleListScroll(event, filteredBookings.length)}
+                    >
+                        {loading ? (
+                            <div role="status" aria-label="Đang tải danh sách đơn dịch vụ" className="space-y-2">
+                                {[0, 1, 2, 3].map((item) => (
+                                    <BookingCardSkeleton key={item} />
+                                ))}
+                                <span className="sr-only">Đang tải danh sách đơn dịch vụ...</span>
+                            </div>
+                        ) : error ? (
+                            <div className="rounded-xl bg-white p-6 text-center text-[12px]">
+                                <AlertCircle size={22} className="mx-auto mb-2" />{error}
+                                <button
+                                    type="button"
+                                    onClick={loadBookings}
+                                    className="mx-auto mt-3 block rounded-lg bg-[#2F416D] px-4 py-2 text-white"
+                                >Thử lại</button>
+                            </div>
+                        ) : filteredBookings.length === 0 ? (
+                            <div className="rounded-2xl border border-[#DCE4EC] bg-white px-4 py-14 text-center text-[12px] text-[#76879B]">Không có đơn dịch vụ phù hợp.</div>
+                        ) : visibleBookings.map((booking) => {
+                            const status = normalizeStatus(booking.status);
+
+                            const selected =
+                                activeBooking?.bookingId === booking.bookingId;
+
+                            const showCancel = canCancelBooking(booking);
+
+                            const showPayment = canOpenPaymentQr(booking);
+
+                            const showComplaint =
+                                status === "completed" &&
+                                canComplain(booking, reviewNow);
+
+                            const showReview =
+                                status === "completed" &&
+                                getReviewInfo(
+                                    booking,
+                                    reviewResults,
+                                    reviewNow
+                                ).canReview;
+
+                            const showRebook = [
+                                "completed",
+                                "cancelled",
+                                "boom",
+                            ].includes(status);
+
+                            const showConfirm =
+                                status === "waiting_confirmation";
+
+                            const hasActions =
+                                showCancel ||
+                                showPayment ||
+                                showComplaint ||
+                                showReview ||
+                                showRebook ||
+                                showConfirm;
+                            return (
+                                <div
+                                    key={booking.bookingId}
+                                    className={`min-w-0 overflow-hidden rounded-[17px] border bg-white transition ${selected ? "border-[#2F416D] shadow-[0_0_0_1px_#2F416D]" : "border-[#DCE5F1] shadow-[0_4px_18px_rgba(47,65,109,0.045)] hover:border-[#A8B9D1]"}`}
+                                >
+                                <BookingCardContent
+                                    booking={booking}
+                                    onOpenBooking={setSelectedBooking}
+                                    onOpenProvider={handleOpenProvider}
+                                    showStatus={activeTab === "all"}
+                                    refundDetail={
+                                        refundResults[String(booking.bookingId)]?.data
+                                    }
+                                />
+                                    {/* =============================================
+                                        NÚT THAO TÁC ĐƠN DỊCH VỤ
+                                        Luôn hiển thị khi đủ điều kiện
+                                    ============================================= */}
+
+                                    {hasActions && (
+                                        <div
+                                            className="
+                                                flex flex-wrap items-center
+                                                justify-end gap-1.5
+                                                border-t border-[#EDF0F4]
+                                                bg-[#FAFBFD]
+                                                px-3.5 py-1.5
+                                            "
+                                            onClick={(event) => event.stopPropagation()}
+                                        >
+
+                                            {/* HỦY ĐƠN */}
+
+                                            {showCancel && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleCancelBooking(booking.bookingId)
+                                                    }
+                                                    className={ACTION_BUTTON_DANGER}
+                                                >
+                                                    <X
+                                                        size={14}
+                                                        strokeWidth={2}
+                                                    />
+                                                    Hủy đơn
+                                                </button>
+                                            )}
+
+                                            {/* THANH TOÁN NGAY */}
+
+                                            {showPayment && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        openPaymentModal(booking.bookingId)
+                                                    }
+                                                    className={ACTION_BUTTON_PRIMARY}
+                                                >
+                                                    <CreditCard
+                                                        size={14}
+                                                        strokeWidth={1.8}
+                                                    />
+                                                    Thanh toán ngay
+                                                </button>
+                                            )}
+
+                                            {/* XÁC NHẬN HOÀN THÀNH */}
+
+                                            {showConfirm && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        handleConfirmCompletion(
+                                                            booking.bookingId
+                                                        )
+                                                    }
+                                                    className={ACTION_BUTTON_PRIMARY}
+                                                >
+                                                    <CheckCircle2
+                                                        size={14}
+                                                        strokeWidth={1.8}
+                                                    />
+                                                    Xác nhận hoàn thành
+                                                </button>
+                                            )}
+
+                                            {/* KHIẾU NẠI */}
+
+                                            {showComplaint && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        if (!canComplain(booking)) return;
+
+                                                        setSelectedComplaintBooking(booking);
+                                                        setShowComplaintModal(true);
+                                                    }}
+                                                    className={ACTION_BUTTON_DANGER}
+                                                >
+                                                    <AlertCircle
+                                                        size={14}
+                                                        strokeWidth={1.8}
+                                                    />
+                                                    Khiếu nại
+                                                </button>
+                                            )}
+
+                                            {/* ĐÁNH GIÁ */}
+
+                                            {showReview && (
+                                                <button
+                                                    type="button"
+                                                    disabled={submittingReview}
+                                                    onClick={() =>
+                                                        handleOpenReviewModal(booking, 5)
+                                                    }
+                                                    className={ACTION_BUTTON_OUTLINE}
+                                                >
+                                                    <FileText
+                                                        size={14}
+                                                        strokeWidth={1.8}
+                                                    />
+
+                                                    Viết đánh giá
+                                                </button>
+                                            )}
+
+                                            {/* ĐẶT LẠI DỊCH VỤ */}
+
+                                            {showRebook && (
+                                                <button
+                                                    type="button"
+                                                    disabled={rebookingId !== null}
+                                                    onClick={() => handleRebook(booking)}
+                                                    className={ACTION_BUTTON_PRIMARY}
+                                                >
+                                                    <RefreshCw
+                                                        size={14}
+                                                        strokeWidth={1.8}
+                                                        className={
+                                                            rebookingId === booking.bookingId
+                                                                ? "animate-spin"
+                                                                : ""
+                                                        }
+                                                    />
+
+                                                    {rebookingId === booking.bookingId
+                                                        ? "Đang tải..."
+                                                        : "Đặt lại"}
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            );
+                        })}
+                        {!loading && !error && renderLimit < filteredBookings.length && (
+                            <HistoryLoadMore onClick={increaseRenderLimit} />
+                        )}
+                    </div>
+                    <div className={`fixed inset-0 z-[70] flex items-end bg-black/35 lg:static lg:z-auto lg:block lg:h-full lg:min-h-0 lg:min-w-0 lg:overflow-hidden lg:bg-transparent ${activeBooking ? "" : "pointer-events-none opacity-0 lg:pointer-events-auto lg:opacity-100"}`}>
+                        <div className="absolute inset-0 lg:hidden" onClick={() => setSelectedBooking(null)} />
+                        {loading ? (
+                            <BookingDetailSkeleton />
+                        ) : activeBooking ? (
+                            <BookingDetail
+                                booking={activeBooking}
+
+                                refundResult={
+                                    refundResults[
+                                        String(activeBooking.bookingId)
+                                    ]
+                                }
+
+                                onRetryRefund={() =>
+                                    setRefundLookupVersion(
+                                        (previous) => previous + 1
+                                    )
+                                }
+
+                                onViewRefund={() =>
+                                    navigate(
+                                        "/user/profile?section=refund"
+                                    )
+                                }
+
+                                onViewComplaint={(complaintId) => {
+                                    setSelectedComplaintId(complaintId);
+                                    setShowComplaintDetailModal(true);
+                                }}
+
+                                onClose={() =>
+                                    setSelectedBooking(null)
+                                }
+
+                                onViewDetail={() =>
+                                    navigate(
+                                        `/user/booking-detail/${activeBooking.bookingId}`
+                                    )
+                                }
+                            />
+                        ) : (
+                            <div className="hidden h-full min-h-0 items-center justify-center rounded-[17px] border border-[#DCE5F1] bg-white text-center shadow-[0_4px_18px_rgba(47,65,109,0.045)] lg:flex">
+                                <div><FileText size={26} className="mx-auto mb-3 text-[#94A2B2]" /><h3 className="text-[13px] font-semibold">Xem chi tiết đơn</h3><p className="mt-1 text-[11px] text-[#8693A5]">Chọn một đơn ở danh sách bên trái</p></div>
+                            </div>
+                        )}
+                    </div>
+                </main>
+            )}
             <style>{`
                 @keyframes booking-history-shimmer {
                     0% { background-position: 200% 0; }
@@ -1097,6 +4152,27 @@ export default function BookingHistory() {
                 />
             )}
 
+            {reviewModalBooking && (
+                <ReviewModal
+                    key={reviewModalBooking.bookingId}
+                    booking={reviewModalBooking}
+                    initialRating={reviewInitialRating}
+                    submitting={submittingReview}
+                    error={reviewSubmitError}
+                    onClose={() => {
+                        setReviewModalBooking(null);
+                        setReviewSubmitError("");
+                    }}
+                    onSubmit={handleSubmitReview}
+                    reviewInfo={
+                        getReviewInfo(
+                            reviewModalBooking,
+                            reviewResults,
+                            reviewNow
+                        )
+                    }
+                />
+            )}
             <PaymentQrModal
                 open={paymentModalOpen}
                 bookingId={paymentBookingId}
@@ -1113,53 +4189,961 @@ export default function BookingHistory() {
     );
 }
 
-function BookingDetail({ booking, onClose, onViewDetail }) {
-    const {date,time} = formatScheduledTime(booking.scheduledTime);
-    const status = normalizeStatus(booking.status);
-    const statusCfg = getStatusConfig(status);
-    const paymentCfg = getPaymentStatusConfig(booking.paymentStatus);
-    const priceInfo = getBookingPriceInfo(booking);
-    const isScheduled = String(booking.bookingType || "INSTANT").toUpperCase() === "SCHEDULED";
-    const proofImages = booking.proofImageUrls?.length
-        ? booking.proofImageUrls
-        : booking.completionImageUrl ? [booking.completionImageUrl] : [];
+// =========================================================
+// DÒNG THÔNG TIN CHI TIẾT ĐƠN
+// =========================================================
+
+function DetailInfoRow({
+    icon: Icon,
+    label,
+    value,
+    valueClass = "text-[#2F416D]",
+    last = false,
+}) {
     return (
-        <div className="relative z-10 flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[#DCE5F1] bg-white shadow-xl lg:h-full lg:max-h-none lg:rounded-[17px] lg:shadow-[0_4px_18px_rgba(47,65,109,0.045)]">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#EDF0F4] px-3.5 py-3.5">
-                <div><h2 className="text-[15px] font-bold">Chi tiết đơn #{booking.bookingId}</h2></div>
-                <div className="flex items-center gap-2">
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#DDE5EC] bg-[#F3F5F8] px-2 py-1 text-[9px] font-semibold">
-                        {isScheduled ? <CalendarDays size={12}/> : <Zap size={12}/>}{isScheduled ? "Đặt lịch hẹn" : "Đặt ngay"}
+        <div className={`
+            flex min-w-0 items-start
+            justify-between gap-3 py-2.5
+            text-[11px]
+            ${last
+                ? ""
+                : "border-b border-[#E8EDF2]"
+            }
+        `}>
+            <span className="
+                flex shrink-0 items-center gap-2
+                text-[#718198]
+            ">
+                {Icon && (
+                    <Icon
+                        size={15}
+                        strokeWidth={1.8}
+                    />
+                )}
+
+                {label}
+            </span>
+
+            <span className={`
+                min-w-0 max-w-[68%]
+                break-words text-right font-medium
+                ${valueClass}
+            `}>
+                {value ?? "—"}
+            </span>
+        </div>
+    );
+}
+
+// =========================================================
+// THÔNG TIN HOÀN TIỀN
+// =========================================================
+
+function BookingRefundSummary({
+    booking,
+    refundResult,
+    onRetry,
+    onViewRefund,
+}) {
+    const refund = refundResult?.data;
+
+    const refundDisplay = getRefundDisplay(
+        booking,
+        refund
+    );
+
+    const shouldCheck = shouldCheckRefund(booking);
+
+    const isLoading =
+        shouldCheck && !refundResult;
+
+    const hasError =
+        refundResult?.state === "error";
+
+    // Không phát sinh hoàn tiền.
+    if (
+        !refundDisplay &&
+        !isLoading &&
+        !hasError
+    ) {
+        return null;
+    }
+
+    const refundStatus = String(
+        refund?.status || ""
+    ).toUpperCase();
+
+    const completed =
+        refundStatus === "COMPLETED" ||
+        (
+            !refundStatus &&
+            String(
+                booking.paymentStatus || ""
+            ).toUpperCase() === "REFUNDED"
+        );
+
+    return (
+        <section className="
+            mt-3 overflow-hidden
+            rounded-xl border border-[#DCE5F1]
+            bg-white
+        ">
+            {/* HEADER */}
+
+            <div className="
+                flex items-center justify-between
+                gap-2 border-b border-[#E8EDF2]
+                bg-[#F6F8FB] px-3 py-2.5
+            ">
+                <div className="
+                    flex items-center gap-1.5
+                    text-[#2F416D]
+                ">
+                    <WalletCards
+                        size={16}
+                        strokeWidth={1.8}
+                    />
+
+                    <h3 className="
+                        text-[12px] font-semibold
+                    ">
+                        Thông tin hoàn tiền
+                    </h3>
+                </div>
+
+                {refundDisplay && (
+                    <span className={`
+                        text-right text-[10px]
+                        font-semibold
+                        ${refundDisplay.color}
+                    `}>
+                        {refundDisplay.label}
                     </span>
-                    <button type="button" onClick={onClose} className="rounded-lg p-1 text-[#8392A4] lg:hidden"><X size={18}/></button>
+                )}
+            </div>
+
+            {/* NỘI DUNG */}
+
+            <div className="px-3 py-1.5">
+
+                {isLoading && (
+                    <div className="
+                        flex items-center gap-2
+                        py-2.5 text-[11px]
+                        text-[#718198]
+                    ">
+                        <RefreshCw
+                            size={13}
+                            className="animate-spin"
+                        />
+
+                        Đang kiểm tra hoàn tiền...
+                    </div>
+                )}
+
+                {hasError && (
+                    <div className="
+                        flex items-center
+                        justify-between gap-2 py-2
+                    ">
+                        <span className="
+                            flex items-center gap-1
+                            text-[10px] text-amber-700
+                        ">
+                            <AlertCircle size={13} />
+
+                            Chưa tải được chi tiết hoàn tiền
+                        </span>
+
+                        <button
+                            type="button"
+                            onClick={onRetry}
+                            className="
+                                shrink-0 text-[10px]
+                                font-semibold
+                                text-[#2F416D]
+                                hover:underline
+                            "
+                        >
+                            Thử lại
+                        </button>
+                    </div>
+                )}
+
+                {/* MÃ HOÀN TIỀN */}
+
+                {refund?.refundCode && (
+                    <DetailInfoRow
+                        label="Mã hoàn tiền"
+                        value={refund.refundCode}
+                    />
+                )}
+
+                {/* MÃ GIAO DỊCH SEPAY */}
+
+                {refund?.sepayRefundId && (
+                    <DetailInfoRow
+                        label="Mã hoàn tiền SePay"
+                        value={refund.sepayRefundId}
+                    />
+                )}
+
+                {/* THỜI GIAN */}
+
+                {refund?.createdAt && (
+                    <DetailInfoRow
+                        label="Thời gian yêu cầu"
+                        value={
+                            formatBookingDateTime(
+                                refund.createdAt
+                            )
+                        }
+                    />
+                )}
+
+                {refund?.completedAt && completed && (
+                    <DetailInfoRow
+                        label="Thời gian hoàn tiền"
+                        value={
+                            formatBookingDateTime(
+                                refund.completedAt
+                            )
+                        }
+                    />
+                )}
+
+                {/* SỐ TIỀN */}
+
+                {refund?.amount != null && (
+                    <div className="
+                        flex items-center
+                        justify-between gap-2 py-3
+                    ">
+                        <span className="
+                            text-[11px]
+                            font-medium text-[#718198]
+                        ">
+                            {completed
+                                ? "Số tiền đã hoàn"
+                                : "Số tiền hoàn"}
+                        </span>
+
+                        <strong className={`
+                            text-[14px] font-bold
+                            tabular-nums
+                            ${completed
+                                ? "text-emerald-600"
+                                : "text-[#2F416D]"
+                            }
+                        `}>
+                            {formatVND(refund.amount)}
+                        </strong>
+                    </div>
+                )}
+
+                {/* THÔNG BÁO BỔ SUNG */}
+
+                {refundStatus === "WAITING_BANK_INFO" && (
+                    <div className="
+                        mb-2 flex items-start gap-1.5
+                        rounded-lg bg-amber-50
+                        px-2.5 py-2
+                        text-[10px] leading-4
+                        text-amber-700
+                    ">
+                        <AlertCircle
+                            size={14}
+                            className="shrink-0"
+                        />
+
+                        <span>
+                            Vui lòng cập nhật thông tin
+                            nhận tiền để hệ thống tiếp tục
+                            xử lý khoản hoàn tiền.
+                        </span>
+                    </div>
+                )}
+
+                {refundStatus === "PROCESSING" && (
+                    <p className="
+                        pb-2 text-[10px] leading-4
+                        text-[#718198]
+                    ">
+                        Khoản hoàn tiền đang được xử lý.
+                    </p>
+                )}
+            </div>
+
+            {/* ĐIỀU HƯỚNG */}
+
+            {refundDisplay && (
+                <div className="
+                    flex justify-end
+                    border-t border-[#E8EDF2]
+                    px-3 py-2
+                ">
+                    <button
+                        type="button"
+                        onClick={onViewRefund}
+                        className="
+                            inline-flex items-center gap-1
+                            text-[10px] font-semibold
+                            text-[#2F416D]
+                            transition-colors
+                            hover:text-blue-600
+                        "
+                    >
+                        {refundStatus === "WAITING_BANK_INFO"
+                            ? "Cập nhật thông tin nhận tiền"
+                            : "Xem lịch sử hoàn tiền"}
+
+                        <ChevronRight size={13} />
+                    </button>
+                </div>
+            )}
+        </section>
+    );
+}
+
+// =========================================================
+// BOOKING DETAIL - PANEL CHI TIẾT BÊN PHẢI
+// =========================================================
+
+function BookingDetail({
+    booking,
+    onClose,
+    onViewDetail,
+    refundResult,
+    onRetryRefund,
+    onViewRefund,
+    onViewComplaint,
+}) {
+    const { date, time } = formatScheduledTime(
+        booking.scheduledTime
+    );
+
+    const status = normalizeStatus(
+        booking.status
+    );
+
+    const statusCfg = getStatusConfig(
+        status
+    );
+
+    const paymentCfg = getPaymentStatusConfig(
+        booking.paymentStatus
+    );
+
+    const priceInfo = getBookingPriceInfo(
+        booking
+    );
+
+    const isScheduled =
+        String(
+            booking.bookingType || "INSTANT"
+        ).toUpperCase() === "SCHEDULED";
+
+    const proofImages =
+        booking.proofImageUrls?.length
+            ? booking.proofImageUrls
+            : booking.completionImageUrl
+                ? [booking.completionImageUrl]
+                : [];
+
+    const hasComplaint =
+        Boolean(booking.hasComplaint) ||
+        booking.complaintId != null;
+
+    const paymentMethodLabels = {
+        SEPAY: "SePay",
+        CASH: "Tiền mặt",
+    };
+
+    const paymentMethod =
+        paymentMethodLabels[
+            String(
+                booking.paymentMethod || ""
+            ).toUpperCase()
+        ] || booking.paymentMethod;
+
+    return (
+        <div className="
+            relative z-10 flex
+            max-h-[90dvh] w-full
+            min-h-0 flex-col
+            overflow-hidden
+            rounded-t-2xl
+            border border-[#DCE5F1]
+            bg-white shadow-xl
+            lg:h-full lg:max-h-none
+            lg:rounded-[17px]
+            lg:shadow-[0_4px_18px_rgba(47,65,109,0.045)]
+        ">
+
+            {/* =========================================
+                HEADER
+            ========================================= */}
+
+            <div className="
+                flex shrink-0 items-center
+                justify-between gap-2
+                border-b border-[#EDF0F4]
+                px-3.5 py-3.5
+            ">
+                <h2 className="
+                    text-[15px] font-bold
+                    text-[#2F416D]
+                ">
+                    Chi tiết đơn #{booking.bookingId}
+                </h2>
+
+                <div className="
+                    flex items-center gap-2
+                ">
+                    {/* TRẠNG THÁI ĐƠN */}
+
+                    <span className={`
+                        inline-flex shrink-0
+                        items-center gap-1.5
+                        text-[11px] font-semibold
+                        ${
+                            ["cancelled", "boom"]
+                                .includes(status)
+                                ? "text-rose-600"
+                                : status === "completed"
+                                    ? "text-emerald-600"
+                                    : [
+                                        "pending",
+                                        "pending_payment",
+                                      ].includes(status)
+                                        ? "text-amber-600"
+                                        : "text-blue-600"
+                        }
+                    `}>
+                        <span className={`
+                            h-1.5 w-1.5 rounded-full
+                            ${statusCfg.dotBg}
+                        `}/>
+
+                        {statusCfg.label}
+                    </span>
+
+                    {/* ĐÓNG PANEL TRÊN MOBILE */}
+
+                    <button
+                        type="button"
+                        aria-label="Đóng chi tiết đơn"
+                        onClick={onClose}
+                        className="
+                            rounded-lg p-1
+                            text-[#8392A4]
+                            hover:bg-[#F1F5F9]
+                            lg:hidden
+                        "
+                    >
+                        <X size={18} />
+                    </button>
                 </div>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-3.5 py-3 scrollbar-thin">
-                {/* Trạng thái chỉ dùng một tag, không dùng timeline. */}
-                <div className="mb-3 flex items-center justify-between gap-2">
-                    <span className="text-[12px] text-[#728197]">Trạng thái đơn</span>
-                    <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold ${statusCfg.bg}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${statusCfg.dotBg}`} />{statusCfg.label}
-                    </span>
+
+            {/* =========================================
+                NỘI DUNG CÓ THỂ CUỘN
+            ========================================= */}
+
+            <div className="
+                booking-history-scroll
+                min-h-0 flex-1
+                overflow-y-auto overflow-x-hidden
+                px-3.5 py-3
+                scrollbar-thin
+            ">
+
+                {/* =====================================
+                    THÔNG TIN DỊCH VỤ
+                ===================================== */}
+
+                <div className="
+                    flex min-w-0 items-center
+                    gap-2.5 rounded-xl
+                    border border-[#E8EDF2]
+                    bg-[#F6F8FB] p-2.5
+                ">
+                    <div className="
+                        flex h-[64px] w-[64px]
+                        shrink-0 items-center
+                        justify-center
+                        overflow-hidden rounded-lg
+                        border border-[#E0E7F0]
+                        bg-[#EAF0F7]
+                    ">
+                        {booking.serviceImage ? (
+                            <img
+                                src={resolveApiUrl(
+                                    booking.serviceImage
+                                )}
+                                alt={
+                                    booking.serviceName ||
+                                    "Dịch vụ"
+                                }
+                                className="
+                                    h-full w-full object-cover
+                                "
+                            />
+                        ) : (
+                            <FileText
+                                size={23}
+                                className="text-[#94A3B8]"
+                            />
+                        )}
+                    </div>
+
+                    <div className="
+                        min-w-0 flex-1
+                        space-y-0.5
+                    ">
+                        <h3 className="
+                            truncate text-[13px]
+                            font-bold text-[#2F416D]
+                        ">
+                            {booking.serviceName ||
+                                "Dịch vụ"}
+                        </h3>
+
+                        <div className="
+                            flex min-w-0 items-center gap-1
+                        ">
+                            {(booking.providerAvatar ||
+                                booking.providerAvatarUrl) && (
+                                <img
+                                    src={resolveApiUrl(
+                                        booking.providerAvatar ||
+                                        booking.providerAvatarUrl
+                                    )}
+                                    alt="Nhà cung cấp"
+                                    className="
+                                        h-4 w-4 shrink-0
+                                        rounded-full object-cover
+                                    "
+                                />
+                            )}
+
+                            <span className="
+                                truncate text-[11px]
+                                text-[#718198]
+                            ">
+                                {booking.providerName ||
+                                    "Nhà cung cấp"}
+                            </span>
+                        </div>
+
+                        {booking.packageName && (
+                            <p className="
+                                truncate text-[11px]
+                                text-[#64748B]
+                            ">
+                                {booking.packageName}
+                            </p>
+                        )}
+                    </div>
                 </div>
-                <div className="flex min-w-0 items-center gap-2.5 rounded-xl bg-[#F4F6F9] p-2.5">
-                    {booking.providerAvatar ? (
-                        <img src={resolveApiUrl(booking.providerAvatar)} alt={booking.providerName || "Nhà cung cấp"} className="h-14 w-14 shrink-0 rounded-xl object-cover" />
-                    ) : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#E5E9EF] text-lg font-semibold">{booking.providerName?.charAt(0) || "?"}</div>}
-                    <div className="min-w-0"><h3 className="truncate text-[12px] font-bold">{booking.serviceName || "Dịch vụ"}</h3><p className="truncate text-[12px] text-[#687A90]">{booking.providerName || "Nhà cung cấp"}</p>{booking.packageName && <p className="mt-1 truncate text-[11px] text-[#687A90]">{booking.packageName}</p>}</div>
+
+                {/* =====================================
+                    THÔNG TIN ĐẶT DỊCH VỤ
+                ===================================== */}
+
+                <div className="mt-2">
+
+                    <DetailInfoRow
+                        icon={isScheduled
+                            ? CalendarDays
+                            : Zap
+                        }
+                        label="Loại đặt"
+                        value={isScheduled
+                            ? "Đặt lịch hẹn"
+                            : "Đặt ngay"
+                        }
+                        valueClass={
+                            isScheduled
+                                ? "text-[#0F766E]"
+                                : "text-blue-600"
+                        }
+                    />
+
+                    {booking.createdAt && (
+                        <DetailInfoRow
+                            icon={Clock3}
+                            label="Thời gian đặt"
+                            value={
+                                formatBookingDateTime(
+                                    booking.createdAt
+                                )
+                            }
+                        />
+                    )}
+
+                    {isScheduled && (
+                        <DetailInfoRow
+                            icon={CalendarDays}
+                            label="Lịch hẹn"
+                            value={`${time} · ${date}`}
+                        />
+                    )}
+
+                    {booking.serviceAddress && (
+                        <DetailInfoRow
+                            icon={MapPin}
+                            label="Địa điểm"
+                            value={
+                                booking.serviceAddress
+                            }
+                        />
+                    )}
+
+                    <DetailInfoRow
+                        icon={CreditCard}
+                        label="Thanh toán"
+                        value={
+                            <>
+                                {paymentCfg?.label ||
+                                    booking.paymentStatus ||
+                                    "Chưa cập nhật"}
+
+                                {paymentMethod
+                                    ? ` · ${paymentMethod}`
+                                    : ""}
+                            </>
+                        }
+                    />
+
+                    {/* =================================
+                        CHI TIẾT GIÁ
+                    ================================= */}
+
+                    {priceInfo.hasDiscount && (
+                        <>
+                            <DetailInfoRow
+                                label="Giá gốc"
+                                value={
+                                    formatVND(
+                                        priceInfo.originalPrice
+                                    )
+                                }
+                            />
+
+                            <DetailInfoRow
+                                label="Ưu đãi"
+                                value={`-${formatVND(
+                                    priceInfo.discountAmount
+                                )}`}
+                                valueClass="text-emerald-600"
+                            />
+                        </>
+                    )}
+
+                    {priceInfo.extraFee > 0 && (
+                        <DetailInfoRow
+                            label="Phụ phí"
+                            value={
+                                formatVND(
+                                    priceInfo.extraFee
+                                )
+                            }
+                        />
+                    )}
+
+                    {/* TỔNG TIỀN */}
+
+                    <div className="
+                        flex items-center
+                        justify-between gap-3
+                        py-3
+                    ">
+                        <span className="
+                            text-[12px] font-medium
+                            text-[#718198]
+                        ">
+                            Tổng tiền đơn
+                        </span>
+
+                        <strong className="
+                            text-[14px] font-bold
+                            tabular-nums
+                            text-[#2F416D]
+                        ">
+                            {formatVND(
+                                priceInfo.totalPrice
+                            )}
+                        </strong>
+                    </div>
                 </div>
-                <div className="mt-3 divide-y divide-[#E8EDF2] text-[11px]">
-                    <div className="flex items-start justify-between gap-3 py-2.5"><span className="flex shrink-0 items-center gap-2 text-[#718198]"><CalendarDays size={15}/>Thời gian</span><span className="text-right font-semibold">{isScheduled ? `${time} · ${date}` : "Đặt ngay"}</span></div>
-                    {booking.serviceAddress && <div className="flex items-start justify-between gap-3 py-2.5"><span className="flex shrink-0 items-center gap-2 text-[#718198]"><MapPin size={15}/>Địa điểm</span><span className="max-w-[65%] text-right font-medium">{booking.serviceAddress}</span></div>}
-                    <div className="flex items-start justify-between gap-3 py-2.5"><span className="flex shrink-0 items-center gap-2 text-[#718198]"><CreditCard size={15}/>Thanh toán</span><span className="text-right font-semibold">{paymentCfg?.label || booking.paymentStatus || "Chưa cập nhật"} {booking.paymentMethod ? `· ${booking.paymentMethod}` : ""}</span></div>
-                    {priceInfo.hasDiscount && <div className="flex items-center justify-between gap-3 py-2.5"><span className="text-[#718198]">Ưu đãi</span><span className="font-semibold">-{formatVND(priceInfo.discountAmount)}</span></div>}
-                    <div className="flex items-center justify-between gap-3 py-2.5"><span className="font-medium text-[#718198]">Tổng tiền</span><span className="text-[15px] font-bold">{formatVND(priceInfo.totalPrice)}</span></div>
-                </div>
-                {booking.note && <div className="mt-3 rounded-xl border border-[#E6EAF0] bg-[#F8F9FB] p-3 text-[11px]"><b>Ghi chú:</b> {booking.note}</div>}
-                {status === "boom" && <div className="mt-3 rounded-xl border border-[#E6EAF0] bg-[#F8F9FB] p-3 text-[11px]">Đơn đã kết thúc vì khách không tiếp nhận dịch vụ.{booking.noShowResult ? ` Kết quả: ${booking.noShowResult}.` : ""}</div>}
-                {proofImages.length > 0 && <div className="mt-4"><h4 className="mb-2 text-[12px] font-semibold">Ảnh nghiệm thu</h4><div className="grid grid-cols-2 gap-2">{proofImages.map((img,index) => <img key={index} src={resolveApiUrl(img)} alt={`Ảnh nghiệm thu ${index+1}`} className="max-h-36 w-full rounded-lg border border-[#E6EAF0] object-cover"/>)}</div></div>}
+
+                {/* =====================================
+                    LÝ DO HỦY
+                ===================================== */}
+
+                {status === "cancelled" &&
+                    booking.cancelReason && (
+                    <div className="
+                        mt-1 rounded-xl
+                        border border-[#E6EAF0]
+                        bg-[#F8FAFC] p-3
+                    ">
+                        <div className="
+                            flex items-center gap-1.5
+                            text-[11px] font-semibold
+                            text-[#2F416D]
+                        ">
+                            <AlertCircle
+                                size={14}
+                                className="text-[#718198]"
+                            />
+
+                            Lý do hủy đơn
+                        </div>
+
+                        <p className="
+                            mt-1 whitespace-pre-wrap
+                            break-words text-[11px]
+                            leading-[18px]
+                            text-[#64748B]
+                        ">
+                            {booking.cancelReason}
+                        </p>
+                    </div>
+                )}
+
+                {/* =====================================
+                    THÔNG TIN HOÀN TIỀN
+                ===================================== */}
+
+                <BookingRefundSummary
+                    booking={booking}
+                    refundResult={refundResult}
+                    onRetry={onRetryRefund}
+                    onViewRefund={onViewRefund}
+                />
+
+                {/* =====================================
+                    KHÁCH KHÔNG TIẾP NHẬN
+                ===================================== */}
+
+                {status === "boom" && (
+                    <div className="
+                        mt-3 rounded-xl
+                        border border-[#E6EAF0]
+                        bg-[#F8F9FB] p-3
+                        text-[11px] leading-[18px]
+                        text-[#64748B]
+                    ">
+                        Đơn đã kết thúc vì khách không
+                        tiếp nhận dịch vụ.
+
+                        {booking.noShowResult
+                            ? ` Kết quả: ${booking.noShowResult}.`
+                            : ""}
+                    </div>
+                )}
+
+                {/* =====================================
+                    ẢNH NGHIỆM THU
+                ===================================== */}
+
+                {proofImages.length > 0 && (
+                    <section className="
+                        mt-3 overflow-hidden rounded-xl
+                        border border-[#DCE5F1]
+                    ">
+                        <div className="
+                            flex items-center
+                            justify-between gap-2
+                            border-b border-[#E8EDF2]
+                            bg-[#F6F8FB] px-3 py-2.5
+                        ">
+                            <div className="
+                                flex items-center gap-1.5
+                                text-[#2F416D]
+                            ">
+                                <Images size={15} />
+
+                                <h3 className="
+                                    text-[12px] font-semibold
+                                ">
+                                    Ảnh nghiệm thu
+                                </h3>
+                            </div>
+
+                            <span className="
+                                text-[10px] text-[#718198]
+                            ">
+                                {proofImages.length} ảnh
+                            </span>
+                        </div>
+
+                        <div className="
+                            flex flex-wrap gap-1.5 p-2.5
+                        ">
+                            {proofImages.map(
+                                (img, index) => (
+                                    <img
+                                        key={`${img}-${index}`}
+                                        src={resolveApiUrl(img)}
+                                        alt={`Ảnh nghiệm thu ${index + 1}`}
+                                        loading="lazy"
+                                        className="
+                                            h-[54px] w-[54px]
+                                            shrink-0 rounded-lg
+                                            border border-[#E6EAF0]
+                                            object-cover
+                                        "
+                                    />
+                                )
+                            )}
+                        </div>
+                    </section>
+                )}
+
+                {/* =====================================
+                    THÔNG TIN KHIẾU NẠI
+                ===================================== */}
+
+                {hasComplaint && (
+                    <section className="
+                        mt-3 overflow-hidden rounded-xl
+                        border border-[#DCE5F1]
+                    ">
+                        <div className="
+                            flex items-center
+                            justify-between gap-2
+                            border-b border-[#E8EDF2]
+                            bg-[#F6F8FB] px-3 py-2.5
+                        ">
+                            <div className="
+                                flex items-center gap-1.5
+                                text-[#2F416D]
+                            ">
+                                <AlertCircle size={15} />
+
+                                <h3 className="
+                                    text-[12px] font-semibold
+                                ">
+                                    Thông tin khiếu nại
+                                </h3>
+                            </div>
+
+                            <span className="
+                                text-[10px] font-medium
+                                text-[#718198]
+                            ">
+                                Đã gửi khiếu nại
+                            </span>
+                        </div>
+
+                        <div className="px-3 py-1.5">
+
+                            {booking.complaintId != null && (
+                                <DetailInfoRow
+                                    label="Mã khiếu nại"
+                                    value={`#${booking.complaintId}`}
+                                    last
+                                />
+                            )}
+
+                            <div className="
+                                flex justify-end py-2
+                            ">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (
+                                            booking.complaintId != null
+                                        ) {
+                                            onViewComplaint(
+                                                booking.complaintId
+                                            );
+                                        } else {
+                                            onViewDetail();
+                                        }
+                                    }}
+                                    className="
+                                        inline-flex items-center
+                                        gap-1 text-[10px]
+                                        font-semibold
+                                        text-[#2F416D]
+                                        hover:text-blue-600
+                                    "
+                                >
+                                    Xem khiếu nại
+
+                                    <ChevronRight size={13} />
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+                )}
+
+                {/* =====================================
+                    GHI CHÚ
+                ===================================== */}
+
+                {booking.note && (
+                    <div className="
+                        mt-3 rounded-xl
+                        border border-[#E6EAF0]
+                        bg-[#F8F9FB] p-3
+                    ">
+                        <h3 className="
+                            text-[11px] font-semibold
+                            text-[#2F416D]
+                        ">
+                            Ghi chú
+                        </h3>
+
+                        <p className="
+                            mt-1 whitespace-pre-wrap
+                            break-words text-[11px]
+                            leading-[18px]
+                            text-[#64748B]
+                        ">
+                            {booking.note}
+                        </p>
+                    </div>
+                )}
             </div>
-            <div className="shrink-0 border-t border-[#EDF0F4] bg-white p-3.5"><button type="button" onClick={onViewDetail} className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2F416D] py-3 text-[12px] font-semibold text-white hover:bg-[#25365C]"><FileText size={16}/>Xem chi tiết đơn<ChevronRight size={16}/></button></div>
+
+            {/* =========================================
+                FOOTER CỐ ĐỊNH
+            ========================================= */}
+
+            <div className="
+                shrink-0 border-t border-[#EDF0F4]
+                bg-white p-3.5
+            ">
+                <button
+                    type="button"
+                    onClick={onViewDetail}
+                    className="
+                        flex h-10 w-full
+                        items-center justify-center
+                        gap-2 rounded-xl
+                        bg-[#2F416D] px-3
+                        text-[12px] font-semibold
+                        text-white
+                        transition-colors duration-150
+                        hover:bg-[#25365C]
+                        active:scale-[0.99]
+                    "
+                >
+                    <FileText
+                        size={16}
+                        strokeWidth={1.8}
+                    />
+
+                    Xem chi tiết đơn
+
+                    <ChevronRight size={16} />
+                </button>
+            </div>
         </div>
     );
 }

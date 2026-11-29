@@ -1,0 +1,226 @@
+/* OCEAN USER - SELECTIVE THEME TOKENS (V2)
+   This file is scoped to .ocean-user; Provider/Admin/Staff are unaffected.
+   JSX classes refer to var(--u-..., #ORIGINAL_COLOR).
+   Therefore the original light appearance is preserved exactly.
+   No global [class~="bg-white"] or [class~="text-navy"] rewriting.
+*/
+
+.ocean-user[data-user-theme="dark"] {
+  color-scheme: dark;
+  --u-page: #141C27;
+  background-color: var(--u-page);
+  color: #EDF3F8;
+  --u-bg-2f416d: #30475E;
+  --u-bg-587c8d: #3E596E;
+  --u-bg-8fc6cf: #33495B;
+  --u-bg-cbd9e6: #2B3D4F;
+  --u-bg-dce5ea: #42566A;
+  --u-bg-dce5f1: #2B3D4F;
+  --u-bg-dfe7f2: #2B3D4F;
+  --u-bg-e0e2e7: #2B3D4F;
+  --u-bg-e5e9ef: #2B3D4F;
+  --u-bg-e5e9f0: #2B3D4F;
+  --u-bg-e5eaf1: #2B3D4F;
+  --u-bg-e8eff4: #42566A;
+  --u-bg-e8f0f5: #1D2937;
+  --u-bg-e9eef5: #42566A;
+  --u-bg-eaf0f9: #2B3D4F;
+  --u-bg-eaf1f5: #42566A;
+  --u-bg-eaf2ff: #293A4C;
+  --u-bg-edf3f8: #293A4C;
+  --u-bg-edf3fb: #293A4C;
+  --u-bg-edf4ff: #293A4C;
+  --u-bg-edf5ff: #293A4C;
+  --u-bg-eef3fa: #293A4C;
+  --u-bg-eef4ff: #293A4C;
+  --u-bg-eef5ff: #293A4C;
+  --u-bg-eff4f9: #293A4C;
+  --u-bg-eff9f2: #293A4C;
+  --u-bg-f0f5f8: #293A4C;
+  --u-bg-f0f5ff: #293A4C;
+  --u-bg-f0f6ff: #293A4C;
+  --u-bg-f1f5f9: #293A4C;
+  --u-bg-f3f5f8: #293A4C;
+  --u-bg-f3f7fb: #293A4C;
+  --u-bg-f4f6f9: #293A4C;
+  --u-bg-f5efeb: #293849;
+  --u-bg-f5f5f5: #293A4C;
+  --u-bg-f5f8fc: #293A4C;
+  --u-bg-f5f9ff: #293A4C;
+  --u-bg-f7f8fa: #293A4C;
+  --u-bg-f7f9fc: #293A4C;
+  --u-bg-f8f9fb: #293A4C;
+  --u-bg-f8fafb: #1D2937;
+  --u-bg-f8fafc: #293A4C;
+  --u-bg-f8fafd: #293A4C;
+  --u-bg-fafbfd: #293A4C;
+  --u-bg-fafcff: #293A4C;
+  --u-bg-fce9e9: #2B3D4F;
+  --u-bg-fff4f4: #293A4C;
+  --u-bg-fff8f8: #293A4C;
+  --u-bg-fffaf0: #293A4C;
+  --u-bg-ffffff: #233243;
+  --u-bg-hover-24365c: #476D84;
+  --u-bg-hover-25365c: #476D84;
+  --u-bg-hover-26375d: #476D84;
+  --u-bg-hover-2f416d: #476D84;
+  --u-bg-hover-3c5182: #476D84;
+  --u-bg-hover-3e557f: #476D84;
+  --u-bg-hover-587c8d: #476D84;
+  --u-bg-hover-cbd9e6: #33495C;
+  --u-bg-hover-e3ebf7: #33495C;
+  --u-bg-hover-e9eaed: #33495C;
+  --u-bg-hover-eaf3ff: #33495C;
+  --u-bg-hover-edf3fb: #33495C;
+  --u-bg-hover-f0f6ff: #33495C;
+  --u-bg-hover-f4f7fc: #33495C;
+  --u-bg-hover-f5efeb: #33495C;
+  --u-bg-hover-f5f7fa: #33495C;
+  --u-bg-hover-f8fafd: #33495C;
+  --u-bg-hover-fafcff: #33495C;
+  --u-bg-hover-fff0f0: #33495C;
+  --u-bg-hover-ffffff: #33495C;
+  --u-border-2f416d: #739BAE;
+  --u-border-587c8d: #739BAE;
+  --u-border-91a7bc: #3A4E61;
+  --u-border-94a3b8: #3A4E61;
+  --u-border-a7c3e4: #3A4E61;
+  --u-border-cbd5e1: #3A4E61;
+  --u-border-cbd9e6: #3A4E61;
+  --u-border-d5dfea: #3A4E61;
+  --u-border-d6e4fc: #3A4E61;
+  --u-border-d7e0ed: #3A4E61;
+  --u-border-d9dadd: #3A4E61;
+  --u-border-d9e2e8: #3A4E61;
+  --u-border-dce4ec: #3A4E61;
+  --u-border-dce5f1: #3A4E61;
+  --u-border-dce8fb: #3A4E61;
+  --u-border-dde5ec: #3A4E61;
+  --u-border-dde5ed: #3A4E61;
+  --u-border-dfe7ef: #3A4E61;
+  --u-border-dfe7f1: #3A4E61;
+  --u-border-e0e8f3: #3A4E61;
+  --u-border-e1e8ec: #3A4E61;
+  --u-border-e1e8f2: #3A4E61;
+  --u-border-e2e8f0: #3A4E61;
+  --u-border-e2eaf5: #3A4E61;
+  --u-border-e3eaf4: #3A4E61;
+  --u-border-e4eaf2: #3A4E61;
+  --u-border-e5ebf4: #3A4E61;
+  --u-border-e6eaf0: #3A4E61;
+  --u-border-e6edf3: #3A4E61;
+  --u-border-e8edf1: #3A4E61;
+  --u-border-e8eef5: #3A4E61;
+  --u-border-e8eef6: #3A4E61;
+  --u-border-edf0f4: #3A4E61;
+  --u-border-edf1f5: #3A4E61;
+  --u-border-edf1f6: #3A4E61;
+  --u-border-eef1f4: #3A4E61;
+  --u-border-eef2f7: #3A4E61;
+  --u-border-f0f3f8: #3A4E61;
+  --u-border-ffffff: #3A4E61;
+  --u-border-hover-587c8d: #739BAE;
+  --u-border-hover-8ca7d0: #3A4E61;
+  --u-border-hover-93c5fd: #3A4E61;
+  --u-border-hover-a8b9d1: #3A4E61;
+  --u-border-hover-afc2cc: #3A4E61;
+  --u-border-hover-c4d2e5: #3A4E61;
+  --u-border-hover-c7d5ea: #3A4E61;
+  --u-border-hover-cbd9e6: #3A4E61;
+  --u-divide-cbd9e6: #3A4E61;
+  --u-divide-e8edf2: #3A4E61;
+  --u-ring-587c8d: #739BAE;
+  --u-ring-bfdbfe: #3A4E61;
+  --u-ring-dfe8f8: #3A4E61;
+  --u-text-203257: #EDF3F8;
+  --u-text-23365c: #EDF3F8;
+  --u-text-252525: #EDF3F8;
+  --u-text-2f416d: #EDF3F8;
+  --u-text-425777: #EDF3F8;
+  --u-text-587c8d: #B7CCD8;
+  --u-text-64748b: #B6C8D6;
+  --u-text-647894: #B6C8D6;
+  --u-text-657895: #B6C8D6;
+  --u-text-666666: #B6C8D6;
+  --u-text-687a90: #B6C8D6;
+  --u-text-6b8798: #B6C8D6;
+  --u-text-6c8295: #B6C8D6;
+  --u-text-6e8097: #B6C8D6;
+  --u-text-718198: #B6C8D6;
+  --u-text-71819e: #B6C8D6;
+  --u-text-71829e: #B6C8D6;
+  --u-text-7184a3: #B6C8D6;
+  --u-text-7185a0: #B6C8D6;
+  --u-text-7185a8: #B6C8D6;
+  --u-text-728197: #B6C8D6;
+  --u-text-7485a2: #B6C8D6;
+  --u-text-76879b: #B6C8D6;
+  --u-text-7890a0: #B6C8D6;
+  --u-text-7b909c: #B6C8D6;
+  --u-text-8292ab: #B6C8D6;
+  --u-text-8293b1: #B6C8D6;
+  --u-text-8392a4: #B6C8D6;
+  --u-text-8693a5: #B6C8D6;
+  --u-text-8696af: #B6C8D6;
+  --u-text-8799af: #B6C8D6;
+  --u-text-8a98ac: #B6C8D6;
+  --u-text-8aa1bc: #B6C8D6;
+  --u-text-8b9cb2: #B6C8D6;
+  --u-text-8d9bb3: #B6C8D6;
+  --u-text-8da3c3: #B6C8D6;
+  --u-text-8fa2ad: #B6C8D6;
+  --u-text-91a4b1: #B6C8D6;
+  --u-text-94a2b2: #B6C8D6;
+  --u-text-94a3b8: #B6C8D6;
+  --u-text-97a5b8: #B6C8D6;
+  --u-text-9aa6b8: #B6C8D6;
+  --u-text-a9b8ca: #B6C8D6;
+  --u-text-hover-2f416d: #EDF3F8;
+  --u-text-hover-587c8d: #B7CCD8;
+}
+
+/* Targeted fixes outside the original color classes. */
+.ocean-user[data-user-theme="dark"] .booking-history-shimmer {
+  background: linear-gradient(100deg, #35495d 20%, #4c6275 48%, #35495d 76%);
+  background-size: 200% 100%;
+}
+
+/* Preserve actual Leaflet map imagery and marker colors. */
+.ocean-user[data-user-theme="dark"] .leaflet-container {
+  color-scheme: light;
+}
+
+/* Ensure dark surfaces and text on controls that have no original color utility. */
+.ocean-user[data-user-theme="dark"] :is(input, textarea, select):not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+  color: #EDF3F8;
+}
+.ocean-user[data-user-theme="dark"] :is(input, textarea)::placeholder {
+  color: #B1C2D0;
+  opacity: .85;
+}
+
+/* Secondary palette for independently styled shared widgets.
+   Scope these rules carefully: no blanket .bg-white / .text-* overrides. */
+.ocean-user[data-user-theme="dark"] #profile-display-options button[aria-pressed="true"] {
+  background-color: #415E73;
+  color: #fff;
+}
+
+/* Preserve correct text contrast in the map banner CTA. */
+.ocean-user[data-user-theme="dark"] section[aria-label="Khám phá dịch vụ quanh bạn"] button {
+  background-color: #EAF1F7;
+  color: #223C52;
+}
+.ocean-user[data-user-theme="dark"] section[aria-label="Khám phá dịch vụ quanh bạn"] button svg {
+  color: #456B7E;
+}
+
+/* The Footer is also used by PublicLayout. Only its /user rendering themes. */
+.ocean-user[data-user-theme="dark"] footer {
+  background-color: #1D2A39;
+  color: #C5D3DF;
+  border-color: #41546A;
+}
+.ocean-user[data-user-theme="dark"] footer a:hover {
+  color: #FFFFFF;
+}

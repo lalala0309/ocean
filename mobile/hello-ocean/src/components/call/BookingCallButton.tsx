@@ -1,302 +1,143 @@
-import {
-    LoaderCircle,
-    Phone,
-} from "lucide-react-native";
-
-import {
-    useCallback,
-    useEffect,
-    useState,
-} from "react";
-
+import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Alert,
     Pressable,
     Text,
-    View,
 } from "react-native";
-
-import {
-    createCallSession,
-} from "../../api/CallApi";
+import { Phone } from "lucide-react-native";
 
 import {
     getBookingCallAccess,
+    type BookingCallAccess,
 } from "../../api/BookingApi";
-
-import {
-    connectCallSocket,
-} from "../../api/CallSocket";
-
-import {
-    useCall,
-} from "../../contexts/CallContext";
+import { useCall } from "../../contexts/CallContext";
 
 type Props = {
     bookingId: number;
-
-    bookingStatus?: string;
-
-    compact?: boolean;
-
-    className?: string;
+    bookingStatus: string;
+    disabled?: boolean;
+    focused?: boolean;
 };
 
-type CallAccess = {
-    participant?: boolean;
-
-    canCreateCall?: boolean;
-};
+type AccessResult = BookingCallAccess | { participant: false };
 
 export default function BookingCallButton({
     bookingId,
     bookingStatus,
-    compact = false,
-    className = "",
+    disabled = false,
+    focused = true,
 }: Props) {
-    const {
-        registerOutgoingCall,
-        activeCall,
-        outgoingCall,
-    } = useCall();
-
-    const [
-        callAccess,
-        setCallAccess,
-    ] =
-        useState<
-            CallAccess | null
-        >(null);
-
-    const [
-        loading,
-        setLoading,
-    ] =
-        useState(true);
-
-    const [
-        calling,
-        setCalling,
-    ] =
-        useState(false);
-
-    const [
-        error,
-        setError,
-    ] =
-        useState("");
-
-    const loadCallAccess =
-        useCallback(
-            async () => {
-                try {
-                    setLoading(
-                        true,
-                    );
-
-                    setError(
-                        "",
-                    );
-
-                    const data =
-                        await getBookingCallAccess(
-                            bookingId,
-                        );
-
-                    setCallAccess(
-                        data,
-                    );
-                } catch (
-                    requestError:
-                        any
-                ) {
-                    if (
-                        requestError
-                            ?.response
-                            ?.status ===
-                        403
-                    ) {
-                        setCallAccess(
-                            {
-                                participant:
-                                    false,
-
-                                canCreateCall:
-                                    false,
-                            },
-                        );
-
-                        return;
-                    }
-
-                    setError(
-                        requestError
-                            ?.response
-                            ?.data
-                            ?.message ||
-                            "Không thể kiểm tra quyền gọi",
-                    );
-                } finally {
-                    setLoading(
-                        false,
-                    );
-                }
-            },
-            [
-                bookingId,
-            ],
-        );
+    const call = useCall();
+    const [access, setAccess] = useState<AccessResult | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [calling, setCalling] = useState(false);
+    const callLock = useRef(false);
 
     useEffect(() => {
-        if (
-            bookingId
-        ) {
-            void loadCallAccess();
-        }
-    }, [
-        bookingId,
-        bookingStatus,
-        loadCallAccess,
-    ]);
+        if (!focused) return;
 
-    if (
-        !loading &&
-        callAccess &&
-        !callAccess.participant
-    ) {
-        return null;
-    }
+        let active = true;
+        let running = false;
+        setAccess(null);
+        setLoading(true);
 
-    const handleCall =
-        async () => {
+        const loadAccess = async () => {
+            if (!active || running) return;
+            running = true;
+
             try {
-                setCalling(
-                    true,
-                );
+                const data = await getBookingCallAccess(bookingId);
 
-                setError(
-                    "",
-                );
+                if (!active) return;
 
-                await connectCallSocket();
+                if (
+                    Number(data?.bookingId) !== bookingId ||
+                    typeof data.participant !== "boolean" ||
+                    typeof data.canCreateCall !== "boolean"
+                ) {
+                    throw new Error("Dữ liệu quyền gọi không hợp lệ.");
+                }
 
-                const session =
-                    await createCallSession(
-                        bookingId,
-                        "AUDIO",
+                setAccess(data);
+            } catch (error: any) {
+                if (active) {
+                    setAccess(
+                        error?.response?.status === 403
+                            ? { participant: false }
+                            : null,
                     );
-
-                registerOutgoingCall(
-                    session,
-                );
-            } catch (
-                requestError:
-                    any
-            ) {
-                console.error(
-                    "CREATE CALL ERROR:",
-                    requestError,
-                );
-
-                setError(
-                    requestError
-                        ?.response
-                        ?.data
-                        ?.message ||
-                        requestError
-                            ?.message ||
-                        "Không thể gọi",
-                );
+                }
             } finally {
-                setCalling(
-                    false,
-                );
+                running = false;
+                if (active) setLoading(false);
             }
         };
 
-    const hasAnotherCall =
-        Boolean(
-            activeCall ||
-            outgoingCall,
-        );
+        void loadAccess();
+        const timer = setInterval(loadAccess, 15000);
 
-    const disabled =
+        return () => {
+            active = false;
+            clearInterval(timer);
+        };
+    }, [bookingId, bookingStatus, focused]);
+
+    if (access?.participant === false) return null;
+
+    const canCreateCall =
+        access?.participant === true &&
+        "canCreateCall" in access &&
+        access.canCreateCall === true;
+
+    if (!loading && access && !canCreateCall) return null;
+
+    const blocked =
+        disabled ||
+        !focused ||
         loading ||
         calling ||
-        hasAnotherCall ||
-        !callAccess
-            ?.canCreateCall;
+        !call?.connected ||
+        Boolean(call?.current) ||
+        Boolean(call?.busy) ||
+        !canCreateCall;
+
+    const handleCall = async () => {
+        if (!call || blocked || callLock.current) return;
+        callLock.current = true;
+        setCalling(true);
+
+        try {
+            await call.startCall(bookingId);
+        } catch (error: any) {
+            Alert.alert(
+                "Không thể gọi",
+                error?.response?.data?.message ||
+                    error?.message ||
+                    "Vui lòng thử lại.",
+            );
+        } finally {
+            callLock.current = false;
+            setCalling(false);
+        }
+    };
 
     return (
-        <View
-            className={
-                className
-            }
+        <Pressable
+            disabled={blocked}
+            onPress={() => void handleCall()}
+            accessibilityRole="button"
+            accessibilityLabel="Gọi điện theo đơn đặt"
+            className={`flex-row items-center gap-1 rounded-md border border-[#CBD9E6] px-3 py-2 ${
+                blocked ? "opacity-40" : ""
+            }`}
         >
-            <Pressable
-                onPress={() =>
-                    void handleCall()
-                }
-                disabled={
-                    disabled
-                }
-                className={`flex-row items-center justify-center rounded-xl ${
-                    compact
-                        ? "h-9 px-3"
-                        : "h-11 px-4"
-                } ${
-                    disabled
-                        ? "bg-slate-200"
-                        : "bg-[#2F416D]"
-                }`}
-            >
-                {loading ||
-                calling ? (
-                    <ActivityIndicator
-                        size="small"
-                        color={
-                            disabled
-                                ? "#64748B"
-                                : "#FFFFFF"
-                        }
-                    />
-                ) : (
-                    <Phone
-                        size={
-                            compact
-                                ? 14
-                                : 16
-                        }
-                        color={
-                            disabled
-                                ? "#64748B"
-                                : "#FFFFFF"
-                        }
-                    />
-                )}
-
-                <Text
-                    className={`ml-1.5 font-bold ${
-                        compact
-                            ? "text-[10px]"
-                            : "text-xs"
-                    } ${
-                        disabled
-                            ? "text-slate-500"
-                            : "text-white"
-                    }`}
-                >
-                    {calling
-                        ? "Đang gọi"
-                        : "Gọi"}
-                </Text>
-            </Pressable>
-
-            {!!error && (
-                <Text className="mt-1 text-[9px] text-red-600">
-                    {error}
-                </Text>
+            {loading || calling ? (
+                <ActivityIndicator size="small" color="#15803D" />
+            ) : (
+                <Phone size={15} color="#15803D" />
             )}
-        </View>
+            <Text className="text-[12px] text-emerald-700">Gọi</Text>
+        </Pressable>
     );
 }

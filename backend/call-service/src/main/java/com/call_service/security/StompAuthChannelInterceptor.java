@@ -1,6 +1,7 @@
 package com.call_service.security;
 
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
@@ -25,20 +26,39 @@ public class StompAuthChannelInterceptor
     private final StompJwtTokenService
             stompJwtTokenService;
 
+    private static final Set<String>
+            ALLOWED_SUBSCRIPTIONS = Set.of(
+
+                    "/user/queue/call-events",
+
+                    "/user/queue/call-signals",
+
+                    "/user/queue/call-errors",
+
+                    "/user/queue/call-session"
+            );
+
+    private static final Set<String>
+            ALLOWED_SEND_DESTINATIONS = Set.of(
+
+                    "/app/calls/session",
+
+                    "/app/calls/accept",
+
+                    "/app/calls/reject",
+
+                    "/app/calls/cancel",
+
+                    "/app/calls/end",
+
+                    "/app/calls/signal"
+            );
+
     @Override
     public Message<?> preSend(
             Message<?> message,
             MessageChannel channel
     ) {
-        /*
-         * Không dùng StompHeaderAccessor.wrap(message).
-         *
-         * Phải lấy accessor hiện có của message để giữ nguyên:
-         * - sessionId
-         * - simpUser
-         * - subscription
-         * - destination
-         */
         StompHeaderAccessor accessor =
                 MessageHeaderAccessor.getAccessor(
                         message,
@@ -56,39 +76,78 @@ public class StompAuthChannelInterceptor
             return message;
         }
 
-        if (StompCommand.CONNECT.equals(command)) {
+        /*
+         * Xác thực JWT khi mở kết nối.
+         */
+        if (StompCommand.CONNECT.equals(command)
+                || StompCommand.STOMP.equals(command)) {
+
             authenticateConnect(accessor);
 
             return message;
         }
 
+        /*
+         * Kiểm tra quyền subscribe.
+         */
         if (StompCommand.SUBSCRIBE.equals(command)) {
+
             assertAuthenticated(
                     accessor,
                     "SUBSCRIBE"
             );
 
-            log.info(
+            String destination =
+                    accessor.getDestination();
+
+            if (destination == null
+                    || !ALLOWED_SUBSCRIPTIONS.contains(
+                            destination
+                    )) {
+
+                throw new IllegalArgumentException(
+                        "Không có quyền subscribe destination này"
+                );
+            }
+
+            log.debug(
                     "STOMP SUBSCRIBE user={}, sessionId={}, destination={}",
                     accessor.getUser().getName(),
                     accessor.getSessionId(),
-                    accessor.getDestination()
+                    destination
             );
 
             return message;
         }
 
+        /*
+         * Kiểm tra quyền gửi message.
+         */
         if (StompCommand.SEND.equals(command)) {
+
             assertAuthenticated(
                     accessor,
                     "SEND"
             );
 
-            log.info(
+            String destination =
+                    accessor.getDestination();
+
+            if (destination == null
+                    || !ALLOWED_SEND_DESTINATIONS.contains(
+                            destination
+                    )) {
+
+                throw new IllegalArgumentException(
+                        "Không có quyền gửi đến destination này"
+                );
+            }
+
+            log.debug(
                     "STOMP SEND user={}, sessionId={}, destination={}",
                     accessor.getUser().getName(),
                     accessor.getSessionId(),
-                    accessor.getDestination()
+                    destination
             );
 
             return message;
@@ -105,10 +164,8 @@ public class StompAuthChannelInterceptor
                         "Authorization"
                 );
 
-        /*
-         * Hỗ trợ cả trường hợp frontend gửi chữ thường.
-         */
         if (authorizationHeader == null) {
+
             authorizationHeader =
                     accessor.getFirstNativeHeader(
                             "authorization"
@@ -120,14 +177,17 @@ public class StompAuthChannelInterceptor
                         authorizationHeader
                 );
 
-        UsernamePasswordAuthenticationToken authentication =
+        UsernamePasswordAuthenticationToken
+                authentication =
                 new UsernamePasswordAuthenticationToken(
                         authId.toString(),
                         null,
                         List.of()
                 );
 
-        accessor.setUser(authentication);
+        accessor.setUser(
+                authentication
+        );
 
         log.info(
                 "STOMP CONNECT authenticated authId={}, sessionId={}",
@@ -141,8 +201,9 @@ public class StompAuthChannelInterceptor
             String commandName
     ) {
         if (accessor.getUser() == null) {
+
             log.warn(
-                    "STOMP {} bị từ chối: sessionId={}, destination={}, user=null",
+                    "STOMP {} bị từ chối: sessionId={}, destination={}",
                     commandName,
                     accessor.getSessionId(),
                     accessor.getDestination()

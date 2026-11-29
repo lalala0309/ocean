@@ -2,6 +2,69 @@ import apiClient, {
     resolveApiUrl,
 } from "./apiClient";
 
+// =========================================================
+// SEARCH SUGGESTION CACHE
+// =========================================================
+
+const SEARCH_SUGGESTION_CACHE_TTL = 15 * 1000;
+
+const SEARCH_SUGGESTION_CACHE_MAX_SIZE = 100;
+
+const searchSuggestionCache = new Map();
+
+const getCachedSuggestion = (key) => {
+    const cached = searchSuggestionCache.get(key);
+
+    if (!cached) {
+        return null;
+    }
+
+    if (cached.expiresAt <= Date.now()) {
+        searchSuggestionCache.delete(key);
+
+        return null;
+    }
+
+    return cached.data;
+};
+
+const setCachedSuggestion = (key, data) => {
+    // Xóa dữ liệu đã hết hạn.
+
+    const now = Date.now();
+
+    for (const [cacheKey, cached] of searchSuggestionCache) {
+        if (cached.expiresAt <= now) {
+            searchSuggestionCache.delete(cacheKey);
+        }
+    }
+
+    // Giới hạn kích thước cache.
+
+    if (searchSuggestionCache.has(key)) {
+        searchSuggestionCache.delete(key);
+    }
+
+    while (
+        searchSuggestionCache.size >=
+        SEARCH_SUGGESTION_CACHE_MAX_SIZE
+    ) {
+        const oldestKey =
+            searchSuggestionCache.keys().next().value;
+
+        searchSuggestionCache.delete(oldestKey);
+    }
+
+    searchSuggestionCache.set(key, {
+        data,
+        expiresAt:
+            now + SEARCH_SUGGESTION_CACHE_TTL,
+    });
+};
+
+export const clearSearchSuggestionCache = () => {
+    searchSuggestionCache.clear();
+};
 
 // =========================================================
 // AUTH HEADERS
@@ -17,26 +80,29 @@ const getSearchAuthHeaders = () => {
         : {};
 };
 
-
 // =========================================================
 // SEARCH SERVICES - ADMIN
 // =========================================================
 
-export const searchServicesFull = async ({
-    keyword = "",
-    adminCategoryId = null,
-    providerIds = [],
-    provinceCode = null,
-    communeCode = null,
+export const searchServicesFull = async (
+    {
+        keyword = "",
+        adminCategoryId = null,
+        providerIds = [],
+        provinceCode = null,
+        communeCode = null,
 
-    minPrice = null,
-    maxPrice = null,
-    hasDiscount = false,
-    sortBy = "POPULAR",
+        minPrice = null,
+        maxPrice = null,
+        hasDiscount = false,
+        sortBy = "POPULAR",
 
-    page = 0,
-    size = 20,
-}) => {
+        page = 0,
+        size = 20,
+    },
+
+    { signal } = {}
+) => {
     const response = await apiClient.post(
         "/api/search/full",
         {
@@ -45,6 +111,7 @@ export const searchServicesFull = async ({
             providerIds,
             provinceCode,
             communeCode,
+
             minPrice,
             maxPrice,
             hasDiscount,
@@ -55,12 +122,13 @@ export const searchServicesFull = async ({
         },
         {
             headers: getSearchAuthHeaders(),
+
+            signal,
         }
     );
 
     return response.data;
 };
-
 
 // =========================================================
 // SEARCH GUEST
@@ -164,21 +232,17 @@ export const getMapSearchCategories = async () => {
 // MAP SEARCH - PROVIDERS
 // =========================================================
 
-// Quét nhà cung cấp gần vị trí khách hàng
-export const searchProvidersForMap = async (payload) => {
-    const token = localStorage.getItem("token");
-
+export const searchProvidersForMap = async (
+    payload,
+    { signal } = {}
+) => {
     const response = await apiClient.post(
         "/api/search/map-providers",
         payload,
         {
-            headers: {
-                ...(token
-                    ? {
-                        Authorization: `Bearer ${token}`,
-                    }
-                    : {}),
-            },
+            headers: getSearchAuthHeaders(),
+
+            signal,
         }
     );
 
@@ -190,10 +254,10 @@ export const searchProvidersForMap = async (payload) => {
 // SEARCH HISTORY
 // =========================================================
 
-// Lấy lịch sử tìm kiếm
 export const getMySearchHistory = async ({
     page = 0,
     size = 10,
+    signal,
 } = {}) => {
     const response = await apiClient.get(
         "/api/search/history",
@@ -204,6 +268,8 @@ export const getMySearchHistory = async ({
             },
 
             headers: getSearchAuthHeaders(),
+
+            signal,
         }
     );
 
@@ -267,33 +333,58 @@ export const getHomeDiscountedServices = async ({
         : [];
 };
 
-
 // =========================================================
 // SEARCH MAP CATEGORIES BY KEYWORD
 // =========================================================
 
-export const searchMapCategories = async (keyword) => {
-    if (
-        !keyword
-        || !keyword.trim()
-    ) {
+export const searchMapCategories = async (
+    keyword,
+    { signal } = {}
+) => {
+    const text =
+        String(keyword ?? "").trim();
+
+    if (!text) {
         return [];
+    }
+
+    signal?.throwIfAborted();
+
+    const cacheKey =
+        `map-category:${text}`;
+
+    const cached =
+        getCachedSuggestion(cacheKey);
+
+    if (cached !== null) {
+        return [...cached];
     }
 
     const response = await apiClient.get(
         "/api/search/map/categories",
         {
             params: {
-                keyword: keyword.trim(),
+                keyword: text,
             },
+
+            signal,
         }
     );
 
-    return Array.isArray(response.data)
-        ? response.data
-        : [];
-};
+    signal?.throwIfAborted();
 
+    const data =
+        Array.isArray(response.data)
+            ? response.data
+            : [];
+
+    setCachedSuggestion(
+        cacheKey,
+        [...data]
+    );
+
+    return data;
+};
 
 // =========================================================
 // MAP SEARCH HISTORY
@@ -319,16 +410,15 @@ const getMapHistoryHeaders = () => {
 };
 
 
-// =========================================================
-// SERVICE SEARCH HISTORY
-// =========================================================
-
-// Lấy 5 lịch sử tìm kiếm dịch vụ gần nhất
-export const getRecentMapServiceHistory = async () => {
+export const getRecentMapServiceHistory = async (
+    { signal } = {}
+) => {
     const response = await apiClient.get(
         `${MAP_HISTORY_BASE}/services`,
         {
             headers: getMapHistoryHeaders(),
+
+            signal,
         }
     );
 
@@ -336,7 +426,6 @@ export const getRecentMapServiceHistory = async () => {
         ? response.data
         : [];
 };
-
 
 // Lưu lịch sử tìm kiếm dịch vụ
 export const saveMapServiceHistory = async ({
@@ -384,16 +473,15 @@ export const clearMapServiceHistory = async () => {
 };
 
 
-// =========================================================
-// ADDRESS SEARCH HISTORY
-// =========================================================
-
-// Lấy 3 địa chỉ gần nhất
-export const getRecentMapAddressHistory = async () => {
+export const getRecentMapAddressHistory = async (
+    { signal } = {}
+) => {
     const response = await apiClient.get(
         `${MAP_HISTORY_BASE}/addresses`,
         {
             headers: getMapHistoryHeaders(),
+
+            signal,
         }
     );
 
@@ -453,8 +541,13 @@ export const clearMapAddressHistory = async () => {
 // SERVICE SEARCH SUGGESTIONS
 // =========================================================
 
+// =========================================================
+// SERVICE SEARCH SUGGESTIONS
+// =========================================================
+
 export const getServiceSearchSuggestions = async (
-    keyword
+    keyword,
+    { signal } = {}
 ) => {
     const text =
         String(keyword ?? "").trim();
@@ -463,16 +556,40 @@ export const getServiceSearchSuggestions = async (
         return [];
     }
 
+    signal?.throwIfAborted();
+
+    const cacheKey =
+        `service:${text}`;
+
+    const cached =
+        getCachedSuggestion(cacheKey);
+
+    if (cached !== null) {
+        return [...cached];
+    }
+
     const response = await apiClient.get(
         "/api/search/suggestions",
         {
             params: {
                 keyword: text,
             },
+
+            signal,
         }
     );
 
-    return Array.isArray(response.data)
-        ? response.data
-        : [];
+    signal?.throwIfAborted();
+
+    const data =
+        Array.isArray(response.data)
+            ? response.data
+            : [];
+
+    setCachedSuggestion(
+        cacheKey,
+        [...data]
+    );
+
+    return data;
 };

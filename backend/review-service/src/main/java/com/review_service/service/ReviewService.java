@@ -13,22 +13,25 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.review_service.client.BookingClient;
 import com.review_service.client.ModerationClient;
 import com.review_service.client.ProviderClient;
 import com.review_service.client.ServiceClient;
 import com.review_service.dto.booking.BookingInfoResponseDTO;
-import com.review_service.dto.booking.ReviewCreatedNotificationRequestDTO;
 import com.review_service.dto.booking.BookingReviewInfoResponseDTO;
+import com.review_service.dto.booking.ReviewCreatedNotificationRequestDTO;
 import com.review_service.dto.client.ProviderReviewCreatedRequest;
 import com.review_service.dto.client.ReviewCreatedStatisticsRequest;
 import com.review_service.dto.moderation.ReviewModerationRequestDTO;
 import com.review_service.dto.moderation.ReviewModerationResponseDTO;
 import com.review_service.dto.reply.ReviewReplyModerationRequestDTO;
+import com.review_service.dto.review.ReviewEligibilityResponseDTO;
 import com.review_service.dto.review.ReviewResponseDTO;
 import com.review_service.dto.review.StaffReviewResponseDTO;
 import com.review_service.entity.Review;
@@ -68,6 +71,9 @@ public class ReviewService {
     @Value("${internal.service-key:}")
     private String internalServiceKey;
 
+    @Value("${app.review.deadline-days:7}")
+    private int reviewDeadlineDays;
+
     @Transactional
     public ReviewResponseDTO createReview(
             Long userId,
@@ -93,9 +99,24 @@ public class ReviewService {
             throw new RuntimeException("Chỉ được đánh giá đơn đã hoàn thành");
         }
 
-        if (reviewRepository.existsByBookingId(bookingId)) {
-            throw new RuntimeException("Đơn này đã được đánh giá");
+        Optional<Review> existingReview = reviewRepository.findByBookingId(bookingId);
+
+        if (existingReview.isPresent()) {
+
+            if (!Objects.equals(
+                    existingReview.get().getUserId(),
+                    userId)) {
+
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Dữ liệu đánh giá của đơn dịch vụ không nhất quán.");
+            }
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đơn này đã được đánh giá.");
         }
+        validateReviewDeadline(booking);
 
         Review review = Review.builder()
                 .bookingId(bookingId)
@@ -480,6 +501,114 @@ public class ReviewService {
                 });
     }
 
+    // =====================================================
+    // LẤY ĐÁNH GIÁ CỦA KHÁCH HÀNG ĐANG ĐĂNG NHẬP
+    // =====================================================
+
+    @Transactional(readOnly = true)
+    public Optional<ReviewResponseDTO> findMyReviewByBookingId(
+            Long bookingId,
+            Long userId) {
+
+        if (bookingId == null || bookingId <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Mã đơn dịch vụ không hợp lệ.");
+        }
+
+        if (userId == null || userId <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Không xác định được người dùng.");
+        }
+
+        // =================================================
+        // 1. KIỂM TRA BOOKING
+        // =================================================
+
+        BookingInfoResponseDTO booking = bookingClient.getBookingDetail(bookingId);
+
+        if (booking == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy đơn dịch vụ.");
+        }
+
+        // =================================================
+        // 2. KIỂM TRA QUYỀN SỞ HỮU BOOKING
+        // =================================================
+
+        if (!Objects.equals(
+                booking.getCustomerId(),
+                userId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Bạn không có quyền xem đánh giá của đơn này.");
+        }
+
+        // =================================================
+        // 3. KIỂM TRA TRẠNG THÁI BOOKING
+        // =================================================
+
+        if (!"COMPLETED".equalsIgnoreCase(
+                booking.getStatus())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đơn dịch vụ chưa hoàn thành.");
+        }
+
+        // =================================================
+        // 4. TÌM ĐÁNH GIÁ
+        // =================================================
+
+        Optional<Review> existingReview = reviewRepository.findByBookingId(bookingId);
+
+        if (existingReview.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Review review = existingReview.get();
+
+        // =================================================
+        // 5. KIỂM TRA CHỦ SỞ HỮU ĐÁNH GIÁ
+        // =================================================
+
+        if (!Objects.equals(
+                review.getUserId(),
+                userId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Dữ liệu đánh giá của đơn dịch vụ không nhất quán.");
+        }
+
+        // =================================================
+        // 6. LẤY HÌNH ẢNH ĐÁNH GIÁ
+        // =================================================
+
+        List<String> imageUrls = reviewImageRepository
+                .findByReviewReviewId(
+                        review.getReviewId())
+                .stream()
+                .map(ReviewImage::getImageUrl)
+                .toList();
+
+        // =================================================
+        // 7. TRẢ DỮ LIỆU
+        // =================================================
+
+        return Optional.of(
+                toResponse(
+                        review,
+                        imageUrls,
+                        userId));
+    }
+
     private void deleteUploadedReviewImages(List<String> imageUrls) {
 
         if (imageUrls == null || imageUrls.isEmpty()) {
@@ -756,6 +885,203 @@ public class ReviewService {
                     .createdAt(review.getCreatedAt())
                     .build();
         }).toList();
+    }
+
+    // =====================================================
+    // COUNT CUSTOMER REVIEWS
+    // =====================================================
+
+    @Transactional(readOnly = true)
+    public long countCustomerReviews(Long userId) {
+
+        if (userId == null || userId <= 0) {
+
+            throw new IllegalArgumentException(
+                    "User ID không hợp lệ.");
+        }
+
+        return reviewRepository
+                .countByUserIdAndStatusAndModerationStatus(
+                        userId,
+                        ReviewStatus.VISIBLE,
+                        ModerationStatus.SAFE);
+    }
+
+    // =====================================================
+    // THỜI HẠN ĐÁNH GIÁ
+    // =====================================================
+
+    private LocalDateTime calculateReviewDeadline(
+            LocalDateTime completedAt) {
+
+        if (completedAt == null) {
+            return null;
+        }
+
+        return completedAt.plusDays(reviewDeadlineDays);
+    }
+
+    private boolean isReviewExpired(
+            LocalDateTime reviewDeadline) {
+
+        return reviewDeadline != null
+                && !LocalDateTime.now().isBefore(reviewDeadline);
+    }
+
+    private void validateReviewDeadline(
+            BookingInfoResponseDTO booking) {
+
+        LocalDateTime reviewDeadline = calculateReviewDeadline(
+                booking.getCompletedAt());
+
+        if (reviewDeadline == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Không xác định được thời điểm hoàn thành đơn dịch vụ.");
+        }
+
+        if (isReviewExpired(reviewDeadline)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Đã hết thời hạn đánh giá dịch vụ.");
+        }
+    }
+
+    // =====================================================
+    // KIỂM TRA QUYỀN ĐÁNH GIÁ CỦA KHÁCH HÀNG
+    // =====================================================
+
+    @Transactional(readOnly = true)
+    public ReviewEligibilityResponseDTO getReviewEligibility(
+            Long bookingId,
+            Long userId) {
+
+        // =================================================
+        // 1. KIỂM TRA THÔNG TIN ĐẦU VÀO
+        // =================================================
+
+        if (bookingId == null || bookingId <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Mã đơn dịch vụ không hợp lệ.");
+        }
+
+        if (userId == null || userId <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Không xác định được người dùng.");
+        }
+
+        // =================================================
+        // 2. LẤY THÔNG TIN BOOKING
+        // =================================================
+
+        BookingInfoResponseDTO booking = bookingClient.getBookingDetail(bookingId);
+
+        if (booking == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy đơn dịch vụ.");
+        }
+
+        // =================================================
+        // 3. KIỂM TRA QUYỀN SỞ HỮU
+        // =================================================
+
+        if (!Objects.equals(
+                booking.getCustomerId(),
+                userId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Bạn không có quyền truy cập đơn dịch vụ này.");
+        }
+
+        // =================================================
+        // 4. KIỂM TRA TRẠNG THÁI ĐÁNH GIÁ
+        // =================================================
+
+        Optional<Review> existingReview = reviewRepository.findByBookingId(bookingId);
+
+        if (existingReview.isPresent()
+                && !Objects.equals(
+                        existingReview.get().getUserId(),
+                        userId)) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Dữ liệu đánh giá của đơn dịch vụ không nhất quán.");
+        }
+
+        boolean reviewed = existingReview.isPresent();
+
+        boolean completed = "COMPLETED".equalsIgnoreCase(
+                booking.getStatus());
+
+        // =================================================
+        // 5. TÍNH THỜI HẠN ĐÁNH GIÁ
+        // =================================================
+
+        LocalDateTime checkedAt = LocalDateTime.now();
+
+        LocalDateTime completedAt = booking.getCompletedAt();
+
+        LocalDateTime reviewDeadline = completed
+                ? calculateReviewDeadline(completedAt)
+                : null;
+
+        boolean reviewExpired = !reviewed
+                && completed
+                && reviewDeadline != null
+                && !checkedAt.isBefore(reviewDeadline);
+
+        // =================================================
+        // 6. KIỂM TRA ĐIỀU KIỆN ĐÁNH GIÁ
+        // =================================================
+
+        boolean canReview = completed
+                && !reviewed
+                && reviewDeadline != null
+                && !reviewExpired;
+
+        String reason = null;
+
+        if (reviewed) {
+
+            reason = "ALREADY_REVIEWED";
+
+        } else if (!completed) {
+
+            reason = "BOOKING_NOT_COMPLETED";
+
+        } else if (reviewDeadline == null) {
+
+            reason = "COMPLETION_TIME_MISSING";
+
+        } else if (reviewExpired) {
+
+            reason = "REVIEW_EXPIRED";
+        }
+
+        // =================================================
+        // 7. TRẢ KẾT QUẢ
+        // =================================================
+
+        return ReviewEligibilityResponseDTO.builder()
+                .bookingId(bookingId)
+                .reviewed(reviewed)
+                .canReview(canReview)
+                .reviewExpired(reviewExpired)
+                .completedAt(completedAt)
+                .reviewDeadline(reviewDeadline)
+                .checkedAt(checkedAt)
+                .reason(reason)
+                .build();
     }
 
 }

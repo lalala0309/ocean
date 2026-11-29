@@ -1,8 +1,10 @@
 import { lazy, Suspense } from "react";
 import {
     BrowserRouter,
+    Navigate,
     Route,
     Routes,
+    useLocation,
 } from "react-router-dom";
 
 import AdminLayout from "../layouts/AdminLayout";
@@ -19,6 +21,8 @@ const ChatRoomsPage = lazy(() => import("../pages/admin/support/chat/ChatRoomsPa
 // =========================
 // USER
 // =========================
+const CategoryPage = lazy(() => import("../pages/user/CategoryPage"));
+const HelpCenterPage = lazy(() => import("../pages/user/HelpCenterPage"));
 const BookingHistory = lazy(() => import("../pages/user/BookingHistory"));
 const BookingMap = lazy(() => import("../pages/user/BookingMap"));
 const UserHome = lazy(() => import("../pages/user/Home"));
@@ -112,6 +116,30 @@ const StaffPayroll = lazy(() => import("../pages/staff/StaffPayroll"));
 
 // FE12 / FE13: chỉ tải module trang khi route được truy cập.
 // Giữ layout bên ngoài Suspense để không mất thanh điều hướng khi tải trang.
+// LEGACY SUPPORT REDIRECT
+// =========================
+
+function LegacySupportRedirect() {
+    const location = useLocation();
+
+    const routes = {
+        "#faq": "/help/faq",
+
+        "#huong-dan": "/help/guide#booking",
+
+        "#huy-hoan-tien": "/help/cancellation-refund",
+
+        "#khieu-nai": "/help/regulations#complaints",
+    };
+
+    return (
+        <Navigate
+            to={routes[location.hash] || "/help"}
+            replace
+        />
+    );
+}
+
 function renderPage(Page) {
     return (
         <Suspense fallback={<div role="status" aria-live="polite">Đang tải...</div>}>
@@ -144,12 +172,12 @@ const AppRouter = () => {
                     element={renderPage(ForgotPassword)}
                 />
 
-
                 {/* =========================
                     PUBLIC
                 ========================= */}
 
                 <Route element={<PublicLayout />}>
+
                     <Route
                         path="/"
                         element={renderPage(Index)}
@@ -169,6 +197,60 @@ const AppRouter = () => {
                         path="/service-registration"
                         element={renderPage(ServiceRegistration)}
                     />
+
+                    {/* =========================
+                        HELP CENTER
+                    ========================= */}
+
+                    <Route
+                        path="/help"
+                        element={renderPage(HelpCenterPage)}
+                    />
+
+                    <Route
+                        path="/help/:slug"
+                        element={renderPage(HelpCenterPage)}
+                    />
+
+                    {/* =========================
+                        LEGACY HELP ROUTES
+                    ========================= */}
+
+                    <Route
+                        path="/support"
+                        element={<LegacySupportRedirect />}
+                    />
+
+                    <Route
+                        path="/terms"
+                        element={
+                            <Navigate
+                                to="/help/terms"
+                                replace
+                            />
+                        }
+                    />
+
+                    <Route
+                        path="/privacy"
+                        element={
+                            <Navigate
+                                to="/help/privacy"
+                                replace
+                            />
+                        }
+                    />
+
+                    <Route
+                        path="/regulations"
+                        element={
+                            <Navigate
+                                to="/help/regulations"
+                                replace
+                            />
+                        }
+                    />
+
                 </Route>
 
                 {/* =========================
@@ -182,6 +264,12 @@ const AppRouter = () => {
                     <Route
                         index
                         element={renderPage(UserHome)}
+                    />
+
+                    {/* TRANG DỊCH VỤ THEO DANH MỤC */}
+                    <Route
+                        path="categories/:categoryId"
+                        element={renderPage(CategoryPage)}
                     />
 
                     {/* XEM TẤT CẢ THEO NHÓM */}

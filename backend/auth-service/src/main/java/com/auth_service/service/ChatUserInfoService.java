@@ -1,9 +1,9 @@
 package com.auth_service.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.auth_service.dto.chat.ChatUserInfoResponseDTO;
-import com.auth_service.entity.AuthUser;
 import com.auth_service.repository.AuthUserRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -12,11 +12,17 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ChatUserInfoService {
 
+    // Repository đọc thông tin cần thiết cho chat, không tải toàn bộ entity.
     private final AuthUserRepository authUserRepository;
 
+    /** Lấy thông tin chat bằng một truy vấn projection và LEFT JOIN Role. */
+    @Transactional(readOnly = true)
     public ChatUserInfoResponseDTO getChatUserInfo(Long userId) {
-
-        AuthUser user = authUserRepository.findById(userId)
+        // Giữ hành vi kiểm tra ID null của findById cũ.
+        if (userId == null) {
+            throw new IllegalArgumentException("The given id must not be null");
+        }
+        var user = authUserRepository.findChatUserInfoById(userId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy người dùng"));
 
         return ChatUserInfoResponseDTO.builder()
@@ -26,8 +32,8 @@ public class ChatUserInfoService {
                 .phone(user.getPhone())
                 .avatarUrl(user.getAvatarUrl())
                 .status(user.getStatus())
-                .roleName(user.getRole() != null ? user.getRole().getName() : null)
-                .roleDisplay(user.getRole() != null ? user.getRole().getDisplayName() : null)
+                .roleName(user.getRoleName())
+                .roleDisplay(user.getRoleDisplay())
                 .build();
     }
 }

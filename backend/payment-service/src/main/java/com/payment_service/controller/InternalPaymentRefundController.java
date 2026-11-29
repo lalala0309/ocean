@@ -1,5 +1,18 @@
-
 package com.payment_service.controller;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.payment_service.client.BookingRefundVerificationClient;
 import com.payment_service.dto.BookingRefundVerificationDTO;
@@ -11,15 +24,6 @@ import com.payment_service.service.PaymentRefundService;
 
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-
 @RestController
 @RequestMapping("/internal/payment-refunds")
 @RequiredArgsConstructor
@@ -28,8 +32,7 @@ public class InternalPaymentRefundController {
     private final PaymentRefundService paymentRefundService;
     private final PaymentRepository paymentRepository;
 
-    private final BookingRefundVerificationClient
-            bookingVerificationClient;
+    private final BookingRefundVerificationClient bookingVerificationClient;
 
     // =====================================================
     // PAYMENT INTERNAL KEY
@@ -68,17 +71,13 @@ public class InternalPaymentRefundController {
                 || provided == null
                 || !MessageDigest.isEqual(
                         internalServiceKey.getBytes(
-                                StandardCharsets.UTF_8
-                        ),
+                                StandardCharsets.UTF_8),
                         provided.getBytes(
-                                StandardCharsets.UTF_8
-                        )
-                )) {
+                                StandardCharsets.UTF_8))) {
 
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Internal service key không hợp lệ."
-            );
+                    "Internal service key không hợp lệ.");
         }
     }
 
@@ -92,70 +91,59 @@ public class InternalPaymentRefundController {
 
             @RequestParam String reason,
 
-            @RequestHeader(
-                    value = "X-Internal-Service-Key",
-                    required = false
-            )
-            String providedKey
-    ) {
+            @RequestHeader(value = "X-Internal-Service-Key", required = false) String providedKey) {
 
         // =================================================
         // 1. VERIFY REQUEST FROM BOOKING-SERVICE
         // =================================================
 
-       
         System.out.println(
                 "[PAYMENT REFUND] Received request bookingId="
                         + bookingId
                         + ", reason="
-                        + reason
-        );
+                        + reason);
 
         System.out.println(
                 "[PAYMENT REFUND] Internal key provided="
-                        + (providedKey != null && !providedKey.isBlank())
-        );
+                        + (providedKey != null && !providedKey.isBlank()));
         requireInternalKey(providedKey);
-                System.out.println(
-                "[PAYMENT REFUND] Incoming internal key VERIFIED"
-        );
+        System.out.println(
+                "[PAYMENT REFUND] Incoming internal key VERIFIED");
 
         // =================================================
         // 2. VALIDATE REFUND REASON
         // =================================================
 
+        // Chấp nhận đầy đủ các lý do hoàn tiền của hai nhánh.
         if (!"CUSTOMER_CANCELLED".equals(reason)
                 && !"PROVIDER_REJECTED".equals(reason)
-                && !"PROVIDER_CANCELLED".equals(reason)) {
+                && !"PROVIDER_CANCELLED".equals(reason)
+                && !"PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                && !"PROVIDER_LATE".equals(reason)) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Lý do hoàn tiền không hợp lệ."
-            );
+                    "Lý do hoàn tiền không hợp lệ.");
         }
 
         // =================================================
         // 3. VERIFY BOOKING THROUGH EUREKA + FEIGN
         // =================================================
 
-        BookingRefundVerificationDTO booking =
-                bookingVerificationClient.verify(
-                        bookingId,
-                        bookingInternalServiceKey
-                );
+        BookingRefundVerificationDTO booking = bookingVerificationClient.verify(
+                bookingId,
+                bookingInternalServiceKey);
 
         System.out.println(
                 "[PAYMENT REFUND] Booking verification SUCCESS: "
-                        + bookingId
-        );
+                        + bookingId);
 
         if (booking == null
                 || !bookingId.equals(booking.bookingId())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Không xác minh được Booking."
-            );
+                    "Không xác minh được Booking.");
         }
 
         if (booking.refundReason() == null
@@ -163,37 +151,38 @@ public class InternalPaymentRefundController {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Lý do hoàn tiền không khớp Refund Outbox."
-            );
+                    "Lý do hoàn tiền không khớp Refund Outbox.");
         }
 
         // =================================================
         // 4. VALIDATE BOOKING STATUS
         // =================================================
-        boolean customerCancelled =
-                "CUSTOMER_CANCELLED".equals(reason)
-                        && "CANCELLED".equals(
-                                booking.bookingStatus()
-                        );
-        
-        boolean providerRejected =
-                "PROVIDER_REJECTED".equals(reason)
-                        && "REJECTED".equals(
-                                booking.bookingStatus()
-                        );
+        boolean customerCancelled = "CUSTOMER_CANCELLED".equals(reason)
+                && "CANCELLED".equals(
+                        booking.bookingStatus());
 
-        boolean providerCancelled =
-                "PROVIDER_CANCELLED".equals(reason)
-                        && "CANCELLED".equals(
-                                booking.bookingStatus()
-                        );
+        boolean providerRejected = "PROVIDER_REJECTED".equals(reason)
+                && "REJECTED".equals(
+                        booking.bookingStatus());
 
-        if (!customerCancelled && !providerRejected && !providerCancelled) {
+        boolean providerCancelled = "PROVIDER_CANCELLED".equals(reason)
+                && "CANCELLED".equals(booking.bookingStatus());
+
+        boolean providerResponseTimeout = "PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                && "CANCELLED".equals(booking.bookingStatus());
+
+        boolean providerLate = "PROVIDER_LATE".equals(reason)
+                && "CANCELLED".equals(booking.bookingStatus());
+
+        if (!customerCancelled
+                && !providerRejected
+                && !providerCancelled
+                && !providerResponseTimeout
+                && !providerLate) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Booking chưa ở trạng thái được hoàn tiền."
-            );
+                    "Booking chưa ở trạng thái được hoàn tiền.");
         }
 
         // =================================================
@@ -201,16 +190,13 @@ public class InternalPaymentRefundController {
         // =================================================
 
         if (!"SEPAY".equalsIgnoreCase(
-                    booking.paymentMethod()
-                )
+                booking.paymentMethod())
                 || !"PAID".equalsIgnoreCase(
-                    booking.paymentStatus()
-                )) {
+                        booking.paymentStatus())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Booking không có thanh toán SePay PAID."
-            );
+                    "Booking không có thanh toán SePay PAID.");
         }
 
         // =================================================
@@ -219,12 +205,9 @@ public class InternalPaymentRefundController {
 
         Payment payment = paymentRepository
                 .findByBookingId(bookingId)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Không tìm thấy Payment."
-                        )
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy Payment."));
 
         // =================================================
         // 7. VERIFY CUSTOMER
@@ -232,13 +215,11 @@ public class InternalPaymentRefundController {
 
         if (payment.getCustomerId() == null
                 || !payment.getCustomerId().equals(
-                        booking.customerId()
-                )) {
+                        booking.customerId())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Customer của Payment không khớp Booking."
-            );
+                    "Customer của Payment không khớp Booking.");
         }
 
         // =================================================
@@ -249,8 +230,7 @@ public class InternalPaymentRefundController {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Payment không sử dụng SePay."
-            );
+                    "Payment không sử dụng SePay.");
         }
 
         // =================================================
@@ -267,10 +247,8 @@ public class InternalPaymentRefundController {
         // Khong goi SePay truc tiep tai Controller.
         // =================================================
 
-        PaymentRefund refund =
-                paymentRefundService.createRefund(
-                        payment.getPaymentId()
-                );
+        PaymentRefund refund = paymentRefundService.createRefund(
+                payment.getPaymentId());
 
         return ResponseEntity.ok(refund);
     }
@@ -281,13 +259,11 @@ public class InternalPaymentRefundController {
 
     @PostMapping("/payment/{paymentId}")
     public ResponseEntity<Void> legacyCreateRefund(
-            @PathVariable Long paymentId
-    ) {
+            @PathVariable Long paymentId) {
 
         throw new ResponseStatusException(
                 HttpStatus.GONE,
                 "API cũ đã ngừng. "
-                        + "Sử dụng API Refund theo Booking."
-        );
+                        + "Sử dụng API Refund theo Booking.");
     }
 }

@@ -37,6 +37,20 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpectedException(Exception exception) {
+        System.err.println("====================================");
+System.err.println("[ERROR TYPE] " + exception.getClass().getName());
+System.err.println("[ERROR MESSAGE] " + exception.getMessage());
+
+Throwable rootCause = exception;
+
+while (rootCause.getCause() != null
+        && rootCause.getCause() != rootCause) {
+    rootCause = rootCause.getCause();
+}
+
+System.err.println("[ROOT CAUSE TYPE] " + rootCause.getClass().getName());
+System.err.println("[ROOT CAUSE MESSAGE] " + rootCause.getMessage());
+System.err.println("====================================");
         exception.printStackTrace();
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ApiErrorResponse(500, "INTERNAL_SERVER_ERROR",

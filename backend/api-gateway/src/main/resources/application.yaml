@@ -74,6 +74,11 @@ spring:
           predicates:
             - Path=/uploads/services/**
 
+        - id: service-documents
+          uri: lb://SERVICE-SERVICE
+          predicates:
+            - Path=/api/documents,/api/documents/**
+
         # =====================================================
         # SEARCH SERVICE
         # =====================================================
@@ -204,11 +209,19 @@ spring:
         # =====================================================
         # CALL SERVICE
         # =====================================================
+        # Web frontend - WebSocket
         - id: call-service-websocket
           uri: lb:ws://CALL-SERVICE
           predicates:
             - Path=/ws-call,/ws-call/**
 
+        # Mobile - Native WebSocket
+        - id: call-service-websocket-native
+          uri: lb:ws://CALL-SERVICE
+          predicates:
+            - Path=/ws-call-native,/ws-call-native/**
+
+        # REST API
         - id: call-service-rest
           uri: lb://CALL-SERVICE
           predicates:

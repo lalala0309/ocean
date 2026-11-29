@@ -355,6 +355,17 @@ export default function UserTabNavigator({
                         "UserRefunds",
                     )
                 }
+                onComplaint={() =>
+                    navigation.navigate("UserComplaints")
+                }
+
+                onSupport={() =>
+                    navigation.navigate("UserSupport")
+                }
+
+                onSettings={() =>
+                    navigation.navigate("UserSettings")
+                }
             />
         </>
     );

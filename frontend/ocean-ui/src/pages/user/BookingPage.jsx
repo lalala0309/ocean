@@ -1,47 +1,50 @@
 
 import {
-    ArrowLeft,
-    Check,
-    Clock,
-    CheckCircle2,
     AlertCircle,
+    ArrowLeft,
     ArrowRight,
-    ReceiptText,
-    CreditCard,
-    MapPin,
-    PenLine,
-    ShieldCheck,
-    Wallet,
     CalendarDays,
+    Check,
+    CheckCircle2,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
-    UserRound,
+    Clock,
+    CreditCard,
     Mail,
-    Phone,
-    Zap,
-    Store,
-    Info,
+    MapPin,
     MapPinned,
+    PenLine,
+    Phone,
+    ReceiptText,
+    ShieldCheck,
+    Store,
+    UserRound,
+    Wallet,
+    Zap
 } from "lucide-react";
 
-import { useEffect, useMemo, useState } from "react";
-import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import apiClient from "../../api/apiClient";
+import { useEffect, useMemo, useState } from "react";
+import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import { useLocation, useNavigate } from "react-router-dom";
+import apiClient from "../../api/apiClient";
 
 import {
+    checkProviderServiceArea,
     createBooking,
-    getPaymentByBookingId,
     getCustomerReputation,
-    getProviderAvailableSlots,
+    getIndividualScheduledAvailability,
     getInstantAvailability,
+    getPaymentByBookingId,
+    getProviderAvailableSlots,
+    getProviderServiceAreas,
 } from "../../api/BookingApi";
 
 import { getCurrentBookingTerms } from "../../api/BookingTermsApi";
-import { getProviderCurrentOpenStatus } from "../../api/ProviderApi";
 import { reverseGeocode } from "../../api/GeocodingApi";
+import { getProviderCurrentOpenStatus } from "../../api/ProviderApi";
 import BookingLocationModal from "../../components/booking/BookingLocationModal";
 import BookingTermsModal from "../../components/booking/BookingTermsModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
@@ -378,6 +381,516 @@ function BookingSectionTitle({ icon: Icon, children }) {
     );
 }
 
+
+function ProviderServiceAreas({
+    providerId,
+    isOutsideArea = false,
+}) {
+    const MAX_VISIBLE_AREAS = 6;
+
+    const currentProviderId = Number(providerId);
+
+    // =====================================================
+    // TRẠNG THÁI HIỂN THỊ
+    // =====================================================
+
+    const [expanded, setExpanded] = useState(false);
+    const [showAllAreas, setShowAllAreas] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
+
+    // =====================================================
+    // DỮ LIỆU KHU VỰC THỰC TẾ
+    // =====================================================
+
+    const [data, setData] = useState({
+        providerId: null,
+        loading: false,
+        loaded: false,
+        areas: [],
+        error: "",
+    });
+
+    // =====================================================
+    // TỰ ĐỘNG MỞ KHI ĐỊA CHỈ NGOÀI KHU VỰC
+    //
+    // Trong khu vực: mặc định thu gọn.
+    // Ngoài khu vực: tự động mở.
+    // Khách vẫn có thể đóng/mở thủ công.
+    // =====================================================
+
+    useEffect(() => {
+        setExpanded(isOutsideArea);
+        setShowAllAreas(false);
+    }, [isOutsideArea, currentProviderId]);
+
+    // =====================================================
+    // LẤY DANH SÁCH KHU VỰC
+    // =====================================================
+
+    useEffect(() => {
+        if (
+            !expanded ||
+            !Number.isInteger(currentProviderId) ||
+            currentProviderId <= 0
+        ) {
+            return;
+        }
+
+        const controller = new AbortController();
+        let disposed = false;
+
+        setData({
+            providerId: currentProviderId,
+            loading: true,
+            loaded: false,
+            areas: [],
+            error: "",
+        });
+
+        const loadAreas = async () => {
+            try {
+                const areas = await getProviderServiceAreas(
+                    currentProviderId,
+                    controller.signal
+                );
+
+                if (disposed) return;
+
+                if (!Array.isArray(areas)) {
+                    throw new Error(
+                        "Dữ liệu khu vực không hợp lệ."
+                    );
+                }
+
+                // Chỉ nhận các khu vực đang hoạt động.
+                // Hỗ trợ tên field boolean do Jackson trả về.
+                const activeAreas = areas.filter(
+                    (area) =>
+                        area?.isActive === true ||
+                        area?.active === true
+                );
+
+                setData({
+                    providerId: currentProviderId,
+                    loading: false,
+                    loaded: true,
+                    areas: activeAreas,
+                    error: "",
+                });
+            } catch (error) {
+                if (
+                    disposed ||
+                    controller.signal.aborted ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                setData({
+                    providerId: currentProviderId,
+                    loading: false,
+                    loaded: false,
+                    areas: [],
+                    error:
+                        "Không tải được khu vực phục vụ. Vui lòng thử lại.",
+                });
+            }
+        };
+
+        void loadAreas();
+
+        return () => {
+            disposed = true;
+            controller.abort();
+        };
+    }, [expanded, currentProviderId, retryKey]);
+
+    const isCurrentData =
+        data.providerId === currentProviderId;
+
+    // =====================================================
+    // NHÓM PHƯỜNG/XÃ THEO TỈNH/THÀNH PHỐ
+    // =====================================================
+
+    const groupedAreas = useMemo(() => {
+        if (!isCurrentData || !data.loaded) {
+            return [];
+        }
+
+        const provinceMap = new Map();
+
+        data.areas.forEach((area) => {
+            if (
+                !area?.provinceCode ||
+                !area?.communeCode
+            ) {
+                return;
+            }
+
+            const provinceCode = String(
+                area.provinceCode
+            );
+
+            const communeCode = String(
+                area.communeCode
+            );
+
+            if (!provinceMap.has(provinceCode)) {
+                provinceMap.set(provinceCode, {
+                    code: provinceCode,
+                    name:
+                        area.provinceName ||
+                        "Chưa xác định tỉnh/thành phố",
+                    communes: new Map(),
+                });
+            }
+
+            const province = provinceMap.get(
+                provinceCode
+            );
+
+            province.communes.set(
+                communeCode,
+                area.communeName ||
+                "Chưa xác định phường/xã"
+            );
+        });
+
+        return Array.from(provinceMap.values()).map(
+            (province) => ({
+                code: province.code,
+                name: province.name,
+                communes: Array.from(
+                    province.communes.entries()
+                ).map(([code, name]) => ({
+                    code,
+                    name,
+                })),
+            })
+        );
+    }, [data, isCurrentData]);
+
+    // =====================================================
+    // GIỚI HẠN DANH SÁCH BAN ĐẦU
+    // =====================================================
+
+    const totalAreas = groupedAreas.reduce(
+        (total, province) =>
+            total + province.communes.length,
+        0
+    );
+
+    const hiddenAreaCount = Math.max(
+        totalAreas - MAX_VISIBLE_AREAS,
+        0
+    );
+
+    const visibleGroupedAreas = useMemo(() => {
+        if (showAllAreas) {
+            return groupedAreas;
+        }
+
+        let remaining = MAX_VISIBLE_AREAS;
+
+        return groupedAreas
+            .map((province) => {
+                const communes =
+                    province.communes.slice(
+                        0,
+                        remaining
+                    );
+
+                remaining -= communes.length;
+
+                return {
+                    ...province,
+                    communes,
+                };
+            })
+            .filter(
+                (province) =>
+                    province.communes.length > 0
+            );
+    }, [groupedAreas, showAllAreas]);
+
+    // =====================================================
+    // GIAO DIỆN
+    // =====================================================
+
+    return (
+        <div
+            className={`
+                mt-2 overflow-hidden rounded-xl border
+                transition-colors duration-200
+                ${isOutsideArea
+                    ? "border-[#E9AAAA] bg-[#FFF8F8]"
+                    : "border-[#DCE5F1] bg-white"
+                }
+            `}
+        >
+            {/* =========================================
+                HEADER KHU VỰC PHỤC VỤ
+            ========================================= */}
+
+            <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => {
+                    setExpanded((current) => !current);
+                    setShowAllAreas(false);
+                }}
+                className={`
+                    flex w-full items-center gap-2.5
+                    px-3 py-2.5 text-left
+                    transition-colors duration-200
+                    ${isOutsideArea
+                        ? "hover:bg-[#FFF0F0]"
+                        : "hover:bg-[#F8FAFD]"
+                    }
+                `}
+            >
+                {/* ICON */}
+
+                <span
+                    className={`
+                        flex h-9 w-9 shrink-0
+                        items-center justify-center
+                        rounded-lg
+                        ${isOutsideArea
+                            ? "bg-[#FCE9E9] text-[#B42318]"
+                            : "bg-[#F1F5F9] text-[#587C8D]"
+                        }
+                    `}
+                >
+                    <MapPinned
+                        size={17}
+                        strokeWidth={2}
+                    />
+                </span>
+
+                {/* NỘI DUNG */}
+
+                <span className="min-w-0 flex-1">
+                    <span
+                        className={`
+                            block text-[12px] font-bold
+                            leading-5
+                            ${isOutsideArea
+                                ? "text-[#B42318]"
+                                : "text-[#203257]"
+                            }
+                        `}
+                    >
+                        Khu vực phục vụ
+                    </span>
+
+                    <span
+                        className={`
+                            mt-0.5 block
+                            text-[10px] leading-4
+                            ${isOutsideArea
+                                ? "text-[#AA5555]"
+                                : "text-[#71829E]"
+                            }
+                        `}
+                    >
+                        {isOutsideArea
+                            ? "Chọn địa chỉ trong các khu vực bên dưới"
+                            : "Các phường, xã nhà cung cấp nhận dịch vụ"}
+                    </span>
+                </span>
+
+                {/* THAO TÁC MỞ / ĐÓNG */}
+
+                <span
+                    className={`
+                        inline-flex shrink-0 items-center
+                        gap-1 rounded-lg border
+                        px-2.5 py-1.5
+                        text-[11px] font-semibold
+                        ${isOutsideArea
+                            ? "border-[#E9AAAA] bg-white text-[#B42318]"
+                            : "border-[#DCE5F1] bg-[#F8FAFD] text-[#2F416D]"
+                        }
+                    `}
+                >
+                    {expanded ? "Thu gọn" : "Xem"}
+
+                    <ChevronDown
+                        size={14}
+                        className={`
+                            transition-transform duration-200
+                            ${expanded ? "rotate-180" : ""}
+                        `}
+                    />
+                </span>
+            </button>
+
+            {/* =========================================
+                NỘI DUNG MỞ RỘNG
+            ========================================= */}
+
+            {expanded && (
+                <div className="border-t border-[#E8EEF5] bg-white px-3 py-3">
+
+                    {/* ĐANG TẢI */}
+
+                    {(!isCurrentData || data.loading) && (
+                        <p
+                            role="status"
+                            className="text-[11px] text-[#587C8D]"
+                        >
+                            Đang tải khu vực phục vụ...
+                        </p>
+                    )}
+
+                    {/* LỖI API */}
+
+                    {isCurrentData &&
+                        !data.loading &&
+                        data.error && (
+                            <div className="flex items-center justify-between gap-3">
+                                <p
+                                    role="alert"
+                                    className="text-[11px] text-[#B42318]"
+                                >
+                                    {data.error}
+                                </p>
+
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        setRetryKey(
+                                            (value) => value + 1
+                                        )
+                                    }
+                                    className="shrink-0 rounded-lg border border-[#DCE5F1] px-2.5 py-1.5 text-[10px] font-semibold text-[#2F416D] hover:bg-[#F8FAFD]"
+                                >
+                                    Thử lại
+                                </button>
+                            </div>
+                        )}
+
+                    {/* CHƯA CÓ KHU VỰC */}
+
+                    {isCurrentData &&
+                        data.loaded &&
+                        !data.loading &&
+                        !data.error &&
+                        groupedAreas.length === 0 && (
+                            <p className="text-[11px] text-[#71829E]">
+                                Nhà cung cấp chưa có khu vực phục vụ đang hoạt động.
+                            </p>
+                        )}
+
+                    {/* DANH SÁCH KHU VỰC */}
+
+                    {isCurrentData &&
+                        data.loaded &&
+                        !data.loading &&
+                        !data.error &&
+                        groupedAreas.length > 0 && (
+                            <>
+                                <div className="space-y-3">
+                                    {visibleGroupedAreas.map(
+                                        (province) => (
+                                            <div
+                                                key={province.code}
+                                            >
+                                                {/* TỈNH / THÀNH PHỐ */}
+
+                                                <div className="mb-2 flex items-center gap-1.5">
+                                                    <MapPin
+                                                        size={13}
+                                                        className="shrink-0 text-[#587C8D]"
+                                                    />
+
+                                                    <span className="text-[11px] font-bold text-[#203257]">
+                                                        {province.name}
+                                                    </span>
+
+                                                    <span className="rounded-full bg-[#EDF3F8] px-2 py-0.5 text-[9px] font-semibold text-[#587C8D]">
+                                                        {
+                                                            province.communes.length
+                                                        }
+                                                    </span>
+                                                </div>
+
+                                                {/* PHƯỜNG / XÃ */}
+
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {province.communes.map(
+                                                        (commune) => (
+                                                            <span
+                                                                key={commune.code}
+                                                                className="
+                                                                    rounded-md
+                                                                    border border-[#DCE5F1]
+                                                                    bg-[#F8FAFD]
+                                                                    px-2.5 py-1.5
+                                                                    text-[11px]
+                                                                    font-medium
+                                                                    text-[#2F416D]
+                                                                "
+                                                            >
+                                                                {commune.name}
+                                                            </span>
+                                                        )
+                                                    )}
+                                                </div>
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+
+                                {/* XEM THÊM / THU GỌN */}
+
+                                {hiddenAreaCount > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() =>
+                                            setShowAllAreas(
+                                                (current) => !current
+                                            )
+                                        }
+                                        className="
+                                            mt-3 flex w-full items-center
+                                            justify-center gap-1.5
+                                            rounded-lg border border-[#DCE5F1]
+                                            bg-[#F8FAFD]
+                                            px-3 py-2
+                                            text-[11px] font-semibold
+                                            text-[#2F416D]
+                                            transition-colors
+                                            hover:border-[#CBD9E6]
+                                            hover:bg-[#EDF3FB]
+                                        "
+                                    >
+                                        {showAllAreas
+                                            ? "Thu gọn danh sách"
+                                            : `Xem thêm ${hiddenAreaCount} khu vực`}
+
+                                        <ChevronDown
+                                            size={14}
+                                            className={`
+                                                transition-transform
+                                                ${showAllAreas
+                                                    ? "rotate-180"
+                                                    : ""
+                                                }
+                                            `}
+                                        />
+                                    </button>
+                                )}
+                            </>
+                        )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+
 // =====================================================
 // TRANG XÁC NHẬN ĐẶT DỊCH VỤ
 // =====================================================
@@ -419,7 +932,7 @@ export default function BookingPage() {
 
     const [payMethod, setPayMethod] = useState("CASH");
     const [petNote, setPetNote] = useState(note || "");
-    
+
     const [bookingType, setBookingType] = useState(() =>
         state?.initialBookingType === "SCHEDULED"
             ? "SCHEDULED"
@@ -528,7 +1041,12 @@ export default function BookingPage() {
     const [locationRestored, setLocationRestored] = useState(false);
     // GPS moi duoc xac minh ten dia chi; khong dung GPS cache de tao booking.
     const [gpsLocationCandidate, setGpsLocationCandidate] = useState(null);
-
+    const [areaCheck, setAreaCheck] = useState({
+        key: "",
+        status: "idle",
+        result: null,
+        error: "",
+    });
 
     // =====================================================
     // KHÓA LƯU ĐỊA CHỈ
@@ -550,16 +1068,16 @@ export default function BookingPage() {
 
     const termsStorageKey =
         user?.authId &&
-        providerId != null &&
-        serviceId != null &&
-        packageId != null
+            providerId != null &&
+            serviceId != null &&
+            packageId != null
             ? [
-                  "ocean_booking_terms",
-                  user.authId,
-                  providerId,
-                  serviceId,
-                  packageId,
-              ].join("_")
+                "ocean_booking_terms",
+                user.authId,
+                providerId,
+                serviceId,
+                packageId,
+            ].join("_")
             : null;
 
     // =====================================================
@@ -863,6 +1381,103 @@ export default function BookingPage() {
         locationRestored &&
         isValidBookingLocation(selectedLocation);
 
+
+    // =====================================================
+    // KEY CỦA LẦN KIỂM TRA KHU VỰC HIỆN TẠI
+    // =====================================================
+
+    const areaCheckKey =
+        hasValidLocation && providerId
+            ? [
+                providerId,
+                Number(selectedLocation.latitude),
+                Number(selectedLocation.longitude),
+            ].join("|")
+            : "";
+
+    // =====================================================
+    // TỰ ĐỘNG KIỂM TRA KHU VỰC KHI ĐỔI ĐỊA ĐIỂM
+    // =====================================================
+
+    useEffect(() => {
+        if (!areaCheckKey) {
+            setAreaCheck({
+                key: "",
+                status: "idle",
+                result: null,
+                error: "",
+            });
+            return;
+        }
+
+        const controller = new AbortController();
+        let disposed = false;
+
+        setAreaCheck({
+            key: areaCheckKey,
+            status: "checking",
+            result: null,
+            error: "",
+        });
+
+        const runCheck = async () => {
+            try {
+                const result = await checkProviderServiceArea({
+                    providerId,
+                    latitude: selectedLocation.latitude,
+                    longitude: selectedLocation.longitude,
+                    signal: controller.signal,
+                });
+
+                if (disposed) return;
+
+                if (result?.serviceable === true) {
+                    setAreaCheck({
+                        key: areaCheckKey,
+                        status: "allowed",
+                        result,
+                        error: "",
+                    });
+                } else {
+                    setAreaCheck({
+                        key: areaCheckKey,
+                        status: "blocked",
+                        result,
+                        error:
+                            result?.message ||
+                            "Nhà cung cấp không phục vụ tại địa điểm này.",
+                    });
+                }
+            } catch (error) {
+                if (
+                    disposed ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                const message =
+                    error?.response?.data?.message ||
+                    error?.response?.data?.detail ||
+                    "Không thể kiểm tra khu vực phục vụ. Vui lòng thử lại.";
+
+                setAreaCheck({
+                    key: areaCheckKey,
+                    status: "error",
+                    result: null,
+                    error: message,
+                });
+            }
+        };
+
+        runCheck();
+
+        return () => {
+            disposed = true;
+            controller.abort();
+        };
+    }, [areaCheckKey]);
+
     const hasAcceptedTerms =
         agreed &&
         Boolean(terms?.version) &&
@@ -983,7 +1598,7 @@ export default function BookingPage() {
             instantAvailability?.available !== true
         );
 
-    
+
     // =====================================================
     // PROVIDER TỔ CHỨC - KIỂM TRA GIỜ HOẠT ĐỘNG
     // =====================================================
@@ -1238,11 +1853,67 @@ export default function BookingPage() {
             setScheduleMessage("Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
             return;
         }
+
         if (normalizedProviderType === "INDIVIDUAL") {
-            setScheduleValid(true);
-            setScheduleMessage("Đã chọn thời gian yêu cầu. Nhà cung cấp sẽ xác nhận lịch sau.");
-            return;
+            const controller = new AbortController();
+            let disposed = false;
+
+            setScheduleChecking(true);
+            setScheduleValid(false);
+            setScheduleMessage("Đang kiểm tra lịch hẹn...");
+
+            const checkIndividualSchedule = async () => {
+                try {
+                    const result =
+                        await getIndividualScheduledAvailability({
+                            providerId,
+                            scheduledTime,
+                            durationMinutes: Number(durationMinutes),
+                            signal: controller.signal,
+                        });
+
+                    if (disposed) return;
+
+                    const available = result?.available === true;
+
+                    setScheduleValid(available);
+
+                    setScheduleMessage(
+                        available
+                            ? "Chưa phát hiện lịch đã xác nhận trùng giờ. " +
+                            "Nhà cung cấp sẽ xác nhận yêu cầu sau."
+                            : result?.reason ||
+                            "Khung giờ đã có lịch hẹn. " +
+                            "Vui lòng chọn thời gian khác."
+                    );
+                } catch (error) {
+                    if (disposed || controller.signal.aborted) return;
+
+                    console.error(
+                        "CHECK INDIVIDUAL SCHEDULE ERROR:",
+                        error
+                    );
+
+                    setScheduleValid(false);
+                    setScheduleMessage(
+                        "Không thể kiểm tra lịch hẹn. " +
+                        "Vui lòng thử lại."
+                    );
+                } finally {
+                    if (!disposed) {
+                        setScheduleChecking(false);
+                    }
+                }
+            };
+
+            void checkIndividualSchedule();
+
+            return () => {
+                disposed = true;
+                controller.abort();
+            };
         }
+
         if (!Number.isInteger(scheduleProviderId) || scheduleProviderId <= 0) {
             setScheduleValid(false);
             setScheduleMessage("Thiếu mã tài khoản nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
@@ -1298,7 +1969,7 @@ export default function BookingPage() {
             }
         })();
         return () => { disposed = true; };
-    }, [bookingType, scheduledTime, durationMinutes, normalizedProviderType, scheduleProviderId]);
+    }, [bookingType, scheduledTime, durationMinutes, normalizedProviderType, scheduleProviderId, providerId]);
 
     const calendarDays = useMemo(() => {
         const year = calendarMonth.getFullYear();
@@ -1315,6 +1986,8 @@ export default function BookingPage() {
         Boolean(email.trim()) &&
         hasValidBookingData &&
         hasValidLocation &&
+        areaCheck.key === areaCheckKey &&
+        areaCheck.status === "allowed" &&
         hasAcceptedTerms &&
         hasValidSchedule &&
         (bookingType !== "INSTANT" || !isInstantBookingUnavailable) &&
@@ -1367,6 +2040,145 @@ export default function BookingPage() {
         removeSessionItem(termsStorageKey);
     };
 
+
+    const validateAvailabilityBeforeBooking = async () => {
+        const duration = Number(durationMinutes);
+
+        if (!Number.isInteger(duration) || duration <= 0) {
+            throw new Error(
+                "Thời lượng gói dịch vụ không hợp lệ."
+            );
+        }
+
+        if (bookingType === "INSTANT") {
+            // Provider cá nhân: kiểm tra trạng thái bận
+            // và lịch SCHEDULED đã xác nhận sắp tới.
+            if (normalizedProviderType === "INDIVIDUAL") {
+                const result = await getInstantAvailability(
+                    providerId,
+                    duration
+                );
+
+                if (result?.available !== true) {
+                    throw new Error(
+                        result?.reason ||
+                        "Nhà cung cấp không thể nhận đơn Đặt ngay. " +
+                        "Vui lòng chọn Đặt lịch."
+                    );
+                }
+            }
+
+            // Provider tập thể chưa có API kiểm tra
+            // tổng hợp nhân viên khả dụng.
+            // Không tự suy luận available = true.
+            return;
+        }
+
+        if (bookingType !== "SCHEDULED") {
+            throw new Error("Hình thức đặt không hợp lệ.");
+        }
+
+        if (
+            !scheduledTime ||
+            !selectedDate ||
+            !selectedTime ||
+            !isValidSlotLocally(selectedDate, selectedTime)
+        ) {
+            throw new Error(
+                "Thời gian đặt lịch không còn hợp lệ. " +
+                "Vui lòng chọn lại."
+            );
+        }
+
+        if (normalizedProviderType === "ORGANIZATION") {
+            if (
+                !Number.isInteger(scheduleProviderId) ||
+                scheduleProviderId <= 0
+            ) {
+                throw new Error(
+                    "Không xác định được tài khoản nhà cung cấp."
+                );
+            }
+
+            // Kiểm tra lại lịch hoạt động với backend.
+            const availability = await apiClient.get(
+                `/api/providers/working-hours/${scheduleProviderId}/scheduled-availability`,
+                {
+                    params: {
+                        scheduledTime,
+                        durationMinutes: duration,
+                    },
+                }
+            );
+
+            const isAvailable =
+                availability.data === true ||
+                availability.data === "true";
+
+            if (!isAvailable) {
+                throw new Error(
+                    "Thời gian đã chọn không còn phù hợp với " +
+                    "lịch hoạt động của nhà cung cấp."
+                );
+            }
+
+            // Kiểm tra lại danh sách khung giờ.
+            const slots = await getProviderAvailableSlots({
+                providerUserId: scheduleProviderId,
+                date: selectedDate,
+                durationMinutes: duration,
+            });
+
+            if (!Array.isArray(slots?.availableSlots)) {
+                throw new Error(
+                    "Không thể xác minh các khung giờ đặt lịch."
+                );
+            }
+
+            const selectedMinutes =
+                Number(selectedTime.split(":")[0]) * 60 +
+                Number(selectedTime.split(":")[1]);
+
+            const slotExists = slots.availableSlots.some((slot) => {
+                const parts = String(slot).split(":").map(Number);
+
+                return (
+                    parts.length >= 2 &&
+                    parts[0] * 60 + parts[1] === selectedMinutes
+                );
+            });
+
+            if (!slotExists) {
+                throw new Error(
+                    "Khung giờ vừa chọn không còn khả dụng " +
+                    "theo lịch hoạt động. Vui lòng chọn giờ khác."
+                );
+            }
+        }
+
+
+        // =============================================
+        // SCHEDULED - PROVIDER CA NHAN
+        // =============================================
+        if (normalizedProviderType === "INDIVIDUAL") {
+            const result =
+                await getIndividualScheduledAvailability({
+                    providerId,
+                    scheduledTime,
+                    durationMinutes: duration,
+                });
+
+            if (result?.available !== true) {
+                throw new Error(
+                    result?.reason ||
+                    "Khung giờ đặt lịch không còn khả dụng. " +
+                    "Vui lòng chọn thời gian khác."
+                );
+            }
+        }
+
+    };
+
     // =====================================================
     // TẠO BOOKING
     // =====================================================
@@ -1392,12 +2204,11 @@ export default function BookingPage() {
 
         if (isBookingBlocked) {
             alert(
-                `Tài khoản đang bị khóa tạo đơn đến ${
-                    reputation?.bookingBlockedUntil
-                        ? new Date(
-                              reputation.bookingBlockedUntil
-                          ).toLocaleString("vi-VN")
-                        : "thời điểm được thông báo"
+                `Tài khoản đang bị khóa tạo đơn đến ${reputation?.bookingBlockedUntil
+                    ? new Date(
+                        reputation.bookingBlockedUntil
+                    ).toLocaleString("vi-VN")
+                    : "thời điểm được thông báo"
                 }`
             );
             return;
@@ -1567,7 +2378,36 @@ export default function BookingPage() {
                 termsVersion: terms.version,
             };
 
+            // ==========================================
+            // KIỂM TRA LẠI KHẢ DỤNG TRƯỚC KHI ĐẶT NGAY
+            // CHỈ ÁP DỤNG PROVIDER CÁ NHÂN
+            // ==========================================
+
+
+            // Kiểm tra khả dụng theo nghiệp vụ hiện tại.
+            await validateAvailabilityBeforeBooking();
+
+            // =====================================================
+            // KIỂM TRA LẠI KHU VỰC NGAY TRƯỚC KHI TẠO ĐƠN
+            // =====================================================
+
+            const areaResult = await checkProviderServiceArea({
+                providerId: payload.providerId,
+                latitude: payload.latitude,
+                longitude: payload.longitude,
+            });
+
+            if (areaResult?.serviceable !== true) {
+                throw new Error(
+                    areaResult?.message ||
+                    "Nhà cung cấp không hỗ trợ địa điểm đã chọn."
+                );
+            }
+
+            // Backend vẫn kiểm tra khu vực lần cuối khi POST.
+            // Không được bỏ requireServiceable() trong BookingService.
             const result = await createBooking(payload);
+
 
             if (!result?.bookingId) {
                 throw new Error(
@@ -1618,10 +2458,10 @@ export default function BookingPage() {
         const statusTitle = isPaid
             ? "Thanh toán thành công"
             : isExpired || isClosed
-              ? "Đơn đặt đã hết hiệu lực"
-              : isSepay
-                ? "Đơn đã được tạo"
-                : "Đặt dịch vụ thành công";
+                ? "Đơn đặt đã hết hiệu lực"
+                : isSepay
+                    ? "Đơn đã được tạo"
+                    : "Đặt dịch vụ thành công";
 
         const summary = [
             ["Khách hàng", name],
@@ -1677,10 +2517,9 @@ export default function BookingPage() {
                                     flex h-11 w-11
                                     items-center justify-center
                                     rounded-full border-[1.5px]
-                                    ${
-                                        isPaid
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-600"
-                                            : isExpired || isClosed
+                                    ${isPaid
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                                        : isExpired || isClosed
                                             ? "border-red-200 bg-red-50 text-red-500"
                                             : "border-blue-200 bg-[#EEF5FF] text-[#438DEB]"
                                     }
@@ -1707,12 +2546,12 @@ export default function BookingPage() {
                                 {isPaid
                                     ? "Ocean đã ghi nhận thanh toán của bạn. Đơn dịch vụ đang chờ nhà cung cấp xác nhận."
                                     : isExpired
-                                    ? "Thời hạn thanh toán đã kết thúc. Hệ thống đang xử lý hủy đơn tự động; bạn có thể xem trạng thái mới nhất ở trang chi tiết."
-                                    : isClosed
-                                        ? "Đơn này không còn khả dụng để thanh toán. Vui lòng xem chi tiết để biết thêm thông tin."
-                                        : isSepay
-                                        ? "Yêu cầu đặt dịch vụ đã được tạo. Vui lòng thanh toán trong 15 phút kể từ lúc tạo đơn để tránh bị hủy tự động."
-                                        : "Yêu cầu của bạn đã được ghi nhận và gửi đến nhà cung cấp. Hãy theo dõi trạng thái xác nhận của đơn."}
+                                        ? "Thời hạn thanh toán đã kết thúc. Hệ thống đang xử lý hủy đơn tự động; bạn có thể xem trạng thái mới nhất ở trang chi tiết."
+                                        : isClosed
+                                            ? "Đơn này không còn khả dụng để thanh toán. Vui lòng xem chi tiết để biết thêm thông tin."
+                                            : isSepay
+                                                ? "Yêu cầu đặt dịch vụ đã được tạo. Vui lòng thanh toán trong 15 phút kể từ lúc tạo đơn để tránh bị hủy tự động."
+                                                : "Yêu cầu của bạn đã được ghi nhận và gửi đến nhà cung cấp. Hãy theo dõi trạng thái xác nhận của đơn."}
                             </p>
 
                             {isSepay && !paymentStatusReady && (
@@ -1740,10 +2579,9 @@ export default function BookingPage() {
                                     <p
                                         className={`
                                             mt-1 text-[12px] font-extrabold leading-[18px]
-                                            ${
-                                                isPaid
-                                                    ? "text-emerald-600"
-                                                    : isExpired
+                                            ${isPaid
+                                                ? "text-emerald-600"
+                                                : isExpired
                                                     ? "text-red-600"
                                                     : "text-[#2F416D]"
                                             }
@@ -1753,10 +2591,10 @@ export default function BookingPage() {
                                             ? isPaid
                                                 ? "Đã thanh toán"
                                                 : isExpired
-                                                ? "Đã hết hạn"
-                                                : paymentStatusReady
-                                                    ? "Chờ thanh toán"
-                                                    : "Đang kiểm tra…"
+                                                    ? "Đã hết hạn"
+                                                    : paymentStatusReady
+                                                        ? "Chờ thanh toán"
+                                                        : "Đang kiểm tra…"
                                             : "Thanh toán khi hoàn thành"}
                                     </p>
                                 </div>
@@ -1826,7 +2664,7 @@ export default function BookingPage() {
                                             </div>
                                         ))}
                                     </div>
-                                    
+
                                     {/* TỔNG THANH TOÁN */}
 
                                     <div className="mt-2 flex items-center justify-between gap-3 border-t border-[#E6EDF3] pt-2">
@@ -1987,13 +2825,12 @@ export default function BookingPage() {
                                                     setBookingType(value);
                                                 }
                                             }}
-                                            className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${
-                                                disabled
+                                            className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${disabled
                                                     ? "cursor-not-allowed border-[#DFE7F1] bg-gray-100 opacity-50"
                                                     : selected
                                                         ? "border-[#3B82F6] bg-[#F0F6FF] ring-1 ring-[#BFDBFE]"
                                                         : "border-[#DFE7F1] hover:bg-[#F8FAFD]"
-                                            }`}
+                                                }`}
                                         >
                                             <Icon
                                                 size={19}
@@ -2017,11 +2854,10 @@ export default function BookingPage() {
                                             </span>
 
                                             <span
-                                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                                                    selected
+                                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected
                                                         ? "border-[#2563EB]"
                                                         : "border-[#CBD5E1]"
-                                                }`}
+                                                    }`}
                                             >
                                                 {selected && (
                                                     <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
@@ -2097,19 +2933,19 @@ export default function BookingPage() {
                                                     );
                                                 })}
                                             </div>
-                                                {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
-                                                    slotCheck.key === slotCheckKey && slotCheck.loading && (
-                                                        <p className="mt-2 text-[10px] text-[#587C8D]">
-                                                            Đang kiểm tra các giờ trống theo lịch nhà cung cấp...
-                                                        </p>
-                                                    )}
-                                                {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
-                                                    slotCheck.key === slotCheckKey && !slotCheck.loading &&
-                                                    Object.values(slotCheck.values).includes("error") && (
-                                                        <p className="mt-2 text-[10px] text-amber-700">
-                                                            Một số khung giờ chưa kiểm tra được. Vui lòng chọn lại ngày để tải lại lịch.
-                                                        </p>
-                                                    )}
+                                            {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
+                                                slotCheck.key === slotCheckKey && slotCheck.loading && (
+                                                    <p className="mt-2 text-[10px] text-[#587C8D]">
+                                                        Đang kiểm tra các giờ trống theo lịch nhà cung cấp...
+                                                    </p>
+                                                )}
+                                            {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
+                                                slotCheck.key === slotCheckKey && !slotCheck.loading &&
+                                                Object.values(slotCheck.values).includes("error") && (
+                                                    <p className="mt-2 text-[10px] text-amber-700">
+                                                        Một số khung giờ chưa kiểm tra được. Vui lòng chọn lại ngày để tải lại lịch.
+                                                    </p>
+                                                )}
                                         </div>
                                     </div>
                                     {scheduledTime && (
@@ -2169,6 +3005,86 @@ export default function BookingPage() {
                             />
                             {!hasValidLocation && <p className="mt-2 text-[10px] text-[#BD5A31]">Nếu không tự xác định được địa chỉ hiện tại, vui lòng chọn địa chỉ trên bản đồ.</p>}
                             {hasValidLocation && selectedLocation.addressNote && <p className="mt-2 text-[10px] text-[#71829E]">Hướng dẫn địa chỉ: {selectedLocation.addressNote}</p>}
+
+
+                            {/* =====================================================
+                                TRẠNG THÁI KIỂM TRA ĐỊA ĐIỂM
+                            ===================================================== */}
+
+                            {hasValidLocation &&
+                                areaCheck.key === areaCheckKey &&
+                                areaCheck.status === "checking" && (
+                                    <div
+                                        role="status"
+                                        className="mt-2 flex items-center gap-2 rounded-lg border border-[#DCE5F1] bg-[#F8FAFD] px-3 py-2 text-[11px] text-[#587C8D]"
+                                    >
+                                        <MapPin size={14} className="shrink-0" />
+                                        Đang kiểm tra địa điểm...
+                                    </div>
+                                )}
+
+                            {hasValidLocation &&
+                                areaCheck.key === areaCheckKey &&
+                                areaCheck.status === "allowed" && (
+                                    <div
+                                        role="status"
+                                        className="mt-2 flex items-center gap-2 px-1 text-[11px] text-[#28724B]"
+                                    >
+                                        <CheckCircle2
+                                            size={15}
+                                            className="shrink-0"
+                                        />
+                                        Địa chỉ này thuộc khu vực phục vụ.
+                                    </div>
+                                )}
+
+                            {hasValidLocation &&
+                                areaCheck.key === areaCheckKey &&
+                                areaCheck.status === "blocked" && (
+                                    <div
+                                        role="alert"
+                                        className="mt-2 flex items-start gap-2 rounded-lg border border-[#F1C7C7] bg-[#FFF4F4] px-3 py-2.5 text-[11px] leading-5 text-[#B42318]"
+                                    >
+                                        <AlertCircle
+                                            size={15}
+                                            className="mt-0.5 shrink-0"
+                                        />
+                                        <span>
+                                            Nhà cung cấp chưa phục vụ tại địa chỉ này.
+                                            Vui lòng chọn địa chỉ khác.
+                                        </span>
+                                    </div>
+                                )}
+
+                            {hasValidLocation &&
+                                areaCheck.key === areaCheckKey &&
+                                areaCheck.status === "error" && (
+                                    <div
+                                        role="alert"
+                                        className="mt-2 flex items-start gap-2 rounded-lg border border-[#EED8B4] bg-[#FFFAF0] px-3 py-2 text-[11px] text-[#9A6700]"
+                                    >
+                                        <AlertCircle
+                                            size={15}
+                                            className="shrink-0"
+                                        />
+                                        Chưa thể kiểm tra địa chỉ này. Vui lòng thử lại.
+                                    </div>
+                                )}
+
+                            {/* =====================================================
+                                DANH SÁCH KHU VỰC PHỤC VỤ
+                            ===================================================== */}
+
+                            <ProviderServiceAreas
+                                providerId={providerId}
+                                isOutsideArea={
+                                    hasValidLocation &&
+                                    areaCheck.key === areaCheckKey &&
+                                    areaCheck.status === "blocked"
+                                }
+                            />
+
+
                         </section>
 
                         <section>
@@ -2239,11 +3155,10 @@ export default function BookingPage() {
                                         </span>
 
                                         <span
-                                            className={`text-[11px] font-semibold tabular-nums ${
-                                                hasDiscount
+                                            className={`text-[11px] font-semibold tabular-nums ${hasDiscount
                                                     ? "text-emerald-600"
                                                     : "text-[#8292AB]"
-                                            }`}
+                                                }`}
                                         >
                                             {hasDiscount
                                                 ? `-${formatMoney(discountAmount)}`

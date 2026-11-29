@@ -117,10 +117,12 @@ public class BookingArrivalService {
             String authorization
     ) {
 
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
-                );
+        Booking booking = bookingRepository
+                .findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Không tìm thấy booking"
+                ));
 
 
         /*
@@ -540,11 +542,12 @@ public class BookingArrivalService {
                 Long currentUserId
         ) {
 
-        Booking booking =
-                getBookingOrThrow(
-                        bookingId
-                );
-
+                Booking booking = bookingRepository
+                        .findByIdForUpdate(bookingId)
+                        .orElseThrow(() -> new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Không tìm thấy booking"
+                        ));
 
         // =====================================================
         // 1. KIỂM TRA TRẠNG THÁI

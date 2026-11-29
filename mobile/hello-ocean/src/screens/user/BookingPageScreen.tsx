@@ -1,2287 +1,969 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Animated, AppState, Image, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import * as Location from "expo-location";
-
-import {
-    ArrowLeft,
-    Check,
-    Clock,
-    CreditCard,
-    MapPin,
-    PenLine,
-    ShieldCheck,
-    Wallet,
-    X,
-} from "lucide-react-native";
-
-import React, {
-    useEffect,
-    useMemo,
-    useState,
-} from "react";
-
-import {
-    ActivityIndicator,
-    Alert,
-    Image,
-    Modal,
-    Pressable,
-    ScrollView,
-    Text,
-    TextInput,
-    View,
-} from "react-native";
-
-import type {
-    NativeStackScreenProps,
-} from "@react-navigation/native-stack";
-
-import {
-    createBooking,
-    getBookingDetail,
-    getCustomerReputation,
-    getPaymentQrByBookingId,
-} from "../../api/BookingApi";
-
-import {
-    useAuth,
-} from "../../hooks/useAuth";
-
+import OceanOsmMap from "../../components/user/map/OceanOsmMap";
+import { useIsFocused } from "@react-navigation/native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { ArrowLeft, CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, CreditCard, MapPin, Store, Wallet, Zap, AlertCircle, UserRound, PenLine, ReceiptText, Info } from "lucide-react-native";
+import apiClient from "../../api/apiClient";
+import { createBooking, getBookingDetail, getCustomerReputation, getPaymentByBookingId, getProviderAvailableSlots, getInstantAvailability, getIndividualScheduledAvailability, getOrganizationScheduledAvailability, checkProviderServiceArea, getProviderServiceAreas } from "../../api/BookingApi";
+import { getCurrentBookingTerms, type BookingTerms } from "../../api/BookingTermsApi";
+import { reverseGeocode } from "../../api/GeocodingApi";
+import BookingLocationModal, { type BookingLocation } from "../../components/booking/BookingLocationModal";
+import BookingTermsModal from "../../components/booking/BookingTermsModal";
+import PaymentQrModal from "../../components/payment/PaymentQrModal";
+import { useAuth } from "../../hooks/useAuth";
 import UserLayout from "../../layouts/UserLayout";
-
-import type {
-    UserStackParamList,
-} from "../../navigation/types";
-
-// =====================================================
-// TYPES
-// =====================================================
-
-type Props =
-    NativeStackScreenProps<
-        UserStackParamList,
-        "UserBookingCreate"
-    >;
-
-type PaymentMethod =
-    | "CASH"
-    | "SEPAY";
-
+import type { UserStackParamList } from "../../navigation/types";
+type Props = NativeStackScreenProps<UserStackParamList, "UserBookingCreate">;
+type BookingType = "INSTANT" | "SCHEDULED";
+type PaymentMethod = "CASH" | "SEPAY";
 type Reputation = {
     reputationScore?: number;
-
     codAllowed?: boolean;
-
     bookingBlocked?: boolean;
-
     bookingBlockedUntil?: string | null;
 };
-
-type BookingResult = {
-    bookingId: number;
-
-    [key: string]: any;
+type CheckState = {
+    key: string;
+    state: "idle" | "loading" | "allowed" | "blocked" | "error";
+    message?: string;
 };
-
-type DeviceLocation = {
-    latitude: number;
-    longitude: number;
+type Area = {
+    provinceCode?: string;
+    provinceName?: string;
+    communeCode?: string;
+    communeName?: string;
+    active?: boolean;
+    isActive?: boolean;
 };
-
-type PaymentQrData = {
-    qrUrl?: string;
-
-    bankCode?: string;
-
-    accountNumber?: string;
-
-    accountName?: string;
-
-    amount?: number;
-
-    transferContent?: string;
+const C = "#2F416D";
+const idle: CheckState = { key: "", state: "idle" };
+const pad = (n: number) => String(n).padStart(2, "0");
+const dateKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const clock = (m: number) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+const slots = Array.from({ length: 31 }, (_, i) => clock(480 + i * 30));
+const mins = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return h * 60 + m;
 };
-
-// =====================================================
-// PAYMENT METHODS
-// =====================================================
-
-const PAYMENT_METHODS = [
-    {
-        id:
-            "CASH" as const,
-
-        label:
-            "Thanh toán khi hoàn thành",
-
-        desc:
-            "Trả tiền mặt sau khi dịch vụ hoàn tất",
-
-        icon:
-            Wallet,
-    },
-
-    {
-        id:
-            "SEPAY" as const,
-
-        label:
-            "Chuyển khoản ngân hàng",
-
-        desc:
-            "Quét mã QR và chuyển khoản qua SePay",
-
-        icon:
-            CreditCard,
-    },
-];
-
-// =====================================================
-// HELPERS
-// =====================================================
-
-const parsePrice = (
-    value: any,
-) => {
-    if (
-        value === null ||
-        value === undefined ||
-        value === ""
-    ) {
+const validId = (n: unknown) => Number.isSafeInteger(Number(n)) && Number(n) > 0;
+const errorText = (e: any, fallback: string) => String(e?.response?.data?.message || e?.response?.data?.detail || e?.response?.data?.error || e?.message || fallback);
+const money = (n: number) => `${n.toLocaleString("vi-VN")}đ`;
+function price(v: unknown) {
+    if (v == null || v === "")
         return 0;
-    }
-
-    if (
-        typeof value ===
-        "number"
-    ) {
-        return Number.isFinite(
-            value,
-        )
-            ? value
-            : 0;
-    }
-
-    const parsedValue =
-        Number(
-            String(
-                value,
-            ).replace(
-                /\D/g,
-                "",
-            ),
-        );
-
-    return Number.isFinite(
-        parsedValue,
-    )
-        ? parsedValue
-        : 0;
-};
-
-const formatMoney = (
-    value: number,
-) =>
-    `${Number(
-        value ?? 0,
-    ).toLocaleString(
-        "vi-VN",
-    )}đ`;
-
-// =====================================================
-// SCREEN
-// =====================================================
-
-export default function BookingPageScreen({
-    navigation,
-    route,
-}: Props) {
-    const {
-        user,
-    } = useAuth();
-
-    /*
-     * Tương đương useLocation().state
-     * của BookingPage Web.
-     */
-    const params =
-        route.params;
-
-    const {
-        serviceId,
-        serviceName,
-        serviceImage,
-
-        providerId,
-        providerName,
-
-        packageId,
-        packageName,
-        packageDescription,
-
-        packagePrice,
-        finalPrice,
-
-        hasDiscount:
-            stateHasDiscount,
-
-        discountScope,
-        discountType,
-        discountValue,
-
-        serviceCategoryName,
-        durationMinutes,
-
-        note,
-    } = params;
-
-    // =================================================
-    // PRICE
-    // =================================================
-
-    const originalPrice =
-        useMemo(
-            () =>
-                parsePrice(
-                    packagePrice,
-                ),
-            [
-                packagePrice,
-            ],
-        );
-
-    const discountedPrice =
-        useMemo(
-            () =>
-                parsePrice(
-                    finalPrice,
-                ),
-            [
-                finalPrice,
-            ],
-        );
-
-    const hasDiscount =
-        Boolean(
-            stateHasDiscount,
-        ) &&
-        originalPrice >
-            discountedPrice &&
-        discountedPrice >=
-            0;
-
-    const totalFinal =
-        hasDiscount
-            ? discountedPrice
-            : originalPrice;
-
-    const discountAmount =
-        hasDiscount
-            ? originalPrice -
-              totalFinal
-            : 0;
-
-    // =================================================
-    // USER INFO
-    // =================================================
-
-    const [
-        name,
-        setName,
-    ] = useState(
-        user?.fullName ??
-            "",
-    );
-
-    const [
-        phone,
-        setPhone,
-    ] = useState(
-        user?.phone ??
-            "",
-    );
-
-    const [
-        email,
-        setEmail,
-    ] = useState(
-        user?.email ??
-            "",
-    );
-
-    useEffect(() => {
-        setName(
-            user?.fullName ??
-                "",
-        );
-
-        setPhone(
-            user?.phone ??
-                "",
-        );
-
-        setEmail(
-            user?.email ??
-                "",
-        );
-    }, [
-        user,
-    ]);
-
-    // =================================================
-    // BOOKING STATE
-    // =================================================
-
-    const [
-        payMethod,
-        setPayMethod,
-    ] =
-        useState<PaymentMethod>(
-            "CASH",
-        );
-
-    const [
-        reputation,
-        setReputation,
-    ] =
-        useState<Reputation | null>(
-            null,
-        );
-
-    const [
-        reputationLoading,
-        setReputationLoading,
-    ] =
-        useState(true);
-
-    const [
-        bookingError,
-        setBookingError,
-    ] =
-        useState("");
-
-    const [
-        petNote,
-        setPetNote,
-    ] =
-        useState(
-            note ?? "",
-        );
-
-    const [
-        agreed,
-        setAgreed,
-    ] =
-        useState(false);
-
-    const [
-        submitting,
-        setSubmitting,
-    ] =
-        useState(false);
-
-    const [
-        submitted,
-        setSubmitted,
-    ] =
-        useState(false);
-
-    const [
-        bookingResult,
-        setBookingResult,
-    ] =
-        useState<BookingResult | null>(
-            null,
-        );
-
-    const [
-        currentLocation,
-        setCurrentLocation,
-    ] =
-        useState<DeviceLocation | null>(
-            null,
-        );
-
-    const [
-        locationLoading,
-        setLocationLoading,
-    ] =
-        useState(true);
-
-    const [
-        paymentModalOpen,
-        setPaymentModalOpen,
-    ] =
-        useState(false);
-
-    // =====================================================
-    // REPUTATION
-    // =====================================================
-
-    useEffect(() => {
-        const loadReputation =
-            async () => {
-                if (
-                    !user?.authId
-                ) {
-                    setReputationLoading(
-                        false,
-                    );
-
-                    setBookingError(
-                        "Không tìm thấy thông tin tài khoản.",
-                    );
-
-                    return;
-                }
-
-                try {
-                    setReputationLoading(
-                        true,
-                    );
-
-                    setBookingError(
-                        "",
-                    );
-
-                    const data =
-                        await getCustomerReputation(
-                            user.authId,
-                        );
-
-                    setReputation(
-                        data,
-                    );
-
-                    /*
-                     * Giống Web:
-                     * không đủ COD thì tự chuyển sang SEPAY.
-                     */
-                    if (
-                        data?.codAllowed ===
-                        false
-                    ) {
-                        setPayMethod(
-                            (
-                                current,
-                            ) =>
-                                current ===
-                                "CASH"
-                                    ? "SEPAY"
-                                    : current,
-                        );
-                    }
-                } catch (
-                    error
-                ) {
-                    console.error(
-                        "LOAD REPUTATION ERROR:",
-                        error,
-                    );
-
-                    setReputation(
-                        null,
-                    );
-
-                    setBookingError(
-                        "Không thể kiểm tra quyền đặt dịch vụ",
-                    );
-                } finally {
-                    setReputationLoading(
-                        false,
-                    );
-                }
-            };
-
-        void loadReputation();
-    }, [
-        user?.authId,
-    ]);
-
-    // =====================================================
-    // GPS
-    // =====================================================
-
-    useEffect(() => {
-        const loadLocation =
-            async () => {
-                try {
-                    setLocationLoading(
-                        true,
-                    );
-
-                    const permission =
-                        await Location.requestForegroundPermissionsAsync();
-
-                    if (
-                        permission.status !==
-                        "granted"
-                    ) {
-                        setCurrentLocation(
-                            null,
-                        );
-
-                        return;
-                    }
-
-                    const result =
-                        await Location.getCurrentPositionAsync(
-                            {
-                                accuracy:
-                                    Location.Accuracy.High,
-                            },
-                        );
-
-                    setCurrentLocation({
-                        latitude:
-                            result.coords
-                                .latitude,
-
-                        longitude:
-                            result.coords
-                                .longitude,
-                    });
-
-                    console.log(
-                        "BOOKING CURRENT LOCATION:",
-                        {
-                            latitude:
-                                result
-                                    .coords
-                                    .latitude,
-
-                            longitude:
-                                result
-                                    .coords
-                                    .longitude,
-                        },
-                    );
-                } catch (
-                    error
-                ) {
-                    console.error(
-                        "BOOKING LOCATION ERROR:",
-                        error,
-                    );
-
-                    setCurrentLocation(
-                        null,
-                    );
-                } finally {
-                    setLocationLoading(
-                        false,
-                    );
-                }
-            };
-
-        void loadLocation();
-    }, []);
-
-    // =====================================================
-    // VALIDATION
-    // =====================================================
-
-    const isBookingBlocked =
-        reputation?.bookingBlocked ===
-        true;
-
-    const isCodAllowed =
-        reputation?.codAllowed !==
-        false;
-
-    const hasValidBookingData =
-        Boolean(
-            serviceId,
-        ) &&
-        Boolean(
-            providerId,
-        ) &&
-        Boolean(
-            packageId,
-        ) &&
-        totalFinal >
-            0;
-
-    const canSubmit =
-        Boolean(
-            name,
-        ) &&
-        Boolean(
-            phone,
-        ) &&
-        Boolean(
-            email,
-        ) &&
-        Boolean(
-            currentLocation,
-        ) &&
-        agreed &&
-        !reputationLoading &&
-        !locationLoading &&
-        !isBookingBlocked &&
-        hasValidBookingData &&
-        !submitting;
-
-    // =====================================================
-    // REFRESH GPS BEFORE CREATE
-    // =====================================================
-
-    const getLatestLocation =
-        async () => {
-            try {
-                const permission =
-                    await Location.getForegroundPermissionsAsync();
-
-                if (
-                    permission.status !==
-                    "granted"
-                ) {
-                    return currentLocation;
-                }
-
-                const result =
-                    await Location.getCurrentPositionAsync(
-                        {
-                            accuracy:
-                                Location.Accuracy.High,
-                        },
-                    );
-
-                const next = {
-                    latitude:
-                        result.coords
-                            .latitude,
-
-                    longitude:
-                        result.coords
-                            .longitude,
-                };
-
-                setCurrentLocation(
-                    next,
-                );
-
-                return next;
-            } catch {
-                return currentLocation;
-            }
-        };
-
-    // =====================================================
-    // SUBMIT
-    // =====================================================
-
-    const handleSubmit =
-        async () => {
-            if (
-                !hasValidBookingData
-            ) {
-                Alert.alert(
-                    "Không thể đặt dịch vụ",
-                    "Thông tin dịch vụ hoặc giá không hợp lệ. Vui lòng quay lại chọn gói dịch vụ.",
-                );
-
-                return;
-            }
-
-            if (
-                !canSubmit
-            ) {
-                return;
-            }
-
-            if (
-                isBookingBlocked
-            ) {
-                Alert.alert(
-                    "Tài khoản bị tạm khóa",
-                    `Bạn có thể tạo đơn trở lại sau ${
-                        reputation?.bookingBlockedUntil
-                            ? new Date(
-                                  reputation.bookingBlockedUntil,
-                              ).toLocaleString(
-                                  "vi-VN",
-                              )
-                            : "thời điểm được thông báo"
-                    }.`,
-                );
-
-                return;
-            }
-
-            if (
-                payMethod ===
-                    "CASH" &&
-                !isCodAllowed
-            ) {
-                Alert.alert(
-                    "Không thể thanh toán COD",
-                    "Điểm uy tín dưới 70. Vui lòng thanh toán trước.",
-                );
-
-                return;
-            }
-
-            const latestLocation =
-                await getLatestLocation();
-
-            if (
-                !latestLocation
-            ) {
-                Alert.alert(
-                    "Không tìm thấy vị trí",
-                    "Ocean cần vị trí hiện tại để tạo đơn dịch vụ.",
-                );
-
-                return;
-            }
-
-            if (
-                !user?.authId
-            ) {
-                Alert.alert(
-                    "Thông báo",
-                    "Không tìm thấy tài khoản khách hàng.",
-                );
-
-                return;
-            }
-
-            try {
-                setSubmitting(
-                    true,
-                );
-
-                /*
-                 * PAYLOAD GIỮ NGUYÊN WEB.
-                 */
-                const payload = {
-                    customerId:
-                        Number(
-                            user.authId,
-                        ),
-
-                    customerName:
-                        name,
-
-                    customerPhone:
-                        phone,
-
-                    providerId:
-                        Number(
-                            providerId,
-                        ),
-
-                    serviceId:
-                        Number(
-                            serviceId,
-                        ),
-
-                    packageId:
-                        Number(
-                            packageId,
-                        ),
-
-                    serviceName,
-
-                    packageName,
-
-                    serviceCategoryName,
-
-                    durationMinutes:
-                        Number(
-                            durationMinutes ??
-                                0,
-                        ),
-
-                    scheduledTime:
-                        new Date().toISOString(),
-
-                    latitude:
-                        latestLocation.latitude,
-
-                    longitude:
-                        latestLocation.longitude,
-
-                    note:
-                        petNote,
-
-                    basePrice:
-                        originalPrice,
-
-                    hasDiscount,
-
-                    discountScope:
-                        discountScope ??
-                        null,
-
-                    discountType:
-                        discountType ??
-                        null,
-
-                    discountValue:
-                        Number(
-                            discountValue ??
-                                0,
-                        ),
-
-                    discountAmount,
-
-                    finalPrice:
-                        totalFinal,
-
-                    extraFee:
-                        0,
-
-                    totalPrice:
-                        totalFinal,
-
-                    paymentMethod:
-                        payMethod,
-                };
-
-                console.log(
-                    "CREATE BOOKING PAYLOAD:",
-                    payload,
-                );
-
-                const result =
-                    await createBooking(
-                        payload,
-                    );
-
-                console.log(
-                    "CREATE BOOKING RESULT:",
-                    result,
-                );
-
-                setBookingResult(
-                    result,
-                );
-
-                setSubmitted(
-                    true,
-                );
-            } catch (
-                error: any
-            ) {
-                console.error(
-                    "CREATE BOOKING ERROR:",
-                    error,
-                );
-
-                const message =
-                    error?.response
-                        ?.data
-                        ?.message ||
-                    error?.response
-                        ?.data
-                        ?.detail ||
-                    error?.response
-                        ?.data
-                        ?.error ||
-                    error?.message ||
-                    "Không thể tạo đơn";
-
-                Alert.alert(
-                    "Không thể tạo đơn",
-                    message,
-                );
-            } finally {
-                setSubmitting(
-                    false,
-                );
-            }
-        };
-
-    // =====================================================
-    // SUCCESS SCREEN
-    // =====================================================
-
-    if (
-        submitted &&
-        bookingResult
-    ) {
-        return (
-            <UserLayout
-                backgroundColor="#F5EFEB"
-            >
-                <View className="h-14 flex-row items-center border-b border-[#CBD9E6] bg-white px-4">
-                    <Text className="text-[18px] font-black tracking-wide text-[#2F416D]">
-                        Ocean
-                    </Text>
-
-                    <Text className="mx-2 text-[#CBD9E6]">
-                        |
-                    </Text>
-
-                    <Text className="text-[12px] font-semibold text-[#587C8D]">
-                        Đặt dịch vụ
-                    </Text>
-                </View>
-
-                <ScrollView
-                    contentContainerStyle={{
-                        padding:
-                            16,
-
-                        paddingBottom:
-                            40,
-                    }}
-                >
-                    <View className="items-center rounded-2xl border border-[#CBD9E6] bg-white px-5 py-7">
-                        <View className="h-20 w-20 items-center justify-center rounded-full border-2 border-blue-400 bg-blue-50">
-                            <Clock
-                                size={
-                                    36
-                                }
-                                color="#60A5FA"
-                            />
-                        </View>
-
-                        <Text className="mt-4 text-[20px] font-black text-[#2F416D]">
-                            Đang chờ xác nhận
-                        </Text>
-
-                        <Text className="mt-2 text-center text-[11px] leading-5 text-[#587C8D]">
-                            Yêu cầu của bạn đã được gửi đến nhà cung cấp.
-                            {"\n"}
-                            Họ sẽ xác nhận và liên hệ trong vòng 15 phút.
-                        </Text>
-
-                        <View className="mt-5 w-full rounded-xl border border-[#CBD9E6] bg-[#F5EFEB] p-4">
-                            <SummaryRow
-                                label="Khách hàng"
-                                value={
-                                    name
-                                }
-                            />
-
-                            <SummaryRow
-                                label="Số điện thoại"
-                                value={
-                                    phone
-                                }
-                            />
-
-                            <SummaryRow
-                                label="Email"
-                                value={
-                                    email
-                                }
-                            />
-
-                            <SummaryRow
-                                label="Gói dịch vụ"
-                                value={
-                                    packageName ??
-                                    ""
-                                }
-                            />
-
-                            {!!petNote && (
-                                <SummaryRow
-                                    label="Ghi chú"
-                                    value={
-                                        petNote
-                                    }
-                                />
-                            )}
-
-                            <SummaryRow
-                                label="Tổng tiền"
-                                value={formatMoney(
-                                    totalFinal,
-                                )}
-                                important
-                            />
-
-                            <SummaryRow
-                                label="Trạng thái"
-                                value="Chờ nhà cung cấp dịch vụ xác nhận"
-                            />
-                        </View>
-
-                        <View className="mt-4 flex-row items-start rounded-xl bg-blue-50 px-3 py-3">
-                            <MapPin
-                                size={
-                                    14
-                                }
-                                color="#2563EB"
-                            />
-
-                            <Text className="ml-2 flex-1 text-[9px] leading-4 text-blue-700">
-                                Hệ thống sẽ chỉ đường đến vị trí của bạn khi nhà cung cấp xác nhận đơn.
-                            </Text>
-                        </View>
-
-                        {/* SEPAY */}
-
-                        {payMethod ===
-                            "SEPAY" && (
-                            <Pressable
-                                onPress={() =>
-                                    setPaymentModalOpen(
-                                        true,
-                                    )
-                                }
-                                className="mt-5 h-12 w-full items-center justify-center rounded-xl bg-red-500"
-                            >
-                                <Text className="text-[12px] font-black text-white">
-                                    Thanh toán ngay
-                                </Text>
-                            </Pressable>
-                        )}
-
-                        {/* BOOKING LIST */}
-
-                        <Pressable
-                            onPress={() =>
-                                navigation.navigate(
-                                    "UserTabs",
-                                    {
-                                        screen:
-                                            "UserBookings",
-                                    },
-                                )
-                            }
-                            className={`h-12 w-full items-center justify-center rounded-xl bg-[#2F416D] ${
-                                payMethod ===
-                                "SEPAY"
-                                    ? "mt-2"
-                                    : "mt-5"
-                            }`}
-                        >
-                            <Text className="text-[12px] font-black text-white">
-                                Xem đơn đặt của tôi
-                            </Text>
-                        </Pressable>
-                    </View>
-                </ScrollView>
-
-                <PaymentQrModalMobile
-                    open={
-                        paymentModalOpen
-                    }
-                    bookingId={
-                        bookingResult.bookingId
-                    }
-                    onClose={() =>
-                        setPaymentModalOpen(
-                            false,
-                        )
-                    }
-                />
-            </UserLayout>
-        );
-    }
-
-    // =====================================================
-    // NORMAL SCREEN
-    // =====================================================
-
-    return (
-        <UserLayout
-            backgroundColor="#F5EFEB"
-        >
-            {/* ================================================= */}
-            {/* HEADER */}
-            {/* ================================================= */}
-
-            <View className="h-14 flex-row items-center border-b border-[#CBD9E6] bg-white px-3">
-                <Pressable
-                    onPress={() =>
-                        navigation.goBack()
-                    }
-                    hitSlop={
-                        10
-                    }
-                    className="h-10 w-10 items-center justify-center rounded-full bg-[#F5EFEB]"
-                >
-                    <ArrowLeft
-                        size={
-                            20
-                        }
-                        color="#587C8D"
-                    />
-                </Pressable>
-
-                <View className="ml-3 flex-1">
-                    <Text className="text-[17px] font-black text-[#2F416D]">
-                        Ocean
-                    </Text>
-
-                    <Text className="text-[9px] font-semibold text-[#587C8D]">
-                        Xác nhận đặt dịch vụ
-                    </Text>
-                </View>
-
-                <View className="flex-row items-center">
-                    <StepCircle
-                        done
-                        label="1"
-                    />
-
-                    <View className="h-px w-4 bg-[#CBD9E6]" />
-
-                    <StepCircle
-                        active
-                        label="2"
-                    />
-
-                    <View className="h-px w-4 bg-[#CBD9E6]" />
-
-                    <StepCircle
-                        label="3"
-                    />
-                </View>
-            </View>
-
-            <ScrollView
-                showsVerticalScrollIndicator={
-                    false
-                }
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={{
-                    padding:
-                        12,
-
-                    paddingBottom:
-                        40,
-                }}
-            >
-                {/* ================================================= */}
-                {/* SERVICE SUMMARY */}
-                {/* ================================================= */}
-
-                <View className="overflow-hidden rounded-2xl border border-[#CBD9E6] bg-white">
-                    <View className="border-b border-[#F5EFEB] px-4 py-3">
-                        <View className="flex-row items-center">
-                            <ShieldCheck
-                                size={
-                                    14
-                                }
-                                color="#2F416D"
-                            />
-
-                            <Text
-                                numberOfLines={
-                                    1
-                                }
-                                className="ml-2 flex-1 text-[11px] font-bold text-[#587C8D]"
-                            >
-                                {providerName ||
-                                    "Nhà cung cấp"}
-                            </Text>
-
-                            {hasDiscount && (
-                                <View className="rounded-md bg-red-100 px-2 py-1">
-                                    <Text className="text-[8px] font-black text-red-600">
-                                        Đang giảm giá
-                                    </Text>
-                                </View>
-                            )}
-                        </View>
-                    </View>
-
-                    <View className="p-4">
-                        <View className="flex-row">
-                            <Image
-                                source={{
-                                    uri:
-                                        serviceImage ||
-                                        "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600",
-                                }}
-                                className="h-20 w-20 rounded-xl border border-[#CBD9E6] bg-slate-100"
-                                resizeMode="cover"
-                            />
-
-                            <View className="ml-3 flex-1">
-                                <Text
-                                    numberOfLines={
-                                        2
-                                    }
-                                    className="text-[13px] font-black leading-5 text-[#2F416D]"
-                                >
-                                    {serviceName ||
-                                        "Dịch vụ"}
-                                </Text>
-
-                                <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                    Phân loại:{" "}
-                                    <Text className="font-bold">
-                                        {packageName ||
-                                            "Gói dịch vụ"}
-                                    </Text>
-                                </Text>
-
-                                {!!packageDescription && (
-                                    <Text
-                                        numberOfLines={
-                                            2
-                                        }
-                                        className="mt-1 text-[9px] leading-4 text-slate-400"
-                                    >
-                                        {
-                                            packageDescription
-                                        }
-                                    </Text>
-                                )}
-
-                                <View className="mt-2 flex-row items-end">
-                                    {hasDiscount && (
-                                        <Text className="mr-2 text-[9px] text-slate-400 line-through">
-                                            {formatMoney(
-                                                originalPrice,
-                                            )}
-                                        </Text>
-                                    )}
-
-                                    <Text className="text-[16px] font-black text-red-500">
-                                        {formatMoney(
-                                            totalFinal,
-                                        )}
-                                    </Text>
-                                </View>
-                            </View>
-                        </View>
-
-                        {/* NOTE */}
-
-                        <View className="mt-4 border-t border-[#F5EFEB] pt-4">
-                            <View className="mb-2 flex-row items-center">
-                                <PenLine
-                                    size={
-                                        13
-                                    }
-                                    color="#587C8D"
-                                />
-
-                                <Text className="ml-1.5 text-[10px] font-bold text-[#587C8D]">
-                                    Lời nhắn cho nhà cung cấp
-                                </Text>
-                            </View>
-
-                            <TextInput
-                                value={
-                                    petNote
-                                }
-                                onChangeText={
-                                    setPetNote
-                                }
-                                placeholder="Nhắn gửi cho nhà cung cấp (không bắt buộc)"
-                                placeholderTextColor="#94A3B8"
-                                multiline
-                                textAlignVertical="top"
-                                className="min-h-[72px] rounded-xl border border-[#CBD9E6] bg-white p-3 text-[11px] leading-5 text-[#2F416D]"
-                            />
-                        </View>
-                    </View>
-                </View>
-
-                {/* ================================================= */}
-                {/* CONTACT */}
-                {/* ================================================= */}
-
-                <SectionCard
-                    title="Thông tin liên hệ"
-                    subtitle="Thông tin tài khoản được điền tự động từ hệ thống."
-                >
-                    <InfoRow
-                        label="Họ và tên"
-                        value={
-                            name
-                        }
-                    />
-
-                    <InfoRow
-                        label="Số điện thoại"
-                        value={
-                            phone
-                        }
-                    />
-
-                    <InfoRow
-                        label="Email"
-                        value={
-                            email
-                        }
-                    />
-
-                    {/* GPS */}
-
-                    <View className="mt-3 flex-row items-start rounded-xl border border-amber-200 bg-amber-50 p-3">
-                        {locationLoading ? (
-                            <ActivityIndicator
-                                size="small"
-                                color="#D97706"
-                            />
-                        ) : (
-                            <MapPin
-                                size={
-                                    15
-                                }
-                                color={
-                                    currentLocation
-                                        ? "#059669"
-                                        : "#D97706"
-                                }
-                            />
-                        )}
-
-                        <View className="ml-2 flex-1">
-                            <Text className="text-[9px] font-bold text-amber-700">
-                                {locationLoading
-                                    ? "Đang xác định vị trí..."
-                                    : currentLocation
-                                      ? "Đã xác định vị trí hiện tại"
-                                      : "Chưa có quyền truy cập vị trí"}
-                            </Text>
-
-                            <Text className="mt-1 text-[8px] leading-4 text-amber-600">
-                                Địa chỉ của bạn sẽ được hệ thống xác định tự động khi nhà cung cấp xác nhận đơn.
-                            </Text>
-                        </View>
-                    </View>
-                </SectionCard>
-
-                {/* ================================================= */}
-                {/* ERROR */}
-                {/* ================================================= */}
-
-                {!!bookingError && (
-                    <View className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-3">
-                        <Text className="text-[10px] font-bold leading-4 text-red-700">
-                            {
-                                bookingError
-                            }
-                        </Text>
-                    </View>
-                )}
-
-                {reputationLoading && (
-                    <View className="mt-3 flex-row items-center rounded-xl border border-blue-200 bg-blue-50 px-3 py-3">
-                        <ActivityIndicator
-                            size="small"
-                            color="#2563EB"
-                        />
-
-                        <Text className="ml-2 text-[10px] font-semibold text-blue-700">
-                            Đang kiểm tra điểm uy tín...
-                        </Text>
-                    </View>
-                )}
-
-                {/* ================================================= */}
-                {/* PAYMENT */}
-                {/* ================================================= */}
-
-                <SectionCard
-                    title="Phương thức thanh toán"
-                >
-                    {PAYMENT_METHODS.map(
-                        (
-                            method,
-                        ) => {
-                            const Icon =
-                                method.icon;
-
-                            const disabled =
-                                method.id ===
-                                    "CASH" &&
-                                !isCodAllowed;
-
-                            const selected =
-                                payMethod ===
-                                method.id;
-
-                            return (
-                                <Pressable
-                                    key={
-                                        method.id
-                                    }
-                                    disabled={
-                                        disabled
-                                    }
-                                    onPress={() => {
-                                        if (
-                                            !disabled
-                                        ) {
-                                            setPayMethod(
-                                                method.id,
-                                            );
-                                        }
-                                    }}
-                                    className={`mb-2 flex-row items-center rounded-xl border p-3 ${
-                                        disabled
-                                            ? "border-slate-200 bg-slate-100 opacity-50"
-                                            : selected
-                                              ? "border-red-400 bg-red-50"
-                                              : "border-[#CBD9E6] bg-white"
-                                    }`}
-                                >
-                                    <View
-                                        className={`h-10 w-10 items-center justify-center rounded-xl ${
-                                            selected &&
-                                            !disabled
-                                                ? "bg-red-100"
-                                                : "bg-[#F5EFEB]"
-                                        }`}
-                                    >
-                                        <Icon
-                                            size={
-                                                18
-                                            }
-                                            color={
-                                                selected &&
-                                                !disabled
-                                                    ? "#EF4444"
-                                                    : "#587C8D"
-                                            }
-                                        />
-                                    </View>
-
-                                    <View className="ml-3 flex-1">
-                                        <Text
-                                            className={`text-[11px] font-black ${
-                                                selected &&
-                                                !disabled
-                                                    ? "text-red-500"
-                                                    : "text-[#2F416D]"
-                                            }`}
-                                        >
-                                            {
-                                                method.label
-                                            }
-                                        </Text>
-
-                                        <Text className="mt-1 text-[8px] leading-4 text-[#587C8D]">
-                                            {
-                                                method.desc
-                                            }
-                                        </Text>
-                                    </View>
-
-                                    {selected &&
-                                        !disabled && (
-                                            <View className="h-6 w-6 items-center justify-center rounded-full bg-red-500">
-                                                <Check
-                                                    size={
-                                                        12
-                                                    }
-                                                    color="#FFFFFF"
-                                                    strokeWidth={
-                                                        3
-                                                    }
-                                                />
-                                            </View>
-                                        )}
-                                </Pressable>
-                            );
-                        },
-                    )}
-
-                    {!isCodAllowed && (
-                        <View className="mt-1 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                            <Text className="text-[9px] leading-4 text-amber-700">
-                                Điểm uy tín hiện tại của bạn là{" "}
-                                <Text className="font-black">
-                                    {reputation?.reputationScore ??
-                                        "--"}
-                                    /100
-                                </Text>
-                                . Bạn cần ít nhất 70 điểm để sử dụng thanh toán khi hoàn thành.
-                            </Text>
-                        </View>
-                    )}
-                </SectionCard>
-
-                {/* ================================================= */}
-                {/* BLOCKED */}
-                {/* ================================================= */}
-
-                {isBookingBlocked && (
-                    <View className="mt-3 rounded-xl border border-red-200 bg-red-50 p-4">
-                        <Text className="text-[11px] font-black text-red-700">
-                            Tài khoản đang bị tạm khóa tạo đơn
-                        </Text>
-
-                        <Text className="mt-2 text-[9px] leading-4 text-red-600">
-                            Bạn có thể tạo đơn trở lại sau:{" "}
-                            <Text className="font-black">
-                                {reputation?.bookingBlockedUntil
-                                    ? new Date(
-                                          reputation.bookingBlockedUntil,
-                                      ).toLocaleString(
-                                          "vi-VN",
-                                      )
-                                    : "Chưa xác định"}
-                            </Text>
-                        </Text>
-
-                        <Text className="mt-1 text-[9px] text-red-600">
-                            Điểm uy tín:{" "}
-                            <Text className="font-black">
-                                {reputation?.reputationScore ??
-                                    "--"}
-                                /100
-                            </Text>
-                        </Text>
-                    </View>
-                )}
-
-                {/* ================================================= */}
-                {/* FINAL */}
-                {/* ================================================= */}
-
-                <View className="mt-3 rounded-2xl border border-[#CBD9E6] bg-white p-4">
-                    {/* AGREEMENT */}
-
-                    <Pressable
-                        onPress={() =>
-                            setAgreed(
-                                (
-                                    value,
-                                ) =>
-                                    !value,
-                            )
-                        }
-                        className="flex-row items-start"
-                    >
-                        <View
-                            className={`mt-0.5 h-5 w-5 items-center justify-center rounded border ${
-                                agreed
-                                    ? "border-red-500 bg-red-500"
-                                    : "border-[#CBD9E6] bg-white"
-                            }`}
-                        >
-                            {agreed && (
-                                <Check
-                                    size={
-                                        11
-                                    }
-                                    color="#FFFFFF"
-                                    strokeWidth={
-                                        4
-                                    }
-                                />
-                            )}
-                        </View>
-
-                        <Text className="ml-2 flex-1 text-[9px] leading-5 text-[#587C8D]">
-                            Tôi đồng ý với{" "}
-                            <Text className="font-bold text-red-500">
-                                Điều khoản dịch vụ
-                            </Text>{" "}
-                            và{" "}
-                            <Text className="font-bold text-red-500">
-                                Chính sách bảo hành
-                            </Text>
-                            .
-                        </Text>
-                    </Pressable>
-
-                    {/* TOTAL */}
-
-                    <View className="mt-4 border-t border-[#F5EFEB] pt-4">
-                        <PriceRow
-                            label="Giá dịch vụ"
-                            value={formatMoney(
-                                originalPrice,
-                            )}
-                        />
-
-                        {hasDiscount && (
-                            <PriceRow
-                                label="Ưu đãi từ nhà cung cấp"
-                                value={`-${formatMoney(
-                                    discountAmount,
-                                )}`}
-                                red
-                            />
-                        )}
-
-                        <View className="mt-3 flex-row items-end justify-between">
-                            <Text className="text-[10px] font-semibold text-[#587C8D]">
-                                Tổng thanh toán
-                            </Text>
-
-                            <Text className="text-[24px] font-black text-red-500">
-                                {formatMoney(
-                                    totalFinal,
-                                )}
-                            </Text>
-                        </View>
-
-                        <Pressable
-                            disabled={
-                                !canSubmit
-                            }
-                            onPress={() =>
-                                void handleSubmit()
-                            }
-                            className={`mt-4 h-13 items-center justify-center rounded-xl ${
-                                canSubmit
-                                    ? "bg-red-500"
-                                    : "bg-slate-300"
-                            }`}
-                        >
-                            {submitting ? (
-                                <View className="flex-row items-center">
-                                    <ActivityIndicator
-                                        size="small"
-                                        color="#FFFFFF"
-                                    />
-
-                                    <Text className="ml-2 text-[11px] font-black text-white">
-                                        Đang gửi yêu cầu...
-                                    </Text>
-                                </View>
-                            ) : (
-                                <Text className="text-[11px] font-black text-white">
-                                    Gửi yêu cầu (
-                                    {formatMoney(
-                                        totalFinal,
-                                    )}
-                                    )
-                                </Text>
-                            )}
-                        </Pressable>
-
-                        <View className="mt-3 flex-row items-center justify-center">
-                            <ShieldCheck
-                                size={
-                                    12
-                                }
-                                color="#587C8D"
-                            />
-
-                            <Text className="ml-1.5 text-[8px] text-[#587C8D]">
-                                Thông tin bảo mật tuyệt đối bởi Ocean
-                            </Text>
-                        </View>
-                    </View>
-                </View>
-            </ScrollView>
-        </UserLayout>
-    );
+    const s = String(v).trim();
+    const n = typeof v === "number" ? v : /^-?\d+(\.\d+)?$/.test(s) ? Number(s) : Number(s.replace(/[^\d,.-]/g, "").replace(/\./g, "").replace(",", "."));
+    return Number.isFinite(n) ? n : 0;
 }
-
-// =====================================================
-// SECTION
-// =====================================================
-
-function SectionCard({
-    title,
-    subtitle,
-    children,
-}: {
+function validLocation(p: BookingLocation | null): p is BookingLocation {
+    return !!p && p.latitude != null && p.longitude != null && Number.isFinite(p.latitude) && Number.isFinite(p.longitude) && Math.abs(p.latitude) <= 90 && Math.abs(p.longitude) <= 180 && !!p.serviceAddress.trim() && p.serviceAddress.trim().length <= 500;
+}
+function validSlot(day: string, time: string, duration: number) {
+    return !!day && slots.includes(time) && Number.isInteger(duration) && duration > 0 && mins(time) + duration <= 1440 && new Date(`${day}T${time}:00`).getTime() > Date.now();
+}
+function imageUrl(path?: string) {
+    if (!path)
+        return undefined;
+    if (/^https?:\/\//i.test(path))
+        return path;
+    const base = apiClient.defaults.baseURL?.replace(/\/+$/, "");
+    return base ? `${base}/${path.replace(/^\/+/, "")}` : undefined;
+}
+function Skeleton({ rows = 2 }: {
+    rows?: number;
+}) {
+    const opacity = useRef(new Animated.Value(.45)).current;
+    useEffect(() => {
+        const a = Animated.loop(Animated.sequence([Animated.timing(opacity, {
+            toValue: 1,
+            duration: 700,
+            useNativeDriver: true,
+            isInteraction: false
+        }), Animated.timing(opacity, {
+            toValue: .45,
+            duration: 700,
+            useNativeDriver: true,
+            isInteraction: false
+        })]));
+        a.start();
+        return () => a.stop();
+    }, [opacity]);
+    return <Animated.View style={{ opacity }} className="gap-2 py-2">
+        {Array.from({ length: rows }, (_, i) => <View key={i} className={`h-3 rounded bg-slate-200 ${i % 2 ? "w-[65%]" : "w-full"}`} />)}
+    </Animated.View>;
+}
+function Section({ title, children, icon: Icon }: {
     title: string;
-
-    subtitle?: string;
-
-    children:
-        React.ReactNode;
+    children: React.ReactNode;
+    icon?: typeof CalendarDays;
 }) {
-    return (
-        <View className="mt-3 rounded-2xl border border-[#CBD9E6] bg-white">
-            <View className="border-b border-[#F5EFEB] px-4 py-3">
-                <Text className="text-[13px] font-black text-[#2F416D]">
-                    {title}
-                </Text>
-
-                {!!subtitle && (
-                    <Text className="mt-1 text-[8px] leading-4 text-[#587C8D]">
-                        {subtitle}
-                    </Text>
-                )}
-            </View>
-
-            <View className="p-4">
-                {children}
-            </View>
+    return <View className="border-b border-[#E6EDF3] bg-white px-3 py-3">
+        <View className="mb-2.5 flex-row items-center gap-2">
+            {Icon && <Icon size={16} color={C} />}
+            <Text className="flex-1 text-[14px] font-bold text-[#2F416D]">{title}</Text>
         </View>
-    );
+        {children}
+    </View>;
 }
-
-// =====================================================
-// INFO ROW
-// =====================================================
-
-function InfoRow({
-    label,
-    value,
-}: {
+function Row({ label, value, red = false }: {
     label: string;
-
     value: string;
-}) {
-    return (
-        <View className="mb-3 flex-row items-center">
-            <Text className="w-[105px] text-[9px] font-semibold text-[#587C8D]">
-                {label}
-            </Text>
-
-            <Text
-                numberOfLines={
-                    2
-                }
-                className="flex-1 text-[10px] font-black text-[#2F416D]"
-            >
-                {value ||
-                    "Chưa cập nhật"}
-            </Text>
-        </View>
-    );
-}
-
-// =====================================================
-// PRICE ROW
-// =====================================================
-
-function PriceRow({
-    label,
-    value,
-    red = false,
-}: {
-    label: string;
-
-    value: string;
-
     red?: boolean;
 }) {
-    return (
-        <View className="mb-2 flex-row items-center justify-between">
-            <Text className="text-[9px] text-[#587C8D]">
-                {label}
-            </Text>
-
-            <Text
-                className={`text-[10px] font-bold ${
-                    red
-                        ? "text-red-500"
-                        : "text-[#2F416D]"
-                }`}
-            >
-                {value}
-            </Text>
-        </View>
-    );
+    return <View className="flex-row items-start justify-between gap-3 py-1.5">
+        <Text className="text-[12px] text-[#64748B]">
+            {label}
+        </Text>
+        <Text className={`flex-1 text-right text-[12px] ${red ? "text-red-500" : "text-[#2F416D]"}`}>
+            {value}
+        </Text>
+    </View>;
 }
-
-// =====================================================
-// SUMMARY ROW
-// =====================================================
-
-function SummaryRow({
-    label,
-    value,
-    important = false,
-}: {
+function Button({ label, onPress, disabled = false, secondary = false }: {
     label: string;
-
-    value: string;
-
-    important?: boolean;
+    onPress: () => void;
+    disabled?: boolean;
+    secondary?: boolean;
 }) {
-    return (
-        <View className="mb-2 flex-row items-start justify-between">
-            <Text className="mr-3 text-[9px] text-[#587C8D]">
-                {label}
-            </Text>
-
-            <Text
-                numberOfLines={
-                    3
-                }
-                className={`flex-1 text-right text-[9px] font-bold ${
-                    important
-                        ? "text-red-500"
-                        : "text-[#2F416D]"
-                }`}
-            >
-                {value}
-            </Text>
-        </View>
-    );
+    return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress} className={`min-h-[44px] items-center justify-center rounded-lg px-3 py-2 ${disabled ? "bg-slate-200" : secondary ? "border border-[#CBD9E6] bg-white" : "bg-[#2F416D]"}`}>
+        <Text className={`text-center text-[13px] font-semibold ${disabled ? "text-slate-400" : secondary ? "text-[#2F416D]" : "text-white"}`}>
+            {label}
+        </Text>
+    </Pressable>;
 }
-
-// =====================================================
-// STEP
-// =====================================================
-
-function StepCircle({
-    label,
-    active = false,
-    done = false,
-}: {
-    label: string;
-
-    active?: boolean;
-
-    done?: boolean;
+function Message({ text, ok = false }: {
+    text?: string;
+    ok?: boolean;
 }) {
-    return (
-        <View
-            className={`h-6 w-6 items-center justify-center rounded-full ${
-                active
-                    ? "bg-[#2F416D]"
-                    : done
-                      ? "bg-[#587C8D]"
-                      : "border border-[#CBD9E6] bg-white"
-            }`}
-        >
-            {done ? (
-                <Check
-                    size={
-                        11
-                    }
-                    color="#FFFFFF"
-                />
-            ) : (
-                <Text
-                    className={`text-[8px] font-black ${
-                        active
-                            ? "text-white"
-                            : "text-[#CBD9E6]"
-                    }`}
-                >
-                    {label}
-                </Text>
-            )}
-        </View>
-    );
+    return text ? <Text className={`mt-2 text-[12px] leading-5 ${ok ? "text-emerald-700" : "text-amber-700"}`}>
+        {text}
+    </Text> : null;
 }
-
-// =====================================================
-// PAYMENT QR MODAL
-// =====================================================
-
-function PaymentQrModalMobile({
-    open,
-    bookingId,
-    onClose,
-}: {
-    open: boolean;
-
-    bookingId:
-        | number
-        | null
-        | undefined;
-
-    onClose:
-        () => void;
+function ServiceAreas({ providerId, outside }: {
+    providerId: number;
+    outside: boolean;
 }) {
-    const [
-        paymentQr,
-        setPaymentQr,
-    ] =
-        useState<PaymentQrData | null>(
-            null,
-        );
-
-    const [
-        loading,
-        setLoading,
-    ] =
-        useState(false);
-
-    const [
-        error,
-        setError,
-    ] =
-        useState("");
-
-    // LOAD QR
+    const [open, setOpen] = useState(false);
+    const [all, setAll] = useState(false);
+    const [rows, setRows] = useState<Area[] | null>(null);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState("");
+    const [retry, setRetry] = useState(0);
     useEffect(() => {
-        if (
-            !open ||
-            !bookingId
-        ) {
-            return;
-        }
-
-        const load =
-            async () => {
-                try {
-                    setLoading(
-                        true,
-                    );
-
-                    setError(
-                        "",
-                    );
-
-                    setPaymentQr(
-                        null,
-                    );
-
-                    const result =
-                        await getPaymentQrByBookingId(
-                            bookingId,
-                        );
-
-                    setPaymentQr(
-                        result,
-                    );
-                } catch (
-                    err
-                ) {
-                    console.error(
-                        "PAYMENT QR ERROR:",
-                        err,
-                    );
-
-                    setError(
-                        "Không thể tải mã QR thanh toán. Vui lòng thử lại.",
-                    );
-                } finally {
-                    setLoading(
-                        false,
-                    );
-                }
-            };
-
-        void load();
-    }, [
-        open,
-        bookingId,
-    ]);
-
-    // POLLING PAID
+        setOpen(outside);
+        setAll(false);
+    }, [outside, providerId]);
     useEffect(() => {
-        if (
-            !open ||
-            !bookingId
-        ) {
+        setRows(null);
+        setError("");
+    }, [providerId]);
+    useEffect(() => {
+        if (!open || !validId(providerId))
             return;
-        }
-
-        let cancelled =
-            false;
-
-        let timeoutId:
-            ReturnType<
-                typeof setTimeout
-            > | null =
-            null;
-
-        const checkPaymentStatus =
-            async () => {
-                try {
-                    const booking =
-                        await getBookingDetail(
-                            bookingId,
-                        );
-
-                    if (
-                        cancelled
-                    ) {
-                        return;
-                    }
-
-                    const status =
-                        String(
-                            booking?.paymentStatus ??
-                                "",
-                        ).toUpperCase();
-
-                    if (
-                        status ===
-                        "PAID"
-                    ) {
-                        onClose();
-
-                        Alert.alert(
-                            "Thanh toán thành công",
-                            "Ocean đã xác nhận giao dịch của bạn.",
-                        );
-
-                        return;
-                    }
-
-                    timeoutId =
-                        setTimeout(
-                            () =>
-                                void checkPaymentStatus(),
-                            2000,
-                        );
-                } catch (
-                    err
-                ) {
-                    console.error(
-                        "CHECK PAYMENT ERROR:",
-                        err,
-                    );
-
-                    if (
-                        !cancelled
-                    ) {
-                        timeoutId =
-                            setTimeout(
-                                () =>
-                                    void checkPaymentStatus(),
-                                2000,
-                            );
-                    }
-                }
-            };
-
-        timeoutId =
-            setTimeout(
-                () =>
-                    void checkPaymentStatus(),
-                2000,
-            );
-
+        const controller = new AbortController();
+        setLoading(true);
+        setError("");
+        getProviderServiceAreas(providerId, controller.signal).then((data: Area[]) => {
+            if (!controller.signal.aborted)
+                setRows(data.filter(a => a.active === true || a.isActive === true));
+        }).catch(() => {
+            if (!controller.signal.aborted)
+                setError("Không tải được khu vực phục vụ.");
+        }).finally(() => {
+            if (!controller.signal.aborted)
+                setLoading(false);
+        });
+        return () => controller.abort();
+    }, [open, providerId, retry]);
+    const groups = useMemo(() => {
+        const result = new Map<string, {
+            name: string;
+            items: Map<string, string>;
+        }>();
+        (rows || []).forEach(a => {
+            if (!a.provinceCode || !a.communeCode)
+                return;
+            const k = String(a.provinceCode);
+            if (!result.has(k))
+                result.set(k, { name: a.provinceName || k, items: new Map() });
+            result.get(k)!.items.set(String(a.communeCode), a.communeName || String(a.communeCode));
+        });
+        return Array.from(result.entries());
+    }, [rows]);
+    const count = groups.reduce((n, [, g]) => n + g.items.size, 0);
+    let remaining = all ? Infinity : 6;
+    return <View className="mt-2 border-t border-[#E6EDF3] pt-2">
+        <Pressable onPress={() => {
+            setOpen(v => !v);
+            setAll(false);
+        }} className="flex-row items-center gap-2 py-2">
+            <MapPin size={16} color={C} />
+            <Text className="flex-1 text-[13px] font-semibold text-[#2F416D]">Khu vực phục vụ</Text>
+            <Text className="text-[11px] text-[#64748B]">
+                {open ? "Thu gọn" : "Xem"}
+            </Text>
+            <ChevronDown size={15} color={C} />
+        </Pressable>
+        {open && <View>
+            {loading ? <Skeleton rows={3} /> : error ? <><Message text={error} /><Button secondary label="Thử lại" onPress={() => setRetry(v => v + 1)} /></> : <>{count === 0 && <Message text="Chưa có khu vực phục vụ đang hoạt động." />}{groups.map(([k, g]) => {
+                const items = Array.from(g.items.entries()).slice(0, remaining);
+                remaining -= items.length;
+                return items.length ? <View key={k} className="mb-2">
+                    <Text className="mb-1 text-[12px] text-[#2F416D]">
+                        {g.name}
+                    </Text>
+                    <View className="flex-row flex-wrap gap-1">
+                        {items.map(([id, name]) => <Text key={id} className="rounded bg-slate-100 px-2 py-1 text-[11px] text-[#475569]">
+                            {name}
+                        </Text>)}
+                    </View>
+                </View> : null;
+            })}{count > 6 && <Button secondary label={all ? "Thu gọn danh sách" : `Xem thêm ${count - 6} khu vực`} onPress={() => setAll(v => !v)} />}</>}
+        </View>}
+    </View>;
+}
+export default function BookingPageScreen({ navigation, route }: Props) {
+    const { user } = useAuth();
+    const focused = useIsFocused();
+    const insets = useSafeAreaInsets();
+    const p = route.params;
+    const providerId = Number(p.providerId), providerUserId = Number(p.providerUserId), providerType = String(p.providerType || "").toUpperCase(), duration = Number(p.durationMinutes);
+    const original = price(p.packagePrice), discounted = price(p.finalPrice), hasDiscount = !!p.hasDiscount && p.finalPrice != null && original > discounted && discounted >= 0, total = hasDiscount ? discounted : original;
+    const [name, setName] = useState(user?.fullName || ""), [phone, setPhone] = useState(user?.phone || ""), [email, setEmail] = useState(user?.email || "");
+    useEffect(() => {
+        setName(user?.fullName || "");
+        setPhone(user?.phone || "");
+        setEmail(user?.email || "");
+    }, [user?.authId, user?.fullName, user?.phone, user?.email]);
+    const [type, setType] = useState<BookingType>(p.initialBookingType === "SCHEDULED" ? "SCHEDULED" : "INSTANT"), [day, setDay] = useState(""), [time, setTime] = useState("");
+    const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+    const [note, setNote] = useState(p.note || ""), [method, setMethod] = useState<PaymentMethod>("CASH");
+    const [location, setLocation] = useState<BookingLocation | null>(null), [locationOpen, setLocationOpen] = useState(false), [gpsLoading, setGpsLoading] = useState(true), [gpsError, setGpsError] = useState("");
+    const locationRevision = useRef(0);
+    const [area, setArea] = useState<CheckState>(idle), [areaRetry, setAreaRetry] = useState(0);
+    const [slotData, setSlotData] = useState<{
+        key: string;
+        state: "idle" | "loading" | "ready" | "error";
+        values: string[];
+    }>({
+        key: "",
+        state: "idle",
+        values: []
+    });
+    const [slotRetry, setSlotRetry] = useState(0), [schedule, setSchedule] = useState<CheckState>(idle), [scheduleRetry, setScheduleRetry] = useState(0);
+    const [reputation, setReputation] = useState<Reputation | null>(null), [repLoading, setRepLoading] = useState(true), [repError, setRepError] = useState(""), [repRetry, setRepRetry] = useState(0);
+    const [terms, setTerms] = useState<BookingTerms | null>(null), [termsLoading, setTermsLoading] = useState(true), [termsError, setTermsError] = useState(""), [termsRetry, setTermsRetry] = useState(0), [termsOpen, setTermsOpen] = useState(false), [agreed, setAgreed] = useState(false);
+    const [submitting, setSubmitting] = useState(false), submitLock = useRef(false);
+    const [result, setResult] = useState<{
+        bookingId: number;
+        status: string;
+    } | null>(null), [paymentOpen, setPaymentOpen] = useState(false), [paymentStatus, setPaymentStatus] = useState(""), [liveStatus, setLiveStatus] = useState("");
+    const [imageError, setImageError] = useState(false);
+    const uri = imageUrl(p.serviceImage);
+    useEffect(() => {
+        setImageError(false);
+    }, [uri]);
+    // Chỉ dùng GPS mới có địa chỉ xác minh; không ghi đè lựa chọn thủ công.
+    useEffect(() => {
+        let active = true;
+        const controller = new AbortController();
+        const revision = locationRevision.current;
+        setGpsLoading(true);
+        (async () => {
+            try {
+                const permission = await Location.requestForegroundPermissionsAsync();
+                if (!active || revision !== locationRevision.current)
+                    return;
+                if (permission.status !== "granted")
+                    throw new Error("Chưa có quyền định vị. Hãy chọn địa chỉ.");
+                const point = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+                if (!active || revision !== locationRevision.current)
+                    return;
+                const { latitude, longitude } = point.coords;
+                const data = await reverseGeocode({
+                    latitude,
+                    longitude,
+                    signal: controller.signal
+                });
+                if (!active || revision !== locationRevision.current)
+                    return;
+                const candidate = {
+                    latitude,
+                    longitude,
+                    serviceAddress: String(data.formattedAddress || data.address || data.name || "").trim(),
+                    addressNote: ""
+                };
+                if (!validLocation(candidate))
+                    throw new Error("Chưa xác định được địa chỉ. Hãy chọn trên bản đồ.");
+                setLocation(candidate);
+            }
+            catch (e) {
+                if (active && revision === locationRevision.current)
+                    setGpsError(errorText(e, "Không lấy được vị trí."));
+            }
+            finally {
+                if (active)
+                    setGpsLoading(false);
+            }
+        })();
         return () => {
-            cancelled =
-                true;
-
-            if (
-                timeoutId
-            ) {
-                clearTimeout(
-                    timeoutId,
-                );
+            active = false;
+            controller.abort();
+        };
+    }, []);
+    useEffect(() => {
+        let active = true;
+        setRepLoading(true);
+        setRepError("");
+        setReputation(null);
+        (async () => {
+            try {
+                if (!validId(user?.authId))
+                    throw new Error("Không tìm thấy tài khoản.");
+                const r = await getCustomerReputation(Number(user?.authId));
+                if (!r || typeof r.codAllowed !== "boolean" || typeof r.bookingBlocked !== "boolean")
+                    throw new Error("Dữ liệu quyền đặt dịch vụ không hợp lệ.");
+                if (active) {
+                    setReputation(r);
+                    if (!r.codAllowed)
+                        setMethod("SEPAY");
+                }
+            }
+            catch (e) {
+                if (active)
+                    setRepError(errorText(e, "Không thể kiểm tra quyền đặt dịch vụ."));
+            }
+            finally {
+                if (active)
+                    setRepLoading(false);
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, [user?.authId, repRetry]);
+    useEffect(() => {
+        const controller = new AbortController();
+        setTermsLoading(true);
+        setTermsError("");
+        setAgreed(false);
+        setTerms(null);
+        getCurrentBookingTerms(controller.signal).then(t => {
+            if (controller.signal.aborted)
+                return;
+            if (t?.type !== "BOOKING_NOW" || !t.version || !t.content?.trim())
+                throw new Error("Điều khoản không hợp lệ.");
+            setTerms(t);
+        }).catch(e => {
+            if (!controller.signal.aborted)
+                setTermsError(errorText(e, "Không tải được điều khoản."));
+        }).finally(() => {
+            if (!controller.signal.aborted)
+                setTermsLoading(false);
+        });
+        return () => controller.abort();
+    }, [user?.authId, providerId, p.serviceId, p.packageId, termsRetry]);
+    const areaKey = validLocation(location) ? `${providerId}|${location.latitude}|${location.longitude}` : "";
+    useEffect(() => {
+        if (!areaKey || !location || !validId(providerId)) {
+            setArea(idle);
+            return;
+        }
+        const controller = new AbortController();
+        setArea({ key: areaKey, state: "loading" });
+        checkProviderServiceArea({
+            providerId,
+            latitude: location.latitude,
+            longitude: location.longitude,
+            signal: controller.signal
+        }).then(r => {
+            if (!controller.signal.aborted)
+                setArea({
+                    key: areaKey,
+                    state: r?.serviceable === true ? "allowed" : "blocked",
+                    message: r?.serviceable === true ? "Địa chỉ này thuộc khu vực phục vụ." : r?.message || "Nhà cung cấp chưa phục vụ tại địa chỉ này."
+                });
+        }).catch(e => {
+            if (!controller.signal.aborted)
+                setArea({
+                    key: areaKey,
+                    state: "error",
+                    message: errorText(e, "Không thể kiểm tra địa chỉ.")
+                });
+        });
+        return () => controller.abort();
+    }, [areaKey, areaRetry]);
+    const slotKey = `${providerUserId}|${day}|${duration}|${providerType}`;
+    useEffect(() => {
+        if (type !== "SCHEDULED" || !day || providerType !== "ORGANIZATION" || !validId(providerUserId) || !Number.isInteger(duration) || duration <= 0) {
+            setSlotData({
+                key: "",
+                state: "idle",
+                values: []
+            });
+            return;
+        }
+        const controller = new AbortController();
+        setSlotData({
+            key: slotKey,
+            state: "loading",
+            values: []
+        });
+        getProviderAvailableSlots({
+            providerUserId,
+            date: day,
+            durationMinutes: duration,
+            signal: controller.signal
+        }).then(r => {
+            if (!Array.isArray(r?.availableSlots))
+                throw new Error("Dữ liệu giờ không hợp lệ.");
+            if (!controller.signal.aborted)
+                setSlotData({
+                    key: slotKey,
+                    state: "ready",
+                    values: r.availableSlots.map((s: any) => String(s).slice(0, 5))
+                });
+        }).catch(() => {
+            if (!controller.signal.aborted)
+                setSlotData({
+                    key: slotKey,
+                    state: "error",
+                    values: []
+                });
+        });
+        return () => controller.abort();
+    }, [type, slotKey, slotRetry]);
+    const scheduledTime = type === "SCHEDULED" && day && time ? `${day}T${time}:00` : null;
+    const scheduleKey = `${providerId}|${providerUserId}|${providerType}|${scheduledTime}|${duration}`;
+    useEffect(() => {
+        if (type !== "SCHEDULED" || !scheduledTime || !validSlot(day, time, duration)) {
+            setSchedule(idle);
+            return;
+        }
+        if (providerType !== "INDIVIDUAL" && providerType !== "ORGANIZATION") {
+            setSchedule({
+                key: scheduleKey,
+                state: "blocked",
+                message: "Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ."
+            });
+            return;
+        }
+        if (providerType === "ORGANIZATION" && !validId(providerUserId)) {
+            setSchedule({
+                key: scheduleKey,
+                state: "blocked",
+                message: "Thiếu tài khoản nhà cung cấp."
+            });
+            return;
+        }
+        const controller = new AbortController();
+        setSchedule({ key: scheduleKey, state: "loading" });
+        (async () => {
+            try {
+                const r = providerType === "INDIVIDUAL" ? await getIndividualScheduledAvailability({
+                    providerId,
+                    scheduledTime,
+                    durationMinutes: duration,
+                    signal: controller.signal
+                }) : await getOrganizationScheduledAvailability({
+                    providerUserId,
+                    scheduledTime,
+                    durationMinutes: duration,
+                    signal: controller.signal
+                });
+                const ok = providerType === "INDIVIDUAL" ? r?.available === true : r === true;
+                if (!controller.signal.aborted)
+                    setSchedule({
+                        key: scheduleKey,
+                        state: ok ? "allowed" : "blocked",
+                        message: ok ? (providerType === "INDIVIDUAL" ? "Chưa phát hiện lịch xác nhận trùng giờ. Nhà cung cấp sẽ xác nhận sau." : "Khung giờ khả dụng.") : r?.reason || "Khung giờ không khả dụng."
+                    });
+            }
+            catch (e) {
+                if (!controller.signal.aborted)
+                    setSchedule({
+                        key: scheduleKey,
+                        state: "error",
+                        message: errorText(e, "Không kiểm tra được lịch.")
+                    });
+            }
+        })();
+        return () => controller.abort();
+    }, [type, scheduleKey, scheduleRetry]);
+    const calendar = useMemo(() => {
+        const y = month.getFullYear(), m = month.getMonth();
+        return [...Array((new Date(y, m, 1).getDay() + 6) % 7).fill(null), ...Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => i + 1)] as (number | null)[];
+    }, [month]);
+    const orgSlotOk = slotData.key === slotKey && slotData.state === "ready" && slotData.values.includes(time);
+    useEffect(() => {
+        if (type !== "SCHEDULED" || !time) return;
+        if (!validSlot(day, time, duration) || (providerType === "ORGANIZATION" && slotData.key === slotKey && slotData.state === "ready" && !orgSlotOk)) setTime("");
+    }, [type, day, time, duration, providerType, slotData, slotKey, orgSlotOk]);
+    const scheduleOk = type === "INSTANT" || (!!scheduledTime && validSlot(day, time, duration) && schedule.key === scheduleKey && schedule.state === "allowed" && (providerType !== "ORGANIZATION" || orgSlotOk));
+    const validData = validId(p.serviceId) && validId(providerId) && validId(p.packageId) && Number.isInteger(duration) && duration > 0 && total > 0;
+    const termsOk = agreed && !!terms?.version && !termsLoading && !termsError;
+    const canSubmit = !!name.trim() && !!phone.trim() && !!email.trim() && validId(user?.authId) && validData && ["INDIVIDUAL", "ORGANIZATION"].includes(providerType) && validLocation(location) && area.key === areaKey && area.state === "allowed" && termsOk && scheduleOk && !!reputation && !repLoading && !repError && !reputation.bookingBlocked && (method !== "CASH" || reputation.codAllowed === true) && !submitting && !result;
+    // Poll kết quả thanh toán khi đang ở màn hình; dừng khi background/rời trang.
+    useEffect(() => {
+        if (!result || method !== "SEPAY" || !focused || paymentOpen)
+            return;
+        let active = true, busy = false;
+        const sync = async () => {
+            if (!active || busy || AppState.currentState !== "active")
+                return;
+            busy = true;
+            try {
+                const payment = await getPaymentByBookingId(result.bookingId);
+                if (active) {
+                    const s = String(payment?.status || "").toUpperCase();
+                    if (s)
+                        setPaymentStatus(s);
+                }
+            }
+            catch { }
+            try {
+                const b = await getBookingDetail(result.bookingId);
+                if (active && b?.status)
+                    setLiveStatus(String(b.status).toUpperCase());
+            }
+            catch { }
+            finally {
+                busy = false;
             }
         };
-    }, [
-        open,
-        bookingId,
-        onClose,
-    ]);
-
-    return (
-        <Modal
-            visible={
-                open
+        void sync();
+        const id = setInterval(sync, 4000);
+        const sub = AppState.addEventListener("change", s => {
+            if (s === "active")
+                void sync();
+        });
+        return () => {
+            active = false;
+            clearInterval(id);
+            sub.remove();
+        };
+    }, [result?.bookingId, method, focused, paymentOpen]);
+    const confirmLocation = (value: BookingLocation) => {
+        if (!validLocation(value)) {
+            Alert.alert("Địa chỉ không hợp lệ");
+            return;
+        }
+        ++locationRevision.current;
+        setLocation(value);
+        setGpsLoading(false);
+        setGpsError("");
+        setLocationOpen(false);
+    };
+    const submit = async () => {
+        if (!canSubmit || submitLock.current || !location || !terms || !user?.authId)
+            return;
+        submitLock.current = true;
+        setSubmitting(true);
+        try {
+            if (type === "INSTANT" && providerType === "INDIVIDUAL") {
+                const r = await getInstantAvailability(providerId, duration);
+                if (r?.available !== true)
+                    throw new Error(r?.reason || "Nhà cung cấp không thể nhận đặt ngay. Vui lòng đặt lịch.");
             }
-            transparent
-            animationType="fade"
-            statusBarTranslucent
-            onRequestClose={
-                onClose
+            if (type === "SCHEDULED") {
+                if (!scheduledTime || !validSlot(day, time, duration))
+                    throw new Error("Thời gian đặt lịch không còn hợp lệ.");
+                if (providerType === "INDIVIDUAL") {
+                    const r = await getIndividualScheduledAvailability({
+                        providerId,
+                        scheduledTime,
+                        durationMinutes: duration
+                    });
+                    if (r?.available !== true)
+                        throw new Error(r?.reason || "Khung giờ không còn khả dụng.");
+                }
+                else {
+                    if (!validId(providerUserId))
+                        throw new Error("Thiếu tài khoản nhà cung cấp.");
+                    const ok = await getOrganizationScheduledAvailability({
+                        providerUserId,
+                        scheduledTime,
+                        durationMinutes: duration
+                    });
+                    if (!ok)
+                        throw new Error("Khung giờ không còn khả dụng.");
+                    const r = await getProviderAvailableSlots({
+                        providerUserId,
+                        date: day,
+                        durationMinutes: duration
+                    });
+                    if (!Array.isArray(r?.availableSlots) || !r.availableSlots.some((s: any) => String(s).slice(0, 5) === time))
+                        throw new Error("Khung giờ vừa chọn không còn khả dụng.");
+                }
             }
-        >
-            <View className="flex-1 justify-end bg-black/50">
-                <View className="max-h-[92%] rounded-t-[28px] bg-white">
-                    {/* HEADER */}
-
-                    <View className="flex-row items-center border-b border-[#F5EFEB] px-4 py-4">
-                        <View className="flex-1">
-                            <Text className="text-[15px] font-black text-[#2F416D]">
-                                Thanh toán đơn hàng
-                            </Text>
-
-                            <Text className="mt-1 text-[9px] text-[#587C8D]">
-                                Quét mã QR để chuyển tiền vào Ocean
-                            </Text>
-                        </View>
-
-                        <Pressable
-                            onPress={
-                                onClose
-                            }
-                            className="h-9 w-9 items-center justify-center rounded-full bg-[#F5EFEB]"
-                        >
-                            <X
-                                size={
-                                    18
-                                }
-                                color="#587C8D"
-                            />
-                        </Pressable>
+            const checked = await checkProviderServiceArea({
+                providerId,
+                latitude: location.latitude,
+                longitude: location.longitude
+            });
+            if (checked?.serviceable !== true)
+                throw new Error(checked?.message || "Địa chỉ ngoài khu vực phục vụ.");
+            const freshTerms = await getCurrentBookingTerms();
+            if (freshTerms.type !== terms.type || String(freshTerms.version) !== String(terms.version) || freshTerms.content !== terms.content) {
+                setTerms(freshTerms);
+                setAgreed(false);
+                setTermsOpen(true);
+                throw new Error("Điều khoản đã thay đổi. Vui lòng đọc và xác nhận lại.");
+            }
+            const data = await createBooking({
+                customerId: Number(user.authId),
+                customerName: name.trim(),
+                customerPhone: phone.trim(),
+                providerId,
+                serviceId: Number(p.serviceId),
+                packageId: Number(p.packageId),
+                serviceCategoryName: p.serviceCategoryName,
+                bookingType: type,
+                scheduledTime,
+                latitude: location.latitude,
+                longitude: location.longitude,
+                serviceAddress: location.serviceAddress.trim(),
+                addressNote: location.addressNote || "",
+                note,
+                serviceName: p.serviceName,
+                packageName: p.packageName,
+                durationMinutes: duration,
+                basePrice: original,
+                hasDiscount,
+                discountScope: hasDiscount ? p.discountScope ?? null : null,
+                discountType: hasDiscount ? p.discountType ?? null : null,
+                discountValue: hasDiscount ? price(p.discountValue) : 0,
+                discountAmount: original - total,
+                finalPrice: total,
+                extraFee: 0,
+                totalPrice: total,
+                paymentMethod: method,
+                termsAccepted: true,
+                termsVersion: terms.version
+            });
+            if (!validId(data?.bookingId))
+                throw new Error("Booking Service chưa trả về mã đơn hợp lệ. Kiểm tra lịch sử trước khi thử lại.");
+            setResult({ bookingId: Number(data.bookingId), status: String(data.status || "PENDING") });
+            setLiveStatus(String(data.status || "PENDING").toUpperCase());
+            setPaymentStatus(String(data.paymentStatus || "").toUpperCase());
+        }
+        catch (e) {
+            Alert.alert("Không thể xác nhận đặt dịch vụ", errorText(e, "Vui lòng kiểm tra lịch sử đơn trước khi thử lại."));
+        }
+        finally {
+            submitLock.current = false;
+            setSubmitting(false);
+        }
+    };
+    const paid = ["PAID", "SUCCESS"].includes(paymentStatus), expired = ["EXPIRED", "FAILED", "CANCELLED", "REFUNDED"].includes(paymentStatus), closed = ["CANCELLED", "REJECTED", "BOOM"].includes(liveStatus);
+    const showPay = method === "SEPAY" && !paid && !expired && !closed && ["", "UNPAID", "PENDING", "PENDING_PAYMENT"].includes(paymentStatus);
+    if (result)
+        return <UserLayout backgroundColor="#F5F8FC">
+            <View className="flex-1">
+                <View className="h-12 flex-row items-center border-b border-slate-200 bg-white px-3">
+                    <Text className="flex-1 text-[17px] font-semibold text-[#2F416D]">Kết quả đặt dịch vụ</Text>
+                    <Text className="text-[12px] text-[#64748B]">#{result.bookingId}</Text>
+                </View>
+                <ScrollView className="flex-1">
+                    <View className="items-center bg-white px-4 py-5">
+                        {expired || closed ? <AlertCircle size={32} color="#DC2626" /> : paid || method === "CASH" ? <Check size={32} color="#059669" /> : <Clock size={32} color={C} />}
+                        <Text className="mt-2 text-[18px] font-bold text-[#2F416D]">
+                            {closed || expired ? "Đơn không còn khả dụng để thanh toán" : paid ? "Thanh toán thành công" : method === "SEPAY" ? "Đơn đã được tạo" : "Đặt dịch vụ thành công"}
+                        </Text>
+                        <Text className="mt-2 text-center text-[12px] leading-5 text-[#64748B]">
+                            {closed || expired ? "Xem lịch sử để kiểm tra trạng thái mới nhất." : showPay ? "Vui lòng thanh toán trong thời hạn của đơn." : "Theo dõi trạng thái đơn trong lịch sử đặt dịch vụ."}
+                        </Text>
                     </View>
-
-                    <ScrollView
-                        contentContainerStyle={{
-                            padding:
-                                16,
-
-                            paddingBottom:
-                                30,
-                        }}
-                    >
-                        {loading && (
-                            <View className="items-center py-16">
-                                <ActivityIndicator
-                                    size="large"
-                                    color="#2F416D"
-                                />
-
-                                <Text className="mt-3 text-[10px] text-[#587C8D]">
-                                    Đang tải mã thanh toán...
+                    <Section title="Thông tin đơn" icon={ReceiptText}>
+                        <Row label="Dịch vụ" value={p.serviceName} />
+                        <Row label="Gói dịch vụ" value={p.packageName} />
+                        <Row label="Khách hàng" value={name} />
+                        <Row label="Số điện thoại" value={phone} />
+                        <Row label="Email" value={email} />
+                        <Row label="Hình thức" value={type === "INSTANT" ? "Đặt ngay" : "Đặt lịch"} />
+                        {scheduledTime && <Row label="Thời gian" value={`${day} · ${time}`} />}
+                        <Row label="Địa chỉ" value={location?.serviceAddress || ""} />
+                        {!!location?.addressNote && <Row label="Hướng dẫn tìm nhà" value={location.addressNote} />}
+                        {!!note && <Row label="Ghi chú" value={note} />}
+                        <Row label="Tổng thanh toán" value={money(total)} red />
+                        <Row label="Tình trạng đơn" value={({ PENDING: "Chờ nhà cung cấp xác nhận", CANCELLED: "Đã hủy", REJECTED: "Đã từ chối", BOOM: "Đơn không còn hiệu lực", CONFIRMED: "Đã xác nhận", COMPLETED: "Hoàn thành" } as Record<string, string>)[liveStatus] || liveStatus || "Đang kiểm tra"} />
+                        <Row label="Thanh toán" value={method === "CASH" ? "Thanh toán khi hoàn thành" : paid ? "Đã thanh toán" : expired ? ({ EXPIRED: "Đã hết hạn", FAILED: "Thất bại", CANCELLED: "Đã hủy", REFUNDED: "Đã hoàn tiền" } as Record<string, string>)[paymentStatus] : ["PENDING", "UNPAID", "PENDING_PAYMENT"].includes(paymentStatus) ? "Chờ thanh toán" : "Đang kiểm tra"} />
+                    </Section>
+                </ScrollView>
+                <View
+                    className="gap-2 border-t border-slate-200 bg-white px-3"
+                    style={{
+                        paddingTop: 12,
+                        paddingBottom: Math.max(insets.bottom, 12),
+                    }}
+                >
+                    {showPay && <Button label="Thanh toán ngay" onPress={() => setPaymentOpen(true)} />}
+                    <Button
+                        secondary
+                        label="Xem chi tiết đơn đặt"
+                        onPress={() =>
+                            navigation.replace("UserBookingDetail", {
+                                bookingId: result.bookingId,
+                            })
+                        }
+                    />
+                </View>
+                <PaymentQrModal open={paymentOpen} bookingId={result.bookingId} onClose={() => setPaymentOpen(false)} onPaid={() => {
+                    setPaymentStatus("PAID");
+                    setPaymentOpen(false);
+                }} />
+            </View>
+        </UserLayout>;
+    return <UserLayout backgroundColor="#F5F8FC">
+        <View className="flex-1">
+            <View className="h-12 flex-row items-center gap-2 border-b border-slate-200 bg-white px-3">
+                <Pressable disabled={submitting} hitSlop={10} onPress={() => navigation.goBack()}>
+                    <ArrowLeft size={21} color={C} />
+                </Pressable>
+                <Text className="text-[17px] font-semibold text-[#2F416D]">Đặt dịch vụ</Text>
+            </View>
+            <ScrollView className="flex-1" keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} pointerEvents={submitting ? "none" : "auto"}>
+                <View className="border-b border-slate-200 bg-white px-3 py-3">
+                    <View className="mb-2 flex-row items-center gap-2">
+                        <Store size={15} color="#587C8D" />
+                        <Text className="text-[12px] text-[#64748B]">
+                            {p.providerName || "Nhà cung cấp"}
+                        </Text>
+                    </View>
+                    <View className="flex-row gap-3">
+                        {uri && !imageError ? <Image source={{ uri }} onError={() => setImageError(true)} className="h-20 w-20 rounded-md bg-slate-100" resizeMode="cover" /> : <View className="h-20 w-20 items-center justify-center rounded-md bg-slate-100">
+                            <Store size={24} color="#94A3B8" />
+                        </View>}
+                        <View className="flex-1">
+                            <Text className="text-[14px] font-semibold leading-5 text-[#2F416D]">
+                                {p.serviceName}
+                            </Text>
+                            <Text className="mt-1 text-[12px] text-[#64748B]">{p.packageName} · {duration || "--"} phút</Text>
+                            {!!p.packageDescription && <Text numberOfLines={2} className="mt-1 text-[11px] text-[#8292AB]">
+                                {p.packageDescription}
+                            </Text>}
+                            <View className="mt-2 flex-row justify-end gap-2">
+                                {hasDiscount && <Text className="text-[11px] text-slate-400 line-through">
+                                    {money(original)}
+                                </Text>}
+                                <Text className="text-[15px] font-bold text-red-500">
+                                    {money(total)}
                                 </Text>
                             </View>
-                        )}
-
-                        {!loading &&
-                            !!error && (
-                                <View className="rounded-xl border border-red-200 bg-red-50 p-4">
-                                    <Text className="text-center text-[10px] leading-5 text-red-600">
-                                        {
-                                            error
-                                        }
-                                    </Text>
-                                </View>
-                            )}
-
-                        {!loading &&
-                            !error &&
-                            paymentQr && (
-                                <>
-                                    <View className="flex-row items-start rounded-xl border border-blue-200 bg-blue-50 p-3">
-                                        <ShieldCheck
-                                            size={
-                                                16
-                                            }
-                                            color="#2563EB"
-                                        />
-
-                                        <Text className="ml-2 flex-1 text-[9px] leading-4 text-blue-700">
-                                            Khoản thanh toán sẽ được chuyển vào tài khoản Ocean và được giữ cho đến khi dịch vụ hoàn thành.
+                        </View>
+                    </View>
+                </View>
+                <Section title="Hình thức đặt dịch vụ" icon={CalendarDays}>
+                    <View className="flex-row gap-1 rounded-lg bg-[#F1F4F8] p-1">
+                        {(["INSTANT", "SCHEDULED"] as const).map(v => <Pressable disabled={submitting} key={v} onPress={() => {
+                            if (type !== v) { setType(v); setTime(""); }
+                        }} className={`min-h-[40px] flex-1 flex-row items-center justify-center gap-2 rounded-md ${type === v ? "bg-[#2F416D]" : ""}`}>
+                            {v === "INSTANT" ? <Zap size={16} color={type === v ? "white" : C} /> : <CalendarDays size={16} color={type === v ? "white" : C} />}
+                            <Text className={`text-[12px] font-semibold ${type === v ? "text-white" : "text-[#2F416D]"}`}>
+                                {v === "INSTANT" ? "Đặt ngay" : "Đặt lịch trước"}
+                            </Text>
+                        </Pressable>)}
+                    </View>
+                    {type === "INSTANT" ? <View className="mt-2 flex-row items-center gap-1.5"><Info size={13} color="#587C8D" /><Text className="flex-1 text-[11px] text-[#64748B]">Yêu cầu thực hiện dịch vụ sớm nhất.</Text></View> : <View className="mt-3">
+                        <View className="flex-row items-center justify-between">
+                            <Pressable disabled={dateKey(month) <= dateKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) || submitting} onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="p-2">
+                                <ChevronLeft size={18} color={C} />
+                            </Pressable>
+                            <Text className="text-[13px] text-[#2F416D]">Tháng {month.getMonth() + 1}, {month.getFullYear()}</Text>
+                            <Pressable disabled={submitting} onPress={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="p-2">
+                                <ChevronRight size={18} color={C} />
+                            </Pressable>
+                        </View>
+                        <View className="flex-row flex-wrap">
+                            {["T2", "T3", "T4", "T5", "T6", "T7", "CN"].map(d => <View key={d} style={{ width: "14.2857%" }} className="items-center py-2">
+                                <Text className="text-[11px] text-slate-400">
+                                    {d}
+                                </Text>
+                            </View>)}
+                            {calendar.map((d, i) => {
+                                const key = d ? dateKey(new Date(month.getFullYear(), month.getMonth(), d)) : "";
+                                const disabled = !d || key < dateKey(new Date()) || submitting;
+                                return <View key={i} style={{ width: "14.2857%" }} className="items-center py-0.5">
+                                    <Pressable disabled={disabled} onPress={() => {
+                                        setDay(key);
+                                        setTime("");
+                                    }} className={`h-9 w-9 items-center justify-center rounded-full ${day === key && d ? "bg-[#2F416D]" : ""}`}>
+                                        <Text className={`text-[12px] ${disabled ? "text-slate-300" : day === key ? "text-white" : "text-[#2F416D]"}`}>
+                                            {d || ""}
                                         </Text>
-                                    </View>
-
-                                    {!!paymentQr.qrUrl && (
-                                        <View className="mt-4 items-center">
-                                            <View className="rounded-2xl border border-[#CBD9E6] bg-white p-3">
-                                                <Image
-                                                    source={{
-                                                        uri:
-                                                            paymentQr.qrUrl,
-                                                    }}
-                                                    className="h-[230px] w-[230px]"
-                                                    resizeMode="contain"
-                                                />
-                                            </View>
-
-                                            <Text className="mt-2 text-[9px] text-[#587C8D]">
-                                                Mở ứng dụng ngân hàng và quét mã QR
-                                            </Text>
-                                        </View>
-                                    )}
-
-                                    <View className="mt-4 rounded-xl border border-[#CBD9E6] bg-[#F5EFEB] p-4">
-                                        <PaymentRow
-                                            label="Ngân hàng"
-                                            value={
-                                                paymentQr.bankCode
-                                            }
-                                        />
-
-                                        <PaymentRow
-                                            label="Số tài khoản"
-                                            value={
-                                                paymentQr.accountNumber
-                                            }
-                                        />
-
-                                        <PaymentRow
-                                            label="Chủ tài khoản"
-                                            value={
-                                                paymentQr.accountName
-                                            }
-                                        />
-
-                                        <PaymentRow
-                                            label="Số tiền"
-                                            value={formatMoney(
-                                                Number(
-                                                    paymentQr.amount ??
-                                                        0,
-                                                ),
-                                            )}
-                                            important
-                                        />
-
-                                        <PaymentRow
-                                            label="Nội dung"
-                                            value={
-                                                paymentQr.transferContent
-                                            }
-                                            important
-                                        />
-                                    </View>
-
-                                    <View className="mt-4 flex-row items-start rounded-xl border border-amber-200 bg-amber-50 p-3">
-                                        <CreditCard
-                                            size={
-                                                15
-                                            }
-                                            color="#D97706"
-                                        />
-
-                                        <Text className="ml-2 flex-1 text-[9px] leading-4 text-amber-700">
-                                            Giữ nguyên số tiền và nội dung chuyển khoản để hệ thống nhận diện giao dịch chính xác.
+                                    </Pressable>
+                                </View>;
+                            })}
+                        </View>
+                        <Text className="mb-2 mt-3 text-[13px] font-semibold text-[#2F416D]">Giờ bắt đầu</Text>
+                        {providerType === "ORGANIZATION" && day && slotData.state === "loading" ? <Skeleton rows={4} /> : <View className="flex-row flex-wrap">
+                            {slots.map(t => {
+                                const disabled = submitting || !validSlot(day, t, duration) || (providerType === "ORGANIZATION" && !(slotData.key === slotKey && slotData.state === "ready" && slotData.values.includes(t)));
+                                return <View key={t} style={{ width: "25%" }} className="p-1">
+                                    <Pressable disabled={disabled} onPress={() => setTime(t)} className={`items-center rounded-md border py-2.5 ${disabled ? "border-slate-100 bg-slate-50" : time === t ? "border-[#2F416D] bg-[#2F416D]" : "border-slate-200"}`}>
+                                        <Text className={`text-[12px] ${disabled ? "text-slate-300" : time === t ? "text-white" : "text-[#2F416D]"}`}>
+                                            {t}
                                         </Text>
-                                    </View>
-
-                                    <View className="mt-3 flex-row items-center justify-center">
-                                        <Clock
-                                            size={
-                                                13
-                                            }
-                                            color="#D97706"
-                                        />
-
-                                        <Text className="ml-1 text-[8px] text-amber-600">
-                                            Hệ thống đang tự động kiểm tra thanh toán
-                                        </Text>
-                                    </View>
-                                </>
-                            )}
-
-                        <Pressable
-                            onPress={
-                                onClose
-                            }
-                            className="mt-5 h-12 items-center justify-center rounded-xl bg-[#2F416D]"
+                                    </Pressable>
+                                </View>;
+                            })}
+                        </View>}
+                        {providerType === "ORGANIZATION" && day && slotData.state === "error" && <Button secondary label="Tải lại khung giờ" onPress={() => setSlotRetry(v => v + 1)} />}
+                        {!!scheduledTime && <View className="mt-2 rounded-md bg-[#F1F5F9] px-3 py-2"><View className="flex-row items-center gap-2"><Clock size={15} color={C}/><Text className="flex-1 text-[13px] font-semibold text-[#2F416D]">{time} – {mins(time) + duration === 1440 ? "00:00 hôm sau" : clock(mins(time) + duration)}</Text><Text className="text-[11px] text-[#64748B]">{duration} phút</Text></View><Text className="mt-1 text-[11px] text-[#587C8D]">Thời gian dự kiến · {day.split("-").reverse().join("/")}</Text></View>}
+                        {schedule.state === "loading" ? <Skeleton /> : <Message text={schedule.key === scheduleKey ? schedule.message : undefined} ok={schedule.state === "allowed"} />}
+                        {schedule.state === "error" && <Button secondary label="Kiểm tra lại lịch" onPress={() => setScheduleRetry(v => v + 1)} />}
+                    </View>}
+                </Section>
+                <Section title="Thông tin liên hệ" icon={UserRound}>
+                    {[{
+                        label: "Họ và tên",
+                        value: name,
+                        set: setName,
+                        kind: "default" as const
+                    }, {
+                        label: "Số điện thoại",
+                        value: phone,
+                        set: setPhone,
+                        kind: "phone-pad" as const
+                    }, {
+                        label: "Email",
+                        value: email,
+                        set: setEmail,
+                        kind: "email-address" as const
+                    }].map(x => <View key={x.label} className="mb-2">
+                        <Text className="mb-1 text-[11px] text-[#64748B]">
+                            {x.label}
+                        </Text>
+                        <TextInput editable={!submitting} value={x.value} onChangeText={x.set} keyboardType={x.kind} autoCapitalize="none" className="min-h-[40px] rounded-md border border-[#DCE5F1] px-3 text-[13px] text-[#2F416D]" />
+                    </View>)}
+                </Section>
+                <Section title="Địa điểm thực hiện" icon={MapPin}>
+                {validLocation(location) ? (
+                    <Pressable
+                        disabled={submitting}
+                        onPress={() => setLocationOpen(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Thay đổi địa điểm thực hiện dịch vụ"
+                        className="relative h-36 overflow-hidden rounded-md bg-slate-100 active:opacity-90"
+                    >
+                        <View
+                            pointerEvents="none"
+                            className="flex-1"
                         >
-                            <Text className="text-[11px] font-black text-white">
-                                Đóng
+                            <OceanOsmMap
+                                center={location}
+                                point={location}
+                                zoom={17}
+                                interactive={false}
+                            />
+                        </View>
+                    </Pressable>
+                ) : gpsLoading ? (
+                    <Pressable
+                        disabled={submitting}
+                        onPress={() => setLocationOpen(true)}
+                        className="h-28 justify-center rounded-md bg-slate-50 px-3"
+                    >
+                        <Skeleton rows={3} />
+                    </Pressable>
+                ) : null}
+                    <View className="mt-2 flex-row items-start gap-2">
+                        <MapPin size={17} color={C} />
+                        <Text className="flex-1 text-[12px] leading-5 text-[#475569]">
+                            {location?.serviceAddress || (gpsLoading ? "Đang xác định địa chỉ..." : "Chưa chọn địa chỉ.")}
+                        </Text>
+                        <Pressable disabled={submitting} onPress={() => setLocationOpen(true)}>
+                            <Text className="text-[12px] text-blue-600">
+                                {location ? "Thay đổi" : "Chọn địa chỉ"}
                             </Text>
                         </Pressable>
-                    </ScrollView>
+                    </View>
+                    {!location && <Message text={gpsError} />}
+                    {!!location?.addressNote && <Message text={`Hướng dẫn tìm nhà: ${location.addressNote}`} ok />}
+                    {areaKey && (area.key !== areaKey || area.state === "loading") ? <Skeleton /> : <Message text={area.key === areaKey ? area.message : undefined} ok={area.state === "allowed"} />}
+                    {area.state === "error" && <Button secondary label="Kiểm tra lại địa chỉ" onPress={() => setAreaRetry(v => v + 1)} />}
+                    <ServiceAreas providerId={providerId} outside={!!areaKey && area.key === areaKey && area.state === "blocked"} />
+                </Section>
+                <Section title="Ghi chú (không bắt buộc)" icon={PenLine}>
+                    <TextInput editable={!submitting} multiline maxLength={300} value={note} onChangeText={setNote} textAlignVertical="top" placeholder="Nhập lưu ý cho nhà cung cấp..." placeholderTextColor="#94A3B8" className="min-h-[70px] rounded-md border border-[#DCE5F1] p-2 text-[13px] text-[#2F416D]" />
+                    <Text className="mt-1 text-right text-[10px] text-slate-400">{note.length}/300</Text>
+                </Section>
+                <Section title="Phương thức thanh toán" icon={Wallet}>
+                    {repLoading ? <Skeleton rows={4} /> : <>{([{
+                        id: "CASH",
+                        label: "Thanh toán khi hoàn thành",
+                        desc: "Trả tiền mặt sau khi dịch vụ hoàn tất",
+                        Icon: Wallet
+                    }, {
+                        id: "SEPAY",
+                        label: "Chuyển khoản ngân hàng",
+                        desc: "Quét mã QR và chuyển khoản qua SePay",
+                        Icon: CreditCard
+                    }] as const).map(({ id, label, desc, Icon }) => {
+                        const disabled = submitting || (id === "CASH" && reputation?.codAllowed !== true);
+                        return <Pressable disabled={disabled} key={id} onPress={() => setMethod(id)} className={`mb-2 flex-row items-center gap-3 rounded-md border p-3 ${disabled ? "border-slate-100 opacity-50" : method === id ? "border-[#587C8D] bg-[#F5F8FC]" : "border-slate-200"}`}>
+                            <Icon size={18} color={C} />
+                            <View className="flex-1">
+                                <Text className="text-[13px] font-semibold text-[#2F416D]">
+                                    {label}
+                                </Text>
+                                <Text className="mt-0.5 text-[11px] text-[#64748B]">
+                                    {desc}
+                                </Text>
+                            </View>
+                            <View className={`h-4 w-4 items-center justify-center rounded-full border ${method === id ? "border-[#2F416D]" : "border-slate-300"}`}>
+                                {method === id && <View className="h-2 w-2 rounded-full bg-[#2F416D]" />}
+                            </View>
+                        </Pressable>;
+                    })}</>}
+                    <Message text={repError} />
+                    {!!repError && <Button secondary label="Kiểm tra lại" onPress={() => setRepRetry(v => v + 1)} />}
+                    {reputation?.codAllowed === false && <Message text={`Điểm uy tín ${reputation.reputationScore ?? "--"}/100. Bạn cần ít nhất 70 điểm để thanh toán tiền mặt.`} />}
+                    {reputation?.bookingBlocked && <Message text={`Tài khoản đang bị tạm khóa đặt dịch vụ${reputation.bookingBlockedUntil ? ` đến ${new Date(reputation.bookingBlockedUntil).toLocaleString("vi-VN")}` : ""}.`} />}
+                </Section>
+                <Section title="Chi tiết thanh toán" icon={ReceiptText}>
+                    <Row label="Giá gốc" value={money(original)} />
+                    <Row label="Khuyến mãi" value={hasDiscount ? `-${money(original - total)}` : money(0)} />
+                    <Row label="Tổng thanh toán" value={money(total)} red />
+                    {termsLoading ? <Skeleton /> : <Pressable disabled={submitting} onPress={() => setTermsOpen(true)} className="mt-3 flex-row items-start gap-2 border-t border-slate-100 pt-3">
+                        <View className={`h-5 w-5 items-center justify-center rounded border ${termsOk ? "border-[#2F416D] bg-[#2F416D]" : "border-slate-300"}`}>
+                            {termsOk && <Check size={15} color="white" />}
+                        </View>
+                        <Text className="flex-1 text-[12px] leading-5 text-[#64748B]">Tôi đã đọc và đồng ý với <Text className="text-blue-600 underline">điều khoản đặt dịch vụ</Text> của Ocean.</Text>
+                    </Pressable>}
+                    <Message text={termsError} />
+                    {!!termsError && <Button secondary label="Tải lại điều khoản" onPress={() => setTermsRetry(v => v + 1)} />}
+                    {!validData && <Message text="Thông tin dịch vụ, giá hoặc thời lượng không hợp lệ." />}
+                    {!["INDIVIDUAL", "ORGANIZATION"].includes(providerType) && <Message text="Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ." />}
+                </Section>
+            </ScrollView>
+            <View
+                className="flex-row items-center gap-3 border-t border-slate-200 bg-white px-3"
+                style={{
+                    paddingTop: 12,
+                    paddingBottom: Math.max(insets.bottom, 12),
+                }}
+            >
+                <View className="flex-1">
+                    <Text className="text-[11px] text-[#64748B]">Tổng thanh toán</Text>
+                    <Text className="mt-1 text-[18px] font-bold text-red-500">
+                        {money(total)}
+                    </Text>
+                </View>
+                <View className="flex-[1.45]">
+                    <Button label={submitting ? "Đang gửi yêu cầu..." : "Xác nhận đặt dịch vụ"} disabled={!canSubmit} onPress={() => void submit()} />
                 </View>
             </View>
-        </Modal>
-    );
-}
-
-// =====================================================
-// PAYMENT ROW
-// =====================================================
-
-function PaymentRow({
-    label,
-    value,
-    important = false,
-}: {
-    label: string;
-
-    value?:
-        | string
-        | null;
-
-    important?: boolean;
-}) {
-    return (
-        <View className="mb-3 flex-row items-start justify-between">
-            <Text className="mr-3 text-[9px] text-[#587C8D]">
-                {label}
-            </Text>
-
-            <Text
-                selectable
-                className={`flex-1 text-right text-[9px] font-black ${
-                    important
-                        ? "text-red-500"
-                        : "text-[#2F416D]"
-                }`}
-            >
-                {value ||
-                    "—"}
-            </Text>
+            <BookingLocationModal open={locationOpen} initialLocation={location} onClose={() => setLocationOpen(false)} onConfirm={confirmLocation} />
+            <BookingTermsModal open={termsOpen} terms={terms} loading={termsLoading} error={termsError} accepted={termsOk} onClose={() => setTermsOpen(false)} onRetry={() => setTermsRetry(v => v + 1)} onAgree={() => {
+                if (terms?.version && terms.content && !termsLoading && !termsError) {
+                    setAgreed(true);
+                    setTermsOpen(false);
+                }
+            }} />
         </View>
-    );
+    </UserLayout>;
 }

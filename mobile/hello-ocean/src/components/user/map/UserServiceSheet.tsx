@@ -28,7 +28,7 @@ import {
     View,
 } from "react-native";
 
-import MobileServiceCard from "../MobileServiceCard";
+import ServiceCard from "../ServiceCard";
 
 // =====================================================
 // CONSTANT
@@ -42,18 +42,6 @@ const SCREEN_HEIGHT =
 const COLLAPSED_HEIGHT =
     72;
 
-const HALF_HEIGHT =
-    SCREEN_HEIGHT *
-    0.46;
-
-const EXPANDED_HEIGHT =
-    SCREEN_HEIGHT *
-    0.78;
-
-const FULL_HEIGHT =
-    SCREEN_HEIGHT *
-    0.91;
-
 const DEFAULT_AVATAR =
     "https://cdn-icons-png.flaticon.com/512/149/149071.png";
 
@@ -62,6 +50,7 @@ const DEFAULT_AVATAR =
 // =====================================================
 
 type Props = {
+    availableHeight?: number;
     hasSearched: boolean;
     isSearching: boolean;
 
@@ -90,6 +79,7 @@ type Props = {
 // =====================================================
 
 export default function UserServiceSheet({
+    availableHeight = 0,
     hasSearched,
     isSearching,
 
@@ -104,6 +94,11 @@ export default function UserServiceSheet({
     onSelectCard,
     onServicePress,
 }: Props) {
+    const limit = Math.max(COLLAPSED_HEIGHT, availableHeight || SCREEN_HEIGHT);
+    const HALF_HEIGHT = Math.max(COLLAPSED_HEIGHT, Math.min(SCREEN_HEIGHT * 0.46, limit));
+    const EXPANDED_HEIGHT = Math.max(HALF_HEIGHT, Math.min(SCREEN_HEIGHT * 0.78, limit));
+    const FULL_HEIGHT = limit;
+
     const [
         activeTab,
         setActiveTab,
@@ -269,20 +264,24 @@ export default function UserServiceSheet({
     // DRAG
     // =================================================
 
+    const dragState = useRef({ fullscreen, hasSearched, HALF_HEIGHT, EXPANDED_HEIGHT });
+    dragState.current = { fullscreen, hasSearched, HALF_HEIGHT, EXPANDED_HEIGHT };
+    useEffect(() => {
+        if (currentHeight.current > limit) sheetHeight.setValue(limit);
+    }, [limit, sheetHeight]);
     const panResponder =
         useRef(
             PanResponder.create(
                 {
-                    onStartShouldSetPanResponder:
-                        () =>
-                            !fullscreen,
+                    onStartShouldSetPanResponder: () => false,
 
                     onMoveShouldSetPanResponder:
                         (
                             _,
                             gesture,
                         ) =>
-                            !fullscreen &&
+                            !dragState.current.fullscreen &&
+                            dragState.current.hasSearched &&
                             Math.abs(
                                 gesture.dy,
                             ) >
@@ -290,6 +289,7 @@ export default function UserServiceSheet({
 
                     onPanResponderGrant:
                         () => {
+                            sheetHeight.stopAnimation();
                             dragStart.current =
                                 currentHeight.current;
                         },
@@ -300,7 +300,7 @@ export default function UserServiceSheet({
                             gesture,
                         ) => {
                             if (
-                                fullscreen
+                                dragState.current.fullscreen
                             ) {
                                 return;
                             }
@@ -313,7 +313,7 @@ export default function UserServiceSheet({
                                 Math.max(
                                     COLLAPSED_HEIGHT,
                                     Math.min(
-                                        EXPANDED_HEIGHT,
+                                        dragState.current.EXPANDED_HEIGHT,
                                         next,
                                     ),
                                 ),
@@ -329,10 +329,10 @@ export default function UserServiceSheet({
                                 [
                                     COLLAPSED_HEIGHT,
 
-                                    ...(hasSearched
+                                    ...(dragState.current.hasSearched
                                         ? [
-                                              HALF_HEIGHT,
-                                              EXPANDED_HEIGHT,
+                                              dragState.current.HALF_HEIGHT,
+                                              dragState.current.EXPANDED_HEIGHT,
                                           ]
                                         : []),
                                 ];
@@ -432,23 +432,15 @@ export default function UserServiceSheet({
     // PRICE LABEL
     // =================================================
 
-    const priceLabel =
-        priceRange ===
-        "low"
-            ? "Dưới 150k"
-            : priceRange ===
-                "mid"
-              ? "150k - 300k"
-              : priceRange ===
-                  "high"
-                ? "Trên 300k"
-                : "Mọi giá";
+    const priceLabel = ({ under_200k: "Dưới 200k", "200k_500k": "200k – 500k", "500k_1m": "500k – 1tr", from_1m: "Từ 1tr" } as Record<string,string>)[priceRange] || "Mọi giá";
 
     return (
         <Animated.View
             style={{
                 height:
                     sheetHeight,
+                zIndex: 20,
+                elevation: 20,
             }}
             className="absolute bottom-0 left-0 right-0 overflow-hidden rounded-t-[26px] border-t border-[#CBD9E6] bg-white shadow-2xl"
         >
@@ -619,10 +611,10 @@ export default function UserServiceSheet({
             {/* ================================= */}
 
             <View className="flex-1 bg-[#F8FAFC]">
-                {!hasSearched ? (
-                    <StartState />
-                ) : isSearching ? (
+                {isSearching ? (
                     <LoadingState />
+                ) : !hasSearched ? (
+                    <StartState />
                 ) : activeTab ===
                   "providers" ? (
                     providers.length ===
@@ -674,43 +666,31 @@ export default function UserServiceSheet({
                     <EmptyState message="Chưa có dịch vụ phù hợp với bộ lọc." />
                 ) : (
                     <ScrollView
-                        showsVerticalScrollIndicator={
-                            false
-                        }
+                        showsVerticalScrollIndicator={false}
                         contentContainerStyle={{
-                            padding:
-                                12,
-
-                            paddingBottom:
-                                35,
+                            padding: 12,
+                            paddingBottom: 35,
                         }}
                     >
-                        {services.map(
-                            (
-                                service,
-                            ) => (
+                        <View className="flex-row flex-wrap justify-between">
+                            {services.map((service) => (
                                 <View
                                     key={`${service.providerId}-${service.serviceId}`}
-                                    className="mb-3"
+                                    className="mb-2.5 w-[48.5%]"
                                 >
-                                    <MobileServiceCard
-                                        item={
-                                            service
-                                        }
+                                    <ServiceCard
+                                        item={service}
+                                        fullWidth
                                         onPress={() =>
-                                            onServicePress?.(
-                                                service,
-                                            )
+                                            onServicePress?.(service)
                                         }
                                         onBookNow={() =>
-                                            onServicePress?.(
-                                                service,
-                                            )
+                                            onServicePress?.(service)
                                         }
                                     />
                                 </View>
-                            ),
-                        )}
+                            ))}
+                        </View>
                     </ScrollView>
                 )}
             </View>
@@ -741,12 +721,8 @@ function ProviderCard({
                 0,
         );
 
-    const distance =
-        Number(
-            provider.distance ??
-                provider.distanceKm ??
-                0,
-        );
+    const rawDistance = provider.routeDistanceKm;
+    const distance = rawDistance != null && rawDistance !== "" && Number.isFinite(Number(rawDistance)) && Number(rawDistance) >= 0 ? Number(rawDistance) : null;
 
     return (
         <Pressable
@@ -793,11 +769,27 @@ function ProviderCard({
                         )}
                     </View>
 
-                    <Text className="mt-0.5 text-[10px] text-slate-400">
-                        {provider.isOpen
-                            ? "Đang mở cửa"
-                            : "Đang đóng cửa"}
-                    </Text>
+                    <View className="mt-0.5 flex-row items-center">
+                        <View
+                            className={`mr-1.5 h-[7px] w-[7px] rounded-full ${
+                                provider.isOpen
+                                    ? "bg-[#22C55E]"
+                                    : "bg-[#94A3B8]"
+                            }`}
+                        />
+
+                        <Text
+                            className={`text-[10px] font-medium ${
+                                provider.isOpen
+                                    ? "text-[#16A34A]"
+                                    : "text-[#94A3B8]"
+                            }`}
+                        >
+                            {provider.isOpen
+                                ? "Đang mở cửa"
+                                : "Đang đóng cửa"}
+                        </Text>
+                    </View>
 
                     <View className="mt-1 flex-row items-center">
                         <MapPin
@@ -822,13 +814,7 @@ function ProviderCard({
 
             <View className="mt-3 flex-row items-center border-t border-slate-100 pt-3">
                 <Text className="text-[10px] text-[#64748B]">
-                    Cách{" "}
-                    <Text className="font-semibold text-[#2F416D]">
-                        {distance.toFixed(
-                            2,
-                        )}{" "}
-                        km
-                    </Text>
+                    {distance === null ? "Chưa xác định đường đi" : `Cách ${distance.toFixed(2)} km đường đi`}
                 </Text>
 
                 <View className="ml-auto flex-row items-center">

@@ -21,7 +21,7 @@ import com.search_service.dto.MapProviderSearchRequestDTO;
 import com.search_service.dto.MapProviderSearchResponseDTO;
 import com.search_service.dto.ProviderMapInfoDTO;
 import com.search_service.client.ServiceClient;
-import com.search_service.dto.external.ServiceResponseDTO;
+import com.search_service.dto.external.ServiceBookingCountDTO;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -62,44 +62,65 @@ public class MapProviderSearchService {
             return List.of();
         }
 
-        
         // =====================================================
         // BỔ SUNG LƯỢT ĐẶT THẬT THEO SERVICE ID
+        // SỬ DỤNG API NHẸ
         // =====================================================
 
-        List<Long> serviceIds = packages.stream()
-                .map(MapPackageSearchDTO::getServiceId)
-                .filter(id -> id != null)
-                .distinct()
-                .toList();
+        List<Long> serviceIds =
+                packages.stream()
+
+                        .map(MapPackageSearchDTO::getServiceId)
+
+                        .filter(id -> id != null)
+
+                        .distinct()
+
+                        .toList();
 
         if (!serviceIds.isEmpty()) {
 
-            List<ServiceResponseDTO> serviceDetails =
-                    serviceClient.getServicesByIds(serviceIds);
+        List<ServiceBookingCountDTO> bookingCounts =
+                serviceClient
+                        .getBookingCountsByServiceIds(
+                                serviceIds
+                        );
 
-            if (serviceDetails != null) {
+        if (bookingCounts != null) {
 
                 Map<Long, Long> bookingCountMap =
-                        serviceDetails.stream()
+                        bookingCounts.stream()
+
                                 .filter(item -> item != null)
-                                .filter(item -> item.getServiceId() != null)
-                                .filter(item -> item.getBookingCount() != null)
+
+                                .filter(item ->
+                                        item.serviceId() != null
+                                )
+
+                                .filter(item ->
+                                        item.bookingCount() != null
+                                )
+
                                 .collect(Collectors.toMap(
-                                        ServiceResponseDTO::getServiceId,
-                                        ServiceResponseDTO::getBookingCount,
+
+                                        ServiceBookingCountDTO::serviceId,
+
+                                        ServiceBookingCountDTO::bookingCount,
+
                                         (first, second) -> first
                                 ));
 
                 for (MapPackageSearchDTO pkg : packages) {
-                    Long bookingCount =
-                            bookingCountMap.get(pkg.getServiceId());
 
-                    pkg.setBookingCount(bookingCount);
+                Long bookingCount =
+                        bookingCountMap.get(
+                                pkg.getServiceId()
+                        );
+
+                pkg.setBookingCount(bookingCount);
                 }
-            }
         }
-
+        }
 
         Map<Long, Long> providerMinPriceMap = packages.stream()
                 .filter(item -> item.getProviderId() != null)
@@ -133,11 +154,47 @@ public class MapProviderSearchService {
             return List.of();
         }
 
-        List<Long> authIds = providers.stream()
-                .map(ProviderMapInfoDTO::getUserId)
-                .filter(id -> id != null)
-                .distinct()
-                .toList();
+        // =====================================================
+        // CHỈ LẤY VỊ TRÍ AUTH CHO PROVIDER THỰC SỰ CẦN
+        // =====================================================
+
+        List<Long> authIds =
+                providers.stream()
+
+                        .filter(provider ->
+                                provider != null
+                        )
+
+                        .filter(provider -> {
+
+                        boolean isOrganization =
+                                "ORGANIZATION".equalsIgnoreCase(
+                                        provider.getProviderType()
+                                );
+
+                        // Provider cá nhân luôn lấy tọa độ từ AUTH.
+                        if (!isOrganization) {
+
+                                return true;
+                        }
+
+                        // Provider tổ chức chỉ cần AUTH
+                        // nếu chưa có đầy đủ tọa độ cửa hàng.
+
+                        return provider.getLongitude() == null
+
+                                || provider.getLatitude() == null;
+                        })
+
+                        .map(
+                                ProviderMapInfoDTO::getUserId
+                        )
+
+                        .filter(id -> id != null)
+
+                        .distinct()
+
+                        .toList();
 
         List<AuthLocationDTO> authLocations = authIds.isEmpty()
                 ? List.of()

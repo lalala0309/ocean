@@ -1,5 +1,6 @@
 import apiClient, {
     authHeaders,
+    getAuthHeaders,
 } from "./apiClient";
 
 import {
@@ -40,6 +41,7 @@ export type ProviderBooking = {
 
     scheduledTime?: string;
     createdAt?: string;
+    updatedAt?: string | null;
     completedAt?: string | null;
 
     status: string;
@@ -133,6 +135,7 @@ export const createBooking =
             await apiClient.post<ProviderBooking>(
                 "/api/bookings",
                 payload,
+                { headers: await getAuthHeaders() },
             );
 
         return response.data;
@@ -141,17 +144,45 @@ export const createBooking =
 /**
  * Lấy chi tiết một booking
  */
-export const getBookingDetail =
-    async (
-        bookingId: number,
-    ): Promise<ProviderBooking> => {
-        const response =
-            await apiClient.get<ProviderBooking>(
-                `/api/bookings/${bookingId}`,
-            );
+export type BookingDetail = ProviderBooking & {
+    customerLatitude?: number | null;
+    customerLongitude?: number | null;
+    serviceAddress?: string;
+    addressNote?: string;
+    cancellationReason?: string;
+    providerType?: string;
+    ownerName?: string;
+    providerOwnerName?: string;
+    ownerAvatar?: string;
+    providerOwnerAvatar?: string;
+    ownerRating?: number;
+    ownerReviewCount?: number;
+    staffRating?: number;
+    staffReviewCount?: number;
+    providerAvatarUrl?: string;
+    statusHistory?: {
+        id?: number;
+        logId?: number;
+        eventType?: string;
+        oldStatus?: string;
+        newStatus?: string;
+        changedAt?: string;
+        changed_at?: string;
+    }[];
+};
 
-        return response.data;
-    };
+export const getBookingDetail = async (bookingId: number): Promise<BookingDetail> => {
+    const response = await apiClient.get<BookingDetail>(`/api/bookings/${bookingId}`, { headers: await getAuthHeaders() });
+    return response.data;
+};
+
+/** Customer detail with explicit authentication and response validation. */
+export async function loadBookingDetail(id: number): Promise<BookingDetail> {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Mã đơn không hợp lệ.');
+    const data = await getBookingDetail(id);
+    if (Number(data?.bookingId) !== id) throw new Error('Dữ liệu đơn không hợp lệ.');
+    return data;
+}
 
 /**
  * Lấy lịch sử booking của khách hàng
@@ -159,10 +190,15 @@ export const getBookingDetail =
 export const getCustomerBookings =
     async (
         customerId: number,
+        signal?: AbortSignal,
     ): Promise<ProviderBooking[]> => {
         const response =
             await apiClient.get<ProviderBooking[]>(
                 `/api/bookings/customer/${customerId}`,
+                {
+                    headers: await getAuthHeaders(),
+                    signal,
+                },
             );
 
         return response.data;
@@ -229,6 +265,8 @@ export const cancelBooking =
         const response =
             await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/cancel`,
+                null,
+                { headers: await getAuthHeaders() },
             );
 
         return response.data;
@@ -408,6 +446,8 @@ export const requestCompletion =
         const response =
             await apiClient.put<ProviderBooking>(
                 `/api/bookings/${bookingId}/request-completion`,
+                null,
+                { headers: await getAuthHeaders() },
             );
 
         return response.data;
@@ -474,6 +514,7 @@ export const requestCompleteBooking =
                 formData,
                 {
                     headers: {
+                        ...await getAuthHeaders(),
                         "Content-Type":
                             "multipart/form-data",
                     },
@@ -483,63 +524,56 @@ export const requestCompleteBooking =
         return response.data;
     };
 
-export const customerConfirmComplete =
-    async (
-        bookingId: number,
-    ): Promise<ProviderBooking> => {
-        const response =
-            await apiClient.put<ProviderBooking>(
-                `/api/bookings/${bookingId}/customer-confirm-complete`,
-            );
+// Customer confirmation: use the same endpoint as Web.
+export const customerConfirmComplete = async (
+    bookingId: number,
+): Promise<ProviderBooking> => {
+    const id = Number(bookingId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("bookingId không hợp lệ");
+    }
+    const response = await apiClient.put<ProviderBooking>(
+        `/api/bookings/${id}/customer-confirm-complete`,
+        null,
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};
 
-        return response.data;
-    };
+// Keep the old exported name for existing callers.
+export const confirmCompletion = async (
+    bookingId: number,
+): Promise<ProviderBooking> => customerConfirmComplete(bookingId);
 
-export const confirmCompletion =
-    async (
-        bookingId: number,
-    ): Promise<ProviderBooking> => {
-        const response =
-            await apiClient.put<ProviderBooking>(
-                `/api/bookings/${bookingId}/confirm-completion`,
-            );
+export type BookingCallAccess = {
+    bookingId: number;
+    customerId: number;
+    executorId: number;
+    executorType: "STAFF" | "PROVIDER";
+    bookingStatus: string;
+    participant: boolean;
+    canCreateCall: boolean;
+};
 
-        return response.data;
-    };
+export const getBookingCallAccess = async (
+    bookingId: number,
+): Promise<BookingCallAccess> => {
+    const id = Number(bookingId);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new Error("Mã đơn không hợp lệ.");
+    }
 
-export const getBookingCallAccess =
-    async (
-        bookingId: number,
-    ) => {
-        if (
-            bookingId ===
-            undefined ||
-            bookingId ===
-            null
-        ) {
-            throw new Error(
-                "bookingId không hợp lệ",
-            );
-        }
+    const token = await requireToken();
 
-        const token =
-            await requireToken();
+    const response = await apiClient.get<BookingCallAccess>(
+        `/api/bookings/${id}/call-access`,
+        {
+            headers: authHeaders(token),
+        },
+    );
 
-        const response =
-            await apiClient.get(
-                `/api/bookings/${Number(
-                    bookingId,
-                )}/call-access`,
-                {
-                    headers:
-                        authHeaders(
-                            token,
-                        ),
-                },
-            );
-
-        return response.data;
-    };
+    return response.data;
+};
 
 export const customerConfirmMet =
     async (
@@ -715,4 +749,195 @@ export const checkEmployeeScheduleConflict =
             );
 
         return response.data;
+    };
+
+// =====================================================
+// API BỔ SUNG TỪ WEB
+// =====================================================
+
+export const getInstantAvailability = async (
+    providerId: number,
+    durationMinutes: number,
+) => {
+    const duration = Number(durationMinutes);
+    if (!providerId) throw new Error("Thiếu thông tin nhà cung cấp");
+    if (!Number.isInteger(duration) || duration <= 0) {
+        throw new Error("Thời lượng gói dịch vụ không hợp lệ");
+    }
+    const response = await apiClient.get(
+        `/api/bookings/providers/${providerId}/instant-availability`,
+        { params: { durationMinutes: duration } },
+    );
+    return response.data;
+};
+
+export const getPaymentByBookingId = async (bookingId: number | string) => {
+    if (!bookingId) throw new Error("Thiếu mã đơn hàng.");
+    const headers = await getAuthHeaders();
+    const response = await apiClient.get(
+        `/api/bookings/${encodeURIComponent(String(bookingId))}/payment`,
+        { headers },
+    );
+    return response.data;
+};
+
+export const getProviderAvailableSlots = async ({
+    providerUserId, date, durationMinutes, signal,
+}: {
+    providerUserId: number;
+    date: string;
+    durationMinutes: number;
+    signal?: AbortSignal;
+}) => {
+    const response = await apiClient.get(
+        `/api/providers/working-hours/${providerUserId}/available-slots`,
+        { params: { date, durationMinutes }, signal },
+    );
+    return response.data;
+};
+
+export const getPublicProviderCompletedCount = async (providerId: number) => {
+    const response = await apiClient.get(
+        `/api/bookings/public/providers/${providerId}/completed-count`,
+    );
+    return response.data;
+};
+
+export const getIndividualScheduledAvailability = async ({
+    providerId, scheduledTime, durationMinutes, signal,
+}: {
+    providerId: number;
+    scheduledTime: string;
+    durationMinutes: number;
+    signal?: AbortSignal;
+}) => {
+    const duration = Number(durationMinutes);
+    if (!providerId || !scheduledTime || !Number.isInteger(duration) || duration <= 0) {
+        throw new Error("Thông tin kiểm tra lịch không hợp lệ.");
+    }
+    const response = await apiClient.get(
+        `/api/bookings/providers/${providerId}/scheduled-availability`,
+        { params: { scheduledTime, durationMinutes: duration }, signal },
+    );
+    return response.data;
+};
+
+export const checkProviderServiceArea = async ({
+    providerId, latitude, longitude, signal,
+}: {
+    providerId: number;
+    latitude: number;
+    longitude: number;
+    signal?: AbortSignal;
+}) => {
+    if (!Number.isInteger(Number(providerId)) || Number(providerId) <= 0 ||
+        !Number.isFinite(Number(latitude)) || !Number.isFinite(Number(longitude))) {
+        throw new Error("Thông tin nhà cung cấp hoặc tọa độ không hợp lệ.");
+    }
+    const response = await apiClient.get(
+        `/api/bookings/providers/${providerId}/service-area-eligibility`,
+        { params: { latitude: Number(latitude), longitude: Number(longitude) }, signal },
+    );
+    return response.data;
+};
+
+export const getProviderServiceAreas = async (providerId: number, signal?: AbortSignal) => {
+    const response = await apiClient.get(
+        `/api/providers/public/${providerId}/service-areas`, { signal },
+    );
+    if (!Array.isArray(response.data)) {
+        throw new Error("Dữ liệu khu vực phục vụ không hợp lệ.");
+    }
+    return response.data;
+};
+
+export const checkProviderLateCancelEligibility = async (bookingId: number) => {
+    const id = Number(bookingId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("bookingId không hợp lệ");
+    const response = await apiClient.get(
+        `/api/bookings/${id}/provider-late-cancel-eligibility`,
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};
+
+export const cancelBookingBecauseProviderLate = async (bookingId: number) => {
+    const id = Number(bookingId);
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error("bookingId không hợp lệ");
+    const response = await apiClient.post(
+        `/api/bookings/${id}/cancel-provider-late`, null,
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};
+
+export const getCustomerActivityStatistics = async () => {
+    const response = await apiClient.get(
+        "/api/bookings/customer/me/statistics",
+        { headers: await getAuthHeaders() },
+    );
+    return response.data;
+};
+
+// =====================================================
+// KIỂM TRA LỊCH KHẢ DỤNG - PROVIDER TẬP THỂ
+// =====================================================
+
+export const getOrganizationScheduledAvailability =
+    async ({
+        providerUserId,
+        scheduledTime,
+        durationMinutes,
+        signal,
+    }: {
+        providerUserId: number;
+        scheduledTime: string;
+        durationMinutes: number;
+        signal?: AbortSignal;
+    }): Promise<boolean> => {
+        const userId = Number(providerUserId);
+        const duration = Number(durationMinutes);
+
+        if (
+            !Number.isInteger(userId) ||
+            userId <= 0
+        ) {
+            throw new Error(
+                "Không xác định được tài khoản nhà cung cấp.",
+            );
+        }
+
+        if (
+            !Number.isInteger(duration) ||
+            duration <= 0
+        ) {
+            throw new Error(
+                "Thời lượng gói dịch vụ không hợp lệ.",
+            );
+        }
+
+        if (!scheduledTime?.trim()) {
+            throw new Error(
+                "Thời gian đặt lịch không hợp lệ.",
+            );
+        }
+
+        const response = await apiClient.get<
+            boolean | string
+        >(
+            `/api/providers/working-hours/${userId}/scheduled-availability`,
+            {
+                params: {
+                    scheduledTime,
+                    durationMinutes: duration,
+                },
+                headers: await getAuthHeaders(),
+                signal,
+            },
+        );
+
+        return (
+            response.data === true ||
+            response.data === "true"
+        );
     };

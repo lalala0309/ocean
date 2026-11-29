@@ -33,6 +33,7 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class AuthService {
 
+    // Các thành phần xử lý tài khoản và xác thực.
     @Autowired
     private AuthUserRepository authUserRepository;
 
@@ -43,6 +44,10 @@ public class AuthService {
     private JwtService jwtService;
 
     private final RoleRepository roleRepository;
+
+    // Tái sử dụng factory tọa độ và bộ định dạng thời gian bất biến.
+    private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), 4326);
+    private static final DateTimeFormatter SUSPENSION_FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
 
     /*
      * Đăng ký tài khoản mới
@@ -91,10 +96,17 @@ public class AuthService {
     public LoginUserResponseDTO login(LoginUserRequestDTO request) {
 
         AuthUser user = authUserRepository
-                .findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("Email không tồn tại"));
+                .findByEmailWithRole(request.getEmail())
+                .orElseThrow(() -> new RuntimeException("Email hoặc mật khẩu không chính xác."));
 
         String status = user.getStatus();
+
+        if ("DELETED".equalsIgnoreCase(status)
+                || "DELETION_PENDING".equalsIgnoreCase(status)
+                || user.getDeletedAt() != null) {
+
+            throw new RuntimeException("Email hoặc mật khẩu không chính xác.");
+        }
 
         if ("BANNED".equalsIgnoreCase(status)) {
             throw new RuntimeException("Tài khoản của bạn đã bị khóa vĩnh viễn.");
@@ -108,9 +120,7 @@ public class AuthService {
             if (user.getSuspendedUntil() != null &&
                     user.getSuspendedUntil().isAfter(now)) {
 
-                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
-
-                String suspendedTime = user.getSuspendedUntil().format(formatter);
+                String suspendedTime = user.getSuspendedUntil().format(SUSPENSION_FORMATTER);
 
                 throw new RuntimeException(
                         "Tài khoản của bạn đang bị tạm khóa.\n"
@@ -132,31 +142,14 @@ public class AuthService {
                 user.getPasswordHash());
 
         if (!isMatch) {
-            throw new RuntimeException("Mật khẩu không đúng");
+            throw new RuntimeException("Email hoặc mật khẩu không chính xác.");
         }
 
-        log.info(
-                "LOGIN LOCATION authId={}, role={}, latitude={}, longitude={}",
-                user.getAuthId(),
-                user.getRole().getName(),
-                request.getLatitude(),
-                request.getLongitude());
+        // Không ghi tọa độ cá nhân vào log đăng nhập.
 
         /*
          * Lưu vị trí hiện tại của người dùng khi đăng nhập
          */
-        // if (request.getLatitude() != null && request.getLongitude() != null) {
-        // GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(),
-        // 4326);
-        // Point point = geometryFactory.createPoint(
-        // new Coordinate(
-        // request.getLongitude(),
-        // request.getLatitude()));
-        // point.setSRID(4326);
-        // user.setLocation(point);
-        // user.setLocationUpdatedAt(LocalDateTime.now());
-        // authUserRepository.save(user);
-        // }
         if (request.getLatitude() != null
                 && request.getLongitude() != null) {
 
@@ -173,11 +166,7 @@ public class AuthService {
                         "Kinh độ không hợp lệ: " + longitude);
             }
 
-            GeometryFactory geometryFactory = new GeometryFactory(
-                    new PrecisionModel(),
-                    4326);
-
-            Point point = geometryFactory.createPoint(
+            Point point = GEOMETRY_FACTORY.createPoint(
                     new Coordinate(
                             longitude, // X = kinh độ
                             latitude // Y = vĩ độ
@@ -309,21 +298,66 @@ public class AuthService {
                 "Tạo tài khoản nhân viên thành công");
     }
 
-    public void updateAccountStatus(Long authId, UpdateAccountStatusRequestDTO request) {
+    public void updateAccountStatus(
+            Long authId,
+            UpdateAccountStatusRequestDTO request) {
 
         AuthUser user = authUserRepository.findById(authId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy tài khoản"));
+                .orElseThrow(() -> new RuntimeException(
+                        "Không tìm thấy tài khoản"));
 
-        user.setStatus(request.getStatus());
+        /*
+         * =====================================================
+         * ACCOUNT DELETION PROTECTION
+         * =====================================================
+         * Không cho phép thay đổi trạng thái của tài khoản
+         * đang xóa hoặc đã xóa.
+         */
+        if ("DELETED".equalsIgnoreCase(user.getStatus())
+                || "DELETION_PENDING".equalsIgnoreCase(user.getStatus())
+                || user.getDeletedAt() != null) {
+
+            throw new IllegalStateException(
+                    "Không thể thay đổi trạng thái của tài khoản "
+                            + "đang xóa hoặc đã bị xóa.");
+        }
+
+        /*
+         * Không cho phép sử dụng chức năng quản trị trạng thái
+         * để chuyển tài khoản sang DELETED hoặc
+         * DELETION_PENDING, bỏ qua quy trình kiểm tra.
+         */
+        String requestedStatus = request.getStatus();
+
+        if (requestedStatus == null
+                || requestedStatus.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Trạng thái tài khoản không hợp lệ.");
+        }
+
+        if ("DELETED".equalsIgnoreCase(requestedStatus)
+                || "DELETION_PENDING".equalsIgnoreCase(requestedStatus)) {
+
+            throw new IllegalArgumentException(
+                    "Không được xóa tài khoản bằng API "
+                            + "cập nhật trạng thái thông thường.");
+        }
+
+        user.setStatus(requestedStatus);
         user.setBanReason(request.getReason());
 
-        if ("SUSPENDED".equalsIgnoreCase(request.getStatus())) {
+        if ("SUSPENDED".equalsIgnoreCase(requestedStatus)) {
 
-            if (request.getSuspendDays() == null || request.getSuspendDays() <= 0) {
-                throw new RuntimeException("Số ngày khóa phải lớn hơn 0.");
+            if (request.getSuspendDays() == null
+                    || request.getSuspendDays() <= 0) {
+
+                throw new RuntimeException(
+                        "Số ngày khóa phải lớn hơn 0.");
             }
 
-            user.setSuspendedUntil(LocalDateTime.now().plusDays(request.getSuspendDays()));
+            user.setSuspendedUntil(
+                    LocalDateTime.now()
+                            .plusDays(request.getSuspendDays()));
 
         } else {
             user.setSuspendedUntil(null);

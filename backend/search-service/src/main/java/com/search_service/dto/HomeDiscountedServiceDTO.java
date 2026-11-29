@@ -1,7 +1,7 @@
 package com.search_service.dto;
 
 import java.math.BigDecimal;
-
+import java.time.OffsetDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -44,4 +44,5 @@ public class HomeDiscountedServiceDTO {
     private String provinceCode;
     private String communeCode;
     private String addressText;
+    private OffsetDateTime discountEndAt;
 }

@@ -1,202 +1,223 @@
-import apiClient from "./apiClient";
+import apiClient, { getAuthHeaders } from "./apiClient";
+import type { MobileFile } from "./ServiceApi";
 
-import type {
-    MobileFile,
-} from "./ServiceApi";
+const REVIEW_BASE = "/api/reviews";
 
-const REVIEW_BASE =
-    "/api/reviews";
+export interface CreateReviewPayload {
+    bookingId: number;
+    rating: number;
+    comment?: string;
+    images?: MobileFile[];
+    userId?: number;
+}
 
-// =====================================================
-// TYPES
-// =====================================================
+export interface ReviewResponse {
+    reviewId: number;
+    bookingId: number;
+    userId?: number | null;
+    customerId?: number | null;
+    customerName?: string | null;
+    providerId?: number | null;
+    serviceId?: number | null;
+    serviceName?: string | null;
+    packageId?: number | null;
+    packageName?: string | null;
+    rating: number;
+    comment?: string | null;
+    imageUrls?: string[];
+    helpfulCount?: number;
+    isHelpful?: boolean;
+    helpfulByCurrentUser?: boolean;
+    displayName?: string | null;
+    variant?: string | null;
+    status?: string | null;
+    reply?: string | null;
+    replyAt?: string | null;
+    createdAt?: string | null;
+    moderationStatus?: string | null;
+}
 
 export interface StaffReview {
     reviewId: number;
     bookingId: number;
-
     customerName?: string | null;
-
+    customerId?: number | null;
     rating: number;
-
     comment?: string | null;
     reply?: string | null;
-
+    replyAt?: string | null;
     createdAt?: string | null;
-
     serviceName?: string | null;
     packageName?: string | null;
     serviceImage?: string | null;
-
     reviewImages?: string[];
+    imageUrls?: string[];
+    moderationStatus?: string | null;
 }
 
-// =====================================================
-// REVIEW
-// =====================================================
+export interface ReviewEligibility {
+    bookingId: number;
+    reviewed: boolean;
+    canReview: boolean;
+    reviewExpired: boolean;
+    completedAt: string | null;
+    reviewDeadline: string | null;
+    checkedAt: string;
+    reason: string | null;
+}
 
-export const createReview =
-    async (
-        payload: {
-            userId: number;
-            bookingId: number;
-            rating: number;
-            comment?: string;
-            images?: MobileFile[];
+export async function getReviewEligibility(
+    bookingId: number,
+    signal?: AbortSignal,
+): Promise<ReviewEligibility> {
+    if (!Number.isSafeInteger(bookingId) || bookingId <= 0) {
+        throw new Error("Mã đơn không hợp lệ.");
+    }
+
+    const { data } = await apiClient.get<ReviewEligibility>(
+        `${REVIEW_BASE}/me/booking/${bookingId}/eligibility`,
+        {
+            headers: await getAuthHeaders(),
+            signal,
         },
-    ) => {
-        const formData =
-            new FormData();
+    );
 
-        formData.append(
-            "userId",
-            String(
-                payload.userId,
-            ),
-        );
+    if (
+        Number(data?.bookingId) !== bookingId ||
+        typeof data.canReview !== "boolean" ||
+        typeof data.reviewed !== "boolean" ||
+        typeof data.reviewExpired !== "boolean"
+    ) {
+        throw new Error("Dữ liệu quyền đánh giá không hợp lệ.");
+    }
 
-        formData.append(
-            "bookingId",
-            String(
-                payload.bookingId,
-            ),
-        );
+    return data;
+}
 
-        formData.append(
-            "rating",
-            String(
-                payload.rating,
-            ),
-        );
+export const createReview = async (
+    payload: CreateReviewPayload,
+): Promise<ReviewResponse> => {
+    const headers = await getAuthHeaders();
+    const formData = new FormData();
 
-        formData.append(
-            "comment",
-            payload.comment ??
-            "",
-        );
+    formData.append("bookingId", String(payload.bookingId));
+    formData.append("rating", String(payload.rating));
+    formData.append("comment", payload.comment ?? "");
 
-        payload.images?.forEach(
-            (
-                file,
-            ) => {
-                formData.append(
-                    "images",
-                    file as any,
-                );
+    payload.images?.forEach((file, index) => {
+        formData.append("images", {
+            uri: file.uri,
+            name: file.name ?? `review-${Date.now()}-${index}.jpg`,
+            type: file.type ?? "image/jpeg",
+        } as any);
+    });
+
+    const { data } = await apiClient.post<ReviewResponse>(
+        REVIEW_BASE,
+        formData,
+        {
+            headers: {
+                ...headers,
+                "Content-Type": "multipart/form-data",
+            },
+        },
+    );
+
+    return data;
+};
+
+export const getReviewByBookingId = async (bookingId: number) => {
+    const { data } = await apiClient.get(
+        `${REVIEW_BASE}/booking/${bookingId}`,
+        { headers: await getAuthHeaders() },
+    );
+    return data;
+};
+
+export const getMyReviewByBookingId = async (
+    bookingId: number,
+    signal?: AbortSignal,
+): Promise<ReviewResponse | null> => {
+    try {
+        const response = await apiClient.get<ReviewResponse>(
+            `${REVIEW_BASE}/me/booking/${bookingId}`,
+            {
+                headers: await getAuthHeaders(),
+                signal,
             },
         );
+        return response.data ?? null;
+    } catch (error: any) {
+        if (error?.response?.status === 404) {
+            return null;
+        }
+        throw error;
+    }
+};
 
-        const response =
-            await apiClient.post(
-                REVIEW_BASE,
-                formData,
-                {
-                    headers: {
-                        "Content-Type":
-                            "multipart/form-data",
-                    },
-                },
-            );
+export const getReviewsByServiceId = async (
+    serviceId: number,
+    userId?: number | null,
+) => {
+    const { data } = await apiClient.get(
+        `${REVIEW_BASE}/service/${serviceId}`,
+        { params: { userId: userId ?? undefined } },
+    );
+    return data;
+};
 
-        return response.data;
-    };
+export const markReviewHelpful = async (
+    reviewId: number,
+    userId: number,
+) => {
+    const { data } = await apiClient.post(
+        `${REVIEW_BASE}/${reviewId}/helpful`,
+        { userId },
+        { headers: await getAuthHeaders() },
+    );
+    return data;
+};
 
-export const getReviewByBookingId =
-    async (
-        bookingId: number,
-    ) => {
-        const response =
-            await apiClient.get(
-                `${REVIEW_BASE}/booking/${bookingId}`,
-            );
+export const unmarkReviewHelpful = async (
+    reviewId: number,
+    userId: number,
+) => {
+    const { data } = await apiClient.delete(
+        `${REVIEW_BASE}/${reviewId}/helpful`,
+        {
+            headers: await getAuthHeaders(),
+            data: { userId },
+        },
+    );
+    return data;
+};
 
-        return response.data;
-    };
+export const replyReview = async (
+    reviewId: number,
+    payload: any,
+) => {
+    const { data } = await apiClient.post(
+        `${REVIEW_BASE}/${reviewId}/reply`,
+        payload,
+        { headers: await getAuthHeaders() },
+    );
+    return data;
+};
 
-export const getReviewsByServiceId =
-    async (
-        serviceId: number,
-        userId?: number | null,
-    ) => {
-        const response =
-            await apiClient.get(
-                `${REVIEW_BASE}/service/${serviceId}`,
-                {
-                    params: {
-                        userId:
-                            userId ??
-                            undefined,
-                    },
-                },
-            );
+export const getStaffReviews = async (
+    staffUserId: number | string,
+): Promise<StaffReview[]> => {
+    const { data } = await apiClient.get<StaffReview[]>(
+        `${REVIEW_BASE}/staff/${staffUserId}`,
+        { headers: await getAuthHeaders() },
+    );
+    return data ?? [];
+};
 
-        return response.data;
-    };
-
-export const markReviewHelpful =
-    async (
-        reviewId: number,
-        userId: number,
-    ) => {
-        const response =
-            await apiClient.post(
-                `${REVIEW_BASE}/${reviewId}/helpful`,
-                {
-                    userId,
-                },
-            );
-
-        return response.data;
-    };
-
-export const unmarkReviewHelpful =
-    async (
-        reviewId: number,
-        userId: number,
-    ) => {
-        const response =
-            await apiClient.delete(
-                `${REVIEW_BASE}/${reviewId}/helpful`,
-                {
-                    data: {
-                        userId,
-                    },
-                },
-            );
-
-        return response.data;
-    };
-
-export const replyReview =
-    async (
-        reviewId: number,
-        payload: any,
-    ) => {
-        const response =
-            await apiClient.post(
-                `${REVIEW_BASE}/${reviewId}/reply`,
-                payload,
-            );
-
-        return response.data;
-    };
-
-// =====================================================
-// STAFF REVIEW
-// =====================================================
-
-export const getStaffReviews =
-    async (
-        staffUserId:
-            | number
-            | string,
-    ): Promise<StaffReview[]> => {
-        const response =
-            await apiClient.get<
-                StaffReview[]
-            >(
-                `${REVIEW_BASE}/staff/${staffUserId}`,
-            );
-
-        return response.data ?? [];
-    };
+export const getMyReviewCount = async () => {
+    const { data } = await apiClient.get(
+        `${REVIEW_BASE}/me/count`,
+        { headers: await getAuthHeaders() },
+    );
+    return data;
+};

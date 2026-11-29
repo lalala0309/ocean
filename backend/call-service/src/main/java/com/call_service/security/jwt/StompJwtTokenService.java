@@ -59,9 +59,12 @@ public class StompJwtTokenService {
         }
 
         if (authIdValue instanceof String value) {
+
             try {
                 return Long.valueOf(value);
+
             } catch (NumberFormatException exception) {
+
                 throw new IllegalArgumentException(
                         "Claim authId không hợp lệ"
                 );

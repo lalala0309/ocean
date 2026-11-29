@@ -46,3 +46,6 @@ internal:
 app:
   upload:
     review-dir: ${REVIEW_UPLOAD_DIR:uploads/reviews}
+
+  review:
+    deadline-days: ${REVIEW_DEADLINE_DAYS:7}

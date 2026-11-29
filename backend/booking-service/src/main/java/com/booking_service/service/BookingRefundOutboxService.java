@@ -1,5 +1,11 @@
 package com.booking_service.service;
 
+import java.time.LocalDateTime;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingRefundOutbox;
 import com.booking_service.entity.BookingStatus;
@@ -8,87 +14,73 @@ import com.booking_service.repository.BookingRefundOutboxRepository;
 
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Propagation;
-import org.springframework.transaction.annotation.Transactional;
-
-import java.time.LocalDateTime;
-
 @Service
 @RequiredArgsConstructor
 public class BookingRefundOutboxService {
 
     private final BookingRefundOutboxRepository repository;
 
+    /** Ghi yêu cầu hoàn tiền trong transaction hiện tại của Booking. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void enqueue(
-            Booking booking,
-            String reason
-    ) {
+    public void enqueue(Booking booking, String reason) {
 
+        // 1. Kiểm tra booking và điều kiện thanh toán.
         if (booking == null || booking.getBookingId() == null) {
-            throw new IllegalArgumentException(
-                    "Booking không hợp lệ."
-            );
+            throw new IllegalArgumentException("Booking không hợp lệ.");
         }
 
-        boolean isSepay =
-                "SEPAY".equalsIgnoreCase(
-                        booking.getPaymentMethod()
-                );
-
-        boolean isPaid =
-                booking.getPaymentStatus() == PaymentStatus.PAID;
-
-        if (!isSepay || !isPaid) {
+        if (!"SEPAY".equalsIgnoreCase(booking.getPaymentMethod())
+                || booking.getPaymentStatus() != PaymentStatus.PAID) {
             return;
         }
 
-        boolean customerCancelled =
-                "CUSTOMER_CANCELLED".equals(reason)
-                && booking.getStatus() == BookingStatus.CANCELLED;
+        // 2. Kiểm tra lý do hoàn tiền tương ứng trạng thái booking.
+        boolean customerCancelled = "CUSTOMER_CANCELLED".equals(reason)
+                && booking.getStatus() == BookingStatus.CANCELLED
+                && "CUSTOMER_CANCELLED".equals(booking.getCancellationReason());
 
-        boolean providerRejected =
-                "PROVIDER_REJECTED".equals(reason)
+        boolean providerRejected = "PROVIDER_REJECTED".equals(reason)
                 && booking.getStatus() == BookingStatus.REJECTED;
 
-        boolean providerCancelled =
-                "PROVIDER_CANCELLED".equals(reason)
+        // Giữ tương thích luồng provider hủy của HoangTram.
+        boolean providerCancelled = "PROVIDER_CANCELLED".equals(reason)
                 && booking.getStatus() == BookingStatus.CANCELLED;
 
-        if (!customerCancelled && !providerRejected && !providerCancelled) {
+        boolean providerResponseTimeout = "PROVIDER_RESPONSE_TIMEOUT".equals(reason)
+                && booking.getStatus() == BookingStatus.CANCELLED
+                && "PROVIDER_RESPONSE_TIMEOUT".equals(booking.getCancellationReason());
+
+        boolean providerLate = "PROVIDER_LATE".equals(reason)
+                && booking.getStatus() == BookingStatus.CANCELLED
+                && "PROVIDER_LATE".equals(booking.getCancellationReason());
+
+        if (!customerCancelled && !providerRejected && !providerCancelled
+                && !providerResponseTimeout && !providerLate) {
             throw new IllegalStateException(
-                    "Lý do hoàn tiền không khớp trạng thái Booking."
-            );
+                    "Lý do hoàn tiền không khớp trạng thái Booking.");
         }
 
-        var existing = repository.findByBookingId(
-                booking.getBookingId()
-        );
-
+        // 3. Chống tạo yêu cầu hoàn tiền trùng.
+        var existing = repository.findByBookingId(booking.getBookingId());
         if (existing.isPresent()) {
-
             if (!reason.equals(existing.get().getReason())) {
                 throw new IllegalStateException(
-                        "Booking đã có yêu cầu hoàn tiền với lý do khác."
-                );
+                        "Booking đã có yêu cầu hoàn tiền với lý do khác.");
             }
-
             return;
         }
 
+        // 4. Lưu sự kiện để worker xử lý bất đồng bộ.
         LocalDateTime now = LocalDateTime.now();
-
-        BookingRefundOutbox outbox =
-                BookingRefundOutbox.builder()
-                        .bookingId(booking.getBookingId())
-                        .customerId(booking.getCustomerId())
-                        .reason(reason)
-                        .status("PENDING")
-                        .retryCount(0)
-                        .nextAttemptAt(now)
-                        .createdAt(now)
-                        .build();
+        BookingRefundOutbox outbox = BookingRefundOutbox.builder()
+                .bookingId(booking.getBookingId())
+                .customerId(booking.getCustomerId())
+                .reason(reason)
+                .status("PENDING")
+                .retryCount(0)
+                .nextAttemptAt(now)
+                .createdAt(now)
+                .build();
 
         repository.save(outbox);
     }

@@ -56,3 +56,8 @@ app:
   notification:
     internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
     outbox-delay-ms: ${NOTIFICATION_OUTBOX_DELAY_MS:5000}
+
+
+ocean:
+  deletion:
+    internal-token: ${ACCOUNT_DELETION_INTERNAL_TOKEN}

@@ -1,7 +1,7 @@
 package com.booking_service.entity;
 
 public enum BookingStatus {
-
+    PENDING_PAYMENT,
     PENDING,
     CONFIRMED,
     ON_THE_WAY,

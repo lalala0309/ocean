@@ -36,4 +36,14 @@ public interface ReviewRepository extends JpaRepository<Review, Long> {
             List<Long> bookingIds,
             ReviewStatus status);
 
+        // =====================================================
+        // COUNT CUSTOMER REVIEWS
+        // =====================================================
+
+        long countByUserIdAndStatusAndModerationStatus(
+                Long userId,
+                ReviewStatus status,
+                ModerationStatus moderationStatus
+        );
+
 }

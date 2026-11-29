@@ -1,52 +1,86 @@
-import { lazy, Suspense } from "react";
+
+import { useEffect, useState } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 
-import ChatToastContainer from "../components/chat/ChatToastContainer";
 import Footer from "../components/layouts/public/Footer";
 import Topbar from "../components/layouts/user/Topbar";
 
-import { useAuth } from "../context/AuthContext";
-import { isChatPath } from "../utils/chatPaths";
+import "../styles/user-dark.css";
 
-// Chỉ tải AI Chat Widget khi cần sử dụng.
-const AiChatWidget = lazy(
-    () => import("../components/ai/AiChatWidget")
-);
+// Đọc lựa chọn đã lưu
+const getSavedTheme = () => {
+    try {
+        return localStorage.getItem("ocean-display-mode") === "dark"
+            ? "dark"
+            : "light";
+    } catch {
+        return "light";
+    }
+};
 
 export default function UserLayout() {
-    const { pathname } = useLocation();
-    const { user } = useAuth();
+    const location = useLocation();
 
-    const isChatPage = isChatPath(pathname);
+    const hideFooter = location.pathname === "/user/chat";
+
+    const [theme, setTheme] = useState(getSavedTheme);
+
+    useEffect(() => {
+        // Nhận sự kiện khi chọn Sáng/Tối trong UserProfile
+        const handleThemeChange = (event) => {
+            const nextTheme =
+                event.detail === "dark" ? "dark" : "light";
+
+            setTheme(nextTheme);
+        };
+
+        // Đồng bộ khi đổi chế độ ở tab trình duyệt khác
+        const handleStorageChange = (event) => {
+            if (
+                event.key === "ocean-display-mode" ||
+                event.key === null
+            ) {
+                setTheme(getSavedTheme());
+            }
+        };
+
+        window.addEventListener(
+            "ocean-user-theme-change",
+            handleThemeChange
+        );
+
+        window.addEventListener(
+            "storage",
+            handleStorageChange
+        );
+
+        return () => {
+            window.removeEventListener(
+                "ocean-user-theme-change",
+                handleThemeChange
+            );
+
+            window.removeEventListener(
+                "storage",
+                handleStorageChange
+            );
+        };
+    }, []);
 
     return (
         <div
-            className={`relative bg-white ${isChatPage
-                ? "flex h-dvh min-w-0 flex-col overflow-hidden"
-                : "min-h-screen overflow-x-clip"
-                }`}
+            className="ocean-user relative min-h-screen overflow-x-clip"
+            data-user-theme={theme}
         >
             <Topbar />
 
-            <main
-                className={
-                    isChatPage
-                        ? "flex-1 min-w-0 min-h-0 overflow-hidden"
-                        : "min-w-0"
-                }
-            >
-                <Outlet key={user?.authId} />
+            <main>
+                <Outlet />
             </main>
 
-            <ChatToastContainer />
+            {/* Các widget chat hiện đang tắt trong layout gốc */}
 
-            {!isChatPage && (
-                <Suspense fallback={null}>
-                    <AiChatWidget mode="user" />
-                </Suspense>
-            )}
-
-            {!isChatPage && <Footer />}
+            {!hideFooter && <Footer />}
         </div>
     );
 }

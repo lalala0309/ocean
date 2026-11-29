@@ -1,19 +1,45 @@
+# Cấu hình HTTP Server
 server:
   port: 8081
   address: 0.0.0.0
 
 spring:
+  # Nạp biến môi trường khi chạy local
   config:
     import: optional:file:.env[.properties]
 
   application:
     name: AUTH-SERVICE
 
+  # Kết nối MySQL và quản lý connection pool
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+    hikari:
+      pool-name: AuthServiceHikariPool
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:30000}
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      validation-timeout: 5000
+
+  # Cấu hình Hibernate và JPA
+  jpa:
+    hibernate:
+      ddl-auto: ${JPA_DDL_AUTO:update}
+
+    show-sql: false
+
+    properties:
+      hibernate:
+        format_sql: false
+        generate_statistics: ${HIBERNATE_STATISTICS:false}
+        default_batch_fetch_size: 32
+
+  # Gửi email OTP qua Gmail
   mail:
     host: smtp.gmail.com
     port: 587
@@ -24,19 +50,33 @@ spring:
       mail:
         smtp:
           auth: true
+
           starttls:
             enable: true
 
-  jpa:
-    hibernate:
-      ddl-auto: update
-    show-sql: true
+          connectiontimeout: ${MAIL_CONNECTION_TIMEOUT:5000}
+          timeout: ${MAIL_READ_TIMEOUT:10000}
+          writetimeout: ${MAIL_WRITE_TIMEOUT:10000}
 
+  # Quản lý kết nối HTTP giữa các microservices
+  cloud:
+    openfeign:
+      httpclient:
+        max-connections: ${FEIGN_MAX_CONNECTIONS:50}
+        max-connections-per-route: ${FEIGN_MAX_CONNECTIONS_PER_ROUTE:20}
+
+        hc5:
+          enabled: true
+          connection-request-timeout: 3
+          connection-request-timeout-unit: seconds
+
+  # Giới hạn kích thước file upload
   servlet:
     multipart:
       max-file-size: 2MB
       max-request-size: 2MB
 
+  # Cấu hình xác thực tài khoản Google
   security:
     oauth2:
       client:
@@ -45,14 +85,36 @@ spring:
             client-id: ${GOOGLE_CLIENT_ID}
             client-secret: ${GOOGLE_CLIENT_SECRET}
 
+# Cấu hình JWT
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: 86400000
 
+# Giảm logging không cần thiết khi xử lý request
 logging:
   level:
-    org.springframework.security: DEBUG
+    root: INFO
+    org.springframework.security: INFO
+    org.hibernate.SQL: WARN
+    org.hibernate.orm.jdbc.bind: WARN
 
+# Giám sát hiệu năng ứng dụng
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+  endpoint:
+    health:
+      show-details: never
+
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+# Thư mục lưu trữ hình ảnh
 app:
   upload:
     customer-avatar-dir: ${CUSTOMER_AVATAR_DIR:uploads/customers/avatars}
@@ -60,16 +122,24 @@ app:
     employee-avatar-dir: ${EMPLOYEE_AVATAR_DIR:uploads/employees/avatars}
     employee-cover-dir: ${EMPLOYEE_COVER_DIR:uploads/employees/covers}
 
+# Đăng ký và khám phá microservices
 eureka:
   client:
     register-with-eureka: true
     fetch-registry: true
+
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
     prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
+    instance-id: ${spring.application.name}:${HOSTNAME:${COMPUTERNAME:localhost}}:${server.port}
 
+# Xác thực các API nội bộ
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
+
+# Xác thực nghiệp vụ xóa tài khoản
+ocean:
+  deletion:
+    internal-token: ${ACCOUNT_DELETION_INTERNAL_TOKEN}

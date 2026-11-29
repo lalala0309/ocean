@@ -3,7 +3,7 @@ package com.booking_service.entity;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-
+import jakarta.persistence.Index;
 import org.locationtech.jts.geom.Point;
 
 import jakarta.persistence.Column;
@@ -25,7 +25,27 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "bookings")
+@Table(
+        name = "bookings",
+        indexes = {
+                @Index(
+                        name = "idx_booking_pending_deadline",
+                        columnList = "status, response_deadline"
+                ),
+                @Index(
+                        name = "idx_bookings_customer_updated",
+                        columnList = "customer_id, updated_at, booking_id"
+                ),
+                @Index(
+                        name = "idx_bookings_customer_status",
+                        columnList = "customer_id, status"
+                ),
+                @Index(
+                        name = "idx_bookings_customer_type_status",
+                        columnList = "customer_id, booking_type, status"
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -71,6 +91,17 @@ public class Booking {
     private String addressNote;
     @Column(columnDefinition = "TEXT")
     private String note;
+
+
+    @Column(name = "pending_at")
+    private LocalDateTime pendingAt;
+
+    @Column(name = "response_deadline")
+    private LocalDateTime responseDeadline;
+
+    @Column(name = "cancellation_reason", length = 100)
+    private String cancellationReason;
+
 
     @Column(name = "base_price", nullable = false)
     private BigDecimal basePrice;

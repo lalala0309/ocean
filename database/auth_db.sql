@@ -16,6 +16,32 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
+-- Table structure for table `auth_reputation_penalty_events`
+--
+
+DROP TABLE IF EXISTS `auth_reputation_penalty_events`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `auth_reputation_penalty_events` (
+  `booking_id` bigint NOT NULL,
+  `created_at` datetime(6) NOT NULL,
+  `customer_id` bigint NOT NULL,
+  `penalty_points` int NOT NULL,
+  `penalty_type` varchar(50) NOT NULL,
+  PRIMARY KEY (`booking_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `auth_reputation_penalty_events`
+--
+
+LOCK TABLES `auth_reputation_penalty_events` WRITE;
+/*!40000 ALTER TABLE `auth_reputation_penalty_events` DISABLE KEYS */;
+/*!40000 ALTER TABLE `auth_reputation_penalty_events` ENABLE KEYS */;
+UNLOCK TABLES;
+
+--
 -- Table structure for table `auth_users`
 --
 
@@ -62,7 +88,7 @@ CREATE TABLE `auth_users` (
 
 LOCK TABLES `auth_users` WRITE;
 /*!40000 ALTER TABLE `auth_users` DISABLE KEYS */;
-INSERT INTO `auth_users` VALUES (1,1,'admin@gmail.com','098737737','$2a$10$a2ZysYSAgB57MV6c4ScBAOZJWW3joe49sBhrUpGac4z/7exC/bBD.','Administrator','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 09:11:15','2026-07-24 09:12:22',_binary '\Ê\0\0\0\0\0XN≈ºsqZ@K\œÕà$@','2026-09-22 03:40:36.407919',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(2,2,'kietb2204944@student.ctu.edu.vn','0968857575','$2a$10$eT2XyiJgMP158YUDiggw8e6KuQu9mw0VGcVWZIGSJlUFmwhn/JJvK','Nguyen Tan Kiet','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 09:56:24','2026-07-24 10:10:05',_binary '\Ê\0\0\0\0\0\ 2ƒ±.>Z@Ç\‚«òª∂$@','2026-07-27 01:09:35.542469',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(3,2,'lalala030904@gmail.com','09877654446','$2a$10$80Vl43UyEeS8bxMilITH8eIrE4NILsU/h7TlmCCIbZBaiXgVtTtVW','Nguy·ªÖn VƒÉn An','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 10:44:12','2026-07-25 08:35:47',_binary '\Ê\0\0\0\0\0\ 2ƒ±.>Z@Ç\‚«òª∂$@','2026-07-29 01:31:22.816783',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(4,3,'user@gmail.com','09888484','$2a$10$91PMjzrV06FewUsC0kIUB.eUiCwD2GPhlU8JVzPi9FNcf3Zod3bgC','Nguy·ªÖn Th·ªã C·∫©m','2026-07-22','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 13:00:21','2026-07-25 08:33:57',_binary '\Ê\0\0\0\0\0#]\‡\ÎsqZ@ã®\÷\'â$@','2026-09-16 03:41:48.427255',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(5,2,'ntkiet394@gmail.com','09874747747','$2a$10$navNLtb./Ro42Qc0J/KbuO3yIFh9cuSpLNi0jKFxv0a4XYGbJIKCC','Tan Kiet Nguyen','2026-07-23','Nam','https://lh3.googleusercontent.com/a/ACg8ocLvBtfaHtfSnvvfov8TKUcPnpW8w0XWvCB7083KxxVuhE4Dog=s96-c','ACTIVE',0,0,NULL,'2026-07-24 13:00:26','2026-09-14 22:20:06',_binary '\Ê\0\0\0\0\0\”˜1tqZ@ì\\Ωà$@','2026-09-15 05:20:06.374916',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(6,5,'nguoidung@gmail.com','094988494','$2a$10$mY6eZsrTaf1ihWBnOtTrw.S9juTlAH061Vf8yZkn9/dKZI4fgcZZ2','Nguy·ªÖn Tr·∫ßn L√™ Hu·ª≥nh','2026-07-23','Nam','/uploads/customers/avatars/customer_6_avatar_1784912485366.png','ACTIVE',0,0,NULL,'2026-07-24 13:32:08','2026-07-28 19:11:21',_binary '\Ê\0\0\0\0\0\Êı©tqZ@dªÇ,â$@','2026-09-16 03:39:11.103212',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(7,4,'ntnu01010@gmail.com','098477744','$2a$10$G5uVao0TfRTyoKoN1zdU7e1kurVhXPQ81a027dSPKmqg28dkoeIJO','Nguy·ªÖn Th·ªã N·ªØ ','2026-07-22','N·ªØ','/uploads/employees/avatars/employee_7_avatar_1784966342986.png','ACTIVE',0,0,NULL,'2026-07-25 07:59:03','2026-07-25 07:59:03',_binary '\Ê\0\0\0\0\0y\◊ÚtqZ@J\Ï\Ï3ä$@','2026-09-16 03:44:07.831212',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(8,4,'ltngoc@gmail.com','049488484','$2a$10$Eg/lv9ZPCzXbsMjHfjfUJOxLJFviYXd5F6mtfszLhkD1O2tccmhJe','L√™ Th·ªã Ng·ªçc','2026-07-15','N·ªØ','/uploads/employees/avatars/employee_8_avatar_1784966429766.jpg','ACTIVE',0,0,NULL,'2026-07-25 08:00:30','2026-07-25 08:00:30',NULL,NULL,NULL,NULL,NULL,NULL,100,NULL,NULL,NULL);
+INSERT INTO `auth_users` VALUES (1,1,'admin@gmail.com','098737737','$2a$10$a2ZysYSAgB57MV6c4ScBAOZJWW3joe49sBhrUpGac4z/7exC/bBD.','Administrator','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 09:11:15','2026-07-24 09:12:22',_binary '\Ê\0\0\0\0\0usõ6tqZ@å\Èã$@','2026-09-25 00:59:35.031242',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(2,2,'kietb2204944@student.ctu.edu.vn','0968857575','$2a$10$eT2XyiJgMP158YUDiggw8e6KuQu9mw0VGcVWZIGSJlUFmwhn/JJvK','Nguyen Tan Kiet','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 09:56:24','2026-07-24 10:10:05',_binary '\Ê\0\0\0\0\0\ \·6esqZ@SÅ˝ù$@','2026-11-25 00:53:08.744489',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(3,2,'lalala030904@gmail.com','09877654446','$2a$10$80Vl43UyEeS8bxMilITH8eIrE4NILsU/h7TlmCCIbZBaiXgVtTtVW','Nguy·ªÖn VƒÉn An','2026-07-23','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 10:44:12','2026-07-25 08:35:47',_binary '\Ê\0\0\0\0\0\ 2ƒ±.>Z@Ç\‚«òª∂$@','2026-07-29 01:31:22.816783',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(4,3,'user@gmail.com','09888484','$2a$10$91PMjzrV06FewUsC0kIUB.eUiCwD2GPhlU8JVzPi9FNcf3Zod3bgC','Nguy·ªÖn Th·ªã C·∫©m','2026-07-22','Nam',NULL,'ACTIVE',0,0,NULL,'2026-07-24 13:00:21','2026-07-25 08:33:57',_binary '\Ê\0\0\0\0\0Sˆ©\◊sqZ@úY)eõ$@','2026-11-25 00:57:33.061431',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(5,2,'ntkiet394@gmail.com','09874747747','$2a$10$navNLtb./Ro42Qc0J/KbuO3yIFh9cuSpLNi0jKFxv0a4XYGbJIKCC','Tan Kiet Nguyen','2026-07-23','Nam','https://lh3.googleusercontent.com/a/ACg8ocLvBtfaHtfSnvvfov8TKUcPnpW8w0XWvCB7083KxxVuhE4Dog=s96-c','ACTIVE',0,0,NULL,'2026-07-24 13:00:26','2026-09-14 22:20:06',_binary '\Ê\0\0\0\0\0\”˜1tqZ@ì\\Ωà$@','2026-09-15 05:20:06.374916',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(6,5,'nguoidung@gmail.com','094988494','$2a$10$mY6eZsrTaf1ihWBnOtTrw.S9juTlAH061Vf8yZkn9/dKZI4fgcZZ2','Nguy·ªÖn Tr·∫ßn L√™ Hu·ª≥nh','2026-07-23','Nam','/uploads/customers/avatars/customer_6_avatar_1784912485366.png','ACTIVE',0,0,NULL,'2026-07-24 13:32:08','2026-07-28 19:11:21',_binary '\Ê\0\0\0\0\0Sˆ©\◊sqZ@úY)eõ$@','2026-11-25 00:57:14.314912',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(7,4,'ntnu01010@gmail.com','098477744','$2a$10$G5uVao0TfRTyoKoN1zdU7e1kurVhXPQ81a027dSPKmqg28dkoeIJO','Nguy·ªÖn Th·ªã N·ªØ ','2026-07-22','N·ªØ','/uploads/employees/avatars/employee_7_avatar_1784966342986.png','ACTIVE',0,0,NULL,'2026-07-25 07:59:03','2026-07-25 07:59:03',_binary '\Ê\0\0\0\0\0Sˆ©\◊sqZ@úY)eõ$@','2026-11-25 00:57:51.432261',NULL,NULL,NULL,NULL,100,NULL,NULL,NULL),(8,4,'ltngoc@gmail.com','049488484','$2a$10$Eg/lv9ZPCzXbsMjHfjfUJOxLJFviYXd5F6mtfszLhkD1O2tccmhJe','L√™ Th·ªã Ng·ªçc','2026-07-15','N·ªØ','/uploads/employees/avatars/employee_8_avatar_1784966429766.jpg','ACTIVE',0,0,NULL,'2026-07-25 08:00:30','2026-07-25 08:00:30',NULL,NULL,NULL,NULL,NULL,NULL,100,NULL,NULL,NULL);
 /*!40000 ALTER TABLE `auth_users` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -168,4 +194,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-09-23 20:44:24
+-- Dump completed on 2026-11-30  3:59:22

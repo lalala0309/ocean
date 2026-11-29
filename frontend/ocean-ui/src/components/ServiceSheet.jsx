@@ -7,6 +7,7 @@ import {
     ChevronUp,
     Compass,
     MapPin,
+    Route,
     Search,
     Star,
     User,
@@ -1390,9 +1391,17 @@ const ProviderCard = ({
         provider.rating ?? provider.ratingAvg ?? 0
     );
 
-    const distance = Number(
-        provider.distance ?? provider.distanceKm ?? 0
-    );
+
+    const rawDistance = provider.routeDistanceKm;
+
+    const distance =
+        rawDistance != null &&
+        rawDistance !== "" &&
+        Number.isFinite(Number(rawDistance)) &&
+        Number(rawDistance) >= 0
+            ? Number(rawDistance)
+            : null;
+
 
     const providerName =
         provider.name ||
@@ -1485,7 +1494,7 @@ const ProviderCard = ({
                         />
                     </div>
 
-                    <p
+                    {/* <p
                         className="
                             mt-0.5 truncate
                             text-[10px] font-normal
@@ -1493,7 +1502,7 @@ const ProviderCard = ({
                         "
                     >
                         {providerTypeLabel}
-                    </p>
+                    </p> */}
                 </div>
 
 
@@ -1512,13 +1521,19 @@ const ProviderCard = ({
                         />
                         {rating.toFixed(1)}
                     </span>
+                    <span
+                        className="inline-flex min-w-0 items-center gap-0.5 text-[#71829E]"
+                        title="Khoảng cách đường đi tham khảo tại thời điểm quét"
+                    >
+                        <Route size={10} className="shrink-0" />
 
-                    <span className="inline-flex min-w-0 items-center gap-0.5 text-[#71829E]">
-                        <MapPin size={10} className="shrink-0" />
                         <span className="truncate">
-                            {distance.toFixed(2)} km
+                            {distance !== null
+                                ? `${distance.toFixed(2)} km`
+                                : "Chưa xác định"}
                         </span>
                     </span>
+
                 </div>
 
                 {/* DÒNG CUỐI */}
@@ -1564,8 +1579,17 @@ const SearchServiceCard = ({ service, onOpen, onOpenProvider, }) => {
     const price = Number(service?.basePrice ?? 0);
     const rawRating = service?.rating;
     const rating = rawRating == null || rawRating === "" ? null : Number(rawRating);
-    const rawDistance = service?.distanceKm ?? service?.distance;
-    const distance = rawDistance == null || rawDistance === "" ? null : Number(rawDistance);
+   
+    const rawDistance = service?.routeDistanceKm;
+
+    const distance =
+        rawDistance != null &&
+        rawDistance !== "" &&
+        Number.isFinite(Number(rawDistance)) &&
+        Number(rawDistance) >= 0
+            ? Number(rawDistance)
+            : null;
+
     const duration = Number(service?.durationMinutes);
     const hasDuration = service?.durationMinutes != null && Number.isFinite(duration) && duration > 0;
     const img = service?.image;
@@ -1687,7 +1711,7 @@ const SearchServiceCard = ({ service, onOpen, onOpenProvider, }) => {
                 </div>
 
                 {/* Chi hien thong tin co du lieu. Khong hien categoryName = Dich vu. */}
-                {(Number.isFinite(rating) || Number.isFinite(distance) || hasDuration|| bookingCount !== null) && (
+                {(
                     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[10px] font-medium leading-4 text-[#587C8D]">
                         {Number.isFinite(rating) && (
                             <span className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-[#2F416D]">
@@ -1695,12 +1719,21 @@ const SearchServiceCard = ({ service, onOpen, onOpenProvider, }) => {
                                 {rating.toFixed(1)}
                             </span>
                         )}
-                        {Number.isFinite(distance) && (
-                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
-                                <MapPin size={12} className="shrink-0 text-[#587C8D]" />
-                                {distance.toFixed(2)} km
-                            </span>
-                        )}
+
+                        <span
+                            className="inline-flex items-center gap-1 whitespace-nowrap"
+                            title="Khoảng cách đường đi tham khảo tại thời điểm quét"
+                        >
+                            <Route
+                                size={12}
+                                className="shrink-0 text-[#587C8D]"
+                            />
+
+                            {distance !== null
+                                ? `${distance.toFixed(2)} km`
+                                : "Chưa xác định"}
+                        </span>
+
                         {hasDuration && (
                             <span className="whitespace-nowrap">{duration} phút</span>
                         )}

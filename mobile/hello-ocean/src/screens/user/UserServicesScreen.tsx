@@ -19,7 +19,6 @@ import {
     Pressable,
     ScrollView,
     Text,
-    TextInput,
     View,
 } from "react-native";
 
@@ -35,9 +34,9 @@ import {
     getHomeDiscountedServices,
 } from "../../api/SearchApi";
 
-import MobileServiceCard from "../../components/user/MobileServiceCard";
+import MobileServiceCard from "../../components/user/ServiceCard";
 
-import UserNotificationModal from "../../components/user/UserNotificationModal";
+import UserNotificationModal from "../../components/notification/UserNotificationModal";
 
 import {
     useAuth,
@@ -50,8 +49,7 @@ import UserLayout from "../../layouts/UserLayout";
 // =====================================================
 
 const API_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.10:8080";
+    process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "") || "";
 
 const DEFAULT_SERVICE_IMAGE =
     "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600";
@@ -221,10 +219,6 @@ const MOCK_HOT = [
 export default function UserServicesScreen({
     navigation,
 }: any) {
-    console.log(
-        "USER SERVICES RENDERED",
-    );
-
     const {
         user,
         accessToken,
@@ -233,28 +227,13 @@ export default function UserServicesScreen({
     const authUser =
         user as any;
 
-    console.log(
-        "SERVICES AUTH:",
-        {
-            user:
-                authUser,
 
-            hasToken:
-                Boolean(
-                    accessToken,
-                ),
-        },
-    );
 
     // =================================================
     // SEARCH
     // =================================================
 
-    const [
-        searchText,
-        setSearchText,
-    ] =
-        useState("");
+
 
     // =================================================
     // NOTIFICATION
@@ -994,26 +973,9 @@ export default function UserServicesScreen({
     // SEARCH
     // =================================================
 
-    const handleSearch =
-        () => {
-            const keyword =
-                searchText.trim();
-
-            if (
-                !keyword
-            ) {
-                return;
-            }
-
-            navigation
-                .getParent()
-                ?.navigate(
-                    "UserSearch",
-                    {
-                        keyword,
-                    },
-                );
-        };
+    const handleSearch = () => {
+        navigation.getParent()?.navigate("UserSearch", { keyword: "" });
+    };
 
     // =================================================
     // FAVORITES
@@ -1108,49 +1070,17 @@ export default function UserServicesScreen({
                             {/* SEARCH */}
                             {/* ================================= */}
 
-                            <View className="h-10 flex-1 flex-row items-center rounded-xl bg-white px-3">
-                                <Search
-                                    size={
-                                        16
-                                    }
-                                    color="#64748B"
-                                />
-
-                                <TextInput
-                                    value={
-                                        searchText
-                                    }
-                                    onChangeText={
-                                        setSearchText
-                                    }
-                                    onSubmitEditing={
-                                        handleSearch
-                                    }
-                                    returnKeyType="search"
-                                    placeholder="Tìm dịch vụ..."
-                                    placeholderTextColor="#94A3B8"
-                                    className="ml-2 flex-1 text-[12px] text-[#172033]"
-                                />
-
-                                {!!searchText.trim() && (
-                                    <Pressable
-                                        onPress={
-                                            handleSearch
-                                        }
-                                        hitSlop={
-                                            5
-                                        }
-                                        className="ml-1 rounded-lg bg-[#587C8D] px-2.5 py-1.5 active:opacity-80"
-                                    >
-                                        <Search
-                                            size={
-                                                16
-                                            }
-                                            color="#FFFFFF"
-                                        />
-                                    </Pressable>
-                                )}
-                            </View>
+                            <Pressable
+                                onPress={handleSearch}
+                                accessibilityRole="button"
+                                accessibilityLabel="Tìm kiếm dịch vụ"
+                                className="h-10 flex-1 flex-row items-center rounded-xl bg-white px-3 active:opacity-80"
+                            >
+                                <Search size={16} color="#64748B" />
+                                <Text className="ml-2 flex-1 text-[12px] text-[#94A3B8]">
+                                    Tìm dịch vụ, nhà cung cấp...
+                                </Text>
+                            </Pressable>
 
                             {/* ================================= */}
                             {/* FAVORITE */}

@@ -13,7 +13,7 @@ import {
     Text,
     View,
 } from "react-native";
-
+import apiClient from "../../api/apiClient";
 import {
     getSimilarServices,
 } from "../../api/RecommendationApi";
@@ -23,13 +23,9 @@ import {
     getCommunesByProvince,
 } from "../../api/AreaApi";
 
-import MobileServiceCard from "./MobileServiceCard";
+import MobileServiceCard from "./ServiceCard";
 
 const PAGE_SIZE = 6;
-
-const API_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.10:8080";
 
 type Props = {
     serviceId?: number;
@@ -211,21 +207,28 @@ export default function SimilarServices({
     ]);
 
     const buildImageUrl = (
-        url?: string,
-    ) => {
-        if (!url) {
+        url?: string | null,
+    ): string | undefined => {
+        const path = url?.trim();
+
+        if (!path) {
             return undefined;
         }
 
-        if (
-            url.startsWith(
-                "http",
-            )
-        ) {
-            return url;
+        if (/^https?:\/\//i.test(path)) {
+            return path;
         }
 
-        return `${API_URL}${url}`;
+        const baseURL = apiClient.defaults.baseURL?.replace(
+            /\/+$/,
+            "",
+        );
+
+        if (!baseURL) {
+            return undefined;
+        }
+
+        return `${baseURL}/${path.replace(/^\/+/, "")}`;
     };
 
     const mapService = (
@@ -459,18 +462,23 @@ export default function SimilarServices({
     ]);
 
     return (
-        <View className="mt-3 rounded-2xl border border-[#CBD9E6] bg-white p-4">
-            <Text className="text-[15px] font-black text-[#2F416D]">
-                Dịch vụ tương tự
-            </Text>
+        <View className="border-b border-[#E6EDF3] bg-white px-3 py-3">
+            <View className="mb-2 flex-row items-center gap-3">
+                <View className="h-px flex-1 bg-[#CBD9E6]" />
+
+                <Text className="text-center text-[14px] font-semibold text-[#2F416D]">
+                    Có thể bạn sẽ thích
+                </Text>
+
+                <View className="h-px flex-1 bg-[#CBD9E6]" />
+            </View>
 
             {loading && (
                 <View className="items-center py-8">
                     <ActivityIndicator />
 
                     <Text className="mt-2 text-xs text-[#587C8D]">
-                        Đang tải dịch
-                        vụ tương tự...
+                        Đang tải dịch vụ đề xuất...
                     </Text>
                 </View>
             )}
@@ -478,15 +486,14 @@ export default function SimilarServices({
             {!loading &&
                 services.length ===
                     0 && (
-                    <Text className="mt-4 text-xs text-[#587C8D]">
-                        Chưa có dịch
-                        vụ tương tự.
-                    </Text>
+                        <Text className="py-4 text-center text-[12px] text-[#587C8D]">
+                            Chưa có dịch vụ đề xuất.
+                        </Text>
                 )}
 
             {services.length >
                 0 && (
-                <View className="mt-4 flex-row flex-wrap justify-between">
+                <View className="mt-2 flex-row flex-wrap justify-between">
                     {services.map(
                         (
                             service,
@@ -532,7 +539,7 @@ export default function SimilarServices({
                             true,
                         )
                     }
-                    className="mt-4 h-10 flex-row items-center justify-center rounded-xl border border-[#CBD9E6] bg-[#F5EFEB]"
+                    className="mt-2 h-9 flex-row items-center justify-center rounded-md border border-[#DCE5F1] bg-white"
                 >
                     {loadingMore ? (
                         <ActivityIndicator
@@ -540,7 +547,7 @@ export default function SimilarServices({
                         />
                     ) : (
                         <>
-                            <Text className="mr-1.5 text-[11px] font-bold text-[#2F416D]">
+                            <Text className="mr-1.5 text-[12px] font-normal text-[#587C8D]">
                                 Xem thêm
                             </Text>
 

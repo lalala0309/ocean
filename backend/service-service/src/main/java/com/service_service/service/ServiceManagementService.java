@@ -149,6 +149,15 @@ public class ServiceManagementService {
                         s.getServiceId());
 
         System.out.println(
+                "[SERVICE DISCOUNT CHECK] serviceId="
+                        + s.getServiceId()
+                        + ", hasDiscount="
+                        + discountSummary.getHasDiscount()
+                        + ", discountEndAt="
+                        + discountSummary.getDiscountEndAt()
+        );
+
+        System.out.println(
                 "DISCOUNT SUMMARY => serviceId="
                         + s.getServiceId()
                         + ", hasDiscount="
@@ -278,6 +287,7 @@ public class ServiceManagementService {
 
                 .discountedMinPrice(
                         discountSummary.getDiscountedMinPrice())
+                .discountEndAt( discountSummary.getDiscountEndAt())
                 .isActive(s.getIsActive())
                 .createdAt(s.getCreatedAt())
                 .updatedAt(s.getUpdatedAt())

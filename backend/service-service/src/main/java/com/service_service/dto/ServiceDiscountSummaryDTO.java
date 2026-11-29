@@ -1,6 +1,7 @@
 package com.service_service.dto;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 import com.service_service.enums.DiscountScope;
 import com.service_service.enums.DiscountType;
@@ -35,4 +36,5 @@ public class ServiceDiscountSummaryDTO {
      * Giá thấp nhất thực tế sau khi xét tất cả package.
      */
     private BigDecimal discountedMinPrice;
+    private LocalDateTime discountEndAt;
 }

@@ -56,7 +56,15 @@ app:
     nearby:
       radius-meters: ${TRACKING_NEARBY_RADIUS_METERS:800}
       event-ttl-seconds: ${TRACKING_NEARBY_EVENT_TTL_SECONDS:86400}
+  
+  map:
+    route-executor:
 
+      parallel-enabled: ${MAP_ROUTE_PARALLEL_ENABLED:true}
+
+      pool-size: ${MAP_ROUTE_EXECUTOR_POOL_SIZE:2}
+
+      queue-capacity: ${MAP_ROUTE_EXECUTOR_QUEUE_CAPACITY:50}
 
 # =========================================================
 # INTER-SERVICE CONFIG
@@ -113,3 +121,8 @@ goong:
     key: ${GOONG_API_KEY:}
     connect-timeout-ms: 5000
     read-timeout-ms: 8000
+
+
+  distance:
+    vehicle: ${GOONG_DISTANCE_VEHICLE:bike}
+    batch-size: ${GOONG_DISTANCE_BATCH_SIZE:10}

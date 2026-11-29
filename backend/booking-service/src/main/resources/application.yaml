@@ -110,3 +110,17 @@ booking:
     enabled: ${BOOKING_PAYOUT_OUTBOX_ENABLED:true}
     poll-ms: ${BOOKING_PAYOUT_OUTBOX_POLL_MS:5000}
     batch-size: ${BOOKING_PAYOUT_OUTBOX_BATCH_SIZE:20}
+
+  # Chu kỳ quét booking quá hạn phản hồi (milliseconds).
+  response-timeout:
+    scan-ms: ${BOOKING_RESPONSE_TIMEOUT_SCAN_MS:10000}
+
+  # Thời hạn phản hồi và ngưỡng đến trễ (phút).
+  provider:
+    response-timeout-minutes: ${BOOKING_PROVIDER_RESPONSE_TIMEOUT_MINUTES:30}
+    late-minutes: ${BOOKING_PROVIDER_LATE_MINUTES:30}
+
+# Xác thực nội bộ khi kiểm tra điều kiện xóa tài khoản.
+ocean:
+  deletion:
+    internal-token: ${ACCOUNT_DELETION_INTERNAL_TOKEN}

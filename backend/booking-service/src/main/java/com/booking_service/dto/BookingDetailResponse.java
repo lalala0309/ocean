@@ -95,6 +95,14 @@ public class BookingDetailResponse {
     private String customerPhone;
 
     private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+
+    private LocalDateTime pendingAt;
+
+    private LocalDateTime responseDeadline;
+
+    private String cancellationReason;
+
     private LocalDateTime completedAt;
 
     // =========================================

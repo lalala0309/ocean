@@ -1,6 +1,6 @@
 import { GoogleLogin, GoogleOAuthProvider } from "@react-oauth/google";
 import { ChevronLeft, Lock, Mail } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { login as loginApi, loginWithGoogle } from "../../api/AuthApi";
 import logo from "../../assets/images/logo.png";
@@ -13,9 +13,16 @@ export default function Login() {
     const [password, setPassword] = useState("");
     const [errorMsg, setErrorMsg] = useState("");
     const [isLoading, setIsLoading] = useState(false);
-    const [userLocation, setUserLocation] = useState(null);
+    // Khóa đồng bộ hai luồng đăng nhập, không phụ thuộc thời điểm React render.
+    const loginInFlight = useRef(false);
+    const userLocation = useRef(null);
 
+    // Giữ nguyên yêu cầu lấy vị trí và cấu hình độ chính xác hiện tại.
     const getLocationAsync = () => {
+        if (userLocation.current) {
+            return Promise.resolve(userLocation.current);
+        }
+
         setErrorMsg("Đang xác định vị trí hiện tại...");
 
         return new Promise((resolve) => {
@@ -33,29 +40,18 @@ export default function Login() {
                             longitude: position.coords.longitude,
                         };
 
-                        console.log("Lấy vị trí thành công:", location);
-
-                        setUserLocation(location);
-                        try {
-                            localStorage.setItem("userLocation", JSON.stringify(location));
-                        } catch (e) {
-                            console.warn("Không lưu được vị trí vào localStorage", e);
-                        }
+                        userLocation.current = location;
                         setErrorMsg("");
-
                         resolve(location);
                     },
                     (error) => {
-                        console.log(`Lỗi lấy vị trí lần ${attempt}:`, error.message);
-
-                        if (attempt < 2) {
-                            setTimeout(() => {
-                                tryGetLocation(attempt + 1);
-                            }, 800);
+                        // Không thử lại khi người dùng đã từ chối quyền vị trí.
+                        if (error.code !== 1 && attempt < 2) {
+                            setTimeout(() => tryGetLocation(attempt + 1), 800);
                             return;
                         }
 
-                        setUserLocation(null);
+                        userLocation.current = null;
                         setErrorMsg("Không thể xác định vị trí hiện tại!");
                         resolve(null);
                     },
@@ -71,6 +67,7 @@ export default function Login() {
         });
     };
 
+    // Điều hướng thống nhất cho đăng nhập thường và Google.
     const redirectByRole = (role) => {
         if (role === "ADMIN") {
             navigate("/admin");
@@ -78,9 +75,7 @@ export default function Login() {
             role === "SERVICE_PROVIDER_INDIVIDUAL" ||
             role === "SERVICE_PROVIDER_ORGANIZATION"
         ) {
-            console.log("Before navigate provider");
             navigate("/provider");
-            console.log("After navigate provider");
         } else if (role === "STAFF") {
             navigate("/staff");
         } else {
@@ -88,98 +83,77 @@ export default function Login() {
         }
     };
 
+    // Chia sẻ luồng lấy vị trí, gửi request và cập nhật phiên đăng nhập.
+    const executeLogin = async (requestLogin, isGoogle = false) => {
+        if (loginInFlight.current) {
+            return;
+        }
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+        loginInFlight.current = true;
         setErrorMsg("");
         setIsLoading(true);
 
         try {
-            const location = userLocation || (await getLocationAsync());
+            const location = await getLocationAsync();
 
             if (!location) {
                 return;
             }
 
+            // Giữ dữ liệu vị trí mà các trang hiện tại đang sử dụng.
+            // Chỉ ghi một lần trong mỗi lần đăng nhập.
             try {
                 localStorage.setItem("userLocation", JSON.stringify(location));
-            } catch (e) {
-                console.warn("Không lưu được vị trí vào localStorage", e);
+            } catch {
+                // Lỗi lưu localStorage không chặn request đăng nhập.
             }
 
-            console.log("Latitude gửi:", location.latitude);
-            console.log("Longitude gửi:", location.longitude);
-            console.log("Vị trí gửi lên backend:", location);
-
-            const data = await loginApi({
-                email,
-                password,
-                latitude: location.latitude,
-                longitude: location.longitude,
-            });
+            const data = await requestLogin(location);
 
             login(data, location);
-
-            if (data.roleName === "ADMIN") {
-                navigate("/admin");
-            } else if (
-                data.roleName === "SERVICE_PROVIDER_INDIVIDUAL" ||
-                data.roleName === "SERVICE_PROVIDER_ORGANIZATION"
-            ) {
-                navigate("/provider");
-            } else if (data.roleName === "STAFF") {
-                navigate("/staff");
-            } else {
-                navigate("/user/booking-map");
-            }
-
+            redirectByRole(data.roleName);
         } catch (error) {
-            console.error("Login Error:", error);
+            const responseData = error.response?.data;
             setErrorMsg(
-                error.response?.data?.message ||
-                error.response?.data?.error ||
-                error.response?.data ||
+                responseData?.message ||
+                responseData?.error ||
+                (typeof responseData === "string" ? responseData : null) ||
                 error.message ||
-                "Không thể kết nối server!"
+                (isGoogle
+                    ? "Xác thực tài khoản Google với hệ thống thất bại!"
+                    : "Không thể kết nối server!")
             );
         } finally {
+            loginInFlight.current = false;
             setIsLoading(false);
         }
     };
 
-    const handleGoogleSuccess = async (credentialResponse) => {
-        setErrorMsg("");
-        setIsLoading(true);
+    // Đăng nhập bằng email và mật khẩu.
+    const handleSubmit = (event) => {
+        event.preventDefault();
 
-        try {
-            const location = userLocation || (await getLocationAsync());
-            if (!location) {
-                return;
-            }
-            try {
-                localStorage.setItem("userLocation", JSON.stringify(location));
-            } catch (e) {
-                console.warn("Không lưu được vị trí vào localStorage", e);
-            }
+        return executeLogin((location) => loginApi({
+            email,
+            password,
+            latitude: location.latitude,
+            longitude: location.longitude,
+        }));
+    };
 
-            const data = await loginWithGoogle({
-                idToken: credentialResponse.credential,
-                latitude: location.latitude,
-                longitude: location.longitude,
-            });
-
-            login(data, location);
-            redirectByRole(data.roleName || data.roleName);
-        } catch (error) {
-            console.error("Google Login Error:", error);
-            setErrorMsg(error.message || "Xác thực tài khoản Google với hệ thống thất bại!");
-        } finally {
-            setIsLoading(false);
-        }
+    // Giữ nguyên Google OAuth và payload idToken.
+    const handleGoogleSuccess = (credentialResponse) => {
+        return executeLogin((location) => loginWithGoogle({
+            idToken: credentialResponse.credential,
+            latitude: location.latitude,
+            longitude: location.longitude,
+        }), true);
     };
 
     const handleGoogleError = () => {
-        setErrorMsg("Đăng nhập bằng tài khoản Google thất bại. Vui lòng thử lại!");
+        if (!loginInFlight.current) {
+            setErrorMsg("Đăng nhập bằng tài khoản Google thất bại. Vui lòng thử lại!");
+        }
     };
 
     return (

@@ -1,1889 +1,599 @@
-import {
-    ArrowLeft,
-    ArrowRight,
-    Search,
-    SlidersHorizontal,
-    Star,
-    X,
-} from "lucide-react-native";
-
-import {
-    useCallback,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
-} from "react";
-
-import {
-    ActivityIndicator,
-    FlatList,
-    Image,
-    Pressable,
-    ScrollView,
-    Text,
-    TextInput,
-    View,
-} from "react-native";
-
-import type {
-    NativeStackScreenProps,
-} from "@react-navigation/native-stack";
-
-import {
-    getAllProvinces,
-    getCommunesByProvince,
-} from "../../api/AreaApi";
-
-import {
-    getAdminCategories,
-    getProvidersByAdminCategory,
-    searchServicesFull,
-} from "../../api/SearchApi";
-
-import {
-    addFavoriteService,
-    removeFavoriteService,
-} from "../../api/FavoriteApi";
-
-import ProviderServiceCard from "../../components/user/ProviderServiceCard";
-
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View, Image } from "react-native";
+import { ArrowLeft, ChevronDown, History, MapPin, Search,ArrowDownUp, SlidersHorizontal, UserRound, X } from "lucide-react-native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
+import { getAllProvinces, getCommunesByProvince } from "../../api/AreaApi";
+import { clearSearchHistory, deleteSearchHistory, getAdminCategories, getMySearchHistory, getProvidersByAdminCategory, getServiceSearchSuggestions, searchServicesFull } from "../../api/SearchApi";
+import ServiceCard from "../../components/user/ServiceCard";
 import UserLayout from "../../layouts/UserLayout";
-
-import {
-    useAuth,
-} from "../../hooks/useAuth";
-
-import type {
-    UserStackParamList,
-} from "../../navigation/types";
-
-type Props =
-    NativeStackScreenProps<
-        UserStackParamList,
-        "UserSearch"
-    >;
-
-const API_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.10:8080";
-
-const DEFAULT_SERVICE_IMAGE =
-    "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600";
-
-const DEFAULT_AVATAR =
-    "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200";
-
-// =====================================================
-// HELPERS
-// =====================================================
-
-const resolveUrl = (
-    url?: string | null,
-) => {
-    if (!url) {
-        return null;
-    }
-
-    if (
-        url.startsWith("http://") ||
-        url.startsWith("https://") ||
-        url.startsWith("file:")
-    ) {
-        return url;
-    }
-
-    return `${API_URL}${url}`;
+import { useAuth } from "../../hooks/useAuth";
+import type { UserStackParamList } from "../../navigation/types";
+type Props = NativeStackScreenProps<UserStackParamList, "UserSearch">;
+type Area = { code: string | number; name: string };
+type Filters = { keyword: string; categoryId: number | string | null; provinceCode: string; communeCode: string; minPrice: string; maxPrice: string; sortBy: string; hasDiscount: boolean };
+type HistoryItem = { historyId: number | string; keyword?: string; adminCategoryId?: number | string | null; provinceCode?: string; communeCode?: string; resultCount?: number };
+const SIZE = 20;
+const HISTORY_SIZE = 10;
+const PROVIDER_PREVIEW_SIZE = 3;
+const API_URL = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "") || "";
+const EMPTY: Filters = { keyword: "", categoryId: null, provinceCode: "", communeCode: "", minPrice: "", maxPrice: "", sortBy: "POPULAR", hasDiscount: false };
+const SORTS = [
+    { value: "POPULAR", label: "Phổ biến nhất" },
+    { value: "RELEVANCE", label: "Liên quan nhất" },
+    { value: "PRICE_ASC", label: "Giá thấp đến cao" },
+    { value: "PRICE_DESC", label: "Giá cao đến thấp" },
+];
+const resolveUrl = (value: unknown) => {
+    if (typeof value !== "string" || !value.trim()) return "";
+    const url = value.trim();
+    if (/^(https?:\/\/|file:)/i.test(url)) return url;
+    return API_URL ? `${API_URL}/${url.replace(/^\/+/, "")}` : "";
 };
-
-const formatCurrency = (
-    value: any,
-) => {
-    if (
-        value === null ||
-        value === undefined ||
-        value === ""
-    ) {
-        return "Liên hệ";
-    }
-
-    const numberValue =
-        Number(value);
-
-    if (
-        !Number.isFinite(
-            numberValue,
-        )
-    ) {
-        return "Liên hệ";
-    }
-
-    return `${numberValue.toLocaleString(
-        "vi-VN",
-    )}đ`;
-};
-
-// =====================================================
-// SCREEN
-// =====================================================
-
-export default function UserSearchScreen({
-    navigation,
-    route,
-}: Props) {
-    const {
-        user,
-    } = useAuth();
-
-    const authUser =
-        user as any;
-
-    // =================================================
-    // QUERY
-    // =================================================
-
-    const [
-        keywordInput,
-        setKeywordInput,
-    ] = useState(
-        route.params?.keyword ??
-            "",
-    );
-
-    const [
-        query,
-        setQuery,
-    ] = useState(
-        route.params?.keyword ??
-            "",
-    );
-
-    // =================================================
-    // DATA
-    // =================================================
-
-    const [
-        services,
-        setServices,
-    ] = useState<any[]>([]);
-
-    const [
-        providers,
-        setProviders,
-    ] = useState<any[]>([]);
-
-    const [
-        adminCategories,
-        setAdminCategories,
-    ] = useState<any[]>([]);
-
-    const [
-        totalElements,
-        setTotalElements,
-    ] = useState(0);
-
-    // =================================================
-    // FILTER
-    // =================================================
-
-    const [
-        sortBy,
-        setSortBy,
-    ] = useState<
-        | "popular"
-        | "rating"
-        | "distance"
-    >("popular");
-
-    const [
-        selectedCategoryId,
-        setSelectedCategoryId,
-    ] = useState<
-        number | string | null
-    >(
-        route.params?.categoryId ??
-            null,
-    );
-
-    const [
-        showAllProviders,
-        setShowAllProviders,
-    ] = useState(false);
-
-    // =================================================
-    // STATUS
-    // =================================================
-
-    const [
-        loadingServices,
-        setLoadingServices,
-    ] = useState(false);
-
-    const [
-        loadingProviders,
-        setLoadingProviders,
-    ] = useState(false);
-
-    const [
-        errorServices,
-        setErrorServices,
-    ] = useState<
-        string | null
+const numberOrNull = (v: unknown) => v == null || v === "" || typeof v === "boolean" || !Number.isFinite(Number(v)) || Number(v) < 0 ? null : Number(v);
+const money = (v: unknown) => { const n = numberOrNull(v); return n == null ? "Liên hệ" : `${n.toLocaleString("vi-VN")}đ`; };
+const validId = (v: unknown) => Number.isSafeInteger(Number(v)) && Number(v) > 0;
+const keyOf = (item: any) => String(item.serviceId ?? item.id ?? "");
+const merge = <T,>(old: T[], incoming: T[], key: (item: T) => string) => Array.from(new Map([...old, ...incoming].map(item => [key(item), item])).values());
+const fold = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/đ/g, "d");
+function toCard(s: any) {
+    const discounted = s.hasDiscount === true && numberOrNull(s.discountedMinPrice) !== null;
+    const price = discounted ? s.discountedMinPrice : s.minPrice;
+    return {
+        id: s.serviceId, serviceId: s.serviceId, title: s.serviceName,
+        image: resolveUrl(s.thumbnail ?? s.serviceImage ?? s.imageUrl),
+        badge: s.adminCategoryName ?? s.categoryName, categoryName: s.adminCategoryName ?? s.categoryName,
+        price: numberOrNull(price) == null ? "Liên hệ" : `Từ ${money(price)}`,
+        basePrice: numberOrNull(price), oldPrice: discounted && numberOrNull(s.originalMinPrice) !== null ? money(s.originalMinPrice) : null,
+        isDiscount: discounted, discountType: s.discountType, discountValue: s.discountValue,
+        discountPercent: s.discountType === "PERCENT" ? s.discountValue : null,
+        discountEndAt: s.discountEndAt ?? s.discountEndTime ?? s.promotionEndAt,
+        rating: s.ratingAvg ?? s.serviceRatingAvg, reviewCount: s.ratingCount ?? s.serviceRatingCount,
+        bookingCount: s.bookingCount ?? s.serviceBookingCount, providerId: s.providerId,
+        providerAccountStatus: s.providerAccountStatus, providerStatus: s.providerStatus,
+        isOpen: s.currentOpen ?? s.providerOpen,
+        provider: { profileId: s.providerId, name: s.providerName, avatar: resolveUrl(s.providerAvatar ?? s.providerAvatarUrl), isOpen: s.currentOpen ?? s.providerOpen, verified: s.providerVerified === true },
+    };
+}
+export default function UserSearchScreen({ navigation, route }: Props) {
+    const { accessToken } = useAuth();
+    const initial: Filters = {
+        ...EMPTY, keyword: route.params?.keyword ?? "", categoryId: route.params?.categoryId ?? null,
+        provinceCode: String(route.params?.provinceCode ?? ""),
+        communeCode: route.params?.provinceCode ? String(route.params?.communeCode ?? "") : "",
+    };
+    const [input, setInput] = useState(initial.keyword);
+    const [filters, setFilters] = useState<Filters>(initial);
+    const [editing, setEditing] = useState(true);
+    const [searched, setSearched] = useState(false);
+    const [services, setServices] = useState<any[]>([]);
+    const [categoryProviders, setProviders] = useState<any[]>([]);
+    const [categories, setCategories] = useState<any[]>([]);
+    const [total, setTotal] = useState(0);
+    const [page, setPage] = useState(0);
+    const [loading, setLoading] = useState(false);
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [moreError, setMoreError] = useState("");
+    const [hasMore, setHasMore] = useState(false);
+    const resultListRef = useRef<FlatList<any>>(null);
+    const [error, setError] = useState("");
+    const [suggestions, setSuggestions] = useState<string[]>([]);
+    const [suggestLoading, setSuggestLoading] = useState(false);
+    const [suggestError, setSuggestError] = useState(false);
+    const [history, setHistory] = useState<HistoryItem[]>([]);
+    const [historyPage, setHistoryPage] = useState(0);
+    const [historyMore, setHistoryMore] = useState(false);
+    const [historyLoading, setHistoryLoading] = useState(false);
+    const [historyError, setHistoryError] = useState("");
+    const [historyBusy, setHistoryBusy] = useState(false);
+    const [filterError, setFilterError] = useState("");
+    const [filterOpen, setFilterOpen] = useState(false);
+    const [sortOpen, setSortOpen] = useState(false);
+    const [draft, setDraft] = useState<Filters>(initial);
+    const [provinces, setProvinces] = useState<Area[]>([]);
+    const [communes, setCommunes] = useState<Area[]>([]);
+    const [communeNames, setCommuneNames] = useState<Record<string, string>>({});
+    const [provinceLoading, setProvinceLoading] = useState(false);
+    const [communeLoading, setCommuneLoading] = useState(false);
+    const [provinceError, setProvinceError] = useState("");
+    const [communeError, setCommuneError] = useState("");
+    const [provinceTerm, setProvinceTerm] = useState("");
+    const [communeTerm, setCommuneTerm] = useState("");
+    const [areaRevision, setAreaRevision] = useState(0);
+    const [showProviders, setShowProviders] = useState(false);
+    const searchRevision = useRef(0);
+    const historyRevision = useRef(0);
+    const historyLock = useRef(false);
+    const searchLock = useRef(false);
+    const loadedPage = useRef(0);
+    const tokenRef = useRef(accessToken);
+    tokenRef.current = accessToken;
+    const inputRef = useRef<
+        React.ComponentRef<typeof TextInput>
     >(null);
-
-    // =================================================
-    // AREA
-    // =================================================
-
-    const [
-        provinceMap,
-        setProvinceMap,
-    ] = useState<
-        Record<
-            string,
-            string
-        >
-    >({});
-
-    const [
-        communeMap,
-        setCommuneMap,
-    ] = useState<
-        Record<
-            string,
-            string
-        >
-    >({});
-
-    const lastSearchSignatureRef =
-        useRef("");
-
-    // =====================================================
-    // CATEGORY
-    // =====================================================
-
+    const applied = useRef<Filters>(initial);
+    const lastSession = useRef(accessToken);
+    const mounted = useRef(true);
+    const historyMutationLock = useRef(false);
+    // API gợi ý giống Topbar Web: 2 ký tự, 300ms, tối đa 8 mục.
     useEffect(() => {
-        const loadCategories =
-            async () => {
-                try {
-                    const data =
-                        await getAdminCategories();
-
-                    setAdminCategories(
-                        Array.isArray(
-                            data,
-                        )
-                            ? data
-                            : [],
-                    );
-                } catch (
-                    error
-                ) {
-                    console.log(
-                        "LOAD CATEGORY ERROR:",
-                        error,
-                    );
-                }
-            };
-
-        void loadCategories();
+        let active = true;
+        const keyword = input.trim();
+        setSuggestions([]); setSuggestError(false); setSuggestLoading(false);
+        if (!editing || keyword.length < 2) return;
+        setSuggestLoading(true);
+        const timer = setTimeout(async () => {
+            try {
+                const data = await getServiceSearchSuggestions(keyword);
+                if (active) setSuggestions(data.filter((v: unknown): v is string => typeof v === "string" && !!v.trim()).slice(0, 8));
+            } catch { if (active) setSuggestError(true); }
+            finally { if (active) setSuggestLoading(false); }
+        }, 300);
+        return () => { active = false; clearTimeout(timer); };
+    }, [input, editing]);
+    useEffect(() => {
+        let active = true;
+        void getAdminCategories().then(data => { if (active) setCategories(data); }).catch(() => {});
+        return () => { active = false; };
     }, []);
-
-    const parentCategories =
-        useMemo(
-            () =>
-                adminCategories.filter(
-                    (
-                        category:
-                            any,
-                    ) =>
-                        category.parentId ===
-                        null,
-                ),
-            [
-                adminCategories,
-            ],
-        );
-
-    // =====================================================
-    // PROVIDERS
-    // =====================================================
-
     useEffect(() => {
-        if (
-            !selectedCategoryId
-        ) {
-            setProviders(
-                [],
-            );
-
-            setShowAllProviders(
-                false,
-            );
-
-            return;
+        let active = true;
+        setProvinceLoading(true); setProvinceError("");
+        void getAllProvinces().then(data => { if (active) setProvinces(Array.isArray(data) ? data : []); })
+            .catch(() => { if (active) setProvinceError("Không thể tải tỉnh/thành phố."); })
+            .finally(() => { if (active) setProvinceLoading(false); });
+        return () => { active = false; };
+    }, [areaRevision]);
+    useEffect(() => {
+        let active = true;
+        setCommunes([]); setCommuneError(""); setCommuneLoading(false);
+        if (!filterOpen || !draft.provinceCode) return;
+        setCommuneLoading(true);
+        void getCommunesByProvince(draft.provinceCode).then(data => { if (active) { setCommunes(data); setCommuneNames(old => ({ ...old, ...Object.fromEntries(data.map((c: Area) => [`${draft.provinceCode}:${c.code}`, c.name])) })); } })
+            .catch(() => { if (active) setCommuneError("Không thể tải xã/phường."); })
+            .finally(() => { if (active) setCommuneLoading(false); });
+        return () => { active = false; };
+    }, [filterOpen, draft.provinceCode, areaRevision]);
+    useEffect(() => {
+        if (!filters.provinceCode || !filters.communeCode) return;
+        const key = `${filters.provinceCode}:${filters.communeCode}`;
+        if (communeNames[key]) return;
+        let active = true;
+        void getCommunesByProvince(filters.provinceCode).then((data: Area[]) => {
+            if (active) setCommuneNames(old => ({ ...old, ...Object.fromEntries(data.map(c => [`${filters.provinceCode}:${c.code}`, c.name])) }));
+        }).catch(() => {});
+        return () => { active = false; };
+    }, [filters.provinceCode, filters.communeCode]);
+    async function loadHistory(next = 0, reset = true) {
+        const token = tokenRef.current;
+        if (!token || historyMutationLock.current || (!reset && historyLock.current)) return;
+        const revision = ++historyRevision.current;
+        historyLock.current = true; setHistoryLoading(true); setHistoryError("");
+        try {
+            const result = await getMySearchHistory({ page: next, size: HISTORY_SIZE, token });
+            if (!mounted.current || tokenRef.current !== token || historyRevision.current !== revision) return;
+            const items: HistoryItem[] = Array.isArray(result?.content) ? result.content.filter((i: any) => i?.historyId != null) : [];
+            setHistory(old => merge(reset ? [] : old, items, item => String(item.historyId)));
+            setHistoryPage(next); setHistoryMore(result?.last === false);
+        } catch {
+            if (mounted.current && historyRevision.current === revision && tokenRef.current === token) setHistoryError("Không tải được lịch sử tìm kiếm.");
+        } finally {
+            if (mounted.current && historyRevision.current === revision) { historyLock.current = false; setHistoryLoading(false); }
         }
-
-        const loadProviders =
-            async () => {
-                try {
-                    setLoadingProviders(
-                        true,
-                    );
-
-                    const data =
-                        await getProvidersByAdminCategory(
-                            selectedCategoryId,
-                        );
-
-                    setProviders(
-                        Array.isArray(
-                            data,
-                        )
-                            ? data
-                            : [],
-                    );
-                } catch (
-                    error
-                ) {
-                    console.log(
-                        "LOAD PROVIDERS ERROR:",
-                        error,
-                    );
-
-                    setProviders(
-                        [],
-                    );
-                } finally {
-                    setLoadingProviders(
-                        false,
-                    );
-                }
-            };
-
-        void loadProviders();
-    }, [
-        selectedCategoryId,
-    ]);
-
-    // =====================================================
-    // PROVINCES
-    // =====================================================
-
+    }
+    async function changeHistory(id?: number | string) {
+        const token = tokenRef.current;
+        if (!token || historyMutationLock.current) return;
+        historyMutationLock.current = true;
+        const revision = ++historyRevision.current;
+        historyLock.current = false; setHistoryLoading(false); setHistoryBusy(true); setHistoryError("");
+        let deleted = false;
+        try {
+            if (id == null) await clearSearchHistory({ token });
+            else await deleteSearchHistory(id, { token });
+            if (!mounted.current || tokenRef.current !== token || revision !== historyRevision.current) return;
+            deleted = true;
+            setHistory(old => id == null ? [] : old.filter(item => String(item.historyId) !== String(id)));
+            if (id == null) { setHistoryMore(false); setHistoryPage(0); }
+        } catch {
+            if (mounted.current && tokenRef.current === token && revision === historyRevision.current) setHistoryError("Không thể xóa lịch sử. Vui lòng thử lại.");
+        } finally {
+            if (mounted.current && revision === historyRevision.current) {
+                historyMutationLock.current = false; setHistoryBusy(false);
+                // Sau khi xóa từng mục, nạp lại trang đầu để tránh lệch phân trang.
+                if (deleted && id != null && tokenRef.current === token) void loadHistory();
+            }
+        }
+    }
     useEffect(() => {
-        const loadProvinces =
-            async () => {
-                try {
-                    const data =
-                        await getAllProvinces();
-
-                    const map:
-                        Record<
-                            string,
-                            string
-                        > = {};
-
-                    if (
-                        Array.isArray(
-                            data,
-                        )
-                    ) {
-                        data.forEach(
-                            (
-                                province:
-                                    any,
-                            ) => {
-                                map[
-                                    String(
-                                        province.code,
-                                    )
-                                ] =
-                                    province.name;
-                            },
-                        );
-                    }
-
-                    setProvinceMap(
-                        map,
-                    );
-                } catch (
-                    error
-                ) {
-                    console.log(
-                        "LOAD PROVINCES ERROR:",
-                        error,
-                    );
-                }
-            };
-
-        void loadProvinces();
+        if (editing && !input.trim() && accessToken) void loadHistory();
+    }, [editing, input.trim() === "", accessToken]);
+    async function runSearch(next: Filters, nextPage = 0) {
+        const append = nextPage > 0;
+        if (append && (searchLock.current || !hasMore || nextPage !== loadedPage.current + 1)) return;
+        const token = tokenRef.current;
+        if (!token) { setEditing(false); setSearched(true); setError("Vui lòng đăng nhập để tìm kiếm."); return; }
+        const revision = append ? searchRevision.current : ++searchRevision.current;
+        const current = () => mounted.current && revision === searchRevision.current && tokenRef.current === token;
+        searchLock.current = true;
+        const query = { ...next, keyword: String(next.keyword ?? "").trim(), communeCode: next.provinceCode ? next.communeCode : "" };
+        if (!append) {
+            resultListRef.current?.scrollToOffset({ offset: 0, animated: false });
+            applied.current = query; setFilters(query); setInput(query.keyword); setEditing(false); setSearched(true);
+            Keyboard.dismiss(); setServices([]); setProviders([]); setTotal(0); setShowProviders(false);
+            setLoading(true); setError(""); loadedPage.current = 0; setPage(0);
+            setHasMore(false); setMoreError(""); setLoadingMore(false);
+        } else {
+            setLoadingMore(true); setMoreError("");
+        }
+        try {
+            // Danh sách provider chỉ bổ sung metadata, không giới hạn truy vấn dịch vụ.
+            if (!append && query.categoryId) {
+                void getProvidersByAdminCategory(query.categoryId).then(list => {
+                    if (current()) setProviders(list);
+                }).catch(() => {});
+            }
+            const data = await searchServicesFull({
+                keyword: query.keyword, adminCategoryId: query.categoryId,
+                providerIds: [],
+                provinceCode: query.provinceCode || null, communeCode: query.communeCode || null,
+                minPrice: query.minPrice === "" ? null : Number(query.minPrice),
+                maxPrice: query.maxPrice === "" ? null : Number(query.maxPrice), hasDiscount: query.hasDiscount,
+                sortBy: query.sortBy, page: nextPage, size: SIZE, token,
+            });
+            if (!current()) return;
+            const content = Array.isArray(data?.content) ? data.content : Array.isArray(data) ? data : [];
+            const list = content.filter((s: any) => validId(s.serviceId));
+            setServices(old => merge(append ? old : [], list, keyOf));
+            const count = data?.totalElements == null ? null : Number(data.totalElements);
+            const knownTotal = count !== null && Number.isFinite(count) && count >= 0;
+            setTotal(knownTotal ? count! : nextPage * SIZE + content.length);
+            setHasMore(content.length > 0 && !Array.isArray(data) && data?.last !== true &&
+                (knownTotal ? (nextPage + 1) * SIZE < count! : content.length === SIZE));
+            loadedPage.current = nextPage;
+            setPage(nextPage);
+        } catch (err: any) {
+            if (!current()) return;
+            const message = typeof err?.response?.data?.message === "string" ? err.response.data.message : "Không thể tải kết quả tìm kiếm. Vui lòng thử lại.";
+            if (append) setMoreError(message);
+            else setError(message);
+        } finally {
+            if (current()) { searchLock.current = false; setLoading(false); setLoadingMore(false); }
+        }
+    }
+    useEffect(() => {
+        mounted.current = true;
+        return () => { mounted.current = false; searchRevision.current++; historyRevision.current++; searchLock.current = false; historyLock.current = false; };
     }, []);
-
-    // =====================================================
-    // COMMUNES
-    // =====================================================
-
     useEffect(() => {
-        const loadCommunesForResults =
-            async () => {
-                const provinceCodes =
-                    [
-                        ...new Set(
-                            services
-                                .map(
-                                    (
-                                        service,
-                                    ) =>
-                                        service.provinceCode ||
-                                        service.province,
-                                )
-                                .filter(
-                                    Boolean,
-                                )
-                                .map(
-                                    String,
-                                ),
-                        ),
-                    ];
-
-                if (
-                    provinceCodes.length ===
-                    0
-                ) {
-                    return;
-                }
-
-                try {
-                    const results =
-                        await Promise.all(
-                            provinceCodes.map(
-                                (
-                                    code,
-                                ) =>
-                                    getCommunesByProvince(
-                                        code,
-                                    ),
-                            ),
-                        );
-
-                    const map:
-                        Record<
-                            string,
-                            string
-                        > = {};
-
-                    results
-                        .flat()
-                        .forEach(
-                            (
-                                commune:
-                                    any,
-                            ) => {
-                                map[
-                                    String(
-                                        commune.code,
-                                    )
-                                ] =
-                                    commune.name;
-                            },
-                        );
-
-                    setCommuneMap(
-                        map,
-                    );
-                } catch (
-                    error
-                ) {
-                    console.log(
-                        "LOAD COMMUNES ERROR:",
-                        error,
-                    );
-                }
-            };
-
-        void loadCommunesForResults();
-    }, [
-        services,
-    ]);
-
-    // =====================================================
-    // SEARCH
-    // =====================================================
-
-    const fetchServices =
-        useCallback(
-            async () => {
-                /*
-                 * Web đợi providerIds
-                 * theo category.
-                 */
-                if (
-                    selectedCategoryId &&
-                    loadingProviders
-                ) {
-                    return;
-                }
-
-                const providerIds =
-                    providers
-                        .map(
-                            (
-                                provider,
-                            ) =>
-                                Number(
-                                    provider.profileId,
-                                ),
-                        )
-                        .filter(
-                            (
-                                id,
-                            ) =>
-                                Number.isFinite(
-                                    id,
-                                ),
-                        );
-
-                const searchSignature =
-                    JSON.stringify({
-                        keyword:
-                            query.trim(),
-
-                        category:
-                            selectedCategoryId ??
-                            "",
-
-                        province:
-                            route.params
-                                ?.provinceCode ??
-                            "",
-
-                        commune:
-                            route.params
-                                ?.communeCode ??
-                            "",
-
-                        providerIds: [
-                            ...providerIds,
-                        ].sort(
-                            (
-                                a,
-                                b,
-                            ) =>
-                                a -
-                                b,
-                        ),
-                    });
-
-                if (
-                    lastSearchSignatureRef.current ===
-                    searchSignature
-                ) {
-                    return;
-                }
-
-                lastSearchSignatureRef.current =
-                    searchSignature;
-
-                setLoadingServices(
-                    true,
-                );
-
-                setErrorServices(
-                    null,
-                );
-
-                try {
-                    const result =
-                        await searchServicesFull(
-                            {
-                                keyword:
-                                    query,
-
-                                adminCategoryId:
-                                    selectedCategoryId,
-
-                                providerIds:
-                                    selectedCategoryId
-                                        ? providerIds
-                                        : [],
-
-                                provinceCode:
-                                    route.params
-                                        ?.provinceCode ??
-                                    null,
-
-                                communeCode:
-                                    route.params
-                                        ?.communeCode ??
-                                    null,
-
-                                page:
-                                    0,
-
-                                size:
-                                    40,
-
-                                authId:
-                                    authUser?.authId,
-
-                                userId:
-                                    authUser?.id,
-                            },
-                        );
-
-                    const content =
-                        result?.content ??
-                        result ??
-                        [];
-
-                    const list =
-                        Array.isArray(
-                            content,
-                        )
-                            ? content
-                            : [];
-
-                    setServices(
-                        list,
-                    );
-
-                    setTotalElements(
-                        Number(
-                            result
-                                ?.totalElements ??
-                                list.length,
-                        ),
-                    );
-
-                    console.log(
-                        "SEARCH RESULT:",
-                        {
-                            keyword:
-                                query,
-
-                            category:
-                                selectedCategoryId,
-
-                            providerIds,
-
-                            total:
-                                result
-                                    ?.totalElements ??
-                                list.length,
-                        },
-                    );
-                } catch (
-                    error: any
-                ) {
-                    console.log(
-                        "SEARCH ERROR:",
-                        error?.response
-                            ?.data ||
-                            error?.message ||
-                            error,
-                    );
-
-                    setErrorServices(
-                        error
-                            ?.response
-                            ?.data
-                            ?.message ||
-                            error
-                                ?.message ||
-                            "Không thể tải dịch vụ",
-                    );
-
-                    setServices(
-                        [],
-                    );
-
-                    setTotalElements(
-                        0,
-                    );
-                } finally {
-                    setLoadingServices(
-                        false,
-                    );
-                }
-            },
-            [
-                query,
-                selectedCategoryId,
-                providers,
-                loadingProviders,
-                route.params
-                    ?.provinceCode,
-                route.params
-                    ?.communeCode,
-                authUser?.authId,
-                authUser?.id,
-            ],
-        );
-
+        if (lastSession.current !== accessToken) {
+            lastSession.current = accessToken;
+            searchRevision.current++; historyRevision.current++;
+            searchLock.current = false; historyLock.current = false; historyMutationLock.current = false;
+            setServices([]); setProviders([]); setHistory([]); setHistoryMore(false); setHistoryBusy(false); setHistoryLoading(false);
+            setLoading(false); setLoadingMore(false); setMoreError(""); setHasMore(false); setPage(0); setSearched(false); setEditing(true);
+            setTotal(0); setError(""); setHistoryError("");
+            if (accessToken) void loadHistory();
+        }
+    }, [accessToken]);
     useEffect(() => {
-        void fetchServices();
-    }, [
-        fetchServices,
-    ]);
-
-    // =====================================================
-    // SORT
-    // =====================================================
-
-    const sortedServices =
-        useMemo(() => {
-            const list = [
-                ...services,
-            ];
-
-            if (
-                sortBy ===
-                "rating"
-            ) {
-                list.sort(
-                    (
-                        a,
-                        b,
-                    ) =>
-                        Number(
-                            b.ratingAvg ??
-                                0,
-                        ) -
-                        Number(
-                            a.ratingAvg ??
-                                0,
-                        ),
-                );
-            } else if (
-                sortBy ===
-                "distance"
-            ) {
-                list.sort(
-                    (
-                        a,
-                        b,
-                    ) =>
-                        Number(
-                            a.distanceKm ??
-                                999,
-                        ) -
-                        Number(
-                            b.distanceKm ??
-                                999,
-                        ),
-                );
-            }
-
-            return list;
-        }, [
-            services,
-            sortBy,
-        ]);
-
-    // =====================================================
-    // CARD ADAPTER
-    // =====================================================
-
-    const mapToCardItem = (
-        service: any,
-    ) => ({
-        id:
-            service.serviceId,
-
-        serviceId:
-            service.serviceId,
-
-        title:
-            service.serviceName,
-
-        image:
-            resolveUrl(
-                service.thumbnail,
-            ) ||
-            DEFAULT_SERVICE_IMAGE,
-
-        badge:
-            service.adminCategoryName ||
-            null,
-
-        categoryName:
-            service.adminCategoryName ||
-            null,
-
-        isDiscount:
-            service.hasDiscount ===
-            true,
-
-        discountPercent:
-            service.discountType ===
-            "PERCENT"
-                ? Number(
-                      service.discountValue,
-                  )
-                : null,
-
-        discountType:
-            service.discountType,
-
-        discountValue:
-            service.discountValue !=
-            null
-                ? Number(
-                      service.discountValue,
-                  )
-                : null,
-
-        oldPrice:
-            service.hasDiscount
-                ? formatCurrency(
-                      service.originalMinPrice,
-                  )
-                : null,
-
-        price:
-            service.hasDiscount
-                ? `Từ ${formatCurrency(
-                      service.discountedMinPrice,
-                  )}`
-                : service.minPrice
-                  ? `Từ ${formatCurrency(
-                        service.minPrice,
-                    )}`
-                  : "Liên hệ",
-
-        rating:
-            service.ratingAvg
-                ? Number(
-                      service.ratingAvg,
-                  ).toFixed(1)
-                : "0.0",
-
-        reviewCount:
-            Number(
-                service.ratingCount ??
-                    0,
-            ),
-
-        bookingCount:
-            Number(
-                service.bookingCount ??
-                    0,
-            ),
-
-        location:
-            [
-                communeMap[
-                    String(
-                        service.communeCode ||
-                            service.ward ||
-                            "",
-                    )
-                ] ||
-                    service.ward,
-
-                provinceMap[
-                    String(
-                        service.provinceCode ||
-                            service.province ||
-                            "",
-                    )
-                ] ||
-                    service.province,
-            ]
-                .filter(
-                    Boolean,
-                )
-                .join(
-                    ", ",
-                ) ||
-            "Chưa cập nhật",
-
-        provider: {
-            avatar:
-                resolveUrl(
-                    service.providerAvatar,
-                ) ||
-                DEFAULT_AVATAR,
-
-            name:
-                service.providerName ||
-                "",
-
-            verified:
-                false,
-
-            profileId:
-                service.providerId,
-        },
-
-        providerAccountStatus:
-            service.providerAccountStatus,
-
-        providerStatus:
-            service.providerStatus,
-
-        isOpen:
-            service.providerOpen,
-    });
-
-    // =====================================================
-    // FAVORITE
-    // =====================================================
-
-    const handleToggleFavorite =
-        async (
-            serviceId: number,
-            liked: boolean,
-        ) => {
-            if (liked) {
-                await addFavoriteService(
-                    serviceId,
-                );
-            } else {
-                await removeFavoriteService(
-                    serviceId,
-                );
-            }
-        };
-
-    // =====================================================
-    // ACTION
-    // =====================================================
-
-    const handleSubmitSearch =
-        () => {
-            lastSearchSignatureRef.current =
-                "";
-
-            setQuery(
-                keywordInput.trim(),
-            );
-        };
-
-    const handleClearSearch =
-        () => {
-            setSortBy(
-                "popular",
-            );
-
-            setSelectedCategoryId(
-                null,
-            );
-
-            setKeywordInput(
-                "",
-            );
-
-            setQuery(
-                "",
-            );
-
-            setShowAllProviders(
-                false,
-            );
-
-            lastSearchSignatureRef.current =
-                "";
-        };
-
-    const handleCategoryChange =
-        (
-            categoryId:
-                | number
-                | string
-                | null,
-        ) => {
-            /*
-             * GIỐNG WEB:
-             * KHÔNG xóa query.
-             */
-            setSelectedCategoryId(
-                categoryId,
-            );
-
-            setShowAllProviders(
-                false,
-            );
-
-            lastSearchSignatureRef.current =
-                "";
-        };
-
-    const handleRetry =
-        () => {
-            lastSearchSignatureRef.current =
-                "";
-
-            void fetchServices();
-        };
-
-    // =====================================================
-    // UI
-    // =====================================================
-
+        const start = { ...EMPTY, keyword: route.params?.keyword ?? "", categoryId: route.params?.categoryId ?? null, provinceCode: String(route.params?.provinceCode ?? ""), communeCode: route.params?.provinceCode ? String(route.params?.communeCode ?? "") : "" };
+        if (accessToken && (start.keyword.trim() || start.categoryId || start.provinceCode)) void runSearch(start);
+        else if (accessToken) { setInput(""); setFilters(start); setEditing(true); }
+    }, [route.params?.keyword, route.params?.categoryId, route.params?.provinceCode, route.params?.communeCode, accessToken]);
+    const submit = (keyword = input) => void runSearch({ ...filters, keyword });
+    const selectHistory = (item: HistoryItem) => void runSearch({ ...EMPTY, keyword: String(item.keyword ?? "").trim(), categoryId: validId(item.adminCategoryId) ? Number(item.adminCategoryId) : null, provinceCode: String(item.provinceCode ?? ""), communeCode: item.provinceCode ? String(item.communeCode ?? "") : "" });
+    const openFilters = () => { setSortOpen(false); Keyboard.dismiss(); setDraft({ ...filters, keyword: input }); setFilterError(""); setProvinceTerm(""); setCommuneTerm(""); setFilterOpen(true); };
+    const applyFilters = () => {
+        const minPrice = draft.minPrice.trim();
+        const maxPrice = draft.maxPrice.trim();
+        if ([minPrice, maxPrice].some(v => v !== "" && (!/^\d+$/.test(v) || !Number.isSafeInteger(Number(v))))) {
+            setFilterError("Vui lòng nhập số tiền hợp lệ."); return;
+        }
+        if (minPrice !== "" && maxPrice !== "" && Number(minPrice) > Number(maxPrice)) {
+            setFilterError("Giá từ không được lớn hơn giá đến."); return;
+        }
+        const next = { ...draft, minPrice, maxPrice, keyword: input, communeCode: draft.provinceCode ? draft.communeCode : "" };
+        setFilterOpen(false); void runSearch(next);
+    };
+    const provinceLabel = provinces.find(p => String(p.code) === filters.provinceCode)?.name;
+    const areaLabel = filters.provinceCode ? `${provinceLabel ?? filters.provinceCode}${filters.communeCode ? ` · ${communeNames[`${filters.provinceCode}:${filters.communeCode}`] ?? filters.communeCode}` : ""}` : "Toàn quốc";
+    const openService = (id: unknown) => { if (validId(id)) navigation.navigate("UserServiceDetail", { serviceId: Number(id) }); };
+    const openProvider = (id: unknown) => { if (validId(id)) navigation.navigate("UserProviderStore", { profileId: Number(id) }); };
+    const activePrice = [filters.minPrice !== "" ? `Từ ${money(filters.minPrice)}` : "", filters.maxPrice !== "" ? `Đến ${money(filters.maxPrice)}` : ""].filter(Boolean).join(" · ");
+    const providers = Array.from(new Map(services.filter(s => validId(s.providerId)).map(s => {
+        const existing = categoryProviders.find(p => String(p.profileId) === String(s.providerId)) ?? {};
+        return [String(s.providerId), { ...existing, profileId: s.providerId, shopName: existing.shopName || s.providerName, avatarUrl: existing.avatarUrl || s.providerAvatar, currentOpen: existing.currentOpen ?? s.currentOpen ?? s.providerOpen, providerAccountStatus: existing.accountStatus || s.providerAccountStatus }] as const;
+    })).values());
+    const loadMore = () => {
+        if (!editing && searched && !loading && !loadingMore && !error && hasMore && !searchLock.current) {
+            void runSearch(applied.current, page + 1);
+        }
+    };
     return (
-        <UserLayout
-            backgroundColor="#2F416D"
-        >
+        <UserLayout backgroundColor="#2F416D">
             <View className="flex-1 bg-[#F8FAFC]">
-                {/* ================= HEADER ================= */}
-
                 <View className="bg-[#2F416D] px-3 pb-3 pt-2">
-                    <View className="flex-row items-center">
-                        <Pressable
-                            onPress={() =>
-                                navigation.goBack()
-                            }
-                            hitSlop={
-                                10
-                            }
-                            className="mr-2 h-11 w-11 items-center justify-center rounded-xl bg-white/10"
-                        >
-                            <ArrowLeft
-                                size={
-                                    21
-                                }
-                                color="#FFFFFF"
-                            />
+                    <View className="flex-row items-center gap-2">
+                        <Pressable onPress={() => navigation.goBack()} hitSlop={8} className="h-10 w-10 items-center justify-center rounded-xl bg-white/10">
+                            <ArrowLeft size={20} color="white" />
                         </Pressable>
-
-                        <View className="h-11 flex-1 flex-row items-center rounded-xl bg-white px-3">
-                            <Search
-                                size={
-                                    17
-                                }
-                                color="#64748B"
-                            />
-
-                            <TextInput
-                                value={
-                                    keywordInput
-                                }
-                                onChangeText={
-                                    setKeywordInput
-                                }
-                                onSubmitEditing={
-                                    handleSubmitSearch
-                                }
-                                placeholder="Tìm kiếm dịch vụ..."
-                                placeholderTextColor="#94A3B8"
-                                returnKeyType="search"
-                                className="ml-2 flex-1 text-[13px] text-[#172033]"
-                            />
-
-                            {!!keywordInput && (
-                                <Pressable
-                                    onPress={() =>
-                                        setKeywordInput(
-                                            "",
-                                        )
-                                    }
-                                    hitSlop={
-                                        8
-                                    }
-                                >
-                                    <X
-                                        size={
-                                            15
-                                        }
-                                        color="#64748B"
-                                    />
-                                </Pressable>
-                            )}
+                        <View className="h-10 flex-1 flex-row items-center rounded-xl bg-white px-2.5">
+                            <Search size={16} color="#587C8D" />
+                            <TextInput ref={inputRef} value={input} onFocus={() => setEditing(true)} onChangeText={text => { setInput(text); setEditing(true); }} onSubmitEditing={() => submit()} maxLength={100} autoCorrect={false} returnKeyType="search" placeholder="Tìm dịch vụ, nhà cung cấp..." placeholderTextColor="#94A3B8" className="ml-2 flex-1 p-0 text-[12px] text-[#172033]" />
+                            {!!input && <Pressable hitSlop={8} onPress={() => { setInput(""); setEditing(true); inputRef.current?.focus(); }}><X size={15} color="#64748B" /></Pressable>}
                         </View>
-
-                        <Pressable
-                            onPress={
-                                handleSubmitSearch
-                            }
-                            className="ml-2 h-11 items-center justify-center rounded-xl bg-[#587C8D] px-3"
-                        >
-                            <Text className="text-[10px] font-bold text-white">
-                                Tìm
-                            </Text>
-                        </Pressable>
+                        <Pressable onPress={() => submit()} className="h-10 w-10 items-center justify-center rounded-xl bg-[#CBD9E6]"><Search size={19} color="#2F416D" /></Pressable>
                     </View>
+                    <Pressable
+                        onPress={openFilters}
+                        className="mt-2 flex-row items-center rounded-lg bg-white/10 px-3 py-2"
+                    >
+                        <MapPin
+                            size={14}
+                            color="#CBD9E6"
+                        />
+                        <Text
+                            numberOfLines={1}
+                            className="ml-2 flex-1 text-[11px] text-white"
+                        >
+                            {areaLabel}
+                        </Text>
+                        <View className="mx-3 h-4 w-px bg-white/20" />
+                        <SlidersHorizontal
+                            size={14}
+                            color="#CBD9E6"
+                        />
+                        <Text className="ml-1.5 text-[11px] font-medium text-white">
+                            Bộ lọc
+                        </Text>
+                        {(!!activePrice || filters.hasDiscount) && (
+                            <View className="ml-1.5 h-1.5 w-1.5 rounded-full bg-[#CBD9E6]" />
+                        )}
+                    </Pressable>
                 </View>
+                {editing ? (
+                    input.trim() ? (
+                        <ScrollView keyboardShouldPersistTaps="handled" className="flex-1 bg-white" contentContainerStyle={{ paddingBottom: 24 }}>
+                            <Text className="border-b border-slate-100 px-4 py-3 text-[12px] font-bold text-[#2F416D]">Gợi ý tìm kiếm</Text>
+                            {input.trim().length < 2 ? <Message text="Nhập ít nhất 2 ký tự để xem gợi ý." /> : suggestLoading ? <ActivityIndicator color="#587C8D" style={{ margin: 16 }} /> : suggestError ? <Message text="Không tải được gợi ý. Bạn vẫn có thể nhấn tìm kiếm." /> : suggestions.length === 0 ? <Message text="Không tìm thấy gợi ý phù hợp." /> : suggestions.map((s, i) => (
+                                <Pressable key={`${s}-${i}`} onPress={() => submit(s)} className="flex-row items-center border-b border-slate-100 px-4 py-3">
+                                    <Search size={14} color="#587C8D" /><Text numberOfLines={2} className="ml-3 flex-1 text-[12px] text-[#172033]">{s}</Text>
+                                </Pressable>
+                            ))}
+                            {searched && <Pressable onPress={() => { Keyboard.dismiss(); setInput(applied.current.keyword); setEditing(false); }} className="px-4 py-3"><Text className="text-[11px] font-semibold text-[#587C8D]">Quay lại kết quả trước</Text></Pressable>}
+                        </ScrollView>
+                    ) : (
+                        <FlatList key="search-history" data={history} keyExtractor={item => String(item.historyId)} keyboardShouldPersistTaps="handled" className="flex-1 bg-white" contentContainerStyle={{ paddingBottom: 24 }}
+                            ListHeaderComponent={<View className="flex-row items-center border-b border-slate-100 px-4 py-3"><Text className="flex-1 text-[12px] font-bold text-[#2F416D]">Lịch sử tìm kiếm</Text>{history.length > 0 && <Pressable disabled={historyBusy} onPress={() => void changeHistory()}><Text className="text-[11px] text-red-500">Xóa tất cả</Text></Pressable>}</View>}
+                            renderItem={({ item }) => <View className="flex-row items-center border-b border-slate-100 px-4 py-2.5"><Pressable onPress={() => selectHistory(item)} className="flex-1 flex-row items-center"><History size={15} color="#587C8D" /><View className="ml-3 flex-1"><Text numberOfLines={1} className="text-[12px] text-[#172033]">{item.keyword || "Tìm kiếm theo bộ lọc"}</Text>{item.resultCount != null && <Text className="mt-0.5 text-[10px] text-slate-400">{item.resultCount} kết quả</Text>}</View></Pressable><Pressable disabled={historyBusy} hitSlop={8} onPress={() => void changeHistory(item.historyId)}><X size={15} color="#94A3B8" /></Pressable></View>}
+                            ListEmptyComponent={!historyLoading && !historyError ? <Message text="Chưa có lịch sử tìm kiếm." /> : null}
+                            ListFooterComponent={<View>{!!historyError && <Message text={historyError} action="Thử lại" onPress={() => void loadHistory()} />}{historyLoading && <ActivityIndicator color="#587C8D" style={{ margin: 12 }} />}{historyMore && !historyLoading && !historyBusy && <Pressable className="items-center py-3" onPress={() => void loadHistory(historyPage + 1, false)}><Text className="text-[11px] font-semibold text-[#587C8D]">Xem thêm lịch sử</Text></Pressable>}{searched && <Pressable onPress={() => { Keyboard.dismiss(); setInput(applied.current.keyword); setEditing(false); }} className="px-4 py-3"><Text className="text-[11px] font-semibold text-[#587C8D]">Quay lại kết quả trước</Text></Pressable>}</View>}
+                            onEndReached={() => { if (historyMore && !historyLoading && !historyBusy && !historyError) void loadHistory(historyPage + 1, false); }} onEndReachedThreshold={0.2} />
+                    )
+                ) : (
+                    <FlatList ref={resultListRef} key="search-results" onEndReached={() => { if (!moreError) loadMore(); }} onEndReachedThreshold={0.35} data={loading || error ? [] : services} numColumns={2} keyExtractor={keyOf} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} columnWrapperStyle={{ justifyContent: "space-between" }} contentContainerStyle={{ padding: 12, paddingBottom: 32 }}
+                        ListHeaderComponent={<View>
+                            <View className="mb-3 border-b border-slate-200 pb-2">
 
-                {/* ================= BODY ================= */}
+                                {/* TIÊU ĐỀ VÀ SẮP XẾP */}
+                                <View className="flex-row items-center justify-between gap-2">
 
-                <FlatList
-                    data={
-                        sortedServices
-                    }
-                    numColumns={
-                        2
-                    }
-                    keyExtractor={(
-                        item,
-                        index,
-                    ) =>
-                        String(
-                            item.serviceId ??
-                                index,
-                        )
-                    }
-                    showsVerticalScrollIndicator={
-                        false
-                    }
-                    keyboardShouldPersistTaps="handled"
-                    columnWrapperStyle={{
-                        justifyContent:
-                            "space-between",
-                    }}
-                    contentContainerStyle={{
-                        paddingHorizontal:
-                            12,
-
-                        paddingTop:
-                            12,
-
-                        paddingBottom:
-                            40,
-                    }}
-                    ListHeaderComponent={
-                        <>
-                            {/* ================= SEARCH TAG ================= */}
-
-                            {!!query && (
-                                <View className="mb-3 flex-row flex-wrap items-center">
-                                    <Text className="mr-2 text-[10px] font-medium text-slate-400">
-                                        Đang tìm:
+                                    <Text className="flex-1 text-[15px] font-bold text-[#2F416D]">
+                                        Kết quả tìm kiếm
                                     </Text>
 
-                                    <View className="flex-row items-center rounded-full border border-[#587C8D]/30 bg-[#587C8D]/10 px-3 py-1.5">
-                                        <Search
-                                            size={
-                                                11
-                                            }
+                                    <Pressable
+                                        onPress={() => setSortOpen(true)}
+                                        className="h-8 shrink-0 flex-row items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 active:opacity-70"
+                                    >
+                                        <ArrowDownUp
+                                            size={13}
                                             color="#587C8D"
                                         />
 
-                                        <Text
-                                            numberOfLines={
-                                                1
-                                            }
-                                            className="ml-1.5 max-w-[150px] text-[10px] font-bold text-[#587C8D]"
-                                        >
-                                            {
-                                                query
-                                            }
+                                        <Text className="text-[11px] font-medium text-[#2F416D]">
+                                            {SORTS.find(
+                                                option =>
+                                                    option.value === filters.sortBy
+                                            )?.label ?? "Phổ biến nhất"}
                                         </Text>
 
-                                        <Pressable
-                                            onPress={
-                                                handleClearSearch
-                                            }
-                                            className="ml-2"
-                                        >
-                                            <X
-                                                size={
-                                                    12
-                                                }
-                                                color="#587C8D"
-                                            />
-                                        </Pressable>
-                                    </View>
+                                        <ChevronDown
+                                            size={12}
+                                            color="#587C8D"
+                                        />
+                                    </Pressable>
 
-                                    {!loadingServices && (
-                                        <Text className="ml-2 text-[10px] text-slate-400">
-                                            —{" "}
-                                            <Text className="font-bold text-[#172033]">
-                                                {
-                                                    totalElements
-                                                }
-                                            </Text>{" "}
-                                            dịch vụ
-                                        </Text>
-                                    )}
                                 </View>
-                            )}
 
-                            {/* ================= CATEGORY ================= */}
+                                {/* ĐIỀU KIỆN VÀ SỐ LƯỢNG KẾT QUẢ */}
+                                <View className="mt-2 flex-row items-start gap-2">
 
-                            {parentCategories.length >
-                                0 && (
-                                <ScrollView
-                                    horizontal
-                                    showsHorizontalScrollIndicator={
-                                        false
-                                    }
-                                    contentContainerStyle={{
-                                        paddingBottom:
-                                            12,
-                                    }}
-                                >
-                                    <CategoryChip
-                                        title="Tất cả"
-                                        active={
-                                            !selectedCategoryId
-                                        }
-                                        onPress={() =>
-                                            handleCategoryChange(
-                                                null,
-                                            )
-                                        }
-                                    />
+                                    <View className="flex-1 flex-row flex-wrap items-center gap-x-2 gap-y-1">
 
-                                    {parentCategories.map(
-                                        (
-                                            category,
-                                        ) => (
-                                            <CategoryChip
-                                                key={
-                                                    category.categoryId
-                                                }
-                                                title={
-                                                    category.name
-                                                }
-                                                active={
-                                                    selectedCategoryId ===
-                                                    category.categoryId
-                                                }
-                                                onPress={() =>
-                                                    handleCategoryChange(
-                                                        category.categoryId,
-                                                    )
+                                        {(!!filters.keyword ||
+                                            !!filters.provinceCode ||
+                                            !!filters.categoryId ||
+                                            !!activePrice ||
+                                            filters.hasDiscount) && (
+                                            <Text className="text-[11px] text-slate-400">
+                                                Đang tìm:
+                                            </Text>
+                                        )}
+
+                                        {!!filters.keyword && (
+                                            <SearchCondition
+                                                label={filters.keyword}
+                                                onRemove={() =>
+                                                    void runSearch({
+                                                        ...filters,
+                                                        keyword: "",
+                                                    })
                                                 }
                                             />
-                                        ),
-                                    )}
-                                </ScrollView>
-                            )}
+                                        )}
 
-                            {/* ================= PROVIDER ================= */}
-
-                            {(providers.length >
-                                0 ||
-                                loadingProviders) && (
-                                <View className="mb-5 rounded-xl border border-slate-200 bg-white p-3">
-                                    <View className="mb-3 flex-row items-center">
-                                        <View className="flex-1">
-                                            <Text className="text-[12px] font-black uppercase text-[#172033]">
-                                                Nhà cung cấp dịch vụ nổi bật
-                                            </Text>
-
-                                            <Text className="mt-1 text-[9px] text-slate-400">
-                                                {loadingProviders
-                                                    ? "Đang tải..."
-                                                    : `${providers.length} đối tác liên kết`}
-                                            </Text>
-                                        </View>
-
-                                        {providers.length >
-                                            0 && (
-                                            <Pressable
-                                                onPress={() =>
-                                                    setShowAllProviders(
-                                                        (
-                                                            current,
-                                                        ) =>
-                                                            !current,
-                                                    )
+                                        {!!filters.provinceCode && (
+                                            <SearchCondition
+                                                label={areaLabel}
+                                                onRemove={() =>
+                                                    void runSearch({
+                                                        ...filters,
+                                                        provinceCode: "",
+                                                        communeCode: "",
+                                                    })
                                                 }
-                                                className="flex-row items-center"
-                                            >
-                                                {showAllProviders ? (
-                                                    <>
-                                                        <ArrowLeft
-                                                            size={
-                                                                13
-                                                            }
-                                                            color="#587C8D"
-                                                        />
+                                            />
+                                        )}
 
-                                                        <Text className="ml-1 text-[9px] font-bold text-[#587C8D]">
-                                                            Thu gọn
-                                                        </Text>
-                                                    </>
-                                                ) : (
-                                                    <>
-                                                        <Text className="mr-1 text-[9px] font-bold text-[#587C8D]">
-                                                            Xem thêm
-                                                        </Text>
-
-                                                        <ArrowRight
-                                                            size={
-                                                                13
-                                                            }
-                                                            color="#587C8D"
-                                                        />
-                                                    </>
+                                        {!!filters.categoryId && (
+                                            <SearchCondition
+                                                label={String(
+                                                    categories.find(
+                                                        c =>
+                                                            String(c.categoryId) ===
+                                                            String(filters.categoryId)
+                                                    )?.name ?? filters.categoryId
                                                 )}
-                                            </Pressable>
-                                        )}
-                                    </View>
-
-                                    {loadingProviders ? (
-                                        <ScrollView
-                                            horizontal
-                                            showsHorizontalScrollIndicator={
-                                                false
-                                            }
-                                        >
-                                            {[1, 2, 3, 4].map(
-                                                (
-                                                    item,
-                                                ) => (
-                                                    <ProviderSkeleton
-                                                        key={
-                                                            item
-                                                        }
-                                                    />
-                                                ),
-                                            )}
-                                        </ScrollView>
-                                    ) : (
-                                        <ScrollView
-                                            horizontal
-                                            showsHorizontalScrollIndicator={
-                                                false
-                                            }
-                                        >
-                                            {providers.map(
-                                                (
-                                                    provider,
-                                                ) => (
-                                                    <ProviderSliderCard
-                                                        key={
-                                                            provider.profileId
-                                                        }
-                                                        provider={
-                                                            provider
-                                                        }
-                                                        onPress={() => {
-                                                            console.log(
-                                                                "OPEN PROVIDER:",
-                                                                provider.profileId,
-                                                            );
-                                                        }}
-                                                    />
-                                                ),
-                                            )}
-                                        </ScrollView>
-                                    )}
-
-                                    {/* ALL PROVIDERS */}
-                                    {showAllProviders &&
-                                        providers.length >
-                                            0 && (
-                                            <View className="mt-4 border-t border-slate-100 pt-3">
-                                                <Text className="mb-3 text-[9px] text-slate-400">
-                                                    Tất cả đối tác (
-                                                    {
-                                                        providers.length
-                                                    }
-                                                    )
-                                                </Text>
-
-                                                <View className="flex-row flex-wrap justify-between">
-                                                    {providers.map(
-                                                        (
-                                                            provider,
-                                                        ) => (
-                                                            <ProviderGridCard
-                                                                key={`grid-${provider.profileId}`}
-                                                                provider={
-                                                                    provider
-                                                                }
-                                                                onPress={() => {
-                                                                    console.log(
-                                                                        "OPEN PROVIDER:",
-                                                                        provider.profileId,
-                                                                    );
-                                                                }}
-                                                            />
-                                                        ),
-                                                    )}
-                                                </View>
-                                            </View>
-                                        )}
-                                </View>
-                            )}
-
-                            {/* ================= SORT ================= */}
-
-                            <View className="mb-4">
-                                <View className="mb-2 flex-row items-center">
-                                    <View className="flex-1">
-                                        {loadingServices ? (
-                                            <View className="flex-row items-center">
-                                                <ActivityIndicator
-                                                    size="small"
-                                                />
-
-                                                <Text className="ml-2 text-[10px] text-slate-500">
-                                                    Đang tìm kiếm...
-                                                </Text>
-                                            </View>
-                                        ) : query ? (
-                                            <Text className="text-[10px] text-slate-500">
-                                                Kết quả cho "
-                                                <Text className="font-bold text-[#172033]">
-                                                    {
-                                                        query
-                                                    }
-                                                </Text>
-                                                " (
-                                                {
-                                                    totalElements
-                                                }
-                                                )
-                                            </Text>
-                                        ) : (
-                                            <Text className="text-[10px] text-slate-500">
-                                                Tất cả dịch vụ (
-                                                {
-                                                    totalElements
-                                                }
-                                                )
-                                            </Text>
-                                        )}
-                                    </View>
-
-                                    <SlidersHorizontal
-                                        size={
-                                            13
-                                        }
-                                        color="#587C8D"
-                                    />
-                                </View>
-
-                                <ScrollView
-                                    horizontal
-                                    showsHorizontalScrollIndicator={
-                                        false
-                                    }
-                                >
-                                    <SortChip
-                                        title="Phổ biến nhất"
-                                        active={
-                                            sortBy ===
-                                            "popular"
-                                        }
-                                        onPress={() =>
-                                            setSortBy(
-                                                "popular",
-                                            )
-                                        }
-                                    />
-
-                                    <SortChip
-                                        title="Đánh giá cao"
-                                        active={
-                                            sortBy ===
-                                            "rating"
-                                        }
-                                        onPress={() =>
-                                            setSortBy(
-                                                "rating",
-                                            )
-                                        }
-                                    />
-
-                                    <SortChip
-                                        title="Gần nhất"
-                                        active={
-                                            sortBy ===
-                                            "distance"
-                                        }
-                                        onPress={() =>
-                                            setSortBy(
-                                                "distance",
-                                            )
-                                        }
-                                    />
-                                </ScrollView>
-                            </View>
-
-                            {/* ================= LOADING ================= */}
-
-                            {loadingServices && (
-                                <View className="mb-4 flex-row flex-wrap justify-between">
-                                    {Array.from(
-                                        {
-                                            length:
-                                                6,
-                                        },
-                                    ).map(
-                                        (
-                                            _,
-                                            index,
-                                        ) => (
-                                            <ServiceSkeleton
-                                                key={
-                                                    index
+                                                onRemove={() =>
+                                                    void runSearch({
+                                                        ...filters,
+                                                        categoryId: null,
+                                                    })
                                                 }
                                             />
-                                        ),
-                                    )}
-                                </View>
-                            )}
+                                        )}
 
-                            {/* ================= ERROR ================= */}
+                                        {!!activePrice && (
+                                            <SearchCondition
+                                                label={activePrice}
+                                                onRemove={() =>
+                                                    void runSearch({
+                                                        ...filters,
+                                                        minPrice: "",
+                                                        maxPrice: "",
+                                                    })
+                                                }
+                                            />
+                                        )}
 
-                            {!loadingServices &&
-                                errorServices && (
-                                    <View className="mb-4 items-center rounded-xl border border-red-100 bg-white p-5">
-                                        <Text className="text-center text-xs font-semibold text-red-500">
-                                            {
-                                                errorServices
-                                            }
-                                        </Text>
+                                        {filters.hasDiscount && (
+                                            <SearchCondition
+                                                label="Có ưu đãi"
+                                                onRemove={() =>
+                                                    void runSearch({
+                                                        ...filters,
+                                                        hasDiscount: false,
+                                                    })
+                                                }
+                                            />
+                                        )}
 
-                                        <Pressable
-                                            onPress={
-                                                handleRetry
-                                            }
-                                            className="mt-3 rounded-xl bg-[#587C8D] px-5 py-2.5"
-                                        >
-                                            <Text className="text-[10px] font-bold text-white">
-                                                Thử lại
-                                            </Text>
-                                        </Pressable>
                                     </View>
-                                )}
-                        </>
-                    }
 
-                    // ================= SERVICE CARD =================
+                                    {!loading && !error && (
+                                        <Text className="shrink-0 text-[11px] text-slate-500">
+                                            {total} dịch vụ
+                                        </Text>
+                                    )}
 
-                    renderItem={({
-                        item,
-                    }) => {
-                        if (
-                            loadingServices ||
-                            errorServices
-                        ) {
-                            return null;
-                        }
-
-                        return (
-                            <ProviderServiceCard
-                                item={
-                                    mapToCardItem(
-                                        item,
-                                    )
-                                }
-                                onPress={() =>
-                                    navigation.navigate(
-                                        "UserServiceDetail",
-                                        {
-                                            serviceId:
-                                                Number(
-                                                    item.serviceId,
-                                                ),
-                                        },
-                                    )
-                                }
-                                onBookNow={() =>
-                                    navigation.navigate(
-                                        "UserServiceDetail",
-                                        {
-                                            serviceId:
-                                                Number(
-                                                    item.serviceId,
-                                                ),
-                                        },
-                                    )
-                                }
-                                onToggleFavorite={
-                                    handleToggleFavorite
-                                }
-                            />
-                        );
-                    }}
-
-                    // ================= EMPTY =================
-
-                    ListEmptyComponent={
-                        !loadingServices &&
-                        !errorServices ? (
-                            <View className="items-center rounded-2xl border border-slate-200 bg-white px-5 py-10">
-                                <View className="h-14 w-14 items-center justify-center rounded-full bg-[#CBD9E6]/40">
-                                    <Search
-                                        size={
-                                            25
-                                        }
-                                        color="#587C8D"
-                                    />
                                 </View>
 
-                                <Text className="mt-4 text-center text-[13px] font-black text-[#172033]">
-                                    Không tìm thấy kết quả phù hợp
-                                </Text>
-
-                                <Text className="mt-2 text-center text-[10px] text-slate-400">
-                                    Thử tìm với từ khóa khác
-                                </Text>
                             </View>
-                        ) : null
-                    }
-                />
+                            {!loading && !error && providers.length > 0 && <View className="mb-3 rounded-xl border border-slate-200 bg-white p-2.5"><View className="mb-2 flex-row items-center"><Text className="flex-1 text-[12px] font-bold text-[#2F416D]">Nhà cung cấp ({providers.length})</Text>{providers.length > PROVIDER_PREVIEW_SIZE && <Pressable onPress={() => setShowProviders(v => !v)}><Text className="text-[10px] text-[#587C8D]">{showProviders ? "Thu gọn" : "Xem tất cả"}</Text></Pressable>}</View><View className="flex-row flex-wrap justify-start gap-2">{(showProviders ? providers : providers.slice(0, PROVIDER_PREVIEW_SIZE)).map(p => <ProviderMini key={String(p.profileId)} provider={p} onPress={() => openProvider(p.profileId)} />)}</View></View>}
+                            <View className="mb-2 flex-row items-center">
+                                <Text className="text-[13px] font-bold text-[#2F416D]">Dịch vụ</Text>
+                            </View>
+                        </View>}
+                        renderItem={({ item }) => <View className="mb-2.5 w-[48.5%]"><ServiceCard item={toCard(item)} fullWidth onPress={() => openService(item.serviceId)} onBookNow={() => openService(item.serviceId)} onProviderPress={() => openProvider(item.providerId)} /></View>}
+                        ListEmptyComponent={loading ? <ActivityIndicator color="#587C8D" style={{ margin: 24 }} /> : error ? <Message text={error} action="Thử lại" onPress={() => void runSearch(applied.current)} /> : <Message text="Không tìm thấy dịch vụ phù hợp." />}
+                        ListFooterComponent={!loading && !error && services.length > 0 ? (
+                            <View className="items-center py-4">
+                                {loadingMore ? (
+                                    <View className="flex-row items-center gap-2">
+                                        <ActivityIndicator size="small" color="#587C8D" />
+                                        <Text className="text-[11px] text-[#587C8D]">Đang tải thêm dịch vụ...</Text>
+                                    </View>
+                                ) : moreError ? (
+                                    <Message text={moreError} action="Thử tải lại" onPress={loadMore} />
+                                ) : hasMore ? (
+                                    <Pressable onPress={loadMore} className="rounded-lg border border-[#CBD9E6] bg-white px-4 py-2">
+                                        <Text className="text-[11px] font-semibold text-[#587C8D]">Xem thêm dịch vụ</Text>
+                                    </Pressable>
+                                ) : (
+                                    <Text className="text-[11px] text-slate-400">Bạn đã xem hết dịch vụ phù hợp.</Text>
+                                )}
+                            </View>
+                        ) : null} />
+                )}
+                <Modal visible={sortOpen} transparent animationType="fade" onRequestClose={() => setSortOpen(false)}>
+                    <View className="flex-1 justify-end bg-black/35">
+                        <Pressable className="flex-1" onPress={() => setSortOpen(false)} />
+                        <View className="rounded-t-2xl bg-white px-4 pb-8 pt-3">
+                            <View className="mb-2 flex-row items-center">
+                                <Text className="flex-1 text-[14px] font-bold text-[#2F416D]">Sắp xếp</Text>
+                                <Pressable onPress={() => setSortOpen(false)} hitSlop={8}><X size={18} color="#587C8D" /></Pressable>
+                            </View>
+                            {SORTS.map(option => (
+                                <Pressable key={option.value} onPress={() => { setSortOpen(false); if (filters.sortBy !== option.value) void runSearch({ ...filters, sortBy: option.value }); }} className={`mb-1 flex-row items-center rounded-lg px-3 py-3 ${filters.sortBy === option.value ? "bg-[#EDF4F8]" : "bg-white"}`}>
+                                    <Text className="flex-1 text-[12px] text-[#2F416D]">{option.label}</Text>
+                                    {filters.sortBy === option.value && <Text className="font-bold text-[#587C8D]">✓</Text>}
+                                </Pressable>
+                            ))}
+                        </View>
+                    </View>
+                </Modal>
+                <Modal visible={filterOpen} transparent animationType="slide" onRequestClose={() => setFilterOpen(false)}>
+                    <View className="flex-1 justify-end bg-black/35">
+                        <Pressable className="flex-1" onPress={() => setFilterOpen(false)} />
+                        <View className="max-h-[85%] rounded-t-2xl bg-white">
+                            <View className="flex-row items-center border-b border-slate-100 px-4 py-3"><Text className="flex-1 text-[15px] font-bold text-[#2F416D]">Bộ lọc tìm kiếm</Text><Pressable onPress={() => setFilterOpen(false)}><X size={20} color="#587C8D" /></Pressable></View>
+                            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 14 }}>
+                                <AreaPicker title="Tỉnh / Thành phố" items={provinces} value={draft.provinceCode} term={provinceTerm} onTerm={setProvinceTerm} all="Toàn quốc" loading={provinceLoading} error={provinceError} onRetry={() => setAreaRevision(v => v + 1)} onSelect={code => { setDraft(v => ({ ...v, provinceCode: code, communeCode: "" })); setCommuneTerm(""); }} />
+                                <AreaPicker title="Xã / Phường" items={communes} value={draft.communeCode} term={communeTerm} onTerm={setCommuneTerm} all="Tất cả xã/phường" disabled={!draft.provinceCode} loading={communeLoading} error={communeError} onRetry={() => setAreaRevision(v => v + 1)} onSelect={code => setDraft(v => ({ ...v, communeCode: code }))} />
+                                <Text className="mb-2 mt-3 text-[12px] font-bold text-[#2F416D]">Khoảng giá (VNĐ)</Text>
+                                <View className="flex-row items-center gap-2">
+                                    <TextInput keyboardType="number-pad" placeholder="Giá từ" value={draft.minPrice} onChangeText={minPrice => setDraft(v => ({ ...v, minPrice }))} className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-[12px]" />
+                                    <Text>–</Text>
+                                    <TextInput keyboardType="number-pad" placeholder="Giá đến" value={draft.maxPrice} onChangeText={maxPrice => setDraft(v => ({ ...v, maxPrice }))} className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-[12px]" />
+                                </View>
+                                {!!filterError && <Text className="mt-2 text-[11px] text-red-500">{filterError}</Text>}
+                                <Text className="mb-2 mt-3 text-[12px] font-bold text-[#2F416D]">Ưu đãi</Text><Chip label="Chỉ dịch vụ đang giảm giá" active={draft.hasDiscount} onPress={() => setDraft(v => ({ ...v, hasDiscount: !v.hasDiscount }))} />
+                            </ScrollView>
+                            <View className="flex-row gap-2 border-t border-slate-100 px-4 pb-6 pt-3"><Pressable onPress={() => { setDraft({ ...EMPTY, keyword: input, categoryId: filters.categoryId, sortBy: filters.sortBy }); setFilterError(""); setProvinceTerm(""); setCommuneTerm(""); }} className="flex-1 items-center rounded-xl border border-slate-200 py-3"><Text className="text-[12px] text-[#587C8D]">Đặt lại</Text></Pressable><Pressable disabled={!!draft.provinceCode && (provinceLoading || communeLoading || !!provinceError || !!communeError || !provinces.some(p => String(p.code) === draft.provinceCode) || (!!draft.communeCode && !communes.some(c => String(c.code) === draft.communeCode)))} onPress={applyFilters} className="flex-[1.5] items-center rounded-xl bg-[#2F416D] py-3 disabled:opacity-50"><Text className="text-[12px] font-bold text-white">Áp dụng</Text></Pressable></View>
+                        </View>
+                    </View>
+                </Modal>
             </View>
         </UserLayout>
     );
 }
-
-// =====================================================
-// CATEGORY CHIP
-// =====================================================
-
-function CategoryChip({
-    title,
-    active,
-    onPress,
-}: any) {
+function SearchCondition({ label, onRemove }: { label: string; onRemove: () => void }) {
     return (
-        <Pressable
-            onPress={
-                onPress
-            }
-            className={`mr-2 rounded-full border px-3 py-2 ${
-                active
-                    ? "border-[#587C8D] bg-[#587C8D]"
-                    : "border-slate-200 bg-white"
-            }`}
-        >
-            <Text
-                numberOfLines={
-                    1
-                }
-                className={`text-[10px] font-bold ${
-                    active
-                        ? "text-white"
-                        : "text-slate-500"
-                }`}
-            >
-                {title}
-            </Text>
-        </Pressable>
-    );
-}
-
-// =====================================================
-// SORT
-// =====================================================
-
-function SortChip({
-    title,
-    active,
-    onPress,
-}: any) {
-    return (
-        <Pressable
-            onPress={
-                onPress
-            }
-            className={`mr-2 rounded-lg border px-3 py-2 ${
-                active
-                    ? "border-[#587C8D] bg-[#587C8D]"
-                    : "border-slate-200 bg-white"
-            }`}
-        >
-            <Text
-                className={`text-[9px] font-bold ${
-                    active
-                        ? "text-white"
-                        : "text-[#587C8D]"
-                }`}
-            >
-                {title}
-            </Text>
-        </Pressable>
-    );
-}
-
-// =====================================================
-// PROVIDER SLIDER
-// =====================================================
-
-function ProviderSliderCard({
-    provider,
-    onPress,
-}: any) {
-    const avatar =
-        resolveUrl(
-            provider.avatarUrl,
-        ) ||
-        DEFAULT_AVATAR;
-
-    return (
-        <Pressable
-            onPress={
-                onPress
-            }
-            className="mr-2.5 w-[105px] items-center rounded-xl border border-slate-100 bg-slate-50/50 p-3"
-        >
-            <Image
-                source={{
-                    uri: avatar,
-                }}
-                className="h-12 w-12 rounded-full border-2 border-white bg-slate-100"
-                resizeMode="cover"
-            />
-
-            <Text
-                numberOfLines={
-                    1
-                }
-                className="mt-2 w-full text-center text-[9px] font-bold text-[#172033]"
-            >
-                {provider.shopName ||
-                    "Nhà cung cấp"}
-            </Text>
-
-            {provider.isOpen !==
-                undefined && (
-                <View
-                    className={`mt-1 rounded-full px-2 py-0.5 ${
-                        provider.isOpen
-                            ? "bg-emerald-50"
-                            : "bg-slate-100"
-                    }`}
-                >
-                    <Text
-                        className={`text-[8px] font-medium ${
-                            provider.isOpen
-                                ? "text-emerald-600"
-                                : "text-slate-400"
-                        }`}
-                    >
-                        {provider.isOpen
-                            ? "Đang mở"
-                            : "Đã đóng"}
-                    </Text>
-                </View>
-            )}
-        </Pressable>
-    );
-}
-
-// =====================================================
-// PROVIDER GRID
-// =====================================================
-
-function ProviderGridCard({
-    provider,
-    onPress,
-}: any) {
-    const avatar =
-        resolveUrl(
-            provider.avatarUrl,
-        ) ||
-        DEFAULT_AVATAR;
-
-    const rating =
-        Number(
-            provider.ratingAvg ??
-                0,
-        );
-
-    return (
-        <Pressable
-            onPress={
-                onPress
-            }
-            className="mb-2.5 w-[31.5%] items-center rounded-xl border border-slate-200 bg-slate-50/50 p-2.5"
-        >
-            <Image
-                source={{
-                    uri: avatar,
-                }}
-                className="h-12 w-12 rounded-full border-2 border-slate-100 bg-white"
-                resizeMode="cover"
-            />
-
-            <Text
-                numberOfLines={
-                    2
-                }
-                className="mt-2 min-h-[28px] w-full text-center text-[9px] font-black leading-3 text-[#172033]"
-            >
-                {provider.shopName ||
-                    "Nhà cung cấp"}
-            </Text>
-
-            {rating > 0 && (
-                <View className="mt-1 flex-row items-center">
-                    <Star
-                        size={
-                            9
-                        }
-                        color="#F59E0B"
-                        fill="#F59E0B"
-                    />
-
-                    <Text className="ml-1 text-[8px] font-bold text-amber-600">
-                        {rating.toFixed(
-                            1,
-                        )}
-                    </Text>
-
-                    <Text className="ml-1 text-[7px] text-slate-400">
-                        (
-                        {provider.ratingCount ??
-                            0}
-                        )
-                    </Text>
-                </View>
-            )}
-
-            <View
-                className={`mt-1.5 rounded-full px-2 py-0.5 ${
-                    provider.isOpen
-                        ? "bg-emerald-50"
-                        : "bg-slate-100"
-                }`}
-            >
-                <Text
-                    className={`text-[7px] font-bold ${
-                        provider.isOpen
-                            ? "text-emerald-600"
-                            : "text-slate-400"
-                    }`}
-                >
-                    {provider.isOpen
-                        ? "Đang mở cửa"
-                        : "Đã đóng cửa"}
-                </Text>
-            </View>
-        </Pressable>
-    );
-}
-
-// =====================================================
-// PROVIDER SKELETON
-// =====================================================
-
-function ProviderSkeleton() {
-    return (
-        <View className="mr-2.5 h-[100px] w-[105px] items-center rounded-xl bg-slate-100 p-3">
-            <View className="h-12 w-12 rounded-full bg-slate-200" />
-
-            <View className="mt-2 h-2.5 w-16 rounded bg-slate-200" />
-
-            <View className="mt-2 h-3 w-12 rounded-full bg-slate-200" />
+        <View className="max-w-full flex-row items-center">
+            <Text className="shrink text-[11px] font-medium text-[#587C8D]">{label}</Text>
+            <Pressable onPress={onRemove} accessibilityRole="button" accessibilityLabel={`Xóa điều kiện ${label}`} hitSlop={6} className="ml-1 items-center justify-center active:opacity-60">
+                <X size={12} color="#94A3B8" />
+            </Pressable>
         </View>
     );
 }
 
-// =====================================================
-// SERVICE SKELETON
-// =====================================================
-
-function ServiceSkeleton() {
-    return (
-        <View className="mb-3 w-[48.5%] overflow-hidden rounded-xl border border-slate-100 bg-white">
-            <View className="h-[110px] w-full bg-slate-100" />
-
-            <View className="p-3">
-                <View className="h-3 w-[75%] rounded bg-slate-100" />
-
-                <View className="mt-2 h-3 w-full rounded bg-slate-100" />
-
-                <View className="mt-2 h-3 w-[50%] rounded bg-slate-100" />
-            </View>
-        </View>
-    );
+function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+    return <Pressable onPress={onPress} className={`mb-1.5 mr-1.5 rounded-lg border px-3 py-2 ${active ? "border-[#2F416D] bg-[#2F416D]" : "border-slate-200 bg-white"}`}><Text className={`text-[10px] font-medium ${active ? "text-white" : "text-[#587C8D]"}`}>{label}</Text></Pressable>;
+}
+function Message({ text, action, onPress }: { text: string; action?: string; onPress?: () => void }) {
+    return <View className="items-center px-4 py-5"><Text className="text-center text-[11px] text-slate-500">{text}</Text>{action && <Pressable onPress={onPress} className="mt-2 rounded-lg bg-[#587C8D] px-3 py-2"><Text className="text-[11px] text-white">{action}</Text></Pressable>}</View>;
+}
+function AreaPicker({ title, items, value, term, onTerm, all, disabled = false, loading, error, onRetry, onSelect }: { title: string; items: Area[]; value: string; term: string; onTerm: (v: string) => void; all: string; disabled?: boolean; loading: boolean; error: string; onRetry: () => void; onSelect: (v: string) => void }) {
+    const [expanded, setExpanded] = useState(false);
+    const label = items.find(i => String(i.code) === value)?.name ?? (value || all);
+    const matches = items.filter(i => fold(i.name ?? "").includes(fold(term.trim())));
+    return <View className="mb-3"><Text className="mb-1 text-[12px] font-semibold text-[#2F416D]">{title}</Text><Pressable disabled={disabled} onPress={() => setExpanded(v => !v)} className="flex-row items-center rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 disabled:opacity-50"><Text className="flex-1 text-[11px] text-[#172033]">{disabled ? "Chọn tỉnh trước" : label}</Text><ChevronDown size={13} color="#587C8D" /></Pressable>{!disabled && !!error && <Message text={error} action="Thử lại" onPress={onRetry} />}{!disabled && expanded && <View className="mt-1 rounded-lg border border-slate-200 p-2"><TextInput value={term} onChangeText={onTerm} placeholder={`Tìm ${title.toLowerCase()}...`} className="mb-1 rounded-lg bg-slate-100 px-2 py-2 text-[11px]" />{loading ? <ActivityIndicator color="#587C8D" /> : <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 180 }}><Pressable onPress={() => { onSelect(""); setExpanded(false); }} className="px-2 py-2"><Text className="text-[11px] text-[#2F416D]">{all}</Text></Pressable>{matches.map(i => <Pressable key={String(i.code)} onPress={() => { onSelect(String(i.code)); setExpanded(false); }} className="border-t border-slate-100 px-2 py-2"><Text className={`text-[11px] ${String(i.code) === value ? "font-bold text-[#2F416D]" : "text-slate-600"}`}>{i.name}</Text></Pressable>)}{!matches.length && <Message text="Không tìm thấy khu vực." />}</ScrollView>}</View>}</View>;
+}
+function ProviderMini({ provider, onPress }: { provider: any; onPress: () => void }) {
+    const uri = resolveUrl(provider.avatarUrl);
+    const [failed, setFailed] = useState(false);
+    useEffect(() => setFailed(false), [uri]);
+    return <Pressable onPress={onPress} className="w-[31%] items-center rounded-lg border border-slate-100 bg-slate-50 p-2"><View className="h-10 w-10 items-center justify-center overflow-hidden rounded-full bg-slate-200">{uri && !failed ? <Image source={{ uri }} onError={() => setFailed(true)} className="h-full w-full" /> : <UserRound size={18} color="#587C8D" />}</View><Text numberOfLines={2} className="mt-1 min-h-[28px] text-center text-[10px] font-semibold leading-[14px] text-[#2F416D]">{provider.shopName || "Nhà cung cấp"}</Text>{typeof (provider.currentOpen ?? provider.isOpen) === "boolean" && <View className="mt-1 flex-row items-center"><View className={`mr-1 h-[6px] w-[6px] rounded-full ${(provider.currentOpen ?? provider.isOpen) ? "bg-green-500" : "bg-slate-400"}`} /><Text className="text-[9px] text-slate-500">{(provider.currentOpen ?? provider.isOpen) ? "Đang mở" : "Đã đóng"}</Text></View>}</Pressable>;
 }

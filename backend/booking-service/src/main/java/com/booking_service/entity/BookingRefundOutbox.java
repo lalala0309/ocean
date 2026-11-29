@@ -71,4 +71,7 @@ public class BookingRefundOutbox {
 
     @Column(name = "last_error", length = 1000)
     private String lastError;
+
+    @Column(name = "claim_token", length = 36)
+    private String claimToken;
 }
