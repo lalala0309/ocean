@@ -59,7 +59,7 @@ public class ComplaintService {
     private final AuthClient authClient;
     private static final long COMPLAINT_LIMIT_HOURS = 48;
     private final ComplaintNotificationOutboxService complaintNotificationOutboxService;
-    @Value("${app.upload.complaint-dir:uploads/complaints}")
+    @Value("${app.upload.complaint-dir}")
     private String complaintUploadDir;
 
     @Transactional
@@ -98,11 +98,10 @@ public class ComplaintService {
 
         complaintStatusHistoryRepository.save(history);
         complaintNotificationOutboxService.enqueue(
-            savedComplaint,
-            "COMPLAINT_RECEIVED",
-            "complaint-" + savedComplaint.getComplaintId() + "-received",
-            java.util.Map.of()
-        );
+                savedComplaint,
+                "COMPLAINT_RECEIVED",
+                "complaint-" + savedComplaint.getComplaintId() + "-received",
+                java.util.Map.of());
 
         notifyProviderAndStaffNewComplaint(savedComplaint);
 
@@ -115,9 +114,8 @@ public class ComplaintService {
         Long providerUserId = null;
 
         try {
-            ProviderProfileResponse provider =
-                    providerClient.getProviderProfileById(
-                            complaint.getProviderId());
+            ProviderProfileResponse provider = providerClient.getProviderProfileById(
+                    complaint.getProviderId());
 
             providerUserId = provider == null ? null : provider.getUserId();
 
@@ -131,8 +129,7 @@ public class ComplaintService {
                 "complaintType",
                 complaint.getComplaintType() != null
                         ? complaint.getComplaintType().name()
-                        : ""
-        );
+                        : "");
 
         if (providerUserId != null) {
             complaintNotificationOutboxService.enqueueForRecipient(
@@ -140,8 +137,7 @@ public class ComplaintService {
                     providerUserId,
                     "PROVIDER_COMPLAINT_NEW",
                     "complaint-" + complaint.getComplaintId() + "-provider-new",
-                    extra
-            );
+                    extra);
         }
 
         Long staffUserId = complaint.getStaffUserId();
@@ -152,8 +148,7 @@ public class ComplaintService {
                     staffUserId,
                     "PROVIDER_STAFF_COMPLAINT_NEW",
                     "complaint-" + complaint.getComplaintId() + "-staff-new",
-                    extra
-            );
+                    extra);
         }
     }
 
@@ -367,15 +362,12 @@ public class ComplaintService {
         Complaint complaint = complaintRepository.findById(complaintId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy khiếu nại"));
 
-        if (
-            complaint.getStatus() == ComplaintStatus.CANCELLED ||
-            complaint.getStatus() == ComplaintStatus.RESOLVED ||
-            complaint.getStatus() == ComplaintStatus.REJECTED ||
-            complaint.getStatus() == ComplaintStatus.CLOSED
-        ) {
+        if (complaint.getStatus() == ComplaintStatus.CANCELLED ||
+                complaint.getStatus() == ComplaintStatus.RESOLVED ||
+                complaint.getStatus() == ComplaintStatus.REJECTED ||
+                complaint.getStatus() == ComplaintStatus.CLOSED) {
             throw new RuntimeException(
-                "Không thể phản hồi khiếu nại đã kết thúc"
-            );
+                    "Không thể phản hồi khiếu nại đã kết thúc");
         }
 
         validateResponderCanReply(complaint, responderId, responderRole);
@@ -405,14 +397,12 @@ public class ComplaintService {
 
         complaintStatusHistoryRepository.save(history);
         complaintNotificationOutboxService.enqueue(
-            savedComplaint,
-            "COMPLAINT_RESPONDED",
-            "complaint-response-" + savedResponse.getResponseId(),
-            java.util.Map.of(
-                "responseId", savedResponse.getResponseId(),
-                "responderRole", savedResponse.getResponderRole()
-            )
-        );
+                savedComplaint,
+                "COMPLAINT_RESPONDED",
+                "complaint-response-" + savedResponse.getResponseId(),
+                java.util.Map.of(
+                        "responseId", savedResponse.getResponseId(),
+                        "responderRole", savedResponse.getResponderRole()));
 
         return ComplaintResponseResponse.builder()
                 .responseId(savedResponse.getResponseId())

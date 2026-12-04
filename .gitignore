@@ -4,3 +4,19 @@ target/
 node_modules/
 .vscode/
 .idea/
+
+# Uploads
+/backend/auth-service/uploads/
+/backend/service-service/uploads/
+/backend/provider-service/uploads/
+
+# Compressed files
+*.rar
+*.zip
+*.7z
+
+# Build files
+**/target/
+**/node_modules/
+**/dist/
+**/build/

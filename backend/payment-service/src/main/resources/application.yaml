@@ -1,5 +1,6 @@
 server:
-  port: 8096
+  port: ${SERVER_PORT:8096}
+  address: ${SERVER_ADDRESS:0.0.0.0}
   error:
     include-stacktrace: never
     include-message: never
@@ -13,7 +14,7 @@ spring:
     import: optional:file:.env[.properties]
 
   application:
-    name: PAYMENT-SERVICE
+    name: ${SPRING_APPLICATION_NAME:PAYMENT-SERVICE}
 
   datasource:
     url: ${DB_URL}
@@ -23,32 +24,41 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: false
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    show-sql: ${JPA_SHOW_SQL:false}
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${HIBERNATE_FORMAT_SQL:true}
 
 eureka:
   client:
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
-    prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+    instance-id: ${EUREKA_INSTANCE_ID:${spring.application.name}:${server.port}}
+
+storage:
+  upload-dir: ${UPLOAD_DIR:uploads}
 
 payment:
   test-mode: ${PAYMENT_TEST_MODE:true}
+
   expiration:
     check-delay-ms: ${PAYMENT_EXPIRATION_CHECK_DELAY_MS:60000}
+
   booking-sync:
     delay-ms: ${PAYMENT_BOOKING_SYNC_DELAY_MS:5000}
     batch-size: ${PAYMENT_BOOKING_SYNC_BATCH_SIZE:100}
+
   bank:
     code: ${PAYMENT_BANK_CODE}
     account-number: ${PAYMENT_BANK_ACCOUNT_NUMBER}
     account-name: ${PAYMENT_BANK_ACCOUNT_NAME}
+
   refund:
     enabled: ${SEPAY_REFUND_ENABLED:false}
     mode: ${SEPAY_REFUND_MODE:SANDBOX}
@@ -56,7 +66,7 @@ payment:
     api-token: ${SEPAY_REFUND_API_TOKEN:}
     bank-account-xid: ${SEPAY_REFUND_BANK_ACCOUNT_XID:}
     poll-ms: ${SEPAY_REFUND_POLL_MS:10000}
-  
+
   provider-payout:
     enabled: ${PROVIDER_PAYOUT_ENABLED:true}
     platform-fee-rate: ${PLATFORM_FEE_RATE:0.10}
@@ -75,7 +85,7 @@ sepay:
     client-id: ${SEPAY_BANKHUB_CLIENT_ID:}
     client-secret: ${SEPAY_BANKHUB_CLIENT_SECRET:}
     company-xid: ${SEPAY_BANKHUB_COMPANY_XID:}
-    redirect-url: ${SEPAY_BANKHUB_REDIRECT_URL:http://localhost:5173/oceanpay/bank-link-result}
+    redirect-url: ${SEPAY_BANKHUB_REDIRECT_URL}
     webhook-secret: ${SEPAY_BANKHUB_WEBHOOK_SECRET:}
     transaction-ipn-api-key: ${SEPAY_BANKHUB_TRANSACTION_IPN_API_KEY:}
     sandbox-ipn-auth-fallback: ${SEPAY_BANKHUB_SANDBOX_IPN_AUTH_FALLBACK:true}

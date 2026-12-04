@@ -1,128 +1,108 @@
+# ============================================================
+# SERVER - CỔNG VÀ ĐỊA CHỈ LẮNG NGHE
+# ============================================================
 server:
-  port: 8092
-
-
-# =========================================================
-# JWT
-# =========================================================
-
-jwt:
-  secret: ${JWT_SECRET}
-  expiration-ms: 86400000
-
-
-# =========================================================
-# SPRING
-# =========================================================
+  port: ${SERVER_PORT}
+  address: ${SERVER_ADDRESS}
 
 spring:
+  # Đọc .env khi chạy local; Kubernetes có thể cấp ENV trực tiếp.
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: MAP-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
 
+  # Redis lưu trữ vị trí và trạng thái tracking.
   data:
     redis:
-      host: ${REDIS_HOST:redis}
-      port: ${REDIS_PORT:6379}
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT}
 
+      # Xác thực Redis, mặc định để trống nếu không cấu hình.
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+
+  # Tự khởi động lại khi phát triển; tắt trên production.
   devtools:
     restart:
-      enabled: false
+      enabled: ${DEVTOOLS_RESTART_ENABLED}
 
+# ============================================================
+# JWT - KHÓA KÝ VÀ THỜI HẠN TOKEN (MS)
+# ============================================================
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS}
 
-# =========================================================
-# MAP / TRACKING CONFIG
-# =========================================================
+# ============================================================
+# EUREKA - ĐĂNG KÝ VÀ KHÁM PHÁ SERVICE
+# ============================================================
+eureka:
+  client:
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY}
+    service-url:
+      defaultZone: ${EUREKA_URL}
 
+  instance:
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+    instance-id: ${EUREKA_INSTANCE_ID}
+
+# ============================================================
+# INTERNAL SERVICE AUTHENTICATION
+# ============================================================
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}
+
+# ============================================================
+# MAP TRACKING
+# ============================================================
 app:
   tracking:
 
-    # Giữ nguyên Redis TTL cũ
-    redis-ttl-minutes: 60
+    # Thời gian lưu vị trí trong Redis (phút).
+    redis-ttl-minutes: ${TRACKING_REDIS_TTL_MINUTES:60}
 
-    # -----------------------------------------------------
-    # Điều kiện được phép "Báo đã đến"
-    # -----------------------------------------------------
+    # Điều kiện được phép báo đã đến.
     arrival:
       radius-meters: ${TRACKING_ARRIVAL_RADIUS_METERS:300}
       max-accuracy-meters: ${TRACKING_MAX_ACCURACY_METERS:150}
       max-gps-age-seconds: ${TRACKING_MAX_GPS_AGE_SECONDS:30}
 
-    # -----------------------------------------------------
-    # Notification khi người thực hiện ở gần khách
-    # -----------------------------------------------------
+    # Thông báo khi người thực hiện đến gần khách hàng.
     nearby:
       radius-meters: ${TRACKING_NEARBY_RADIUS_METERS:800}
       event-ttl-seconds: ${TRACKING_NEARBY_EVENT_TTL_SECONDS:86400}
-  
+
+  # ==========================================================
+  # MAP ROUTE PERFORMANCE
+  # ==========================================================
   map:
     route-executor:
 
+      # Bật hoặc tắt xử lý song song Distance Matrix.
       parallel-enabled: ${MAP_ROUTE_PARALLEL_ENABLED:true}
 
+      # Số lượng request Goong đồng thời trên mỗi instance.
       pool-size: ${MAP_ROUTE_EXECUTOR_POOL_SIZE:2}
 
+      # Giới hạn hàng đợi xử lý.
       queue-capacity: ${MAP_ROUTE_EXECUTOR_QUEUE_CAPACITY:50}
 
-# =========================================================
-# INTER-SERVICE CONFIG
-# =========================================================
-
-services:
-
-  booking-service:
-
-    # Client notification mới dùng Eureka
-    name: ${BOOKING_SERVICE_NAME:BOOKING-SERVICE}
-
-    # Giữ nguyên để client cũ không bị ảnh hưởng
-    url: ${BOOKING_SERVICE_URL:http://booking-service:8087}
-
-  provider-service:
-
-    # Giữ nguyên client cũ
-    url: ${PROVIDER_SERVICE_URL:http://provider-service:8083}
-
-
-# =========================================================
-# INTERNAL SERVICE AUTHENTICATION
-# =========================================================
-
-internal:
-  service-key: ${INTERNAL_SERVICE_KEY}
-
-
-# =========================================================
-# EUREKA
-# =========================================================
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_URL}
-
-    register-with-eureka: true
-    fetch-registry: true
-
-  instance:
-    prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
-
-
-# =========================================================
+# ============================================================
 # GOONG MAP API
-# =========================================================
-
+# ============================================================
 goong:
   api:
-    base-url: https://rsapi.goong.io
+    base-url: ${GOONG_API_BASE_URL:https://rsapi.goong.io}
     key: ${GOONG_API_KEY:}
-    connect-timeout-ms: 5000
-    read-timeout-ms: 8000
+    connect-timeout-ms: ${GOONG_API_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${GOONG_API_READ_TIMEOUT_MS:8000}
 
-
+  # ==========================================================
+  # GOONG DISTANCE MATRIX
+  # ==========================================================
   distance:
     vehicle: ${GOONG_DISTANCE_VEHICLE:bike}
     batch-size: ${GOONG_DISTANCE_BATCH_SIZE:10}

@@ -14,27 +14,20 @@ import com.notification_service.security.NotificationJwtStompChannelInterceptor;
 
 import lombok.RequiredArgsConstructor;
 
-
 @Configuration
 @EnableWebSocketMessageBroker
 @RequiredArgsConstructor
 public class NotificationWebSocketConfig
         implements WebSocketMessageBrokerConfigurer {
 
-    private final NotificationJwtStompChannelInterceptor
-            jwtStompChannelInterceptor;
+    private final NotificationJwtStompChannelInterceptor jwtStompChannelInterceptor;
 
-
-    @Value(
-        "${websocket.allowed-origin-patterns:http://localhost:*}"
-    )
+    @Value("${websocket.allowed-origin-patterns:*}")
     private String allowedOriginPatterns;
-
 
     @Override
     public void configureMessageBroker(
-            MessageBrokerRegistry registry
-    ) {
+            MessageBrokerRegistry registry) {
 
         /*
          * Client subscribe:
@@ -42,18 +35,14 @@ public class NotificationWebSocketConfig
          * /user/queue/notifications
          */
         registry.enableSimpleBroker(
-                "/queue"
-        );
-
+                "/queue");
 
         /*
          * Nếu sau này client gửi message lên server
          * thì dùng /app/...
          */
         registry.setApplicationDestinationPrefixes(
-                "/app"
-        );
-
+                "/app");
 
         /*
          * User destination:
@@ -61,19 +50,14 @@ public class NotificationWebSocketConfig
          * /user/queue/notifications
          */
         registry.setUserDestinationPrefix(
-                "/user"
-        );
+                "/user");
     }
-
 
     @Override
     public void registerStompEndpoints(
-            StompEndpointRegistry registry
-    ) {
+            StompEndpointRegistry registry) {
 
-        String[] origins =
-                parseAllowedOriginPatterns();
-
+        String[] origins = parseAllowedOriginPatterns();
 
         /*
          * =====================================================
@@ -89,7 +73,6 @@ public class NotificationWebSocketConfig
                 .withSockJS()
                 .setSuppressCors(true);
 
-
         /*
          * =====================================================
          * MOBILE / NATIVE WEBSOCKET
@@ -100,41 +83,29 @@ public class NotificationWebSocketConfig
          * ws://localhost:8080/ws-notifications-native
          */
         registry.addEndpoint(
-                        "/ws-notifications-native"
-                )
+                "/ws-notifications-native")
                 .setAllowedOriginPatterns(
-                        origins
-                );
+                        origins);
     }
-
 
     @Override
     public void configureClientInboundChannel(
-            ChannelRegistration registration
-    ) {
+            ChannelRegistration registration) {
 
         registration.interceptors(
-                jwtStompChannelInterceptor
-        );
+                jwtStompChannelInterceptor);
     }
-
 
     private String[] parseAllowedOriginPatterns() {
 
         return Arrays.stream(
-                        allowedOriginPatterns.split(
-                                ","
-                        )
-                )
+                allowedOriginPatterns.split(
+                        ","))
                 .map(
-                        String::trim
-                )
+                        String::trim)
                 .filter(
-                        value ->
-                                !value.isBlank()
-                )
+                        value -> !value.isBlank())
                 .toArray(
-                        String[]::new
-                );
+                        String[]::new);
     }
 }

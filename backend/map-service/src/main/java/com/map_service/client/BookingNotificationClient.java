@@ -8,26 +8,22 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 import com.map_service.dto.BookingStaffNearbyRequestDTO;
 
-
-@FeignClient(
-        name = "${services.booking-service.name:BOOKING-SERVICE}"
-)
+/**
+ * Feign Client dùng để gửi yêu cầu thông báo
+ * sang BOOKING-SERVICE thông qua Eureka Service Discovery.
+ */
+@FeignClient(name = "BOOKING-SERVICE", contextId = "bookingNotificationClient")
 public interface BookingNotificationClient {
 
-    @PostMapping(
-            "/internal/bookings/{bookingId}/notifications/staff-nearby"
-    )
+    /**
+     * Thông báo khi nhân viên đến gần vị trí khách hàng.
+     */
+    @PostMapping("/internal/bookings/{bookingId}/notifications/staff-nearby")
     void notifyStaffNearby(
 
-            @PathVariable("bookingId")
-            Long bookingId,
+            @PathVariable("bookingId") Long bookingId,
 
-            @RequestHeader(
-                    "X-Internal-Service-Key"
-            )
-            String internalServiceKey,
+            @RequestHeader("X-Internal-Service-Key") String internalServiceKey,
 
-            @RequestBody
-            BookingStaffNearbyRequestDTO request
-    );
+            @RequestBody BookingStaffNearbyRequestDTO request);
 }
