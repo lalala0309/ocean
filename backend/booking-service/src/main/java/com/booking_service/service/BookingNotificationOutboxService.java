@@ -15,11 +15,17 @@ import com.booking_service.entity.BookingNotificationOutbox;
 import com.booking_service.entity.BookingType;
 import com.booking_service.entity.OutboxStatus;
 
+import com.booking_service.client.ProviderClient;
+import com.booking_service.dto.ProviderProfileResponseDTO;
+import com.booking_service.entity.PaymentStatus;
+import com.booking_service.repository.BookingAssignmentRepository;
+import com.booking_service.entity.BookingAssignment;
 import com.booking_service.repository.BookingNotificationOutboxRepository;
 
+import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class BookingNotificationOutboxService {
@@ -32,6 +38,15 @@ public class BookingNotificationOutboxService {
     private final BookingNotificationOutboxRepository
             outboxRepository;
 
+    private final ProviderClient providerClient;
+    private final BookingAssignmentRepository bookingAssignmentRepository;
+
+    private static final Map<String, String> PROVIDER_EVENT_MAP = Map.of(
+            "BOOKING_CREATED", "PROVIDER_BOOKING_NEW",
+            "BOOKING_CANCELLED", "PROVIDER_BOOKING_CANCELLED_BY_CUSTOMER",
+            "BOOKING_BOOM", "PROVIDER_BOOKING_BOOM",
+            "BOOKING_COMPLETED", "PROVIDER_BOOKING_COMPLETED"
+    );
 
     // =========================================================
     // EVENT GỬI NGAY
@@ -115,6 +130,7 @@ public class BookingNotificationOutboxService {
 
                 data
         );
+        enqueueProviderMirror(booking, eventType, data);
     }
 
 
@@ -279,6 +295,22 @@ public class BookingNotificationOutboxService {
                         reminder1h,
                         data
                 );
+
+                Long ownerUserId =
+                        resolveProviderOwnerUserId(booking.getProviderId());
+
+                if (ownerUserId != null) {
+                        createOutboxForRecipient(
+                                booking,
+                                ownerUserId,
+                                "PROVIDER_BOOKING_REMINDER_SOON",
+                                "PROVIDER:" + booking.getBookingId()
+                                        + ":PROVIDER_BOOKING_REMINDER_SOON:"
+                                        + booking.getScheduledTime(),
+                                reminder1h,
+                                data
+                        );
+                }
         }
         }
 
@@ -491,14 +523,6 @@ public class BookingNotificationOutboxService {
         }
 
         if (booking.getCancellationReason() != null) {
-                data.put(
-                        "cancellationReason",
-                        String.valueOf(booking.getCancellationReason())
-                );
-        }
-
-        if (booking.getCancellationReason() != null
-                && !booking.getCancellationReason().isBlank()) {
 
         data.put(
                 "cancellationReason",
@@ -653,5 +677,368 @@ public class BookingNotificationOutboxService {
                 + eventType
                 + ":"
                 + booking.getScheduledTime();
+    }
+
+    // =========================================================
+    // PROVIDER NOTIFICATIONS
+    // =========================================================
+
+    private void enqueueProviderMirror(
+            Booking booking,
+            String eventType,
+            Map<String, Object> data
+    ) {
+
+        String providerEvent = PROVIDER_EVENT_MAP.get(eventType);
+
+        if (providerEvent == null
+                || booking == null
+                || booking.getProviderId() == null) {
+            return;
+        }
+
+        if ("BOOKING_CANCELLED".equals(eventType)) {
+
+            // Provider tự hủy thì không báo lại cho chính provider.
+            if (data != null
+                    && "PROVIDER".equals(String.valueOf(data.get("cancelledBy")))) {
+                return;
+            }
+
+            // Hệ thống tự hủy do hết hạn thanh toán, không phải khách hủy.
+            if (booking.getPaymentStatus() == PaymentStatus.EXPIRED) {
+                return;
+            }
+        }
+
+        Long ownerUserId = resolveProviderOwnerUserId(booking.getProviderId());
+
+        if (ownerUserId == null) {
+            return;
+        }
+
+        createOutboxForRecipient(
+                booking,
+                ownerUserId,
+                providerEvent,
+                "PROVIDER:" + booking.getBookingId() + ":" + providerEvent,
+                LocalDateTime.now(),
+                data
+        );
+
+        if ("BOOKING_CANCELLED".equals(eventType)) {
+            enqueueStaffCancelled(booking, data);
+        } else if ("BOOKING_COMPLETED".equals(eventType)) {
+            enqueueStaffEvent(booking, data, "PROVIDER_STAFF_BOOKING_COMPLETED");
+        }
+    }
+
+    /**
+     * Lấy userId của chủ provider. Lỗi gọi provider-service chỉ ghi log,
+     * không được làm hỏng luồng đặt đơn.
+     */
+    private Long resolveProviderOwnerUserId(Long providerProfileId) {
+
+        if (providerProfileId == null) {
+            return null;
+        }
+
+        try {
+            ProviderProfileResponseDTO provider =
+                    providerClient.getProvider(providerProfileId);
+
+            return provider == null ? null : provider.getUserId();
+
+        } catch (Exception exception) {
+            log.warn(
+                    "Không lấy được userId provider | providerId={} | error={}",
+                    providerProfileId,
+                    exception.getMessage()
+            );
+            return null;
+        }
+    }
+
+
+    /** Giống createOutboxIfAbsent nhưng chọn người nhận. */
+    private void createOutboxForRecipient(
+            Booking booking,
+            Long recipientUserId,
+            String eventType,
+            String dedupKey,
+            LocalDateTime availableAt,
+            Map<String, Object> data
+    ) {
+
+        if (booking == null
+                || booking.getBookingId() == null
+                || recipientUserId == null
+                || eventType == null || eventType.isBlank()
+                || dedupKey == null || dedupKey.isBlank()
+                || outboxRepository.existsByDedupKey(dedupKey)) {
+            return;
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        outboxRepository.save(
+                BookingNotificationOutbox.builder()
+                        .eventId(UUID.randomUUID().toString())
+                        .dedupKey(dedupKey)
+                        .bookingId(booking.getBookingId())
+                        .recipientUserId(recipientUserId)
+                        .eventType(eventType)
+                        .occurredAt(now)
+                        .availableAt(availableAt != null ? availableAt : now)
+                        .payload(data != null
+                                ? new HashMap<>(data)
+                                : new HashMap<>())
+                        .status(OutboxStatus.PENDING)
+                        .attemptCount(0)
+                        .build()
+        );
+    }
+
+    /** Thông báo cho NHÂN VIÊN khi được giao đơn. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueStaffAssigned(Booking booking, Long staffUserId) {
+
+        if (booking == null
+                || booking.getBookingId() == null
+                || staffUserId == null) {
+            return;
+        }
+
+        createOutboxForRecipient(
+                booking,
+                staffUserId,
+                "PROVIDER_STAFF_ASSIGNED",
+                "PROVIDER:" + booking.getBookingId()
+                        + ":PROVIDER_STAFF_ASSIGNED:" + staffUserId,
+                LocalDateTime.now(),
+                buildBasePayload(booking)
+        );
+
+        // Nhắc nhân viên trước giờ hẹn 1 giờ (chỉ đơn đặt lịch trước).
+        if (booking.getBookingType() == BookingType.SCHEDULED
+                && booking.getScheduledTime() != null) {
+
+            LocalDateTime reminder1h =
+                    booking.getScheduledTime().minusHours(1);
+
+            if (!reminder1h.isBefore(LocalDateTime.now())) {
+
+                Map<String, Object> reminderData = buildBasePayload(booking);
+                reminderData.put(
+                        "scheduledTime",
+                        booking.getScheduledTime().toString());
+
+                createOutboxForRecipient(
+                        booking,
+                        staffUserId,
+                        "PROVIDER_STAFF_REMINDER_SOON",
+                        "PROVIDER:" + booking.getBookingId()
+                                + ":PROVIDER_STAFF_REMINDER_SOON:"
+                                + staffUserId + ":"
+                                + booking.getScheduledTime(),
+                        reminder1h,
+                        reminderData
+                );
+            }
+        }
+    }
+
+    /** Báo cho NHÂN VIÊN đang được giao đơn khi đơn bị hủy. */
+    private void enqueueStaffCancelled(
+            Booking booking,
+            Map<String, Object> data
+    ) {
+        try {
+            for (BookingAssignment assignment :
+                    bookingAssignmentRepository
+                            .findByBooking_BookingId(booking.getBookingId())) {
+
+                Long staffUserId = assignment.getStaffUserId();
+
+                if (staffUserId == null) {
+                    continue;
+                }
+
+                createOutboxForRecipient(
+                        booking,
+                        staffUserId,
+                        "PROVIDER_STAFF_BOOKING_CANCELLED",
+                        "PROVIDER:" + booking.getBookingId()
+                                + ":PROVIDER_STAFF_BOOKING_CANCELLED:" + staffUserId,
+                        LocalDateTime.now(),
+                        data
+                );
+            }
+        } catch (Exception exception) {
+            log.warn(
+                    "Không tạo được thông báo hủy cho nhân viên | bookingId={} | error={}",
+                    booking.getBookingId(),
+                    exception.getMessage()
+            );
+        }
+    }
+
+    /** Báo cho NHÂN VIÊN đang được giao đơn (dùng cho boom, hoàn thành). */
+    private void enqueueStaffEvent(
+            Booking booking,
+            Map<String, Object> data,
+            String staffEventType
+    ) {
+        try {
+            for (BookingAssignment assignment :
+                    bookingAssignmentRepository
+                            .findByBooking_BookingId(booking.getBookingId())) {
+
+                Long staffUserId = assignment.getStaffUserId();
+
+                if (staffUserId == null) {
+                    continue;
+                }
+
+                createOutboxForRecipient(
+                        booking,
+                        staffUserId,
+                        staffEventType,
+                        "PROVIDER:" + booking.getBookingId()
+                                + ":" + staffEventType + ":" + staffUserId,
+                        LocalDateTime.now(),
+                        data
+                );
+            }
+        } catch (Exception exception) {
+            log.warn(
+                    "Không tạo được thông báo cho nhân viên | bookingId={} | eventType={} | error={}",
+                    booking.getBookingId(),
+                    staffEventType,
+                    exception.getMessage()
+            );
+        }
+    }
+
+    /** Khách xác nhận đã gặp người thực hiện: báo provider và nhân viên. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueArrivalConfirmed(Booking booking) {
+
+        if (booking == null || booking.getBookingId() == null) {
+            return;
+        }
+
+        Map<String, Object> data = buildBasePayload(booking);
+
+        Long ownerUserId =
+                resolveProviderOwnerUserId(booking.getProviderId());
+
+        if (ownerUserId != null) {
+            createOutboxForRecipient(
+                    booking,
+                    ownerUserId,
+                    "PROVIDER_ARRIVAL_CONFIRMED",
+                    "PROVIDER:" + booking.getBookingId()
+                            + ":PROVIDER_ARRIVAL_CONFIRMED:" + ownerUserId,
+                    LocalDateTime.now(),
+                    data
+            );
+        }
+
+        try {
+            for (BookingAssignment assignment :
+                    bookingAssignmentRepository
+                            .findByBooking_BookingId(booking.getBookingId())) {
+
+                Long staffUserId = assignment.getStaffUserId();
+
+                if (staffUserId == null
+                        || staffUserId.equals(ownerUserId)) {
+                    continue;
+                }
+
+                createOutboxForRecipient(
+                        booking,
+                        staffUserId,
+                        "PROVIDER_ARRIVAL_CONFIRMED",
+                        "PROVIDER:" + booking.getBookingId()
+                                + ":PROVIDER_ARRIVAL_CONFIRMED:" + staffUserId,
+                        LocalDateTime.now(),
+                        data
+                );
+            }
+        } catch (Exception exception) {
+            log.warn(
+                    "Không tạo được thông báo xác nhận đến nơi cho nhân viên"
+                            + " | bookingId={} | error={}",
+                    booking.getBookingId(),
+                    exception.getMessage()
+            );
+        }
+    }
+
+    /** Khách đánh giá đơn: báo provider và nhân viên thực hiện. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueReviewCreated(
+            Booking booking,
+            Long reviewId,
+            Integer rating
+    ) {
+
+        if (booking == null
+                || booking.getBookingId() == null
+                || reviewId == null) {
+            return;
+        }
+
+        Map<String, Object> data = buildBasePayload(booking);
+        data.put("reviewId", reviewId);
+        data.put("rating", rating);
+
+        Long ownerUserId =
+                resolveProviderOwnerUserId(booking.getProviderId());
+
+        if (ownerUserId != null) {
+            createOutboxForRecipient(
+                    booking,
+                    ownerUserId,
+                    "PROVIDER_REVIEW_NEW",
+                    "PROVIDER:" + booking.getBookingId()
+                            + ":PROVIDER_REVIEW_NEW:" + reviewId,
+                    LocalDateTime.now(),
+                    data
+            );
+        }
+
+        try {
+            for (BookingAssignment assignment :
+                    bookingAssignmentRepository
+                            .findByBooking_BookingId(booking.getBookingId())) {
+
+                Long staffUserId = assignment.getStaffUserId();
+
+                if (staffUserId == null
+                        || staffUserId.equals(ownerUserId)) {
+                    continue;
+                }
+
+                createOutboxForRecipient(
+                        booking,
+                        staffUserId,
+                        "PROVIDER_STAFF_REVIEW_NEW",
+                        "PROVIDER:" + booking.getBookingId()
+                                + ":PROVIDER_STAFF_REVIEW_NEW:" + reviewId
+                                + ":" + staffUserId,
+                        LocalDateTime.now(),
+                        data
+                );
+            }
+        } catch (Exception exception) {
+            log.warn(
+                    "Không tạo được thông báo đánh giá cho nhân viên | bookingId={} | error={}",
+                    booking.getBookingId(),
+                    exception.getMessage()
+            );
+        }
     }
 }

@@ -47,6 +47,7 @@ public class OceanWalletTopUpService {
     private final OceanWalletTransactionRepository transactionRepository;
     private final OceanWalletBankAccountRepository bankAccountRepository;
     private final OceanWalletQrService oceanWalletQrService;
+    private final PaymentNotificationOutboxService paymentNotificationOutboxService;
 
     /*
      * =========================================================
@@ -732,6 +733,11 @@ public class OceanWalletTopUpService {
         transactionRepository.save(
                 transaction
         );
+
+        paymentNotificationOutboxService.enqueueWalletTopUp(
+                wallet.getAuthId(),
+                transaction.getTransactionId(),
+                receivedAmount);
     }
 
     /*

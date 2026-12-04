@@ -997,7 +997,7 @@ export default function RevenueStatistics() {
     // =====================================================
 
     return (
-        <div className="mx-auto w-full max-w-[1440px] space-y-3.5 px-4 pb-6 pt-3 xl:px-5">
+        <div className="mx-auto w-full max-w-[1440px] space-y-3.5 px-4 pb-5 pt-3 xl:px-5">
             {/* HEADER */}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1028,7 +1028,7 @@ export default function RevenueStatistics() {
                     className="
                         inline-flex items-center gap-1.5
                         rounded-lg border border-[#D9E6F2]
-                        bg-white px-3 py-2
+                        bg-white h-8 px-3
                         text-[10px] font-semibold
                         text-[#587C8D] transition
                         hover:bg-[#F5F9FC]
@@ -1222,7 +1222,7 @@ export default function RevenueStatistics() {
                     <>
                         {/* SUMMARY */}
 
-                        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
                             <SummaryCard
                                 icon={
                                     Wallet
@@ -1724,7 +1724,7 @@ function SummaryCard({
     };
 
     return (
-        <div className="rounded-[14px] border border-[#D9E6F2] bg-white p-3.5 shadow-sm">
+        <div className="rounded-[14px] border border-[#D9E6F2] bg-white p-4 shadow-sm">
             <div className="flex items-center gap-3">
                 <div
                     className={`

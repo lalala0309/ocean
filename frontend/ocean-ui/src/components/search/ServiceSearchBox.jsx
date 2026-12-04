@@ -45,9 +45,38 @@ export default function ServiceSearchBox({
     const requestIdRef = useRef(0);
     const suggestionAbortRef = useRef(null);
 
-    useEffect(() => {
+    const [previousInitialValue, setPreviousInitialValue] =
+        useState(initialValue);
+
+    if (previousInitialValue !== initialValue) {
+
+        setPreviousInitialValue(initialValue);
+
         setKeyword(initialValue);
-    }, [initialValue]);
+    }
+
+        // =========================================================
+    // SUGGESTION STATE SYNCHRONIZATION
+    // =========================================================
+
+    const suggestionKey = JSON.stringify([
+        keyword,
+        open,
+    ]);
+
+    const [previousSuggestionKey, setPreviousSuggestionKey] =
+        useState(suggestionKey);
+
+    if (previousSuggestionKey !== suggestionKey) {
+
+        setPreviousSuggestionKey(suggestionKey);
+
+        setSuggestions([]);
+
+        setActiveIndex(-1);
+
+        setLoading(false);
+    }
 
     useEffect(() => {
         const handleOutside = (event) => {
@@ -72,34 +101,34 @@ export default function ServiceSearchBox({
         };
     }, []);
 
-    // =========================================================
+     // =========================================================
     // LOAD SEARCH SUGGESTIONS
     // =========================================================
 
     useEffect(() => {
-        const text = keyword.trim();
+
+        const text =
+            keyword.trim();
 
         const requestId =
             ++requestIdRef.current;
 
-        // Hủy request gợi ý trước đó.
-
         suggestionAbortRef.current?.abort();
 
-        suggestionAbortRef.current = null;
+        suggestionAbortRef.current =
+            null;
 
-        setSuggestions([]);
 
-        setActiveIndex(-1);
-
-        setLoading(false);
-
-        // Không gọi API khi dropdown đang đóng
+        // Không gọi API khi dropdown đóng
         // hoặc từ khóa chưa đủ hai ký tự.
 
-        if (!open || text.length < 2) {
+        if (
+            !open ||
+            text.length < 2
+        ) {
             return;
         }
+
 
         const controller =
             new AbortController();
@@ -107,21 +136,31 @@ export default function ServiceSearchBox({
         suggestionAbortRef.current =
             controller;
 
+
         const timer = setTimeout(async () => {
-            if (controller.signal.aborted) {
+
+            if (
+                controller.signal.aborted ||
+                requestId !== requestIdRef.current
+            ) {
                 return;
             }
 
             setLoading(true);
 
             try {
+
                 const data =
                     await getServiceSearchSuggestions(
                         text,
                         {
-                            signal: controller.signal,
+                            signal:
+                                controller.signal,
                         }
                     );
+
+
+                // Bỏ qua response đã hết hiệu lực.
 
                 if (
                     controller.signal.aborted ||
@@ -130,14 +169,20 @@ export default function ServiceSearchBox({
                     return;
                 }
 
+
                 setSuggestions(
+
                     Array.isArray(data)
+
                         ? data.slice(0, 8)
+
                         : []
                 );
 
                 setActiveIndex(-1);
+
             } catch (error) {
+
                 if (
                     controller.signal.aborted ||
                     requestId !== requestIdRef.current ||
@@ -152,17 +197,36 @@ export default function ServiceSearchBox({
                 );
 
                 setSuggestions([]);
+
             } finally {
+
                 if (
                     !controller.signal.aborted &&
                     requestId === requestIdRef.current
                 ) {
+
                     setLoading(false);
                 }
+
+                if (
+                    suggestionAbortRef.current ===
+                    controller
+                ) {
+
+                    suggestionAbortRef.current =
+                        null;
+                }
             }
+
         }, 300);
 
+
+        // =====================================================
+        // CLEANUP
+        // =====================================================
+
         return () => {
+
             clearTimeout(timer);
 
             controller.abort();
@@ -171,12 +235,18 @@ export default function ServiceSearchBox({
                 suggestionAbortRef.current ===
                 controller
             ) {
-                suggestionAbortRef.current = null;
+
+                suggestionAbortRef.current =
+                    null;
             }
 
             requestIdRef.current += 1;
         };
-    }, [keyword, open]);
+
+    }, [
+        keyword,
+        open,
+    ]);
 
     const submitSearch = (value) => {
         const text =

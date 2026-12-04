@@ -1,52 +1,53 @@
 server:
-  port: 8097
+  port: ${SERVER_PORT}
+  address: ${SERVER_ADDRESS}
 
 spring:
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: NOTIFICATION-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
 
   datasource:
-    url: ${DB_URL:jdbc:mysql://localhost:3306/notification_db?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC}
-    username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:}
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
 
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: ${JPA_DDL_AUTO}
 
-    open-in-view: false
+    open-in-view: ${JPA_OPEN_IN_VIEW}
 
     properties:
       hibernate:
-        format_sql: true
+        format_sql: ${HIBERNATE_FORMAT_SQL}
 
-    show-sql: false
+    show-sql: ${JPA_SHOW_SQL}
 
 eureka:
   client:
     service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+      defaultZone: ${EUREKA_URL}
 
-    register-with-eureka: true
-    fetch-registry: true
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY}
 
   instance:
-    prefer-ip-address: true
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
     instance-id: ${spring.application.name}:${server.port}
 
 jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS}
 
 websocket:
-  allowed-origin-patterns: ${WS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*}
+  allowed-origin-patterns: ${WS_ALLOWED_ORIGIN_PATTERNS}
 
 logging:
   level:
-    com.notification_service: DEBUG
+    com.notification_service: ${NOTIFICATION_LOG_LEVEL}
 
 internal:
-  service-key: ${INTERNAL_SERVICE_KEY:ocean-notification-internal-secret-2026}
+  service-key: ${INTERNAL_SERVICE_KEY}

@@ -6,19 +6,19 @@ import {
 } from "react";
 
 import {
-    ScanSearch,
-    Navigation,
+    CheckCircle2,
     MapPin,
     MapPinned,
-    CheckCircle2,
+    Navigation,
+    ScanSearch,
 } from "lucide-react";
 
 import {
     MapContainer,
-    TileLayer,
     Marker,
-    Popup,
     Polyline,
+    Popup,
+    TileLayer,
     useMap,
 } from "react-leaflet";
 
@@ -31,7 +31,7 @@ import { getRouteFromOSRM } from "../../api/OsrmApi";
 import {
     connectMapSocket,
     disconnectMapSocket,
-} from "../../api/mapTrackingSocket";
+} from "../../api/MapTrackingSocket";
 
 // ============================================================
 // CONSTANTS - GIỮ NGUYÊN
@@ -104,11 +104,11 @@ function calculateDistanceMeters(from, to) {
 
     const a =
         Math.sin(dLat / 2) *
-            Math.sin(dLat / 2) +
+        Math.sin(dLat / 2) +
         Math.cos(lat1) *
-            Math.cos(lat2) *
-            Math.sin(dLng / 2) *
-            Math.sin(dLng / 2);
+        Math.cos(lat2) *
+        Math.sin(dLng / 2) *
+        Math.sin(dLng / 2);
 
     return (
         R *
@@ -149,14 +149,14 @@ function normalizePosition(latitude, longitude) {
 function extractCustomerPosition(data) {
     return normalizePosition(
         data?.customerLatitude ??
-            data?.customerLat ??
-            data?.booking?.customerLatitude ??
-            data?.booking?.customerLat,
+        data?.customerLat ??
+        data?.booking?.customerLatitude ??
+        data?.booking?.customerLat,
 
         data?.customerLongitude ??
-            data?.customerLng ??
-            data?.booking?.customerLongitude ??
-            data?.booking?.customerLng
+        data?.customerLng ??
+        data?.booking?.customerLongitude ??
+        data?.booking?.customerLng
     );
 }
 
@@ -361,7 +361,7 @@ function MapViewController({
             } else {
                 map.flyTo(
                     moverPosition ||
-                        customerPosition,
+                    customerPosition,
                     16,
                     {
                         duration: 0.8,
@@ -474,11 +474,10 @@ function MapFocusControls({
                     !hasMover ||
                     !hasCustomer
                 }
-                className={`flex h-[34px] w-[34px] items-center justify-center border-b border-slate-200 text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                    viewMode === "overview"
-                        ? "bg-[#2F416D] text-white"
-                        : "bg-white text-slate-700 hover:bg-slate-100"
-                }`}
+                className={`flex h-[34px] w-[34px] items-center justify-center border-b border-slate-200 text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${viewMode === "overview"
+                    ? "bg-[#2F416D] text-white"
+                    : "bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
             >
                 <ScanSearch size={18} />
             </button>
@@ -488,11 +487,10 @@ function MapFocusControls({
                 title="Theo dõi nhân viên"
                 onClick={onFocusProvider}
                 disabled={!hasMover}
-                className={`flex h-[34px] w-[34px] items-center justify-center border-b border-slate-200 text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                    viewMode === "provider"
-                        ? "bg-[#2F416D] text-white"
-                        : "bg-white text-slate-700 hover:bg-slate-100"
-                }`}
+                className={`flex h-[34px] w-[34px] items-center justify-center border-b border-slate-200 text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${viewMode === "provider"
+                    ? "bg-[#2F416D] text-white"
+                    : "bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
             >
                 <Navigation size={18} />
             </button>
@@ -502,11 +500,10 @@ function MapFocusControls({
                 title="Vị trí của bạn"
                 onClick={onFocusCustomer}
                 disabled={!hasCustomer}
-                className={`flex h-[34px] w-[34px] items-center justify-center text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${
-                    viewMode === "customer"
-                        ? "bg-[#2F416D] text-white"
-                        : "bg-white text-slate-700 hover:bg-slate-100"
-                }`}
+                className={`flex h-[34px] w-[34px] items-center justify-center text-[16px] transition disabled:cursor-not-allowed disabled:opacity-40 ${viewMode === "customer"
+                    ? "bg-[#2F416D] text-white"
+                    : "bg-white text-slate-700 hover:bg-slate-100"
+                    }`}
             >
                 <MapPin
                     size={13}
@@ -583,11 +580,10 @@ function BookingLocationMap({
                 </div>
 
                 <span
-                    className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-semibold ${
-                        isCompleted
-                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
-                            : "border border-blue-200 bg-blue-50 text-blue-700"
-                    }`}
+                    className={`shrink-0 rounded-full px-2.5 py-1 text-[9px] font-semibold ${isCompleted
+                        ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border border-blue-200 bg-blue-50 text-blue-700"
+                        }`}
                 >
                     {isCompleted
                         ? "Đã hoàn thành"
@@ -872,7 +868,7 @@ function CustomerLiveTrackingContent({
 
         const routeIntervalElapsed =
             now -
-                lastRouteCallRef.current >=
+            lastRouteCallRef.current >=
             OSRM_CALL_INTERVAL_MS;
 
         const movedEnoughToRecalculate =
@@ -1028,7 +1024,7 @@ function CustomerLiveTrackingContent({
 
         return clamp(
             realInterval -
-                ANIM_ARRIVE_EARLY_MS,
+            ANIM_ARRIVE_EARLY_MS,
 
             MIN_ANIM_DURATION_MS,
             MAX_ANIM_DURATION_MS
@@ -1079,7 +1075,7 @@ function CustomerLiveTrackingContent({
         if (
             !moverMarkerRef.current ||
             distanceMeters <=
-                STOP_SNAP_DISTANCE_METERS
+            STOP_SNAP_DISTANCE_METERS
         ) {
             forceMoverToPosition(
                 targetPosition
@@ -1137,8 +1133,8 @@ function CustomerLiveTrackingContent({
 
             if (
                 now -
-                    lastStateSyncTime >=
-                    STATE_SYNC_INTERVAL_MS ||
+                lastStateSyncTime >=
+                STATE_SYNC_INTERVAL_MS ||
                 t === 1
             ) {
                 lastStateSyncTime =
@@ -1280,7 +1276,7 @@ function CustomerLiveTrackingContent({
                         try {
                             const parsed =
                                 typeof initData.latestLocation ===
-                                "string"
+                                    "string"
                                     ? JSON.parse(
                                         initData.latestLocation
                                     )
@@ -1398,7 +1394,7 @@ function CustomerLiveTrackingContent({
                             if (
                                 !data ||
                                 typeof data !==
-                                    "object"
+                                "object"
                             ) {
                                 return;
                             }
@@ -1425,9 +1421,9 @@ function CustomerLiveTrackingContent({
 
                             if (
                                 comparableLocationTime >
-                                    0 &&
+                                0 &&
                                 comparableLocationTime <=
-                                    lastAcceptedLocationTimeRef.current
+                                lastAcceptedLocationTimeRef.current
                             ) {
                                 console.log(
                                     "Bỏ qua gói GPS cũ hoặc trùng:",
@@ -1439,11 +1435,11 @@ function CustomerLiveTrackingContent({
 
                             if (
                                 responseGpsSource ===
-                                    "DEMO" &&
+                                "DEMO" &&
                                 previousGpsSource ===
-                                    "REAL" &&
+                                "REAL" &&
                                 comparableLocationTime ===
-                                    0
+                                0
                             ) {
                                 console.log(
                                     "Bỏ qua gói DEMO không có timestamp sau REAL"
@@ -1462,9 +1458,9 @@ function CustomerLiveTrackingContent({
 
                             const switchedFromDemoToReal =
                                 previousGpsSource ===
-                                    "DEMO" &&
+                                "DEMO" &&
                                 responseGpsSource ===
-                                    "REAL";
+                                "REAL";
 
                             activeGpsSourceRef.current =
                                 responseGpsSource;

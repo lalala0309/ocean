@@ -7,7 +7,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-
+import java.text.Normalizer;
+import java.util.Locale;
+import java.util.regex.Pattern;
+import org.springframework.util.StringUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -21,6 +24,11 @@ import com.search_service.dto.external.ServiceSearchSuggestionDTO;
 
 @Service
 public class SearchSuggestionCache {
+        private static final Pattern DIACRITICS_PATTERN =
+        Pattern.compile("\\p{M}+");
+
+        private static final Pattern WHITESPACE_PATTERN =
+        Pattern.compile("\\s+");
 
     private static final String CACHE_KEY =
             "search-suggestions";
@@ -256,31 +264,26 @@ public class SearchSuggestionCache {
     // THÊM NGUỒN GỢI Ý
     // =========================================================
 
-    private void addSource(
-
-            List<SuggestionSource> sources,
-
-            String name,
-
-            int priority
-
-    ) {
+        private void addSource(
+                List<SuggestionSource> sources,
+                String name,
+                int priority
+        ) {
 
         if (name == null || name.isBlank()) {
-
-            return;
+                return;
         }
 
+        String trimmedName = name.trim();
+
         sources.add(
-
                 new SuggestionSource(
-
-                        name.trim(),
-
+                        trimmedName,
+                        normalizeSearchText(trimmedName),
                         priority
                 )
         );
-    }
+        }
 
     // =========================================================
     // XÓA CACHE
@@ -295,12 +298,33 @@ public class SearchSuggestionCache {
     // IMMUTABLE SUGGESTION SOURCE
     // =========================================================
 
-    public record SuggestionSource(
+        public record SuggestionSource(
+                String name,
+                String normalizedName,
+                int priority
+        ) {
+        }
 
-            String name,
+    private String normalizeSearchText(String text) {
 
-            int priority
+        if (!StringUtils.hasText(text)) {
+                return "";
+        }
 
-    ) {
-    }
+        String normalized = Normalizer.normalize(
+                text.trim().toLowerCase(Locale.ROOT),
+                Normalizer.Form.NFD
+        );
+
+        normalized = DIACRITICS_PATTERN
+                .matcher(normalized)
+                .replaceAll("");
+
+        normalized = normalized.replace('đ', 'd');
+
+        return WHITESPACE_PATTERN
+                .matcher(normalized)
+                .replaceAll(" ")
+                .trim();
+        }
 }

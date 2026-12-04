@@ -1,36 +1,315 @@
-server:
-  port: 8089
+# ============================================================
+# SERVER
+# ============================================================
 
-jwt:
-  secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
-  expiration-ms: 86400000
+server:
+  port: ${SERVER_PORT}
+
+  # Cho phép các request đang xử lý hoàn thành khi tắt service.
+  shutdown: graceful
+
+
+# ============================================================
+# SPRING
+# ============================================================
 
 spring:
+
+  # Local đọc file .env.
+  # Kubernetes truyền biến môi trường qua ConfigMap / Secret.
   config:
     import: optional:file:.env[.properties]
 
   application:
-    name: MODERATION-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
+
+  lifecycle:
+    timeout-per-shutdown-phase: ${SHUTDOWN_TIMEOUT:45s}
+
+
+  # ==========================================================
+  # DATABASE
+  # BE11 / DB14 - HIKARICP CONNECTION POOLING
+  # Tái sử dụng kết nối MySQL, giảm chi phí mở kết nối mới.
+  # ==========================================================
 
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    hikari:
+
+      pool-name: ModerationServicePool
+
+      # Số connection tối thiểu giữ sẵn trong pool.
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+
+      # Giới hạn tổng connection MySQL của mỗi instance.
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+
+      # Thời gian tối đa chờ lấy connection (ms).
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:5000}
+
+      # Thời gian kiểm tra connection còn hoạt động (ms).
+      validation-timeout: ${DB_VALIDATION_TIMEOUT:2000}
+
+      # Thời gian connection dư thừa được phép nhàn rỗi (ms).
+      idle-timeout: ${DB_IDLE_TIMEOUT:600000}
+
+      # Tuổi thọ tối đa của connection (ms).
+      max-lifetime: ${DB_MAX_LIFETIME:1800000}
+
+      # Kiểm tra định kỳ connection nhàn rỗi (ms).
+      keepalive-time: ${DB_KEEPALIVE_TIME:120000}
+
+      # Phát hiện connection bị giữ quá lâu.
+      # Mặc định tắt, chỉ bật khi chẩn đoán.
+      leak-detection-threshold: ${DB_LEAK_DETECTION_THRESHOLD:0}
+
+
+  # ==========================================================
+  # JPA / HIBERNATE
+  # Bảo toàn database theo tiêu chuẩn Ocean v2.0.
+  # ==========================================================
+
   jpa:
+
     hibernate:
-      ddl-auto: update
-    show-sql: true
+
+      # Chỉ kiểm tra mapping với database.
+      # Không tự động thay đổi schema.
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+
+    # Tạm giữ true để tương thích Service hiện tại.
+    # Chuyển false sau khi kiểm tra LAZY Loading và DTO.
+    open-in-view: ${JPA_OPEN_IN_VIEW:true}
+
+    # DB16: Hạn chế ghi SQL liên tục ra console.
+    show-sql: ${JPA_SHOW_SQL:false}
+
+    properties:
+
+      hibernate:
+
+        format_sql: ${JPA_FORMAT_SQL:false}
+
+        # DB05 / BE07 - N+1 QUERY OPTIMIZATION.
+        # Gom truy vấn tải quan hệ LAZY theo lô.
+        default_batch_fetch_size: ${JPA_BATCH_FETCH_SIZE:32}
+
+        # BE16 / DB16 - PERFORMANCE MONITORING.
+        # Chỉ bật thống kê Hibernate khi benchmark.
+        generate_statistics: ${JPA_GENERATE_STATISTICS:false}
+
+        query:
+
+          # DB07 / BE12 - SERVER-SIDE PAGINATION.
+          # Ngăn phân trang collection fetch join trong RAM.
+          fail_on_pagination_over_collection_fetch: true
+
+
+  # ==========================================================
+  # OPENFEIGN
+  # BE04 - HTTP CONNECTION POOLING.
+  # BE05 - HTTP KEEP-ALIVE.
+  # BE15 - TIMEOUT / RESILIENCE.
+  # BE16 - PERFORMANCE MONITORING.
+  # ==========================================================
+
+  cloud:
+
+    openfeign:
+
+      httpclient:
+
+        # Tổng số HTTP connection trong pool.
+        max-connections: ${FEIGN_MAX_CONNECTIONS:20}
+
+        # Số connection tối đa cho cùng một route.
+        max-connections-per-route: ${FEIGN_MAX_CONNECTIONS_PER_ROUTE:4}
+
+        # Thời gian thiết lập kết nối TCP (ms).
+        connection-timeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+
+        # Tuổi thọ tối đa của HTTP connection.
+        time-to-live: ${FEIGN_CONNECTION_TTL:300}
+
+        time-to-live-unit: seconds
+
+        hc5:
+
+          # Sử dụng Apache HttpClient 5.
+          enabled: true
+
+          # Thời gian tối đa chờ lấy HTTP connection từ pool.
+          connection-request-timeout: ${FEIGN_POOL_WAIT_TIMEOUT:3}
+
+          connection-request-timeout-unit: seconds
+
+          # Thời gian chờ đọc dữ liệu từ socket.
+          socket-timeout: ${FEIGN_SOCKET_TIMEOUT:30}
+
+          socket-timeout-unit: seconds
+
+          # Tuân thủ giới hạn số connection đã cấu hình.
+          pool-concurrency-policy: strict
+
+          # Tái sử dụng connection theo thứ tự FIFO.
+          pool-reuse-policy: fifo
+
+
+      # ======================================================
+      # FEIGN CLIENT CONFIGURATION
+      # Tách timeout mặc định và timeout riêng của AI.
+      # ======================================================
+
+      client:
+
+        config:
+
+          # Cấu hình mặc định cho các Feign Client.
+          default:
+
+            # Thời gian thiết lập kết nối (ms).
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+
+            # Thời gian chờ phản hồi (ms).
+            readTimeout: ${FEIGN_READ_TIMEOUT:30000}
+
+            # Không ghi nội dung request / response.
+            loggerLevel: none
+
+
+          # ==================================================
+          # AI MODERATION CLIENT
+          # Tên phải khớp với @FeignClient.
+          #
+          # Python AI đã sử dụng:
+          # - Model Warm-up.
+          # - Model Reuse.
+          # - Inference Limiter.
+          # ==================================================
+
+          ai-moderation-service:
+
+            # Thời gian kết nối riêng với Python AI (ms).
+            connectTimeout: ${AI_FEIGN_CONNECT_TIMEOUT:2000}
+
+            # Bao gồm thời gian chờ AI xử lý và tải ảnh (ms).
+            readTimeout: ${AI_FEIGN_READ_TIMEOUT:30000}
+
+            # Bảo vệ nội dung chat và thông tin hình ảnh.
+            loggerLevel: none
+
+
+      # BE16: Thu thập metrics Feign khi có thành phần
+      # Micrometer tương thích trên classpath.
+      micrometer:
+
+        enabled: true
+
+
+# ============================================================
+# JWT
+# Giữ nguyên cấu hình xác thực hiện tại.
+# ============================================================
+
+jwt:
+  secret: ${JWT_SECRET}
+  expiration-ms: ${JWT_EXPIRATION_MS}
+
+
+# ============================================================
+# AI MODERATION SERVICE
+# URL được sử dụng bởi AiModerationClient.
+#
+# Local: http://localhost:9000
+# Kubernetes: DNS và port thực tế của AI Service.
+# ============================================================
 
 ai-moderation:
-  url: ${AI_MODERATION_URL:http://ai-moderation:9000}
+  url: ${AI_MODERATION_URL}
+
+
+# ============================================================
+# EUREKA - SERVICE DISCOVERY
+# ============================================================
 
 eureka:
+
   client:
+
     service-url:
       defaultZone: ${EUREKA_URL}
+
     register-with-eureka: true
+
     fetch-registry: true
+
   instance:
+
     prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
+
+    # Hạn chế trùng instance ID khi chạy nhiều Pod.
+    instance-id: ${spring.application.name}:${HOSTNAME:${COMPUTERNAME:local}}:${server.port}
+
+
+# ============================================================
+# BE16 / DB16 - PERFORMANCE MONITORING
+# Spring Boot Actuator.
+# ============================================================
+
+management:
+
+  endpoints:
+
+    web:
+
+      exposure:
+
+        # Mặc định chỉ expose health.
+        # Local có thể bật thêm metrics.
+        include: ${MANAGEMENT_ENDPOINTS:health}
+
+  endpoint:
+
+    health:
+
+      # Không công khai thông tin chi tiết hệ thống.
+      show-details: never
+
+      # Hỗ trợ Kubernetes Liveness / Readiness.
+      probes:
+
+        enabled: true
+
+  metrics:
+
+    tags:
+
+      # Phân biệt metrics giữa các microservice.
+      application: ${spring.application.name}
+
+
+# ============================================================
+# LOGGING
+# Hạn chế log dư thừa và dữ liệu nhạy cảm.
+# ============================================================
+
+logging:
+
+  level:
+
+    root: ${LOG_LEVEL_ROOT:INFO}
+
+    com.moderation_service: ${LOG_LEVEL_APP:INFO}
+
+    org.hibernate.SQL: ${LOG_LEVEL_SQL:WARN}
+
+    # Không ghi giá trị tham số SQL.
+    org.hibernate.orm.jdbc.bind: "OFF"
+
+    com.zaxxer.hikari: ${LOG_LEVEL_HIKARI:INFO}

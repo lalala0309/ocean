@@ -1,6 +1,6 @@
 server:
-  port: 8091
-  address: 0.0.0.0
+  port: ${SERVER_PORT:8091}
+  address: ${SERVER_ADDRESS:0.0.0.0}
 
 spring:
   config:
@@ -16,8 +16,8 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${JPA_DDL_AUTO:update}
+    show-sql: ${JPA_SHOW_SQL:true}
 
   web:
     resources:
@@ -27,7 +27,7 @@ spring:
 
 jwt:
   secret: ${JWT_SECRET}
-  expiration-ms: 86400000
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}
 
 eureka:
   client:
@@ -40,6 +40,8 @@ eureka:
     prefer-ip-address: true
     instance-id: ${spring.application.name}:${server.port}
 
+internal:
+  service-key: ${INTERNAL_SERVICE_KEY}
 
 app:
   upload:
@@ -47,3 +49,8 @@ app:
 
   review:
     deadline-days: ${REVIEW_DEADLINE_DAYS:7}
+    batch-size: ${REVIEW_BATCH_SIZE:100}
+
+logging:
+  level:
+    com.review_service: ${REVIEW_LOG_LEVEL:INFO}

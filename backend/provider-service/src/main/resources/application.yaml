@@ -45,12 +45,15 @@ eureka:
 
   instance:
     prefer-ip-address: true
-    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
     instance-id: ${spring.application.name}:${server.port}
+
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
 
+notification:
+  internal-service-key: ${NOTIFICATION_INTERNAL_SERVICE_KEY}
+  
 app:
   upload:
     provider-avatar-dir: ${PROVIDER_AVATAR_DIR:uploads/providers/avatars}

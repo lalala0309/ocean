@@ -4,7 +4,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
-  Bell,
   CalendarCheck,
   CalendarDays,
   Camera,
@@ -32,10 +31,9 @@ import {
   X,
   ChartNoAxesColumn,
   FileText,
-  House,
   MessageSquareText,
   LogOut,
-UserRoundX,
+  UserRoundX,
 } from "lucide-react";
 
 import {
@@ -658,11 +656,18 @@ function SidebarNavigation({
 // =====================================================
 
 export default function UserProfile() {
+  const { user } = useAuth();
+
+  return <UserProfileContent key={user?.authId ?? "current"} />;
+}
+
+function UserProfileContent() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user: authUser } = useAuth();
   const avatarInputRef = useRef(null);
   const coverInputRef = useRef(null);
+  const statsRequestRef = useRef(null);
 
     const [profile, setProfile] = useState(initialProfile);
     const [form, setForm] = useState(initialProfile);
@@ -773,13 +778,6 @@ export default function UserProfile() {
     async (customerId) => {
       const token = getToken();
 
-      setStatsLoading(true);
-      setStatsError("");
-
-      // =================================================
-      // 1. KIỂM TRA THÔNG TIN ĐĂNG NHẬP
-      // =================================================
-
       if (!token || customerId == null || customerId === "") {
         setStats(initialStats);
         setStatsError(
@@ -788,6 +786,24 @@ export default function UserProfile() {
         setStatsLoading(false);
         return;
       }
+
+      // Chặn tải thống kê đồng thời trong cùng phiên hồ sơ.
+      if (
+        statsRequestRef.current?.pending &&
+        statsRequestRef.current.token === token &&
+        statsRequestRef.current?.customerId === customerId
+      ) {
+        return;
+      }
+
+      const request = { token, customerId, pending: true };
+      statsRequestRef.current = request;
+
+      const isCurrent = () =>
+        statsRequestRef.current === request && getToken() === token;
+
+      setStatsLoading(true);
+      setStatsError("");
 
       try {
         // ===============================================
@@ -801,14 +817,13 @@ export default function UserProfile() {
 
         void prefetchCustomerBookings(token, customerId)
           .then((items) => {
-            if (getToken() === token) {
+            if (isCurrent()) {
               setComplaintBookings(items);
             }
           })
           .catch((err) => {
-            console.error("LOAD CUSTOMER BOOKINGS ERROR", err);
-
-            if (getToken() === token) {
+            if (isCurrent()) {
+              console.error("LOAD CUSTOMER BOOKINGS ERROR", err);
               setComplaintBookings(null);
             }
           });
@@ -831,7 +846,7 @@ export default function UserProfile() {
 
         // Không cập nhật dữ liệu nếu đã đổi tài khoản.
 
-        if (getToken() !== token) {
+        if (!isCurrent()) {
           return;
         }
 
@@ -929,13 +944,14 @@ export default function UserProfile() {
       } catch (err) {
         console.error("LOAD ACTIVITY STATISTICS ERROR", err);
 
-        if (getToken() === token) {
+        if (isCurrent()) {
           setStatsError(
             "Không thể tải thống kê hoạt động. Vui lòng thử lại."
           );
         }
       } finally {
-        if (getToken() === token) {
+        request.pending = false;
+        if (isCurrent()) {
           setStatsLoading(false);
         }
       }
@@ -947,48 +963,53 @@ export default function UserProfile() {
   // LOAD PROFILE
   // ===================================================
 
-  const loadProfile = useCallback(async () => {
+  useEffect(() => {
     const token = getToken();
+    let active = true;
+
+    const isCurrent = () => active && getToken() === token;
 
     if (!token) {
       navigate("/login");
       return;
     }
 
-    try {
-      setProfileLoading(true);
-      setError("");
+    // profileLoading đã được khởi tạo true khi mount.
+    const loadProfile = async () => {
+      try {
+        const data = await getProfile(token);
+        if (!isCurrent()) return;
 
-      const data = await getProfile(token);
-      const normalized = normalizeProfile(data);
+        const normalized = normalizeProfile(data);
+        setProfile(normalized);
+        setForm(normalized);
 
-      setProfile(normalized);
-      setForm(normalized);
+        const currentCustomerId =
+          data?.authId ?? data?.userId ?? null;
 
-    const currentCustomerId =
-    data?.authId ?? data?.userId ?? null;
+        setCustomerId(currentCustomerId);
+        void loadActivityStats(currentCustomerId);
+      } catch (err) {
+        if (!isCurrent()) return;
 
-    setCustomerId(currentCustomerId);
-    void loadActivityStats(currentCustomerId);
-    } catch (err) {
-      if (!handleAuthError(err)) {
-        console.error("LOAD PROFILE ERROR", err);
-        setError(
-          "Không thể tải thông tin tài khoản."
-        );
+        if (!handleAuthError(err)) {
+          console.error("LOAD PROFILE ERROR", err);
+          setError("Không thể tải thông tin tài khoản.");
+        }
+      } finally {
+        if (isCurrent()) {
+          setProfileLoading(false);
+        }
       }
-    } finally {
-      setProfileLoading(false);
-    }
-  }, [
-    navigate,
-    handleAuthError,
-    loadActivityStats,
-  ]);
+    };
 
-  useEffect(() => {
     void loadProfile();
-  }, [loadProfile]);
+
+    return () => {
+      active = false;
+      statsRequestRef.current = null;
+    };
+  }, [navigate, handleAuthError, loadActivityStats]);
 
   // Khởi động Booking API ngay khi AuthContext có authId, KHÔNG đợi getProfile.
   // Song song tải khiếu nại; request trùng được gộp trong cache của ComplaintSection.
@@ -1001,10 +1022,10 @@ export default function UserProfile() {
     let active = true;
     void prefetchCustomerBookings(token, authId)
       .then((items) => {
-        if (active) setComplaintBookings(items);
+        if (active && getToken() === token) setComplaintBookings(items);
       })
       .catch(() => {
-        if (active) setComplaintBookings(null);
+        if (active && getToken() === token) setComplaintBookings(null);
       });
     void prefetchCustomerComplaints(token, authId).catch(() => {
       // Vẫn render Trang Tôi bình thường nếu khiếu nại lỗi.

@@ -8,29 +8,37 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 @Component
 public class StompJwtTokenService {
 
-    private final SecretKey secretKey;
+    private final JwtParser jwtParser;
 
     public StompJwtTokenService(
             @Value("${jwt.secret}")
             String secret
     ) {
-        this.secretKey =
+
+        SecretKey secretKey =
                 Keys.hmacShaKeyFor(
                         secret.getBytes(
                                 StandardCharsets.UTF_8
                         )
                 );
+
+        this.jwtParser =
+                Jwts.parser()
+                        .verifyWith(secretKey)
+                        .build();
     }
 
     public Long extractAuthId(
             String authorizationHeader
     ) {
+
         if (authorizationHeader == null
                 || !authorizationHeader.startsWith(
                         "Bearer "
@@ -45,9 +53,7 @@ public class StompJwtTokenService {
                 authorizationHeader.substring(7);
 
         Claims claims =
-                Jwts.parser()
-                        .verifyWith(secretKey)
-                        .build()
+                jwtParser
                         .parseSignedClaims(token)
                         .getPayload();
 
@@ -55,12 +61,14 @@ public class StompJwtTokenService {
                 claims.get("authId");
 
         if (authIdValue instanceof Number number) {
+
             return number.longValue();
         }
 
         if (authIdValue instanceof String value) {
 
             try {
+
                 return Long.valueOf(value);
 
             } catch (NumberFormatException exception) {

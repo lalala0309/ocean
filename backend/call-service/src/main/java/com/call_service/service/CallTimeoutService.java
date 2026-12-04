@@ -12,11 +12,11 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
-
+import com.call_service.entity.CallSession;
 import com.call_service.entity.CallSession;
 import com.call_service.entity.CallStatus;
 import com.call_service.repository.CallSessionRepository;
-
+import com.call_service.dto.CallTimeoutRowDTO;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -65,7 +65,7 @@ public class CallTimeoutService {
                         )
                         .toInstant();
 
-        log.info(
+        log.debug(
                 "Schedule timeout callSessionId={} tại {}",
                 callSessionId,
                 expiresAt
@@ -145,19 +145,12 @@ public class CallTimeoutService {
         }
     }
 
-    /**
-     * Khi Call Service restart:
-     *
-     * - Cuộc gọi đã quá hạn sẽ chuyển MISSED ngay.
-     * - Cuộc gọi chưa quá hạn sẽ được schedule lại.
-     */
-    @EventListener(
-            ApplicationReadyEvent.class
-    )
-    public void recoverRingingCalls() {
-        List<CallSession> ringingCalls =
+        @EventListener(ApplicationReadyEvent.class)
+        public void recoverRingingCalls() {
+
+        List<CallTimeoutRowDTO> ringingCalls =
                 callSessionRepository
-                        .findByStatus(
+                        .findTimeoutRowsByStatus(
                                 CallStatus.RINGING
                         );
 
@@ -169,46 +162,50 @@ public class CallTimeoutService {
                 ringingCalls.size()
         );
 
-        for (CallSession callSession
+        for (CallTimeoutRowDTO callSession
                 : ringingCalls) {
 
-            Long callSessionId =
-                    callSession.getCallSessionId();
+                Long callSessionId =
+                        callSession.callSessionId();
 
-            LocalDateTime expiresAt =
-                    callSession.getRingExpiresAt();
+                LocalDateTime expiresAt =
+                        callSession.ringExpiresAt();
 
-            if (expiresAt == null
-                    || !expiresAt.isAfter(now)) {
+                if (expiresAt == null
+                        || !expiresAt.isAfter(now)) {
 
                 try {
-                    LocalDateTime retryAt =
-                            callTimeoutTransactionService
-                                    .markMissed(
-                                            callSessionId
-                                    );
 
-                    if (retryAt != null) {
+                        LocalDateTime retryAt =
+                                callTimeoutTransactionService
+                                        .markMissed(
+                                                callSessionId
+                                        );
+
+                        if (retryAt != null) {
+
                         scheduleTimeout(
                                 callSessionId,
                                 retryAt
                         );
-                    }
+                        }
 
                 } catch (Exception exception) {
-                    log.error(
-                            "Không thể phục hồi call hết hạn, callSessionId={}",
-                            callSessionId,
-                            exception
-                    );
+
+                        log.error(
+                                "Không thể phục hồi call hết hạn, callSessionId={}",
+                                callSessionId,
+                                exception
+                        );
                 }
 
-            } else {
+                } else {
+
                 scheduleTimeout(
                         callSessionId,
                         expiresAt
                 );
-            }
+                }
         }
-    }
+        }
 }

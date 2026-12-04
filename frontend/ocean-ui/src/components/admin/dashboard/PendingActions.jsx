@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+
+import { useNavigate } from "react-router-dom";
 
 import {
     AlertCircle,
@@ -6,47 +9,137 @@ import {
     WalletCards,
 } from "lucide-react";
 
+import { getAdminComplaints } from "../../../api/ComplaintApi";
+import { getAllRefunds } from "../../../api/PaymentRefundApi";
+import { getPendingProviderRequests } from "../../../api/ProviderApi";
+
+// Hoàn tiền cần admin xử lý: đã có thông tin nhận tiền, hoặc cần kiểm tra thủ công.
+const REFUND_NEEDS_ADMIN = ["PENDING", "REVIEW_REQUIRED"];
+
+// Khiếu nại cần admin xử lý (WAITING_PROVIDER_RESPONSE đang chờ nhà cung cấp nên không tính).
+const COMPLAINT_NEEDS_ADMIN = ["PENDING", "UNDER_REVIEW"];
+
+const tones = {
+    amber: {
+        icon: "bg-amber-50 text-amber-600",
+        badge: "bg-amber-50 text-amber-700",
+    },
+
+    rose: {
+        icon: "bg-rose-50 text-rose-600",
+        badge: "bg-rose-50 text-rose-700",
+    },
+
+    slate: {
+        icon: "bg-slate-100 text-slate-600",
+        badge: "bg-slate-100 text-slate-600",
+    },
+};
+
 const PendingActions = () => {
+    const navigate = useNavigate();
+
+    // null = chưa có số (đang tải hoặc lỗi) -> hiện "—".
+    const [counts, setCounts] = useState({
+        registrations: null,
+        refunds: null,
+        complaints: null,
+    });
+
+    useEffect(() => {
+        let ignore = false;
+
+        const load = async () => {
+            const token = localStorage.getItem("token");
+
+            // Gọi song song; một API lỗi không làm hỏng các dòng còn lại.
+            const [registrations, refunds, complaints] =
+                await Promise.allSettled([
+                    getPendingProviderRequests(),
+                    getAllRefunds(),
+                    getAdminComplaints(token),
+                ]);
+
+            if (ignore) return;
+
+            const next = {
+                registrations: null,
+                refunds: null,
+                complaints: null,
+            };
+
+            if (
+                registrations.status === "fulfilled" &&
+                Array.isArray(registrations.value)
+            ) {
+                next.registrations = registrations.value.length;
+            }
+
+            if (
+                refunds.status === "fulfilled" &&
+                Array.isArray(refunds.value)
+            ) {
+                next.refunds = refunds.value.filter((item) =>
+                    REFUND_NEEDS_ADMIN.includes(item.status),
+                ).length;
+            }
+
+            if (complaints.status === "fulfilled") {
+                // getAdminComplaints trả về cả response của axios.
+                const list = complaints.value?.data;
+
+                if (Array.isArray(list)) {
+                    next.complaints = list.filter((item) =>
+                        COMPLAINT_NEEDS_ADMIN.includes(item.status),
+                    ).length;
+                }
+            }
+
+            [registrations, refunds, complaints].forEach((result) => {
+                if (result.status === "rejected") {
+                    console.error(
+                        "Không tải được dữ liệu cần xử lý:",
+                        result.reason,
+                    );
+                }
+            });
+
+            setCounts(next);
+        };
+
+        load();
+
+        return () => {
+            ignore = true;
+        };
+    }, []);
+
     const items = [
         {
             title: "Đăng ký kinh doanh",
             description: "Hồ sơ chờ duyệt",
-            count: 3,
+            count: counts.registrations,
             icon: FileCheck2,
             tone: "amber",
+            to: "/admin/business/registrations",
         },
         {
             title: "Yêu cầu hoàn tiền",
             description: "Cần kiểm tra",
-            count: 5,
+            count: counts.refunds,
             icon: WalletCards,
             tone: "rose",
+            to: "/admin/refunds",
         },
         {
             title: "Khiếu nại",
             description: "Case chưa xử lý",
-            count: 2,
+            count: counts.complaints,
             icon: AlertCircle,
             tone: "slate",
+            to: "/admin/complaints",
         },
     ];
-
-    const tones = {
-        amber: {
-            icon: "bg-amber-50 text-amber-600",
-            badge: "bg-amber-50 text-amber-700",
-        },
-
-        rose: {
-            icon: "bg-rose-50 text-rose-600",
-            badge: "bg-rose-50 text-rose-700",
-        },
-
-        slate: {
-            icon: "bg-slate-100 text-slate-600",
-            badge: "bg-slate-100 text-slate-600",
-        },
-    };
 
     return (
         <section className="h-full overflow-hidden rounded-lg border border-slate-200 bg-white">
@@ -65,16 +158,15 @@ const PendingActions = () => {
             {/* LIST */}
             <div className="divide-y divide-slate-100">
                 {items.map((item) => {
-                    const Icon =
-                        item.icon;
+                    const Icon = item.icon;
 
-                    const tone =
-                        tones[item.tone];
+                    const tone = tones[item.tone];
 
                     return (
                         <button
                             key={item.title}
                             type="button"
+                            onClick={() => navigate(item.to)}
                             className="
                                 group
                                 flex
@@ -128,7 +220,7 @@ const PendingActions = () => {
                                     ${tone.badge}
                                 `}
                             >
-                                {item.count}
+                                {item.count ?? "—"}
                             </span>
 
                             <ChevronRight

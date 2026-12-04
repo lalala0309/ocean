@@ -110,20 +110,29 @@ public class RetrainManager {
         }
     }
 
-    /**
-     * Huấn luyện lại khi đạt đủ số tương tác.
-     *
-     * Chỉ trừ những tương tác đã được ghi nhận
-     * trước khi bắt đầu huấn luyện.
-     *
-     * Không làm mất tương tác mới phát sinh
-     * trong lúc huấn luyện.
-     */
+    /*
+    * =========================================================
+    * CHECK AND RETRAIN AI MODEL
+    * =========================================================
+    *
+    * Chỉ huấn luyện khi đạt đủ số lượng tương tác.
+    *
+    * Bảo toàn các tương tác mới phát sinh
+    * trong quá trình huấn luyện.
+    */
+
     public void checkAndRetrain() {
 
         final int interactionsToProcess;
 
+        /*
+        * =====================================================
+        * CHECK RETRAIN CONDITION
+        * =====================================================
+        */
+
         synchronized (this) {
+
             if (
                 training ||
                 pendingInteractions < INTERACTION_THRESHOLD
@@ -133,37 +142,82 @@ public class RetrainManager {
 
             training = true;
 
-            interactionsToProcess = pendingInteractions;
+            interactionsToProcess =
+                    pendingInteractions;
         }
 
+        /*
+        * =====================================================
+        * EXECUTE TRAINING
+        * =====================================================
+        */
+
         try {
-            String result =
-                    recommendationService.trainFromOceanData();
-
-            synchronized (this) {
-                pendingInteractions = Math.max(
-                        0,
-                        pendingInteractions - interactionsToProcess
-                );
-
-                lastTrainingTime = System.currentTimeMillis();
-            }
 
             log.info(
-                    "AI retrain completed | processed={} | pending={} | result={}",
+                    "AI retrain started | interactions={}",
+                    interactionsToProcess
+            );
+
+            long startedAt =
+                    System.nanoTime();
+
+            String result =
+                    recommendationService
+                            .trainFromOceanData();
+
+            long elapsedMs =
+                    (System.nanoTime() - startedAt)
+                            / 1_000_000;
+
+            final int remainingInteractions;
+
+            /*
+            * =================================================
+            * UPDATE RETRAIN STATE
+            * =================================================
+            */
+
+            synchronized (this) {
+
+                pendingInteractions = Math.max(
+                        0,
+                        pendingInteractions
+                                - interactionsToProcess
+                );
+
+                lastTrainingTime =
+                        System.currentTimeMillis();
+
+                remainingInteractions =
+                        pendingInteractions;
+            }
+
+            /*
+            * =================================================
+            * RETRAIN SUMMARY
+            * =================================================
+            */
+
+            log.info(
+                    "AI retrain completed | processed={} | pending={} | elapsed={}ms | result={}",
                     interactionsToProcess,
-                    getPendingInteractions(),
+                    remainingInteractions,
+                    elapsedMs,
                     result
             );
 
         } catch (Exception exception) {
+
             log.error(
                     "AI retrain failed. Pending interactions preserved.",
                     exception
             );
 
         } finally {
+
             synchronized (this) {
+
                 training = false;
             }
         }

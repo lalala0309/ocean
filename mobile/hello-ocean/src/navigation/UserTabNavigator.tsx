@@ -1,3 +1,5 @@
+import { useChatSocket } from "../contexts/ChatSocketProvider";
+import { useRegisterChatNavigation } from "../components/chat/ChatNotificationToast";
 import {
     createBottomTabNavigator,
 } from "@react-navigation/bottom-tabs";
@@ -66,6 +68,8 @@ export default function UserTabNavigator({
     navigation,
     route,
 }: Props) {
+    const { unreadCount } = useChatSocket();
+    useRegisterChatNavigation(navigation);
     const [
         profileDrawerVisible,
         setProfileDrawerVisible,
@@ -247,6 +251,8 @@ export default function UserTabNavigator({
                     options={{
                         tabBarLabel:
                             "Tin nhắn",
+                        tabBarBadge: unreadCount > 0 ? (unreadCount > 99 ? "99+" : unreadCount) : undefined,
+                        tabBarBadgeStyle: { backgroundColor: "#EF4444", color: "#FFFFFF", fontSize: 10 },
 
                         tabBarIcon: ({
                             color,

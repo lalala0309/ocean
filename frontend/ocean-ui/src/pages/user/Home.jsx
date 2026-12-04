@@ -1,23 +1,15 @@
-
 import {
     ArrowRight,
     ChevronLeft,
     ChevronRight,
-    Compass,
-    Flame,
-    History,
-    LayoutGrid,
     MapPinned,
-    Percent,
-    RefreshCw,
-    Search,
-    Sparkles,
     ShieldCheck,
     Award,
     Handshake,
 } from "lucide-react";
 
 import {
+    useCallback,
     useEffect,
     useMemo,
     useRef,
@@ -338,29 +330,30 @@ const normalizeCompletedBookings = (response) => {
                 serviceId != null
             );
         })
+        .map((booking) => ({
+            booking,
+            completedTime: getDateValue(
+                booking?.completedAt ??
+                booking?.updatedAt ??
+                booking?.createdAt
+            ),
+        }))
         .sort((a, b) => {
-            const getCompletedTime = (booking) =>
-                getDateValue(
-                    booking?.completedAt ??
-                    booking?.updatedAt ??
-                    booking?.createdAt
-                );
-
             const timeDifference =
-                getCompletedTime(b) - getCompletedTime(a);
+                b.completedTime - a.completedTime;
 
             if (timeDifference !== 0) {
                 return timeDifference;
             }
 
-            return Number(b?.bookingId ?? 0) -
-                Number(a?.bookingId ?? 0);
+            return Number(b.booking?.bookingId ?? 0) -
+                Number(a.booking?.bookingId ?? 0);
         });
 
     const seenServiceIds = new Set();
     const recentServices = [];
 
-    for (const booking of completedBookings) {
+    for (const { booking } of completedBookings) {
         const serviceId = String(
             booking.serviceId ??
             booking.service.serviceId
@@ -690,18 +683,28 @@ function CategorySection({
     }, [normalizedCategories, count]);
 
     // Độ rộng chính xác của một nhóm danh mục
-    const getGroupWidth = () => {
+    const getGroupWidth = useCallback(() => {
+
         const track = trackRef.current;
 
-        if (!track || count === 0) return 0;
+        if (!track || count === 0) {
+            return 0;
+        }
 
         const first = track.children[0];
+
         const nextGroup = track.children[count];
 
-        if (!first || !nextGroup) return 0;
+        if (!first || !nextGroup) {
+            return 0;
+        }
 
-        return nextGroup.offsetLeft - first.offsetLeft;
-    };
+        return (
+            nextGroup.offsetLeft -
+            first.offsetLeft
+        );
+
+    }, [count]);
 
     // Khi cuộn đến bản sao ngoài cùng,
     // chuyển vô hình về bản sao ở giữa
@@ -728,11 +731,19 @@ function CategorySection({
 
     // Khởi tạo ở bản sao giữa
     useEffect(() => {
+
         const container = scrollRef.current;
 
-        if (!container || loading || count === 0) return;
+        if (
+            !container ||
+            loading ||
+            count === 0
+        ) {
+            return;
+        }
 
         const frame = requestAnimationFrame(() => {
+
             const groupWidth = getGroupWidth();
 
             container.scrollTo({
@@ -741,8 +752,16 @@ function CategorySection({
             });
         });
 
-        return () => cancelAnimationFrame(frame);
-    }, [count, loading, normalizedCategories]);
+        return () => {
+            cancelAnimationFrame(frame);
+        };
+
+    }, [
+        count,
+        loading,
+        normalizedCategories,
+        getGroupWidth,
+    ]);
 
     // Cuộn theo từng danh mục, không nhảy cả nhóm
     const scrollCategories = (direction) => {
@@ -1454,15 +1473,56 @@ export default function Home() {
     const [categories, setCategories] = useState([]);
     const [loadingCategories, setLoadingCategories] = useState(true);
 
-    const [recommendedServices, setRecommendedServices] = useState([]);
-    const [loadingRecommended, setLoadingRecommended] = useState(true);
+    const recommendationCustomerId =
+        user?.authId ??
+        localStorage.getItem("authId");
+
+    const [recommendationState, setRecommendationState] =
+        useState(() => ({
+            customerId: recommendationCustomerId,
+            services: [],
+            loading: Boolean(recommendationCustomerId),
+        }));
+
+    if (
+        recommendationState.customerId !==
+        recommendationCustomerId
+    ) {
+        setRecommendationState({
+            customerId: recommendationCustomerId,
+            services: [],
+            loading: Boolean(recommendationCustomerId),
+        });
+    }
+
+    const recommendedServices =
+        recommendationState.services;
+
+    const loadingRecommended =
+        recommendationState.loading;
 
     const [promotionServices, setPromotionServices] = useState([]);
 
     const [popularServices, setPopularServices] = useState([]);
     const [featuredProviders, setFeaturedProviders] = useState([]);
-    const [bookedServices, setBookedServices] = useState([]);
-    const [loadingBooked, setLoadingBooked] = useState(false);
+    const bookedCustomerId = recommendationCustomerId;
+
+    const [bookedState, setBookedState] = useState(() => ({
+        customerId: bookedCustomerId,
+        services: [],
+        loading: Boolean(bookedCustomerId),
+    }));
+
+    if (bookedState.customerId !== bookedCustomerId) {
+        setBookedState({
+            customerId: bookedCustomerId,
+            services: [],
+            loading: Boolean(bookedCustomerId),
+        });
+    }
+
+    const bookedServices = bookedState.services;
+    const loadingBooked = bookedState.loading;
 
 
     const handleOpenMap = () => {
@@ -1495,8 +1555,6 @@ export default function Home() {
 
         const loadCategories = async () => {
             try {
-                setLoadingCategories(true);
-
                 const response = await getAdminCategories();
 
                 if (mounted) {
@@ -1526,59 +1584,71 @@ export default function Home() {
     // LOAD RECOMMENDATION THẬT
     // =================================================
 
+    // =================================================
+    // LOAD RECOMMENDATION
+    // =================================================
+
     useEffect(() => {
-        let mounted = true;
 
-        const loadRecommendations = async () => {
-            try {
-                setLoadingRecommended(true);
+        if (!recommendationCustomerId) {
+            return;
+        }
 
-                const customerId =
-                    user?.authId ??
-                    localStorage.getItem("authId");
+        let active = true;
 
-                if (!customerId) {
-                    if (mounted) {
-                        setRecommendedServices([]);
-                    }
+        getPersonalizedRecommendations(
+            Number(recommendationCustomerId),
+            0,
+            PREVIEW_SIZE
+        )
+            .then((response) => {
+
+                if (!active) {
                     return;
                 }
-
-                const response =
-                    await getPersonalizedRecommendations(
-                        Number(customerId),
-                        0,
-                        PREVIEW_SIZE
-                    );
 
                 const normalized = uniqueServices(
                     toArray(response)
                         .map(normalizeRecommendation)
-                        .filter((item) => item.serviceId != null)
+                        .filter(
+                            (item) => item.serviceId != null
+                        )
                 );
 
-                if (mounted) {
-                    setRecommendedServices(normalized);
-                }
-            } catch (error) {
-                console.error("LOAD RECOMMENDATIONS ERROR:", error);
+                setRecommendationState({
+                    customerId: recommendationCustomerId,
 
-                if (mounted) {
-                    setRecommendedServices([]);
-                }
-            } finally {
-                if (mounted) {
-                    setLoadingRecommended(false);
-                }
-            }
-        };
+                    services: normalized,
 
-        void loadRecommendations();
+                    loading: false,
+                });
+            })
+            .catch((error) => {
+
+                if (!active) {
+                    return;
+                }
+
+                console.error(
+                    "LOAD RECOMMENDATIONS ERROR:",
+                    error
+                );
+
+                setRecommendationState({
+                    customerId: recommendationCustomerId,
+
+                    services: [],
+
+                    loading: false,
+                });
+            });
 
         return () => {
-            mounted = false;
+
+            active = false;
         };
-    }, [user?.authId]);
+
+    }, [recommendationCustomerId]);
 
     // =================================================
     // LOAD ƯU ĐÃI THẬT
@@ -1586,6 +1656,7 @@ export default function Home() {
 
     useEffect(() => {
         let mounted = true;
+        const controller = new AbortController();
         const loadPromotions = async () => {
             try {
                 const response = await searchServicesFull({
@@ -1603,29 +1674,10 @@ export default function Home() {
 
                     page: 0,
                     size: PREVIEW_SIZE,
-                });
+                }, { signal: controller.signal });
 
-                // =========================================
-                // KIỂM TRA RESPONSE GỐC TỪ SEARCH API
-                // =========================================
-                const rawServices = toArray(response);
+                if (!mounted || controller.signal.aborted) return;
 
-                const service5 = rawServices.find(
-                    (service) => Number(service.serviceId) === 5
-                );
-
-                console.log("[SEARCH API RAW - SERVICE 5]", {
-                    serviceId: service5?.serviceId,
-                    hasDiscount: service5?.hasDiscount,
-                    discountType: service5?.discountType,
-                    discountValue: service5?.discountValue,
-                    discountEndAt: service5?.discountEndAt,
-                    fullService: service5,
-                });
-
-                // =========================================
-                // GIỮ NGUYÊN XỬ LÝ DỊCH VỤ GIẢM GIÁ
-                // =========================================
                 const services = uniqueServices(
                     toArray(response)
                         .filter((item) => item.hasDiscount === true)
@@ -1637,6 +1689,8 @@ export default function Home() {
                     setPromotionServices(services);
                 }
             } catch (error) {
+                if (!mounted || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
+
                 console.error("LOAD PROMOTIONS ERROR:", error);
 
                 if (mounted) {
@@ -1648,6 +1702,7 @@ export default function Home() {
 
         return () => {
             mounted = false;
+            controller.abort();
         };
     }, []);
 
@@ -1657,6 +1712,7 @@ export default function Home() {
 
     useEffect(() => {
         let mounted = true;
+        const controller = new AbortController();
 
         const loadPopular = async () => {
             try {
@@ -1675,7 +1731,9 @@ export default function Home() {
 
                     page: 0,
                     size: PREVIEW_SIZE,
-                });
+                }, { signal: controller.signal });
+
+                if (!mounted || controller.signal.aborted) return;
 
                 // Backend đã sắp xếp bookingCount DESC
                 // trên toàn bộ kết quả trước khi phân trang.
@@ -1699,6 +1757,8 @@ export default function Home() {
                     setPopularServices(services);
                 }
             } catch (error) {
+                if (!mounted || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
+
                 console.error(
                     "LOAD POPULAR SERVICES ERROR:",
                     error
@@ -1714,6 +1774,7 @@ export default function Home() {
 
         return () => {
             mounted = false;
+            controller.abort();
         };
     }, []);
 
@@ -1723,6 +1784,7 @@ export default function Home() {
 
     useEffect(() => {
         let mounted = true;
+        const controller = new AbortController();
 
         const loadFeaturedProviders = async () => {
             try {
@@ -1740,7 +1802,9 @@ export default function Home() {
                     sortBy: "POPULAR",
                     page: 0,
                     size: 80,
-                });
+                }, { signal: controller.signal });
+
+                if (!mounted || controller.signal.aborted) return;
 
                 const seen = new Set();
                 const candidateIds = [];
@@ -1791,6 +1855,8 @@ export default function Home() {
                     )
                 );
 
+                if (!mounted || controller.signal.aborted) return;
+
                 const providers = results
                     .filter(
                         (result) =>
@@ -1812,6 +1878,8 @@ export default function Home() {
                     setFeaturedProviders(providers);
                 }
             } catch (error) {
+                if (!mounted || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
+
                 console.error(
                     "LOAD FEATURED PROVIDERS ERROR:",
                     error
@@ -1827,6 +1895,7 @@ export default function Home() {
 
         return () => {
             mounted = false;
+            controller.abort();
         };
     }, []);
 
@@ -1835,90 +1904,59 @@ export default function Home() {
     // =================================================
 
     useEffect(() => {
-        let mounted = true;
+        if (!bookedCustomerId) {
+            return;
+        }
 
-        const loadBookedServices = async () => {
-            const customerId =
-                user?.authId ??
-                localStorage.getItem("authId");
+        const controller = new AbortController();
+        let active = true;
 
-            if (!customerId) {
-                setBookedServices([]);
-                setLoadingBooked(false);
-                return;
-            }
+        getCustomerBookings(
+            Number(bookedCustomerId),
+            { signal: controller.signal }
+        )
+            .then((response) => {
+                if (!active || controller.signal.aborted) {
+                    return;
+                }
 
-            const startTime = performance.now();
-
-            try {
-                setLoadingBooked(true);
-
-                console.log(
-                    "[BOOKED SERVICES] Bắt đầu tải",
-                    customerId
-                );
-
-                const response = await getCustomerBookings(
-                    Number(customerId)
-                );
-
-                const apiTime = performance.now();
-
-                const services =
-                    normalizeCompletedBookings(response);
-
-                const finishTime = performance.now();
-
-                console.log("[BOOKED SERVICES] Kết quả:", {
-                    apiDurationMs: Math.round(apiTime - startTime),
-                    processDurationMs: Math.round(
-                        finishTime - apiTime
-                    ),
-                    totalDurationMs: Math.round(
-                        finishTime - startTime
-                    ),
-                    bookingCount: toArray(response).length,
-                    visibleServices: services.length,
+                setBookedState({
+                    customerId: bookedCustomerId,
+                    services: normalizeCompletedBookings(response),
+                    loading: false,
                 });
-
-                if (mounted) {
-                    setBookedServices(services);
+            })
+            .catch((error) => {
+                if (
+                    !active ||
+                    controller.signal.aborted ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
                 }
-            } catch (error) {
-                console.error(
-                    "[BOOKED SERVICES] Lỗi tải:",
-                    error
-                );
 
-                if (mounted) {
-                    setBookedServices([]);
-                }
-            } finally {
-                if (mounted) {
-                    setLoadingBooked(false);
-                }
-            }
-        };
+                console.error("[BOOKED SERVICES] Lỗi tải:", error);
 
-        void loadBookedServices();
+                setBookedState({
+                    customerId: bookedCustomerId,
+                    services: [],
+                    loading: false,
+                });
+            });
 
         return () => {
-            mounted = false;
+            active = false;
+            controller.abort();
         };
-    }, [user?.authId]);
+    }, [bookedCustomerId]);
 
- 
     // =================================================
     // DANH SÁCH ĐỀ XUẤT
     // =================================================
+    const visibleRecommendations =
+        recommendedServices;
 
-    const visibleRecommendations = useMemo(() => {
-        return uniqueServices(recommendedServices);
-    }, [recommendedServices]);
-
-    const visiblePopular = useMemo(() => {
-        return uniqueServices(popularServices);
-    }, [popularServices]);
+    const visiblePopular = popularServices;
 
     // =================================================
     // GIAO DIỆN

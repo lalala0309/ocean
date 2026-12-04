@@ -1,50 +1,54 @@
-
 import {
-    ArrowLeft,
-    Check,
-    Clock,
-    CheckCircle2,
     AlertCircle,
+    ArrowLeft,
     ArrowRight,
-    ReceiptText,
-    CreditCard,
-    MapPin,
-    PenLine,
-    ShieldCheck,
-    Wallet,
     CalendarDays,
+    Check,
+    CheckCircle2,
+    ChevronDown,
     ChevronLeft,
     ChevronRight,
-    UserRound,
+    Clock,
+    CreditCard,
     Mail,
-    Phone,
-    Zap,
-    Store,
-    Info,
+    MapPin,
     MapPinned,
-    ChevronDown,
+    PenLine,
+    Phone,
+    ReceiptText,
+    ShieldCheck,
+    Store,
+    UserRound,
+    Wallet,
+    Zap
 } from "lucide-react";
 
-import { useEffect, useMemo, useState } from "react";
-import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import apiClient from "../../api/apiClient";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
+import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import { useLocation, useNavigate } from "react-router-dom";
+import apiClient from "../../api/apiClient";
 
 import {
-    createBooking,
-    getPaymentByBookingId,
-    getCustomerReputation,
-    getProviderAvailableSlots,
-    getInstantAvailability,
-    getIndividualScheduledAvailability,
     checkProviderServiceArea,
+    createBooking,
+    getCustomerReputation,
+    getIndividualScheduledAvailability,
+    getInstantAvailability,
+    getPaymentByBookingId,
+    getProviderAvailableSlots,
     getProviderServiceAreas,
 } from "../../api/BookingApi";
 
 import { getCurrentBookingTerms } from "../../api/BookingTermsApi";
 import { reverseGeocode } from "../../api/GeocodingApi";
+import { getProviderCurrentOpenStatus } from "../../api/ProviderApi";
 import BookingLocationModal from "../../components/booking/BookingLocationModal";
 import BookingTermsModal from "../../components/booking/BookingTermsModal";
 import PaymentQrModal from "../../components/payment/PaymentQrModal";
@@ -223,17 +227,46 @@ function BookingMapPreview({ location, onSelect, onCurrentLocationResolved, disa
     const confirmed = isValidBookingLocation(location);
     const [gpsPoint, setGpsPoint] = useState(readLastKnownGps);
     const [gpsAddress, setGpsAddress] = useState("");
-    const [gpsLoading, setGpsLoading] = useState(!confirmed);
-    const [gpsMessage, setGpsMessage] = useState("");
+    const supportsGps =
+        Boolean(navigator.geolocation);
+
+    const [gpsLoading, setGpsLoading] =
+        useState(
+            !confirmed && supportsGps
+        );
+
+    const [gpsMessage, setGpsMessage] =
+        useState(
+            supportsGps
+                ? ""
+                : "Trình duyệt không hỗ trợ GPS. Hãy chọn địa chỉ."
+        );
+
+    const [previousConfirmed, setPreviousConfirmed] =
+        useState(confirmed);
+
+    if (previousConfirmed !== confirmed) {
+
+        setPreviousConfirmed(confirmed);
+
+        if (!confirmed) {
+
+            setGpsLoading(supportsGps);
+
+            setGpsMessage(
+                supportsGps
+                    ? ""
+                    : "Trình duyệt không hỗ trợ GPS. Hãy chọn địa chỉ."
+            );
+        }
+    }
 
     // Chỉ định vị lúc chưa có địa chỉ đã xác nhận.
     useEffect(() => {
-        if (confirmed) return undefined;
+        if (confirmed || disabled) return undefined;
         let active = true;
         let controller = null;
-        if (!navigator.geolocation) {
-            setGpsLoading(false);
-            setGpsMessage("Trình duyệt không hỗ trợ GPS. Hãy chọn địa chỉ.");
+        if (!supportsGps) {
             return undefined;
         }
 
@@ -274,7 +307,6 @@ function BookingMapPreview({ location, onSelect, onCurrentLocationResolved, disa
             }
         };
 
-        setGpsLoading(true);
         navigator.geolocation.getCurrentPosition(
             ({ coords }) => {
                 if (!active) return;
@@ -302,7 +334,12 @@ function BookingMapPreview({ location, onSelect, onCurrentLocationResolved, disa
             { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
         );
         return () => { active = false; controller?.abort(); };
-    }, [confirmed]);
+    }, [
+        confirmed,
+        disabled,
+        supportsGps,
+        onCurrentLocationResolved,
+    ]);
 
     const point = confirmed ? location : gpsPoint;
     const hasPoint = point && Number.isFinite(Number(point.latitude)) &&
@@ -394,7 +431,7 @@ function ProviderServiceAreas({
     // TRẠNG THÁI HIỂN THỊ
     // =====================================================
 
-    const [expanded, setExpanded] = useState(false);
+    const [expanded, setExpanded] = useState(isOutsideArea);
     const [showAllAreas, setShowAllAreas] = useState(false);
     const [retryKey, setRetryKey] = useState(0);
 
@@ -403,8 +440,8 @@ function ProviderServiceAreas({
     // =====================================================
 
     const [data, setData] = useState({
-        providerId: null,
-        loading: false,
+        providerId: isOutsideArea ? currentProviderId : null,
+        loading: isOutsideArea && Number.isInteger(currentProviderId) && currentProviderId > 0,
         loaded: false,
         areas: [],
         error: "",
@@ -418,10 +455,73 @@ function ProviderServiceAreas({
     // Khách vẫn có thể đóng/mở thủ công.
     // =====================================================
 
-    useEffect(() => {
+    const areaVisibilityKey =
+        JSON.stringify([
+            isOutsideArea,
+            currentProviderId,
+        ]);
+
+    const [
+        previousAreaVisibilityKey,
+        setPreviousAreaVisibilityKey,
+    ] = useState(areaVisibilityKey);
+
+    if (
+        previousAreaVisibilityKey !==
+        areaVisibilityKey
+    ) {
+
+        setPreviousAreaVisibilityKey(
+            areaVisibilityKey
+        );
+
         setExpanded(isOutsideArea);
+
         setShowAllAreas(false);
-    }, [isOutsideArea, currentProviderId]);
+    }
+
+    const areaRequestKey =
+        JSON.stringify([
+            expanded,
+            currentProviderId,
+            retryKey,
+        ]);
+
+    const [
+        previousAreaRequestKey,
+        setPreviousAreaRequestKey,
+    ] = useState(areaRequestKey);
+
+    if (
+        previousAreaRequestKey !==
+        areaRequestKey
+    ) {
+
+        setPreviousAreaRequestKey(
+            areaRequestKey
+        );
+
+        if (
+            expanded &&
+            Number.isInteger(currentProviderId) &&
+            currentProviderId > 0
+        ) {
+
+            setData({
+
+                providerId:
+                    currentProviderId,
+
+                loading: true,
+
+                loaded: false,
+
+                areas: [],
+
+                error: "",
+            });
+        }
+    }
 
     // =====================================================
     // LẤY DANH SÁCH KHU VỰC
@@ -436,16 +536,10 @@ function ProviderServiceAreas({
             return;
         }
 
-        const controller = new AbortController();
-        let disposed = false;
+        const controller =
+            new AbortController();
 
-        setData({
-            providerId: currentProviderId,
-            loading: true,
-            loaded: false,
-            areas: [],
-            error: "",
-        });
+        let disposed = false;
 
         const loadAreas = async () => {
             try {
@@ -552,7 +646,7 @@ function ProviderServiceAreas({
             province.communes.set(
                 communeCode,
                 area.communeName ||
-                    "Chưa xác định phường/xã"
+                "Chưa xác định phường/xã"
             );
         });
 
@@ -622,10 +716,9 @@ function ProviderServiceAreas({
             className={`
                 mt-2 overflow-hidden rounded-xl border
                 transition-colors duration-200
-                ${
-                    isOutsideArea
-                        ? "border-[#E9AAAA] bg-[#FFF8F8]"
-                        : "border-[#DCE5F1] bg-white"
+                ${isOutsideArea
+                    ? "border-[#E9AAAA] bg-[#FFF8F8]"
+                    : "border-[#DCE5F1] bg-white"
                 }
             `}
         >
@@ -644,10 +737,9 @@ function ProviderServiceAreas({
                     flex w-full items-center gap-2.5
                     px-3 py-2.5 text-left
                     transition-colors duration-200
-                    ${
-                        isOutsideArea
-                            ? "hover:bg-[#FFF0F0]"
-                            : "hover:bg-[#F8FAFD]"
+                    ${isOutsideArea
+                        ? "hover:bg-[#FFF0F0]"
+                        : "hover:bg-[#F8FAFD]"
                     }
                 `}
             >
@@ -658,10 +750,9 @@ function ProviderServiceAreas({
                         flex h-9 w-9 shrink-0
                         items-center justify-center
                         rounded-lg
-                        ${
-                            isOutsideArea
-                                ? "bg-[#FCE9E9] text-[#B42318]"
-                                : "bg-[#F1F5F9] text-[#587C8D]"
+                        ${isOutsideArea
+                            ? "bg-[#FCE9E9] text-[#B42318]"
+                            : "bg-[#F1F5F9] text-[#587C8D]"
                         }
                     `}
                 >
@@ -678,10 +769,9 @@ function ProviderServiceAreas({
                         className={`
                             block text-[12px] font-bold
                             leading-5
-                            ${
-                                isOutsideArea
-                                    ? "text-[#B42318]"
-                                    : "text-[#203257]"
+                            ${isOutsideArea
+                                ? "text-[#B42318]"
+                                : "text-[#203257]"
                             }
                         `}
                     >
@@ -692,10 +782,9 @@ function ProviderServiceAreas({
                         className={`
                             mt-0.5 block
                             text-[10px] leading-4
-                            ${
-                                isOutsideArea
-                                    ? "text-[#AA5555]"
-                                    : "text-[#71829E]"
+                            ${isOutsideArea
+                                ? "text-[#AA5555]"
+                                : "text-[#71829E]"
                             }
                         `}
                     >
@@ -713,10 +802,9 @@ function ProviderServiceAreas({
                         gap-1 rounded-lg border
                         px-2.5 py-1.5
                         text-[11px] font-semibold
-                        ${
-                            isOutsideArea
-                                ? "border-[#E9AAAA] bg-white text-[#B42318]"
-                                : "border-[#DCE5F1] bg-[#F8FAFD] text-[#2F416D]"
+                        ${isOutsideArea
+                            ? "border-[#E9AAAA] bg-white text-[#B42318]"
+                            : "border-[#DCE5F1] bg-[#F8FAFD] text-[#2F416D]"
                         }
                     `}
                 >
@@ -880,10 +968,9 @@ function ProviderServiceAreas({
                                             size={14}
                                             className={`
                                                 transition-transform
-                                                ${
-                                                    showAllAreas
-                                                        ? "rotate-180"
-                                                        : ""
+                                                ${showAllAreas
+                                                    ? "rotate-180"
+                                                    : ""
                                                 }
                                             `}
                                         />
@@ -915,7 +1002,6 @@ export default function BookingPage() {
         providerName,
         packageId,
         packageName,
-        packageDescription,
         packagePrice,
         finalPrice,
         hasDiscount: stateHasDiscount,
@@ -933,13 +1019,18 @@ export default function BookingPage() {
     // THÔNG TIN KHÁCH HÀNG
     // =====================================================
 
-    const [name, setName] = useState("");
-    const [phone, setPhone] = useState("");
-    const [email, setEmail] = useState("");
+    const [name, setName] =
+        useState(user?.fullName || "");
+
+    const [phone, setPhone] =
+        useState(user?.phone || "");
+
+    const [email, setEmail] =
+        useState(user?.email || "");
 
     const [payMethod, setPayMethod] = useState("CASH");
     const [petNote, setPetNote] = useState(note || "");
-    
+
     const [bookingType, setBookingType] = useState(() =>
         state?.initialBookingType === "SCHEDULED"
             ? "SCHEDULED"
@@ -985,8 +1076,8 @@ export default function BookingPage() {
     // =====================================================
     // TRẠNG THÁI ĐẶT DỊCH VỤ
     // =====================================================
-
     const [submitting, setSubmitting] = useState(false);
+    const submittingRef = useRef(false);
     const [submitted, setSubmitted] = useState(false);
     const [bookingResult, setBookingResult] = useState(null);
     const [paymentModalOpen, setPaymentModalOpen] = useState(false);
@@ -1055,13 +1146,35 @@ export default function BookingPage() {
         error: "",
     });
 
+    const locationStorageKey = user?.authId
+        ? `ocean_booking_location_${user.authId}`
+        : null;
+
+    const [
+        previousLocationStorageKey,
+        setPreviousLocationStorageKey,
+    ] = useState(locationStorageKey);
+
+    if (
+        previousLocationStorageKey !==
+        locationStorageKey
+    ) {
+
+        setPreviousLocationStorageKey(
+            locationStorageKey
+        );
+
+        setLocationRestored(false);
+
+        setSelectedLocation(null);
+
+        setGpsLocationCandidate(null);
+    }
+
     // =====================================================
     // KHÓA LƯU ĐỊA CHỈ
     // =====================================================
 
-    const locationStorageKey = user?.authId
-        ? `ocean_booking_location_${user.authId}`
-        : null;
 
     // =====================================================
     // KHÓA LƯU ĐỒNG Ý ĐIỀU KHOẢN
@@ -1075,16 +1188,16 @@ export default function BookingPage() {
 
     const termsStorageKey =
         user?.authId &&
-        providerId != null &&
-        serviceId != null &&
-        packageId != null
+            providerId != null &&
+            serviceId != null &&
+            packageId != null
             ? [
-                  "ocean_booking_terms",
-                  user.authId,
-                  providerId,
-                  serviceId,
-                  packageId,
-              ].join("_")
+                "ocean_booking_terms",
+                user.authId,
+                providerId,
+                serviceId,
+                packageId,
+            ].join("_")
             : null;
 
     // =====================================================
@@ -1099,71 +1212,178 @@ export default function BookingPage() {
     // THÔNG TIN TÀI KHOẢN
     // =====================================================
 
-    useEffect(() => {
-        setName(user?.fullName || "");
-        setPhone(user?.phone || "");
-        setEmail(user?.email || "");
-    }, [user]);
+    const accountInfoKey =
+        JSON.stringify([
+            user?.authId ?? null,
+            user?.fullName || "",
+            user?.phone || "",
+            user?.email || "",
+        ]);
 
-    // =====================================================
-    // KHÔI PHỤC ĐỊA CHỈ KHI TẢI LẠI TRANG
-    // =====================================================
+    const [
+        previousAccountInfoKey,
+        setPreviousAccountInfoKey,
+    ] = useState(accountInfoKey);
+
+    if (
+        previousAccountInfoKey !==
+        accountInfoKey
+    ) {
+
+        setPreviousAccountInfoKey(
+            accountInfoKey
+        );
+
+        setName(
+            user?.fullName || ""
+        );
+
+        setPhone(
+            user?.phone || ""
+        );
+
+        setEmail(
+            user?.email || ""
+        );
+    }
 
     useEffect(() => {
-        setLocationRestored(false);
-        setSelectedLocation(null);
 
         if (!locationStorageKey) {
             return;
         }
 
-        try {
-            const parsedLocation = readSessionJson(
-                locationStorageKey
-            );
+        let active = true;
 
-            if (!parsedLocation) {
+        const timer = window.setTimeout(() => {
+
+            if (!active) {
                 return;
             }
 
-            if (isValidBookingLocation(parsedLocation)) {
-                setSelectedLocation({
-                    latitude: Number(parsedLocation.latitude),
-                    longitude: Number(parsedLocation.longitude),
-                    serviceAddress:
-                        parsedLocation.serviceAddress.trim(),
-                    addressNote:
-                        parsedLocation.addressNote || "",
-                });
-            } else {
-                removeSessionItem(locationStorageKey);
+            try {
+
+                const parsedLocation =
+                    readSessionJson(
+                        locationStorageKey
+                    );
+
+                if (!parsedLocation) {
+                    return;
+                }
+
+                if (
+                    isValidBookingLocation(
+                        parsedLocation
+                    )
+                ) {
+
+                    setSelectedLocation({
+
+                        latitude:
+                            Number(
+                                parsedLocation.latitude
+                            ),
+
+                        longitude:
+                            Number(
+                                parsedLocation.longitude
+                            ),
+
+                        serviceAddress:
+                            parsedLocation.serviceAddress.trim(),
+
+                        addressNote:
+                            parsedLocation.addressNote || "",
+                    });
+
+                } else {
+
+                    removeSessionItem(
+                        locationStorageKey
+                    );
+                }
+
+            } finally {
+
+                if (active) {
+
+                    setLocationRestored(true);
+                }
             }
-        } finally {
-            setLocationRestored(true);
-        }
+
+        }, 0);
+
+        return () => {
+
+            active = false;
+
+            window.clearTimeout(timer);
+        };
+
     }, [locationStorageKey]);
 
     // =====================================================
-    // TU CHON DIA CHI HIEN TAI KHI KHACH CHUA CHON DIA CHI KHAC
-    // Chi tu chon khi GPS moi + reverse geocode thanh cong.
-    // Dia chi da chon/khôi phuc tu session duoc uu tien.
+    // AUTO SELECT VERIFIED GPS LOCATION
     // =====================================================
+
+    const canAutoSelectGps =
+
+        locationRestored &&
+
+        !selectedLocation &&
+
+        isValidBookingLocation(
+            gpsLocationCandidate
+        ) &&
+
+        Boolean(locationStorageKey);
+
+
+    if (canAutoSelectGps) {
+
+        setSelectedLocation({
+
+            latitude:
+                Number(
+                    gpsLocationCandidate.latitude
+                ),
+
+            longitude:
+                Number(
+                    gpsLocationCandidate.longitude
+                ),
+
+            serviceAddress:
+                gpsLocationCandidate.serviceAddress.trim(),
+
+            addressNote: "",
+        });
+    }
+
+
     useEffect(() => {
-        if (!locationRestored || selectedLocation ||
-            !isValidBookingLocation(gpsLocationCandidate) || !locationStorageKey) {
+
+        if (
+            !locationRestored ||
+            !locationStorageKey ||
+            submitted ||
+            !isValidBookingLocation(selectedLocation)
+        ) {
             return;
         }
 
-        const locationData = {
-            latitude: Number(gpsLocationCandidate.latitude),
-            longitude: Number(gpsLocationCandidate.longitude),
-            serviceAddress: gpsLocationCandidate.serviceAddress.trim(),
-            addressNote: "",
-        };
+        saveSessionJson(
+            locationStorageKey,
+            selectedLocation
+        );
 
-        setSelectedLocation(locationData);
-        saveSessionJson(locationStorageKey, locationData);
-    }, [locationRestored, selectedLocation, gpsLocationCandidate, locationStorageKey]);
+    }, [
+        locationRestored,
+        locationStorageKey,
+        selectedLocation,
+        submitted,
+    ]);
 
     // =====================================================
     // LƯU ĐỊA CHỈ KHÁCH XÁC NHẬN
@@ -1206,6 +1426,7 @@ export default function BookingPage() {
 
     useEffect(() => {
         let cancelled = false;
+        const controller = new AbortController();
 
         const loadReputation = async () => {
             if (!user?.authId) {
@@ -1221,7 +1442,8 @@ export default function BookingPage() {
                 setBookingError("");
 
                 const data = await getCustomerReputation(
-                    user.authId
+                    user.authId,
+                    { signal: controller.signal }
                 );
 
                 if (cancelled) return;
@@ -1259,6 +1481,7 @@ export default function BookingPage() {
 
         return () => {
             cancelled = true;
+            controller.abort();
         };
     }, [user?.authId]);
 
@@ -1388,102 +1611,169 @@ export default function BookingPage() {
         locationRestored &&
         isValidBookingLocation(selectedLocation);
 
-    
+
     // =====================================================
     // KEY CỦA LẦN KIỂM TRA KHU VỰC HIỆN TẠI
     // =====================================================
 
+    const areaLatitude =
+        hasValidLocation
+            ? Number(selectedLocation.latitude)
+            : null;
+
+    const areaLongitude =
+        hasValidLocation
+            ? Number(selectedLocation.longitude)
+            : null;
+
+
     const areaCheckKey =
         hasValidLocation && providerId
+
             ? [
                 providerId,
-                Number(selectedLocation.latitude),
-                Number(selectedLocation.longitude),
+                areaLatitude,
+                areaLongitude,
             ].join("|")
+
             : "";
+
+
+    if (areaCheck.key !== areaCheckKey) {
+
+        setAreaCheck({
+
+            key: areaCheckKey,
+
+            status:
+                areaCheckKey
+                    ? "checking"
+                    : "idle",
+
+            result: null,
+
+            error: "",
+        });
+    }
+
+    // =====================================================
+    // TỰ ĐỘNG KIỂM TRA KHU VỰC KHI ĐỔI ĐỊA ĐIỂM
+    // =====================================================
 
     // =====================================================
     // TỰ ĐỘNG KIỂM TRA KHU VỰC KHI ĐỔI ĐỊA ĐIỂM
     // =====================================================
 
     useEffect(() => {
+
         if (!areaCheckKey) {
-            setAreaCheck({
-                key: "",
-                status: "idle",
-                result: null,
-                error: "",
-            });
             return;
         }
 
-        const controller = new AbortController();
+        const controller =
+            new AbortController();
+
         let disposed = false;
 
-        setAreaCheck({
-            key: areaCheckKey,
-            status: "checking",
-            result: null,
-            error: "",
-        });
 
-        const runCheck = async () => {
-            try {
-                const result = await checkProviderServiceArea({
-                    providerId,
-                    latitude: selectedLocation.latitude,
-                    longitude: selectedLocation.longitude,
-                    signal: controller.signal,
-                });
+        checkProviderServiceArea({
 
-                if (disposed) return;
+            providerId,
 
-                if (result?.serviceable === true) {
+            latitude: areaLatitude,
+
+            longitude: areaLongitude,
+
+            signal:
+                controller.signal,
+        })
+
+            .then((result) => {
+
+                if (
+                    disposed ||
+                    controller.signal.aborted
+                ) {
+                    return;
+                }
+
+                if (
+                    result?.serviceable === true
+                ) {
+
                     setAreaCheck({
+
                         key: areaCheckKey,
+
                         status: "allowed",
+
                         result,
+
                         error: "",
                     });
+
                 } else {
+
                     setAreaCheck({
+
                         key: areaCheckKey,
+
                         status: "blocked",
+
                         result,
+
                         error:
                             result?.message ||
                             "Nhà cung cấp không phục vụ tại địa điểm này.",
                     });
                 }
-            } catch (error) {
+            })
+
+            .catch((error) => {
+
                 if (
                     disposed ||
+                    controller.signal.aborted ||
                     error?.code === "ERR_CANCELED"
                 ) {
                     return;
                 }
 
                 const message =
+
                     error?.response?.data?.message ||
+
                     error?.response?.data?.detail ||
+
                     "Không thể kiểm tra khu vực phục vụ. Vui lòng thử lại.";
 
+
                 setAreaCheck({
+
                     key: areaCheckKey,
+
                     status: "error",
+
                     result: null,
+
                     error: message,
                 });
-            }
-        };
+            });
 
-        runCheck();
 
         return () => {
+
             disposed = true;
+
             controller.abort();
         };
-    }, [areaCheckKey]);
+
+    }, [
+        areaCheckKey,
+        providerId,
+        areaLatitude,
+        areaLongitude,
+    ]);
 
     const hasAcceptedTerms =
         agreed &&
@@ -1497,6 +1787,349 @@ export default function BookingPage() {
         (Boolean(scheduledTime) && scheduleValid && !scheduleChecking);
     const normalizedProviderType = String(providerType || "").toUpperCase();
     const scheduleProviderId = Number(providerUserId);
+
+    const isIndividualProvider =
+        normalizedProviderType === "INDIVIDUAL";
+
+    const canCheckInstantAvailability =
+
+        isIndividualProvider &&
+
+        Boolean(providerId) &&
+
+        Number.isInteger(
+            Number(durationMinutes)
+        ) &&
+
+        Number(durationMinutes) > 0;
+
+
+    const instantAvailabilityKey =
+        JSON.stringify([
+            isIndividualProvider,
+            providerId,
+            durationMinutes,
+        ]);
+
+
+    const [
+        instantAvailability,
+        setInstantAvailability,
+    ] = useState(null);
+
+    const [
+        instantAvailabilityLoading,
+        setInstantAvailabilityLoading,
+    ] = useState(
+        canCheckInstantAvailability
+    );
+
+    const [
+        previousInstantAvailabilityKey,
+        setPreviousInstantAvailabilityKey,
+    ] = useState(instantAvailabilityKey);
+
+
+    if (
+        previousInstantAvailabilityKey !==
+        instantAvailabilityKey
+    ) {
+
+        setPreviousInstantAvailabilityKey(
+            instantAvailabilityKey
+        );
+
+        setInstantAvailability(null);
+
+        setInstantAvailabilityLoading(
+            canCheckInstantAvailability
+        );
+    }
+
+    useEffect(() => {
+        if (!canCheckInstantAvailability) {
+            return;
+        }
+
+        let active = true;
+
+        let activeRequest = false;
+
+        const controller =
+            new AbortController();
+
+        const checkAvailability = async () => {
+
+            if (
+                !active ||
+                activeRequest
+            ) {
+                return;
+            }
+
+            const duration =
+                Number(durationMinutes);
+
+            activeRequest = true;
+
+            try {
+
+                const result =
+                    await getInstantAvailability(
+                        providerId,
+                        duration,
+                        {
+                            signal:
+                                controller.signal,
+                        }
+                    );
+
+                if (
+                    !active ||
+                    controller.signal.aborted
+                ) {
+                    return;
+                }
+
+                const available =
+                    result?.available === true;
+
+                setInstantAvailability({
+
+                    ...result,
+
+                    available,
+                });
+
+                if (!available) {
+
+                    setBookingType((current) =>
+
+                        current === "INSTANT"
+
+                            ? "SCHEDULED"
+
+                            : current
+                    );
+                }
+
+            } catch (error) {
+
+                if (
+                    !active ||
+                    controller.signal.aborted ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "INSTANT AVAILABILITY ERROR:",
+                    error
+                );
+
+                setInstantAvailability({
+
+                    available: false,
+
+                    reason:
+                        "Không thể kiểm tra lịch bận. Vui lòng thử lại.",
+                });
+
+                setBookingType((current) =>
+
+                    current === "INSTANT"
+
+                        ? "SCHEDULED"
+
+                        : current
+                );
+
+            } finally {
+
+                activeRequest = false;
+
+                if (
+                    active &&
+                    !controller.signal.aborted
+                ) {
+
+                    setInstantAvailabilityLoading(false);
+                }
+            }
+        };
+
+        void checkAvailability();
+
+        const intervalId = window.setInterval(
+            checkAvailability,
+            15000
+        );
+
+        const handleFocus = () => {
+            void checkAvailability();
+        };
+
+        window.addEventListener("focus", handleFocus);
+
+        return () => {
+
+            active = false;
+
+            controller.abort();
+
+            window.clearInterval(intervalId);
+
+            window.removeEventListener(
+                "focus",
+                handleFocus
+            );
+        };
+    }, [
+        providerId,
+        durationMinutes,
+        canCheckInstantAvailability,
+    ]);
+
+    const isInstantBlocked =
+        isIndividualProvider &&
+        (
+            instantAvailabilityLoading ||
+            instantAvailability?.available !== true
+        );
+
+
+    // =====================================================
+    // PROVIDER TỔ CHỨC - KIỂM TRA GIỜ HOẠT ĐỘNG
+    // =====================================================
+
+    const isOrganizationProvider =
+        normalizedProviderType === "ORGANIZATION";
+
+    const canCheckOrganizationOpen =
+
+        isOrganizationProvider &&
+
+        Number.isInteger(
+            scheduleProviderId
+        ) &&
+
+        scheduleProviderId > 0;
+
+
+    const organizationOpenKey =
+        JSON.stringify([
+            isOrganizationProvider,
+            scheduleProviderId,
+        ]);
+
+
+    const [
+        organizationCurrentOpen,
+        setOrganizationCurrentOpen,
+    ] = useState(null);
+
+    const [
+        organizationOpenLoading,
+        setOrganizationOpenLoading,
+    ] = useState(
+        canCheckOrganizationOpen
+    );
+
+    const [
+        previousOrganizationOpenKey,
+        setPreviousOrganizationOpenKey,
+    ] = useState(organizationOpenKey);
+
+
+    if (
+        previousOrganizationOpenKey !==
+        organizationOpenKey
+    ) {
+
+        setPreviousOrganizationOpenKey(
+            organizationOpenKey
+        );
+
+        setOrganizationCurrentOpen(null);
+
+        setOrganizationOpenLoading(
+            canCheckOrganizationOpen
+        );
+    }
+
+    useEffect(() => {
+        if (!canCheckOrganizationOpen) {
+            return;
+        }
+
+        let active = true;
+        let activeRequest = false;
+
+        const checkOrganizationOpen = async () => {
+            if (!active || activeRequest) return;
+            activeRequest = true;
+
+            try {
+                const result = await getProviderCurrentOpenStatus(
+                    scheduleProviderId
+                );
+
+                if (!active) return;
+
+                const isOpen = result === true || result === "true";
+                setOrganizationCurrentOpen(isOpen);
+
+                if (!isOpen) {
+                    setBookingType(current =>
+                        current === "INSTANT" ? "SCHEDULED" : current
+                    );
+                }
+            } catch (error) {
+                if (!active) return;
+
+                console.error("CHECK ORGANIZATION OPEN ERROR:", error);
+                setOrganizationCurrentOpen(null);
+                setBookingType(current =>
+                    current === "INSTANT" ? "SCHEDULED" : current
+                );
+            } finally {
+                activeRequest = false;
+                if (active) setOrganizationOpenLoading(false);
+            }
+        };
+
+        void checkOrganizationOpen();
+
+        const refreshOrganizationOpen = () => {
+            if (!active || activeRequest) return;
+            setOrganizationOpenLoading(true);
+            void checkOrganizationOpen();
+        };
+
+        const intervalId = window.setInterval(refreshOrganizationOpen, 30000);
+        window.addEventListener("focus", refreshOrganizationOpen);
+
+        return () => {
+            active = false;
+            window.clearInterval(intervalId);
+            window.removeEventListener("focus", refreshOrganizationOpen);
+        };
+    }, [canCheckOrganizationOpen, scheduleProviderId]);
+
+    // Provider tổ chức chỉ được Đặt ngay khi đang mở cửa.
+    const isOrganizationInstantBlocked =
+        isOrganizationProvider &&
+        (
+            organizationOpenLoading ||
+            organizationCurrentOpen !== true
+        );
+
+    // Hai loại Provider có điều kiện riêng.
+    const isInstantBookingUnavailable =
+        isInstantBlocked ||
+        isOrganizationInstantBlocked;
+
 
     const isValidSlotLocally = (dateKey, time) => {
         if (!dateKey || !Number.isFinite(Number(durationMinutes)) ||
@@ -1516,24 +2149,32 @@ export default function BookingPage() {
     // CUSTOMER - DANH SACH GIO KHA DUNG CUA TO CHUC
     // Mot request/ngay/goi; giu nguyen luong Provider ca nhan.
     // =====================================================
+    const canLoadAvailableSlots =
+        bookingType === "SCHEDULED" &&
+        Boolean(selectedDate) &&
+        normalizedProviderType === "ORGANIZATION" &&
+        Number.isInteger(scheduleProviderId) &&
+        scheduleProviderId > 0 &&
+        Number.isFinite(Number(durationMinutes)) &&
+        Number(durationMinutes) > 0;
+
+    const slotRequestKey = canLoadAvailableSlots ? slotCheckKey : "";
+    const [previousSlotRequestKey, setPreviousSlotRequestKey] = useState(null);
+
+    if (previousSlotRequestKey !== slotRequestKey) {
+        setPreviousSlotRequestKey(slotRequestKey);
+        setSlotCheck({
+            key: slotRequestKey,
+            loading: Boolean(slotRequestKey),
+            values: {},
+        });
+    }
+
     useEffect(() => {
-        if (
-            bookingType !== "SCHEDULED" ||
-            !selectedDate ||
-            normalizedProviderType !== "ORGANIZATION" ||
-            !Number.isInteger(scheduleProviderId) ||
-            scheduleProviderId <= 0 ||
-            !Number.isFinite(Number(durationMinutes)) ||
-            Number(durationMinutes) <= 0
-        ) {
-            setSlotCheck({ key: "", loading: false, values: {} });
-            return;
-        }
+        if (!canLoadAvailableSlots) return;
 
         const controller = new AbortController();
         let disposed = false;
-
-        setSlotCheck({ key: slotCheckKey, loading: true, values: {} });
 
         const loadAvailableSlots = async () => {
             try {
@@ -1576,72 +2217,86 @@ export default function BookingPage() {
             controller.abort();
         };
     }, [
-        bookingType,
+        canLoadAvailableSlots,
         selectedDate,
         durationMinutes,
-        normalizedProviderType,
         scheduleProviderId,
         slotCheckKey,
     ]);
 
 
-    // Khi lich Provider tra ve khong kha dung, bo chon o gio cu neu co.
-    useEffect(() => {
-        if (bookingType !== "SCHEDULED" || !selectedTime) return;
-        if (!isValidSlotLocally(selectedDate, selectedTime)) {
-            setSelectedTime("");
-            return;
-        }
-        if (normalizedProviderType === "ORGANIZATION" &&
-            slotCheck.key === slotCheckKey && !slotCheck.loading &&
-            slotCheck.values[selectedTime] !== "available") {
-            setSelectedTime("");
-        }
-    }, [bookingType, selectedDate, selectedTime, durationMinutes, normalizedProviderType,
-        slotCheck.key, slotCheck.loading, slotCheck.values, slotCheckKey]);
+    // RESET INVALID SELECTED TIME
+    if (bookingType === "SCHEDULED" && selectedTime) {
+        const invalidLocalSlot = !isValidSlotLocally(selectedDate, selectedTime);
+        const invalidProviderSlot =
+            normalizedProviderType === "ORGANIZATION" &&
+            slotCheck.key === slotCheckKey &&
+            !slotCheck.loading &&
+            slotCheck.values[selectedTime] !== "available";
 
-    // Trả lại ngày giờ không hợp lệ khi đổi lịch. Kiểm tra bằng backend cho ORGANIZATION.
-    useEffect(() => {
+        if (invalidLocalSlot || invalidProviderSlot) {
+            setSelectedTime("");
+        }
+    }
+
+    // Xác minh lịch theo đúng hình thức, loại nhà cung cấp và thời lượng.
+    const scheduleValidationKey = JSON.stringify([
+        bookingType, scheduledTime, durationMinutes,
+        normalizedProviderType, scheduleProviderId, providerId, selectedTime,
+    ]);
+
+    const [previousScheduleValidationKey, setPreviousScheduleValidationKey] = useState(null);
+
+    if (previousScheduleValidationKey !== scheduleValidationKey) {
+        setPreviousScheduleValidationKey(scheduleValidationKey);
+        setScheduleValid(false);
+        setScheduleChecking(false);
+
         if (bookingType !== "SCHEDULED") {
-            setScheduleValid(false);
             setScheduleMessage("");
-            setScheduleChecking(false);
-            return;
-        }
-        if (!scheduledTime) {
-            setScheduleValid(false);
+        } else if (!scheduledTime) {
             setScheduleMessage("Hãy chọn ngày và giờ bắt đầu.");
-            return;
+        } else {
+            const selected = new Date(scheduledTime);
+            const duration = Number(durationMinutes);
+
+            if (Number.isNaN(selected.getTime()) || selected <= new Date()) {
+                setScheduleMessage("Vui lòng chọn thời gian trong tương lai.");
+            } else if (!Number.isFinite(duration) || duration <= 0) {
+                setScheduleMessage("Gói dịch vụ chưa có thời lượng hợp lệ.");
+            } else if (selected.getHours() * 60 + selected.getMinutes() + duration > 1440) {
+                setScheduleMessage("Dịch vụ phải hoàn thành trong cùng ngày.");
+            } else if (normalizedProviderType !== "ORGANIZATION" && normalizedProviderType !== "INDIVIDUAL") {
+                setScheduleMessage("Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
+            } else if (normalizedProviderType === "ORGANIZATION" &&
+                (!Number.isInteger(scheduleProviderId) || scheduleProviderId <= 0)) {
+                setScheduleMessage("Thiếu mã tài khoản nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
+            } else {
+                setScheduleChecking(true);
+                setScheduleMessage(normalizedProviderType === "INDIVIDUAL"
+                    ? "Đang kiểm tra lịch hẹn..."
+                    : "Đang kiểm tra giờ hoạt động...");
+            }
         }
+    }
+
+    useEffect(() => {
+        if (bookingType !== "SCHEDULED" || !scheduledTime) return;
+
         const selected = new Date(scheduledTime);
-        if (Number.isNaN(selected.getTime()) || selected <= new Date()) {
-            setScheduleValid(false);
-            setScheduleMessage("Vui lòng chọn thời gian trong tương lai.");
+        const duration = Number(durationMinutes);
+
+        if (Number.isNaN(selected.getTime()) || selected <= new Date() ||
+            !Number.isFinite(duration) || duration <= 0 ||
+            selected.getHours() * 60 + selected.getMinutes() + duration > 1440) {
             return;
         }
-        if (!Number.isFinite(Number(durationMinutes)) || Number(durationMinutes) <= 0) {
-            setScheduleValid(false);
-            setScheduleMessage("Gói dịch vụ chưa có thời lượng hợp lệ.");
-            return;
-        }
-        if (selected.getHours() * 60 + selected.getMinutes() + Number(durationMinutes) > 1440) {
-            setScheduleValid(false);
-            setScheduleMessage("Dịch vụ phải hoàn thành trong cùng ngày.");
-            return;
-        }
-        if (normalizedProviderType !== "ORGANIZATION" && normalizedProviderType !== "INDIVIDUAL") {
-            setScheduleValid(false);
-            setScheduleMessage("Thiếu loại nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
-            return;
-        }
+
+        if (normalizedProviderType !== "ORGANIZATION" && normalizedProviderType !== "INDIVIDUAL") return;
 
         if (normalizedProviderType === "INDIVIDUAL") {
             const controller = new AbortController();
             let disposed = false;
-
-            setScheduleChecking(true);
-            setScheduleValid(false);
-            setScheduleMessage("Đang kiểm tra lịch hẹn...");
 
             const checkIndividualSchedule = async () => {
                 try {
@@ -1696,14 +2351,13 @@ export default function BookingPage() {
         }
 
         if (!Number.isInteger(scheduleProviderId) || scheduleProviderId <= 0) {
-            setScheduleValid(false);
-            setScheduleMessage("Thiếu mã tài khoản nhà cung cấp. Vui lòng quay lại trang dịch vụ.");
             return;
         }
+        const controller =
+            new AbortController();
+
         let disposed = false;
-        setScheduleChecking(true);
-        setScheduleValid(false);
-        setScheduleMessage("Đang kiểm tra giờ hoạt động...");
+
         (async () => {
             try {
                 const response = await apiClient.get(
@@ -1711,8 +2365,13 @@ export default function BookingPage() {
                     {
                         params: {
                             scheduledTime,
-                            durationMinutes: Number(durationMinutes),
+
+                            durationMinutes:
+                                Number(durationMinutes),
                         },
+
+                        signal:
+                            controller.signal,
                     }
                 );
 
@@ -1734,7 +2393,13 @@ export default function BookingPage() {
                         + "Vui lòng chọn giờ bắt đầu sớm hơn hoặc một ngày khác."
                 );
             } catch (error) {
-                if (disposed) return;
+                if (
+                    disposed ||
+                    controller.signal.aborted ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
+                }
 
                 console.error("CHECK SCHEDULE ERROR:", error);
 
@@ -1749,8 +2414,13 @@ export default function BookingPage() {
                 }
             }
         })();
-        return () => { disposed = true; };
-    }, [bookingType, scheduledTime, durationMinutes, normalizedProviderType, scheduleProviderId, providerId]);
+        return () => {
+
+            disposed = true;
+
+            controller.abort();
+        };
+    }, [bookingType, scheduledTime, durationMinutes, normalizedProviderType, scheduleProviderId, providerId, selectedTime]);
 
     const calendarDays = useMemo(() => {
         const year = calendarMonth.getFullYear();
@@ -1771,6 +2441,7 @@ export default function BookingPage() {
         areaCheck.status === "allowed" &&
         hasAcceptedTerms &&
         hasValidSchedule &&
+        (bookingType !== "INSTANT" || !isInstantBookingUnavailable) &&
         (bookingType !== "SCHEDULED" || normalizedProviderType !== "ORGANIZATION" ||
             (slotCheck.key === slotCheckKey && !slotCheck.loading &&
                 slotCheck.values[selectedTime] === "available")) &&
@@ -1964,7 +2635,12 @@ export default function BookingPage() {
     // =====================================================
 
     const handleSubmit = async () => {
-        if (submitting) return;
+        if (
+            submitting ||
+            submittingRef.current
+        ) {
+            return;
+        }
 
         if (!hasValidBookingData) {
             alert(
@@ -1984,12 +2660,11 @@ export default function BookingPage() {
 
         if (isBookingBlocked) {
             alert(
-                `Tài khoản đang bị khóa tạo đơn đến ${
-                    reputation?.bookingBlockedUntil
-                        ? new Date(
-                              reputation.bookingBlockedUntil
-                          ).toLocaleString("vi-VN")
-                        : "thời điểm được thông báo"
+                `Tài khoản đang bị khóa tạo đơn đến ${reputation?.bookingBlockedUntil
+                    ? new Date(
+                        reputation.bookingBlockedUntil
+                    ).toLocaleString("vi-VN")
+                    : "thời điểm được thông báo"
                 }`
             );
             return;
@@ -2013,10 +2688,65 @@ export default function BookingPage() {
             return;
         }
 
-        if (!canSubmit) return;
+        if (!canSubmit) {
+            return;
+        }
+
+        submittingRef.current = true;
 
         try {
+
             setSubmitting(true);
+
+            if (bookingType === "INSTANT" && isIndividualProvider) {
+                const latest = await getInstantAvailability(
+                    providerId,
+                    Number(durationMinutes)
+                );
+
+                if (latest?.available !== true) {
+                    setInstantAvailability({
+                        ...latest,
+                        available: false,
+                    });
+
+                    setBookingType("SCHEDULED");
+
+                    alert(
+                        latest?.reason ||
+                        "Nhà cung cấp hiện đang bận. Vui lòng đặt lịch trước."
+                    );
+
+                    return;
+                }
+            }
+
+            // =====================================================
+            // KIỂM TRA LẠI GIỜ HOẠT ĐỘNG PROVIDER TỔ CHỨC
+            // =====================================================
+
+            if (bookingType === "INSTANT" && isOrganizationProvider) {
+                const latestOpen =
+                    await getProviderCurrentOpenStatus(
+                        scheduleProviderId
+                    );
+
+                const isOpen =
+                    latestOpen === true ||
+                    latestOpen === "true";
+
+                if (!isOpen) {
+                    setOrganizationCurrentOpen(false);
+                    setBookingType("SCHEDULED");
+
+                    alert(
+                        "Nhà cung cấp hiện đã đóng cửa. " +
+                        "Vui lòng chọn Đặt lịch trước."
+                    );
+
+                    return;
+                }
+            }
 
             const payload = {
                 // =================================
@@ -2156,7 +2886,11 @@ export default function BookingPage() {
             clearSavedLocation();
             clearSavedTerms();
         } catch (error) {
-            console.error("CREATE BOOKING ERROR:", error);
+
+            console.error(
+                "CREATE BOOKING ERROR:",
+                error
+            );
 
             const message =
                 error?.response?.data?.message ||
@@ -2168,6 +2902,9 @@ export default function BookingPage() {
             alert(message);
 
         } finally {
+
+            submittingRef.current = false;
+
             setSubmitting(false);
         }
     };
@@ -2189,10 +2926,10 @@ export default function BookingPage() {
         const statusTitle = isPaid
             ? "Thanh toán thành công"
             : isExpired || isClosed
-              ? "Đơn đặt đã hết hiệu lực"
-              : isSepay
-                ? "Đơn đã được tạo"
-                : "Đặt dịch vụ thành công";
+                ? "Đơn đặt đã hết hiệu lực"
+                : isSepay
+                    ? "Đơn đã được tạo"
+                    : "Đặt dịch vụ thành công";
 
         const summary = [
             ["Khách hàng", name],
@@ -2248,10 +2985,9 @@ export default function BookingPage() {
                                     flex h-11 w-11
                                     items-center justify-center
                                     rounded-full border-[1.5px]
-                                    ${
-                                        isPaid
-                                            ? "border-emerald-200 bg-emerald-50 text-emerald-600"
-                                            : isExpired || isClosed
+                                    ${isPaid
+                                        ? "border-emerald-200 bg-emerald-50 text-emerald-600"
+                                        : isExpired || isClosed
                                             ? "border-red-200 bg-red-50 text-red-500"
                                             : "border-blue-200 bg-[#EEF5FF] text-[#438DEB]"
                                     }
@@ -2278,12 +3014,12 @@ export default function BookingPage() {
                                 {isPaid
                                     ? "Ocean đã ghi nhận thanh toán của bạn. Đơn dịch vụ đang chờ nhà cung cấp xác nhận."
                                     : isExpired
-                                    ? "Thời hạn thanh toán đã kết thúc. Hệ thống đang xử lý hủy đơn tự động; bạn có thể xem trạng thái mới nhất ở trang chi tiết."
-                                    : isClosed
-                                        ? "Đơn này không còn khả dụng để thanh toán. Vui lòng xem chi tiết để biết thêm thông tin."
-                                        : isSepay
-                                        ? "Yêu cầu đặt dịch vụ đã được tạo. Vui lòng thanh toán trong 15 phút kể từ lúc tạo đơn để tránh bị hủy tự động."
-                                        : "Yêu cầu của bạn đã được ghi nhận và gửi đến nhà cung cấp. Hãy theo dõi trạng thái xác nhận của đơn."}
+                                        ? "Thời hạn thanh toán đã kết thúc. Hệ thống đang xử lý hủy đơn tự động; bạn có thể xem trạng thái mới nhất ở trang chi tiết."
+                                        : isClosed
+                                            ? "Đơn này không còn khả dụng để thanh toán. Vui lòng xem chi tiết để biết thêm thông tin."
+                                            : isSepay
+                                                ? "Yêu cầu đặt dịch vụ đã được tạo. Vui lòng thanh toán trong 15 phút kể từ lúc tạo đơn để tránh bị hủy tự động."
+                                                : "Yêu cầu của bạn đã được ghi nhận và gửi đến nhà cung cấp. Hãy theo dõi trạng thái xác nhận của đơn."}
                             </p>
 
                             {isSepay && !paymentStatusReady && (
@@ -2311,10 +3047,9 @@ export default function BookingPage() {
                                     <p
                                         className={`
                                             mt-1 text-[12px] font-extrabold leading-[18px]
-                                            ${
-                                                isPaid
-                                                    ? "text-emerald-600"
-                                                    : isExpired
+                                            ${isPaid
+                                                ? "text-emerald-600"
+                                                : isExpired
                                                     ? "text-red-600"
                                                     : "text-[#2F416D]"
                                             }
@@ -2324,10 +3059,10 @@ export default function BookingPage() {
                                             ? isPaid
                                                 ? "Đã thanh toán"
                                                 : isExpired
-                                                ? "Đã hết hạn"
-                                                : paymentStatusReady
-                                                    ? "Chờ thanh toán"
-                                                    : "Đang kiểm tra…"
+                                                    ? "Đã hết hạn"
+                                                    : paymentStatusReady
+                                                        ? "Chờ thanh toán"
+                                                        : "Đang kiểm tra…"
                                             : "Thanh toán khi hoàn thành"}
                                     </p>
                                 </div>
@@ -2397,7 +3132,7 @@ export default function BookingPage() {
                                             </div>
                                         ))}
                                     </div>
-                                    
+
                                     {/* TỔNG THANH TOÁN */}
 
                                     <div className="mt-2 flex items-center justify-between gap-3 border-t border-[#E6EDF3] pt-2">
@@ -2528,23 +3263,77 @@ export default function BookingPage() {
                             <BookingSectionTitle icon={CalendarDays}>Hình thức đặt dịch vụ</BookingSectionTitle>
                             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 {[
-                                    { value: "INSTANT", title: "Đặt ngay", desc: "Yêu cầu thực hiện sớm nhất", icon: Zap },
-                                    { value: "SCHEDULED", title: "Đặt lịch trước", desc: "Chọn ngày và giờ phù hợp", icon: CalendarDays },
-                                ].map(({ value, title, desc, icon: Icon }) => (
-                                    <button key={value} type="button" onClick={() => setBookingType(value)}
-                                        className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${bookingType === value
-                                            ? "border-[#3B82F6] bg-[#F0F6FF] ring-1 ring-[#BFDBFE]"
-                                            : "border-[#DFE7F1] hover:bg-[#F8FAFD]"}`}>
-                                        <Icon size={19} className={bookingType === value ? "text-[#2563EB]" : "text-[#71829E]"} />
-                                        <span className="min-w-0 flex-1">
-                                            <span className="block text-[12px] font-bold text-[#203257]">{title}</span>
-                                            <span className="mt-0.5 block text-[10px] text-[#71829E]">{desc}</span>
-                                        </span>
-                                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${bookingType === value ? "border-[#2563EB]" : "border-[#CBD5E1]"}`}>
-                                            {bookingType === value && <span className="h-2 w-2 rounded-full bg-[#2563EB]" />}
-                                        </span>
-                                    </button>
-                                ))}
+                                    {
+                                        value: "INSTANT",
+                                        title: "Đặt ngay",
+                                        desc: "Yêu cầu thực hiện sớm nhất",
+                                        icon: Zap,
+                                    },
+                                    {
+                                        value: "SCHEDULED",
+                                        title: "Đặt lịch trước",
+                                        desc: "Chọn ngày và giờ phù hợp",
+                                        icon: CalendarDays,
+                                    },
+                                ].map(({ value, title, desc, icon: Icon }) => {
+                                    // Khóa Đặt ngay theo điều kiện riêng của từng loại Provider.
+                                    const disabled =
+                                        value === "INSTANT" && isInstantBookingUnavailable;
+
+                                    const selected =
+                                        bookingType === value && !disabled;
+
+                                    return (
+                                        <button
+                                            key={value}
+                                            type="button"
+                                            disabled={disabled}
+                                            onClick={() => {
+                                                if (!disabled) {
+                                                    setBookingType(value);
+                                                }
+                                            }}
+                                            className={`flex min-h-[63px] items-center gap-2.5 rounded-xl border px-3 text-left transition ${disabled
+                                                    ? "cursor-not-allowed border-[#DFE7F1] bg-gray-100 opacity-50"
+                                                    : selected
+                                                        ? "border-[#3B82F6] bg-[#F0F6FF] ring-1 ring-[#BFDBFE]"
+                                                        : "border-[#DFE7F1] hover:bg-[#F8FAFD]"
+                                                }`}
+                                        >
+                                            <Icon
+                                                size={19}
+                                                className={
+                                                    disabled
+                                                        ? "text-gray-400"
+                                                        : selected
+                                                            ? "text-[#2563EB]"
+                                                            : "text-[#71829E]"
+                                                }
+                                            />
+
+                                            <span className="min-w-0 flex-1">
+                                                <span className="block text-[12px] font-bold text-[#203257]">
+                                                    {title}
+                                                </span>
+
+                                                <span className="mt-0.5 block text-[10px] text-[#71829E]">
+                                                    {desc}
+                                                </span>
+                                            </span>
+
+                                            <span
+                                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${selected
+                                                        ? "border-[#2563EB]"
+                                                        : "border-[#CBD5E1]"
+                                                    }`}
+                                            >
+                                                {selected && (
+                                                    <span className="h-2 w-2 rounded-full bg-[#2563EB]" />
+                                                )}
+                                            </span>
+                                        </button>
+                                    );
+                                })}
                             </div>
                             {bookingType === "SCHEDULED" && (
                                 <div className="mt-3 rounded-xl border border-[#E3EAF4] bg-[#FAFCFF] p-3">
@@ -2612,19 +3401,19 @@ export default function BookingPage() {
                                                     );
                                                 })}
                                             </div>
-                                                {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
-                                                    slotCheck.key === slotCheckKey && slotCheck.loading && (
-                                                        <p className="mt-2 text-[10px] text-[#587C8D]">
-                                                            Đang kiểm tra các giờ trống theo lịch nhà cung cấp...
-                                                        </p>
-                                                    )}
-                                                {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
-                                                    slotCheck.key === slotCheckKey && !slotCheck.loading &&
-                                                    Object.values(slotCheck.values).includes("error") && (
-                                                        <p className="mt-2 text-[10px] text-amber-700">
-                                                            Một số khung giờ chưa kiểm tra được. Vui lòng chọn lại ngày để tải lại lịch.
-                                                        </p>
-                                                    )}
+                                            {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
+                                                slotCheck.key === slotCheckKey && slotCheck.loading && (
+                                                    <p className="mt-2 text-[10px] text-[#587C8D]">
+                                                        Đang kiểm tra các giờ trống theo lịch nhà cung cấp...
+                                                    </p>
+                                                )}
+                                            {bookingType === "SCHEDULED" && selectedDate && normalizedProviderType === "ORGANIZATION" &&
+                                                slotCheck.key === slotCheckKey && !slotCheck.loading &&
+                                                Object.values(slotCheck.values).includes("error") && (
+                                                    <p className="mt-2 text-[10px] text-amber-700">
+                                                        Một số khung giờ chưa kiểm tra được. Vui lòng chọn lại ngày để tải lại lịch.
+                                                    </p>
+                                                )}
                                         </div>
                                     </div>
                                     {scheduledTime && (
@@ -2677,6 +3466,7 @@ export default function BookingPage() {
                         <section className="border-t border-[#EDF1F6] pt-3">
                             <BookingSectionTitle icon={MapPin}>Địa điểm thực hiện</BookingSectionTitle>
                             <BookingMapPreview
+                                key={locationStorageKey || "guest"}
                                 location={selectedLocation}
                                 disabled={!locationRestored}
                                 onSelect={() => setLocationModalOpen(true)}
@@ -2834,11 +3624,10 @@ export default function BookingPage() {
                                         </span>
 
                                         <span
-                                            className={`text-[11px] font-semibold tabular-nums ${
-                                                hasDiscount
+                                            className={`text-[11px] font-semibold tabular-nums ${hasDiscount
                                                     ? "text-emerald-600"
                                                     : "text-[#8292AB]"
-                                            }`}
+                                                }`}
                                         >
                                             {hasDiscount
                                                 ? `-${formatMoney(discountAmount)}`

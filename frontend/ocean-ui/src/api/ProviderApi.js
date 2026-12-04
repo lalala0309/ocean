@@ -590,3 +590,108 @@ export const updateMyProviderServiceAreas = async (areas) => {
 
     return response.data;
 };
+
+// =====================================================
+// BẢNG LƯƠNG HOA HỒNG
+// from (bao gồm) đến to (không bao gồm), dạng "2026-11-01T00:00:00"
+// =====================================================
+
+const getPayrollToken = () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error("Bạn chưa đăng nhập. Vui lòng đăng nhập lại.");
+    }
+
+    return token;
+};
+
+// Chủ shop: bảng lương cả shop trong kỳ
+export const getProviderPayroll = async (providerId, from, to) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/${providerId}/payroll`,
+        {
+            params: { from, to },
+            headers: authHeaders(getPayrollToken()),
+        }
+    );
+
+    return response.data;
+};
+
+// Chủ shop: chi tiết từng đơn của một nhân viên
+export const getProviderPayrollEmployeeDetail = async (
+    providerId,
+    employeeId,
+    from,
+    to
+) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/${providerId}/payroll/employees/${employeeId}`,
+        {
+            params: { from, to },
+            headers: authHeaders(getPayrollToken()),
+        }
+    );
+
+    return response.data;
+};
+
+// Chủ shop: đánh dấu đã trả hoa hồng của một nhân viên trong kỳ
+export const payProviderEmployeeCommission = async (
+    providerId,
+    employeeId,
+    from,
+    to
+) => {
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/${providerId}/payroll/employees/${employeeId}/pay`,
+        null,
+        {
+            params: { from, to },
+            headers: authHeaders(getPayrollToken()),
+        }
+    );
+
+    return response.data;
+};
+
+// Chủ shop: xem / đổi tỷ lệ mặc định (áp dụng cho nhân viên thêm sau)
+export const getProviderDefaultCommissionRate = async (providerId) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/${providerId}/payroll/default-rate`,
+        {
+            headers: authHeaders(getPayrollToken()),
+        }
+    );
+
+    return response.data;
+};
+
+export const updateProviderDefaultCommissionRate = async (
+    providerId,
+    defaultCommissionRate
+) => {
+    const response = await apiClient.put(
+        `${PROVIDER_BASE}/${providerId}/payroll/default-rate`,
+        { defaultCommissionRate },
+        {
+            headers: authHeaders(getPayrollToken()),
+        }
+    );
+
+    return response.data;
+};
+
+// Nhân viên: xem hoa hồng của chính mình trong kỳ
+export const getMyPayroll = async (from, to) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/payroll/me`,
+        {
+            params: { from, to },
+            headers: authHeaders(getPayrollToken()),
+        }
+    );
+
+    return response.data;
+};

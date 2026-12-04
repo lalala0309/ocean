@@ -46,7 +46,7 @@ services:
 
 logging:
   level:
-    com.call_service: DEBUG
+    com.call_service: INFO
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY:ocean-booking-call-secret-2026}

@@ -5,7 +5,7 @@ import { getAuthSession } from "../storage/authStorage";
 
 const API_BASE_URL =
     process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.16:8080";
+    "http://192.168.1.5:8080";
 
 const apiClient = axios.create({
     baseURL: API_BASE_URL,

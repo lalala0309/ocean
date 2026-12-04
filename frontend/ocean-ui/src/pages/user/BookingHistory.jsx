@@ -17,7 +17,6 @@ import {
     Search,
     SlidersHorizontal,
     Star,
-    Trash2,
     X,
     Check,
     Images,
@@ -1078,7 +1077,6 @@ function ReviewBookingCard({
     // Chỉ hiển thị "Xem thêm" nếu nội dung thực sự quá 2 dòng.
     useEffect(() => {
         if (!review.isRated || !review.content) {
-            setHasMoreContent(false);
             return;
         }
 
@@ -1095,11 +1093,18 @@ function ReviewBookingCard({
             );
         };
 
-        checkOverflow();
+        const element = contentRef.current;
+        const frame = window.requestAnimationFrame(checkOverflow);
+        const observer = typeof ResizeObserver !== "undefined"
+            ? new ResizeObserver(checkOverflow)
+            : null;
 
+        if (element) observer?.observe(element);
         window.addEventListener("resize", checkOverflow);
 
         return () => {
+            window.cancelAnimationFrame(frame);
+            observer?.disconnect();
             window.removeEventListener("resize", checkOverflow);
         };
     }, [review.isRated, review.content, expanded]);
@@ -1620,6 +1625,45 @@ function ReviewBookingCard({
 // MODAL VIẾT ĐÁNH GIÁ DỊCH VỤ
 // =========================================================
 
+function ReviewImageThumbnail({ file, index, onRemove, submitting }) {
+    const imageRef = useRef(null);
+
+    useEffect(() => {
+        const element = imageRef.current;
+        if (!element) return;
+
+        const url = URL.createObjectURL(file);
+        element.src = url;
+
+        return () => {
+            element.removeAttribute("src");
+            URL.revokeObjectURL(url);
+        };
+    }, [file]);
+
+    return (
+        <div className="relative h-[80px] w-[80px] shrink-0">
+            <img
+                ref={imageRef}
+                alt={`Ảnh đánh giá ${index + 1}`}
+                title={file.name}
+                decoding="async"
+                className="h-full w-full rounded-lg border border-[#DCE5F1] bg-[#F8FAFC] object-cover"
+            />
+            <button
+                type="button"
+                disabled={submitting}
+                title="Xóa ảnh"
+                aria-label={`Xóa ảnh ${index + 1}`}
+                onClick={onRemove}
+                className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/60 text-white transition-colors hover:bg-rose-600 disabled:opacity-50"
+            >
+                <X size={12} />
+            </button>
+        </div>
+    );
+}
+
 function ReviewModal({
     booking,
     onClose,
@@ -2094,68 +2138,24 @@ function ReviewModal({
                             />
                         </label>
 
-                        {/* DANH SÁCH ẢNH ĐÃ CHỌN */}
+                        {/* ẢNH XEM TRƯỚC ĐÃ CHỌN */}
 
                         {images.length > 0 && (
-                            <div className="
-                                mt-2 flex flex-col gap-1
-                            ">
+                            <div className="mt-2 flex flex-wrap gap-2">
                                 {images.map((file, index) => (
-                                    <div
+                                    <ReviewImageThumbnail
                                         key={`${file.name}-${index}`}
-                                        className="
-                                            flex min-w-0
-                                            items-center gap-2
-                                            rounded-lg
-                                            border border-[#E5EBF3]
-                                            bg-[#FAFBFD]
-                                            px-2.5 py-1.5
-                                        "
-                                    >
-                                        <Images
-                                            size={15}
-                                            className="
-                                                shrink-0
-                                                text-[#718198]
-                                            "
-                                        />
-
-                                        <span className="
-                                            min-w-0 flex-1
-                                            truncate text-[11px]
-                                            text-[#64748B]
-                                        ">
-                                            {file.name}
-                                        </span>
-
-                                        <button
-                                            type="button"
-                                            disabled={submitting}
-                                            title="Xóa ảnh"
-                                            aria-label={`Xóa ảnh ${file.name}`}
-                                            onClick={() =>
-                                                setImages((previous) =>
-                                                    previous.filter(
-                                                        (_, i) => i !== index
-                                                    )
+                                        file={file}
+                                        index={index}
+                                        submitting={submitting}
+                                        onRemove={() =>
+                                            setImages((previous) =>
+                                                previous.filter(
+                                                    (_, i) => i !== index
                                                 )
-                                            }
-                                            className="
-                                                flex h-6 w-6
-                                                shrink-0
-                                                items-center
-                                                justify-center
-                                                rounded-md
-                                                text-[#94A3B8]
-                                                transition-colors
-                                                hover:bg-rose-50
-                                                hover:text-rose-600
-                                                disabled:opacity-50
-                                            "
-                                        >
-                                            <X size={14} />
-                                        </button>
-                                    </div>
+                                            )
+                                        }
+                                    />
                                 ))}
                             </div>
                         )}
@@ -2364,9 +2364,16 @@ function BookingHistoryContent() {
         return () => window.clearTimeout(timer);
     }, [searchQuery]);
 
-    useEffect(() => {
+    const renderLimitKey = JSON.stringify([
+        activeTab, activeType, reviewTab, debouncedSearch,
+    ]);
+    const [previousRenderLimitKey, setPreviousRenderLimitKey] =
+        useState(renderLimitKey);
+
+    if (previousRenderLimitKey !== renderLimitKey) {
+        setPreviousRenderLimitKey(renderLimitKey);
         setRenderLimit(HISTORY_BATCH);
-    }, [activeTab, activeType, reviewTab, debouncedSearch]);
+    }
 
     const increaseRenderLimit = () => {
         setRenderLimit((previous) => previous + HISTORY_BATCH);
@@ -2376,8 +2383,16 @@ function BookingHistoryContent() {
     const [refundResults, setRefundResults] = useState({});
     const [refundLookupVersion, setRefundLookupVersion] =
         useState(0);
-    const [loading, setLoading] = useState(true);
+    const customerId = user?.authId;
+    const [loading, setLoading] = useState(Boolean(customerId));
     const [error, setError] = useState("");
+    const [previousToken, setPreviousToken] = useState(token);
+
+    if (previousToken !== token) {
+        setPreviousToken(token);
+        setLoading(Boolean(customerId));
+        setError("");
+    }
     const [showComplaintModal, setShowComplaintModal] = useState(false);
     const [paymentModalOpen, setPaymentModalOpen] = useState(false);
     const [paymentBookingId, setPaymentBookingId] = useState(null);
@@ -2385,48 +2400,91 @@ function BookingHistoryContent() {
     const [selectedComplaintId, setSelectedComplaintId] = useState(null);
     const [selectedComplaintBooking, setSelectedComplaintBooking] = useState(null);
 
-    useEffect(() => {
-        if (!user?.authId) {
-            setLoading(false);
-            return;
-        }
+    // =====================================================
+    // TẢI LỊCH SỬ — HỦY REQUEST CŨ KHI TẢI LẠI
+    // =====================================================
 
-        void loadBookings();
-        return () => bookingRequestRef.current?.abort();
-    }, [user?.authId, token]);
-
-    const loadBookings = async () => {
-        if (!user?.authId) {
-            setLoading(false);
-            return;
-        }
+    const requestBookings = async () => {
+        if (!customerId) return;
 
         bookingRequestRef.current?.abort();
         const controller = new AbortController();
         bookingRequestRef.current = controller;
-        setLoading(true);
-        setError("");
 
         try {
-            const data = await getCustomerBookings(user.authId, {
+            const data = await getCustomerBookings(customerId, {
                 signal: controller.signal,
             });
-            if (!controller.signal.aborted) {
-                if (!Array.isArray(data)) {
-                    throw new Error("Dữ liệu booking không hợp lệ.");
-                }
-                setBookings(data);
+
+            if (controller.signal.aborted) return;
+
+            if (!Array.isArray(data)) {
+                throw new Error("Dữ liệu booking không hợp lệ.");
             }
-        } catch (err) {
+
+            setBookings(data);
+        } catch (error) {
             if (!controller.signal.aborted) {
-                console.error("Load bookings error:", err);
+                console.error("Load bookings error:", error);
                 setError("Không thể tải dữ liệu. Vui lòng thử lại.");
             }
         } finally {
             if (!controller.signal.aborted) {
                 setLoading(false);
             }
+            if (bookingRequestRef.current === controller) {
+                bookingRequestRef.current = null;
+            }
         }
+    };
+
+    useEffect(() => {
+        if (!customerId) return;
+
+        bookingRequestRef.current?.abort();
+        const controller = new AbortController();
+        bookingRequestRef.current = controller;
+
+        getCustomerBookings(customerId, {
+            signal: controller.signal,
+        })
+            .then((data) => {
+                if (controller.signal.aborted) return;
+
+                if (!Array.isArray(data)) {
+                    throw new Error("Dữ liệu booking không hợp lệ.");
+                }
+
+                setBookings(data);
+            })
+            .catch((error) => {
+                if (controller.signal.aborted) return;
+
+                console.error("Load bookings error:", error);
+                setError("Không thể tải dữ liệu. Vui lòng thử lại.");
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) {
+                    setLoading(false);
+                }
+
+                if (bookingRequestRef.current === controller) {
+                    bookingRequestRef.current = null;
+                }
+            });
+
+        return () => {
+            controller.abort();
+            bookingRequestRef.current?.abort();
+            bookingRequestRef.current = null;
+        };
+    }, [customerId, token]);
+
+    const loadBookings = async () => {
+        if (!customerId) return;
+        setLoading(true);
+        setError("");
+        await requestBookings();
     };
 
     const handleConfirmCompletion = async (bookingId) => {
@@ -2779,6 +2837,20 @@ function BookingHistoryContent() {
     // =========================================================
     // KIỂM TRA ĐÁNH GIÁ CỦA KHÁCH HÀNG
     // =========================================================
+    const [reviewSource, setReviewSource] = useState({
+        bookings, token, customerId, version: reviewLookupVersion,
+    });
+
+    if (reviewSource.bookings !== bookings ||
+        reviewSource.token !== token ||
+        reviewSource.customerId !== customerId ||
+        reviewSource.version !== reviewLookupVersion) {
+        setReviewSource({
+            bookings, token, customerId, version: reviewLookupVersion,
+        });
+        setReviewResults({});
+    }
+
     useEffect(() => {
 
         let active = true;
@@ -2789,16 +2861,9 @@ function BookingHistoryContent() {
                 normalizeStatus(booking.status) === "completed"
         ).sort(sortBookingsByLatestUpdate);
 
-        if (!token || !user?.authId) {
-
-            setReviewResults({});
-
-            return () => {
-                active = false;
-            };
+        if (!token || !customerId) {
+            return;
         }
-
-        setReviewResults({});
 
         const loadReviewStatuses = async () => {
 
@@ -2848,7 +2913,7 @@ function BookingHistoryContent() {
                                 if (
                                     !data ||
                                     String(data.userId) !==
-                                        String(user.authId)
+                                        String(customerId)
                                 ) {
 
                                     return [
@@ -2973,7 +3038,7 @@ function BookingHistoryContent() {
     }, [
         bookings,
         token,
-        user?.authId,
+        customerId,
         reviewLookupVersion,
     ]);
 
@@ -3183,11 +3248,15 @@ const submitBookingReview = async ({
         setReviewModalBooking(booking);
     };
 
+    const sortedBookings = useMemo(() => {
+        return [...bookings].sort(sortBookingsByLatestUpdate);
+    }, [bookings]);
+
     const reviewBookings = useMemo(() => {
 
         const query = debouncedSearch.trim().toLowerCase();
 
-        return bookings.filter((booking) => {
+        return sortedBookings.filter((booking) => {
 
             const reviewInfo = getReviewInfo(
                 booking,
@@ -3229,10 +3298,10 @@ const submitBookingReview = async ({
                 matchesSearch
             );
 
-        }).sort(sortBookingsByLatestUpdate);
+        });
 
     }, [
-        bookings,
+        sortedBookings,
         activeType,
         reviewTab,
         reviewResults,
@@ -3264,52 +3333,37 @@ const submitBookingReview = async ({
         }
     ).length;
 
-    const getCount = (tabId) => {
+    const { tabCounts, reviewCounts } = useMemo(() => {
+        const counts = { all: 0, reviews: 0 };
+        const reviews = { rated: 0, unrated: 0 };
 
-        return bookings.filter((booking) => {
-
-            const matchesType =
-                activeType === "ALL" ||
-                String(
-                    booking.bookingType || "INSTANT"
-                ).toUpperCase() === activeType;
-
-            if (!matchesType) return false;
+        for (const booking of bookings) {
+            const type = String(booking.bookingType || "INSTANT").toUpperCase();
+            if (activeType !== "ALL" && type !== activeType) continue;
 
             const status = normalizeStatus(booking.status);
+            counts.all += 1;
+            counts[status] = (counts[status] || 0) + 1;
 
-            if (tabId === "reviews") {
-
-                if (status !== "completed") {
-                    return false;
-                }
-
-                const reviewInfo = getReviewInfo(
-                    booking,
-                    reviewResults,
-                    reviewNow
-                );
-
-                return (
-                    reviewInfo.isRated ||
-                    reviewInfo.canReview
-                );
+            if (status === "waiting_confirmation") {
+                counts.inprogress = (counts.inprogress || 0) + 1;
             }
-            return (
-                tabId === "all" ||
-                status === tabId ||
-                (
-                    tabId === "inprogress" &&
-                    status === "waiting_confirmation"
-                )
-            );
 
-        }).length;
-    };
+            if (status === "completed") {
+                const info = getReviewInfo(booking, reviewResults, reviewNow);
+                if (info.isRated || info.canReview) counts.reviews += 1;
+                if (info.state === "rated" || info.state === "unrated") {
+                    reviews[info.state] += 1;
+                }
+            }
+        }
+
+        return { tabCounts: counts, reviewCounts: reviews };
+    }, [bookings, activeType, reviewResults, reviewNow]);
 
     const filteredBookings = useMemo(() => {
         const q = debouncedSearch.trim().toLowerCase();
-        return bookings.filter((booking) => {
+        return sortedBookings.filter((booking) => {
             const type = String(booking.bookingType || "INSTANT").toUpperCase();
             const matchesType = activeType === "ALL" || type === activeType;
             const status = normalizeStatus(booking.status);
@@ -3323,9 +3377,8 @@ const submitBookingReview = async ({
             const matchesSearch = !q || [booking.serviceName, booking.packageName, booking.providerName, booking.bookingId]
                 .some((value) => String(value ?? "").toLowerCase().includes(q));
             return matchesType && matchesStatus && matchesSearch;
-        })
-        .sort(sortBookingsByLatestUpdate);
-    }, [bookings, activeType, activeTab, debouncedSearch]);
+        });
+    }, [sortedBookings, activeType, activeTab, debouncedSearch]);
 
     const visibleBookings = filteredBookings.slice(0, renderLimit);
     const visibleReviewBookings = reviewBookings.slice(0, renderLimit);
@@ -3351,14 +3404,31 @@ const submitBookingReview = async ({
     // TẢI DỮ LIỆU HOÀN TIỀN
     // =========================================================
 
+    const refundAllCancelled = activeTab === "cancelled";
+    const [refundSource, setRefundSource] = useState({
+        bookings, token, customerId, version: refundLookupVersion,
+        allCancelled: refundAllCancelled, selectedId: refundSelectedId,
+    });
+
+    if (refundSource.bookings !== bookings ||
+        refundSource.token !== token ||
+        refundSource.customerId !== customerId ||
+        refundSource.version !== refundLookupVersion ||
+        refundSource.allCancelled !== refundAllCancelled ||
+        refundSource.selectedId !== refundSelectedId) {
+        setRefundSource({
+            bookings, token, customerId, version: refundLookupVersion,
+            allCancelled: refundAllCancelled, selectedId: refundSelectedId,
+        });
+        setRefundResults({});
+    }
+
     useEffect(() => {
         const controller = new AbortController();
 
         let active = true;
 
-        setRefundResults({});
-
-        if (!token || !user?.authId) {
+        if (!token || !customerId) {
             return () => {
                 active = false;
                 controller.abort();
@@ -3367,7 +3437,7 @@ const submitBookingReview = async ({
 
         const eligibleBookings = bookings.filter((booking) =>
             shouldCheckRefund(booking) && (
-                activeTab === "cancelled" ||
+                refundAllCancelled ||
                 String(booking.bookingId) === refundSelectedId
             )
         );
@@ -3448,9 +3518,9 @@ const submitBookingReview = async ({
     }, [
         bookings,
         token,
-        user?.authId,
+        customerId,
         refundLookupVersion,
-        activeTab,
+        refundAllCancelled,
         refundSelectedId,
     ]);
 
@@ -3555,7 +3625,7 @@ const submitBookingReview = async ({
                                                 : "font-normal text-[#8693A5]"
                                         }
                                     `}>
-                                        {" "}({getCount(tab.id)})
+                                        {" "}({tabCounts[tab.id] || 0})
                                     </span>
                                 </button>
                             ))}
@@ -3714,28 +3784,7 @@ const submitBookingReview = async ({
                                     }
                                 `}
                             >
-                                {tab.label} ({
-                                    bookings.filter((booking) => {
-
-                                        return (
-                                            normalizeStatus(booking.status) === "completed" &&
-
-                                            (
-                                                activeType === "ALL" ||
-                                                String(
-                                                    booking.bookingType || "INSTANT"
-                                                ).toUpperCase() === activeType
-                                            ) &&
-
-                                            getReviewInfo(
-                                                booking,
-                                                reviewResults,
-                                                reviewNow
-                                            ).state === tab.id
-                                        );
-
-                                    }).length
-                                })
+                                {tab.label} ({reviewCounts[tab.id] || 0})
                             </button>
                         ))}
                     </div>

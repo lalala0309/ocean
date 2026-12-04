@@ -6,10 +6,11 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import com.booking_service.dto.ComplaintBookingResponse;
 
-@FeignClient(name = "complaint-service-direct", url = "http://localhost:8088")
+@FeignClient(name = "COMPLAINT-SERVICE")
 public interface ComplaintClient {
 
     @GetMapping("/api/complaints/internal/booking/{bookingId}")
     ComplaintBookingResponse getComplaintByBooking(
-            @PathVariable Long bookingId);
+            @PathVariable("bookingId") Long bookingId
+    );
 }

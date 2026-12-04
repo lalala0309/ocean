@@ -4,3 +4,8 @@ target/
 node_modules/
 .vscode/
 .idea/
+backend.rar
+frontend.rar
+mobile.rar
+
+*.rar

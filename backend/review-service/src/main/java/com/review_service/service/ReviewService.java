@@ -1,5 +1,6 @@
 package com.review_service.service;
-
+import java.io.InputStream;
+import lombok.extern.slf4j.Slf4j;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -11,11 +12,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.review_service.client.BookingClient;
 import com.review_service.client.ModerationClient;
@@ -23,14 +30,15 @@ import com.review_service.client.ProviderClient;
 import com.review_service.client.ServiceClient;
 import com.review_service.dto.booking.BookingInfoResponseDTO;
 import com.review_service.dto.booking.BookingReviewInfoResponseDTO;
+import com.review_service.dto.booking.ReviewCreatedNotificationRequestDTO;
 import com.review_service.dto.client.ProviderReviewCreatedRequest;
 import com.review_service.dto.client.ReviewCreatedStatisticsRequest;
 import com.review_service.dto.moderation.ReviewModerationRequestDTO;
 import com.review_service.dto.moderation.ReviewModerationResponseDTO;
 import com.review_service.dto.reply.ReviewReplyModerationRequestDTO;
+import com.review_service.dto.review.ReviewEligibilityResponseDTO;
 import com.review_service.dto.review.ReviewResponseDTO;
 import com.review_service.dto.review.StaffReviewResponseDTO;
-import com.review_service.dto.review.ReviewEligibilityResponseDTO;
 import com.review_service.entity.Review;
 import com.review_service.entity.ReviewAiScore;
 import com.review_service.entity.ReviewHelpful;
@@ -44,10 +52,11 @@ import com.review_service.repository.ReviewHelpfulRepository;
 import com.review_service.repository.ReviewImageRepository;
 import com.review_service.repository.ReviewReplyRepository;
 import com.review_service.repository.ReviewRepository;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
+import com.review_service.dto.review.ReviewOwnershipDTO;
+
 import lombok.RequiredArgsConstructor;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ReviewService {
@@ -66,8 +75,14 @@ public class ReviewService {
     @Value("${app.upload.review-dir:uploads/reviews}")
     private String reviewUploadDir;
 
+    @Value("${internal.service-key:}")
+    private String internalServiceKey;
+
     @Value("${app.review.deadline-days:7}")
     private int reviewDeadlineDays;
+
+    @Value("${app.review.batch-size:100}")
+    private int reviewBatchSize;
 
     @Transactional
     public ReviewResponseDTO createReview(
@@ -94,26 +109,25 @@ public class ReviewService {
             throw new RuntimeException("Chỉ được đánh giá đơn đã hoàn thành");
         }
 
-        Optional<Review> existingReview =
-                reviewRepository.findByBookingId(bookingId);
+        Optional<ReviewOwnershipDTO> existingReview =
+            reviewRepository.findOwnershipByBookingId(
+                    bookingId
+            );
 
         if (existingReview.isPresent()) {
 
             if (!Objects.equals(
-                    existingReview.get().getUserId(),
-                    userId
-            )) {
+                    existingReview.get().userId(),
+                    userId)) {
 
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Dữ liệu đánh giá của đơn dịch vụ không nhất quán."
-                );
+                        "Dữ liệu đánh giá của đơn dịch vụ không nhất quán.");
             }
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Đơn này đã được đánh giá."
-            );
+                    "Đơn này đã được đánh giá.");
         }
         validateReviewDeadline(booking);
 
@@ -146,28 +160,38 @@ public class ReviewService {
                         .imageUrls(imageUrls)
                         .build());
 
-        System.out.println("\n========== AI MODERATION RESULT ==========");
-        System.out.println("Decision            : " + moderationResult.getDecision());
-        System.out.println("Is Safe             : " + moderationResult.getIsSafe());
+        log.info(
+                "Review moderation completed: reviewId={}, decision={}, "
+                        + "safe={}, moderationLogId={}",
+                review.getReviewId(),
+                moderationResult.getDecision(),
+                moderationResult.getIsSafe(),
+                moderationResult.getModerationLogId()
+        );
 
-        System.out.println("Confidence Score    : " + moderationResult.getConfidenceScore());
+        log.debug(
+                "Review moderation text scores: reviewId={}, "
+                        + "confidence={}, toxicity={}, spam={}, hateSpeech={}",
+                review.getReviewId(),
+                moderationResult.getConfidenceScore(),
+                moderationResult.getToxicityScore(),
+                moderationResult.getSpamScore(),
+                moderationResult.getHateSpeechScore()
+        );
 
-        System.out.println("\n----- TEXT ANALYSIS -----");
-        System.out.println("Toxicity Score      : " + moderationResult.getToxicityScore());
-        System.out.println("Spam Score          : " + moderationResult.getSpamScore());
-        System.out.println("Hate Speech Score   : " + moderationResult.getHateSpeechScore());
-
-        System.out.println("\n----- IMAGE ANALYSIS -----");
-        System.out.println("Adult Content Score : " + moderationResult.getAdultContentScore());
-        System.out.println("Violence Score      : " + moderationResult.getViolenceScore());
-        System.out.println("Blood Score         : " + moderationResult.getBloodScore());
-        System.out.println("Gore Score          : " + moderationResult.getGoreScore());
-        System.out.println("Dead Body Score     : " + moderationResult.getDeadBodyScore());
-        System.out.println("Weapon Score        : " + moderationResult.getWeaponScore());
-        System.out.println("Horror Score        : " + moderationResult.getHorrorScore());
-
-        System.out.println("Moderation Log ID   : " + moderationResult.getModerationLogId());
-        System.out.println("==========================================\n");
+        log.debug(
+                "Review moderation image scores: reviewId={}, "
+                        + "adult={}, violence={}, blood={}, gore={}, "
+                        + "deadBody={}, weapon={}, horror={}",
+                review.getReviewId(),
+                moderationResult.getAdultContentScore(),
+                moderationResult.getViolenceScore(),
+                moderationResult.getBloodScore(),
+                moderationResult.getGoreScore(),
+                moderationResult.getDeadBodyScore(),
+                moderationResult.getWeaponScore(),
+                moderationResult.getHorrorScore()
+        );
 
         if (!"SAFE".equalsIgnoreCase(moderationResult.getDecision())) {
 
@@ -185,9 +209,32 @@ public class ReviewService {
                 && review.getModerationStatus() == ModerationStatus.SAFE) {
 
             syncReviewStatistics(review, booking.getEmployeeId());
+
+            // Báo provider và nhân viên có đánh giá mới (lỗi chỉ ghi log)
+            try {
+                bookingClient.notifyReviewCreated(
+                        review.getBookingId(),
+                        internalServiceKey,
+                        ReviewCreatedNotificationRequestDTO.builder()
+                                .reviewId(review.getReviewId())
+                                .rating(review.getRating())
+                                .build());
+            } catch (Exception e) {
+
+                log.warn(
+                        "Gửi thông báo đánh giá mới thất bại: reviewId={}",
+                        review.getReviewId(),
+                        e
+                );
+            }
         }
 
-        return toResponse(review, imageUrls);
+        return buildReviewResponse(
+                review,
+                imageUrls,
+                false,
+                booking.getPackageName()
+        );
     }
 
     /**
@@ -228,9 +275,12 @@ public class ReviewService {
                             .build());
 
         } catch (Exception e) {
-            System.err.println(
-                    "Đồng bộ review sang Service Service thất bại: "
-                            + e.getMessage());
+
+            log.warn(
+                    "Đồng bộ review sang Service Service thất bại: reviewId={}",
+                    review.getReviewId(),
+                    e
+            );
         }
 
         // Thêm thống kê provider và nhân viên
@@ -244,9 +294,12 @@ public class ReviewService {
                             .build());
 
         } catch (Exception e) {
-            System.err.println(
-                    "Đồng bộ review sang Provider Service thất bại: "
-                            + e.getMessage());
+
+            log.warn(
+                    "Đồng bộ review sang Provider Service thất bại: reviewId={}",
+                    review.getReviewId(),
+                    e
+            );
         }
     }
 
@@ -282,21 +335,20 @@ public class ReviewService {
 
                 Path path = uploadPath.resolve(filename);
 
-                Files.copy(
-                        file.getInputStream(),
-                        path,
-                        StandardCopyOption.REPLACE_EXISTING);
-
-                System.out.println(
-                        "REVIEW IMAGE SAVED PATH = " + path.toAbsolutePath());
-                System.out.println(
-                        "REVIEW IMAGE EXISTS = " + Files.exists(path));
+               try (InputStream inputStream = file.getInputStream()) {
+                    Files.copy(
+                            inputStream,
+                            path,
+                            StandardCopyOption.REPLACE_EXISTING
+                    );
+                }
 
                 String imageUrl = "/uploads/reviews/" + filename;
-
-                System.out.println(
-                        "REVIEW IMAGE URL = " + imageUrl);
-
+                log.debug(
+                        "Review image saved: reviewId={}, imageUrl={}",
+                        review.getReviewId(),
+                        imageUrl
+                );
                 imageUrls.add(imageUrl);
 
                 ReviewImage reviewImage = ReviewImage.builder()
@@ -388,38 +440,72 @@ public class ReviewService {
         reviewImageRepository.saveAll(images);
     }
 
-    private ReviewResponseDTO toResponse(Review review, List<String> imageUrls) {
-        return toResponse(review, imageUrls, null);
+    private ReviewResponseDTO toResponse(
+            Review review,
+            List<String> imageUrls
+    ) {
+
+        return toResponse(
+                review,
+                imageUrls,
+                false
+        );
     }
 
-    private ReviewResponseDTO toResponse(Review review, List<String> imageUrls, Long currentUserId) {
-        String replyContent = null;
-        LocalDateTime replyAt = null;
+
+    private ReviewResponseDTO toResponse(
+            Review review,
+            List<String> imageUrls,
+            boolean helpfulByCurrentUser
+    ) {
+
         String variant = null;
 
         try {
-            BookingInfoResponseDTO booking = bookingClient.getBookingDetail(review.getBookingId());
+
+            BookingInfoResponseDTO booking =
+                    bookingClient.getBookingDetail(
+                            review.getBookingId()
+                    );
 
             if (booking != null) {
                 variant = booking.getPackageName();
             }
+
         } catch (Exception e) {
             variant = null;
         }
 
-        if (review.getReply() != null) {
-            replyContent = review.getReply().getReplyContent();
-            replyAt = review.getReply().getCreatedAt();
-        }
+        return buildReviewResponse(
+                review,
+                imageUrls,
+                helpfulByCurrentUser,
+                variant
+        );
+    }
 
-        Boolean helpfulByCurrentUser = false;
+    private ReviewResponseDTO buildReviewResponse(
+            Review review,
+            List<String> imageUrls,
+            boolean helpfulByCurrentUser,
+            String variant
+    ) {
 
-        if (currentUserId != null) {
-            helpfulByCurrentUser = reviewHelpfulRepository
-                    .existsByReviewReviewIdAndUserId(review.getReviewId(), currentUserId);
-        }
+        ReviewReply reply =
+                review.getReply();
 
-        return ReviewResponseDTO.builder()
+        String replyContent =
+                reply != null
+                        ? reply.getReplyContent()
+                        : null;
+
+        LocalDateTime replyAt =
+                reply != null
+                        ? reply.getCreatedAt()
+                        : null;
+
+        return ReviewResponseDTO
+                .builder()
                 .reviewId(review.getReviewId())
                 .bookingId(review.getBookingId())
                 .userId(review.getUserId())
@@ -429,19 +515,26 @@ public class ReviewService {
                 .rating(review.getRating())
                 .comment(review.getComment())
                 .status(review.getStatus().name())
-                .moderationStatus(review.getModerationStatus().name())
+                .moderationStatus(
+                        review.getModerationStatus().name()
+                )
                 .imageUrls(imageUrls)
                 .reply(replyContent)
                 .replyAt(replyAt)
                 .createdAt(review.getCreatedAt())
-                .displayName(maskUser(review.getUserId()))
+                .displayName(
+                        maskUser(review.getUserId())
+                )
                 .variant(variant)
-
-                // Frontend mới dùng trường đúng nghĩa
                 .packageName(variant)
-
-                .helpfulCount(review.getHelpfulCount() == null ? 0 : review.getHelpfulCount())
-                .helpfulByCurrentUser(helpfulByCurrentUser)
+                .helpfulCount(
+                        review.getHelpfulCount() == null
+                                ? 0
+                                : review.getHelpfulCount()
+                )
+                .helpfulByCurrentUser(
+                        helpfulByCurrentUser
+                )
                 .build();
     }
 
@@ -492,38 +585,33 @@ public class ReviewService {
     @Transactional(readOnly = true)
     public Optional<ReviewResponseDTO> findMyReviewByBookingId(
             Long bookingId,
-            Long userId
-    ) {
+            Long userId) {
 
         if (bookingId == null || bookingId <= 0) {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Mã đơn dịch vụ không hợp lệ."
-            );
+                    "Mã đơn dịch vụ không hợp lệ.");
         }
 
         if (userId == null || userId <= 0) {
 
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
-                    "Không xác định được người dùng."
-            );
+                    "Không xác định được người dùng.");
         }
 
         // =================================================
         // 1. KIỂM TRA BOOKING
         // =================================================
 
-        BookingInfoResponseDTO booking =
-                bookingClient.getBookingDetail(bookingId);
+        BookingInfoResponseDTO booking = bookingClient.getBookingDetail(bookingId);
 
         if (booking == null) {
 
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Không tìm thấy đơn dịch vụ."
-            );
+                    "Không tìm thấy đơn dịch vụ.");
         }
 
         // =================================================
@@ -532,13 +620,11 @@ public class ReviewService {
 
         if (!Objects.equals(
                 booking.getCustomerId(),
-                userId
-        )) {
+                userId)) {
 
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Bạn không có quyền xem đánh giá của đơn này."
-            );
+                    "Bạn không có quyền xem đánh giá của đơn này.");
         }
 
         // =================================================
@@ -546,21 +632,18 @@ public class ReviewService {
         // =================================================
 
         if (!"COMPLETED".equalsIgnoreCase(
-                booking.getStatus()
-        )) {
+                booking.getStatus())) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Đơn dịch vụ chưa hoàn thành."
-            );
+                    "Đơn dịch vụ chưa hoàn thành.");
         }
 
         // =================================================
         // 4. TÌM ĐÁNH GIÁ
         // =================================================
 
-        Optional<Review> existingReview =
-                reviewRepository.findByBookingId(bookingId);
+        Optional<Review> existingReview = reviewRepository.findByBookingId(bookingId);
 
         if (existingReview.isEmpty()) {
             return Optional.empty();
@@ -574,37 +657,40 @@ public class ReviewService {
 
         if (!Objects.equals(
                 review.getUserId(),
-                userId
-        )) {
+                userId)) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Dữ liệu đánh giá của đơn dịch vụ không nhất quán."
-            );
+                    "Dữ liệu đánh giá của đơn dịch vụ không nhất quán.");
         }
 
         // =================================================
         // 6. LẤY HÌNH ẢNH ĐÁNH GIÁ
         // =================================================
 
-        List<String> imageUrls =
-                reviewImageRepository
-                        .findByReviewReviewId(
-                                review.getReviewId()
-                        )
-                        .stream()
-                        .map(ReviewImage::getImageUrl)
-                        .toList();
+        List<String> imageUrls = reviewImageRepository
+                .findByReviewReviewId(
+                        review.getReviewId())
+                .stream()
+                .map(ReviewImage::getImageUrl)
+                .toList();
 
         // =================================================
         // 7. TRẢ DỮ LIỆU
         // =================================================
+        boolean helpfulByCurrentUser =
+                reviewHelpfulRepository
+                        .existsByReviewReviewIdAndUserId(
+                                review.getReviewId(),
+                                userId
+                        );
 
         return Optional.of(
-                toResponse(
+                buildReviewResponse(
                         review,
                         imageUrls,
-                        userId
+                        helpfulByCurrentUser,
+                        booking.getPackageName()
                 )
         );
     }
@@ -645,8 +731,12 @@ public class ReviewService {
                 Files.deleteIfExists(path);
 
             } catch (Exception e) {
-                System.err.println(
-                        "Không thể xóa ảnh review: " + imageUrl);
+
+                log.warn(
+                        "Không thể xóa ảnh review: imageUrl={}",
+                        imageUrl,
+                        e
+                );
             }
         }
     }
@@ -672,95 +762,260 @@ public class ReviewService {
     // }
 
     @Transactional
-    public ReviewResponseDTO markHelpful(Long reviewId, Long userId) {
+    public ReviewResponseDTO markHelpful(
+            Long reviewId,
+            Long userId
+    ) {
+
         if (userId == null) {
-            throw new RuntimeException("Thiếu userId");
+
+            throw new RuntimeException(
+                    "Thiếu userId"
+            );
         }
 
-        Review review = reviewRepository.findById(reviewId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đánh giá"));
+        // =====================================================
+        // 1. KHÓA REVIEW TRƯỚC KHI CẬP NHẬT
+        // =====================================================
 
-        if (Objects.equals(review.getUserId(), userId)) {
-            throw new RuntimeException("Bạn không thể đánh dấu hữu ích đánh giá của chính mình");
+        Review review =
+                reviewRepository
+                        .findByIdForUpdate(reviewId)
+                        .orElseThrow(
+                                () -> new RuntimeException(
+                                        "Không tìm thấy đánh giá"
+                                )
+                        );
+
+        // =====================================================
+        // 2. KIỂM TRA QUYỀN ĐÁNH DẤU HỮU ÍCH
+        // =====================================================
+
+        if (Objects.equals(
+                review.getUserId(),
+                userId
+        )) {
+
+            throw new RuntimeException(
+                    "Bạn không thể đánh dấu hữu ích đánh giá của chính mình"
+            );
         }
 
-        boolean alreadyHelpful = reviewHelpfulRepository
-                .existsByReviewReviewIdAndUserId(reviewId, userId);
+        // =====================================================
+        // 3. KIỂM TRA ĐÃ ĐÁNH DẤU HỮU ÍCH CHƯA
+        // =====================================================
+
+        boolean alreadyHelpful =
+                reviewHelpfulRepository
+                        .existsByReviewReviewIdAndUserId(
+                                reviewId,
+                                userId
+                        );
 
         if (alreadyHelpful) {
-            throw new RuntimeException("Bạn đã đánh dấu hữu ích đánh giá này rồi");
+
+            throw new RuntimeException(
+                    "Bạn đã đánh dấu hữu ích đánh giá này rồi"
+            );
         }
 
-        ReviewHelpful helpful = ReviewHelpful.builder()
-                .review(review)
-                .userId(userId)
-                .build();
+        // =====================================================
+        // 4. LƯU LƯỢT HỮU ÍCH
+        // =====================================================
+
+        ReviewHelpful helpful =
+                ReviewHelpful.builder()
+                        .review(review)
+                        .userId(userId)
+                        .build();
 
         reviewHelpfulRepository.save(helpful);
 
+        // =====================================================
+        // 5. CẬP NHẬT TỔNG LƯỢT HỮU ÍCH
+        // =====================================================
+
         review.setHelpfulCount(
-                review.getHelpfulCount() == null ? 1 : review.getHelpfulCount() + 1);
+                review.getHelpfulCount() == null
+                        ? 1
+                        : review.getHelpfulCount() + 1
+        );
 
         reviewRepository.save(review);
 
-        List<String> imageUrls = reviewImageRepository
-                .findByReviewReviewId(review.getReviewId())
-                .stream()
-                .map(ReviewImage::getImageUrl)
-                .toList();
+        // =====================================================
+        // 6. LẤY HÌNH ẢNH
+        // =====================================================
 
-        return toResponse(review, imageUrls, userId);
+        List<String> imageUrls =
+                reviewImageRepository
+                        .findByReviewReviewId(reviewId)
+                        .stream()
+                        .map(ReviewImage::getImageUrl)
+                        .toList();
+
+        // =====================================================
+        // 7. TRẢ RESPONSE
+        // =====================================================
+
+        return toResponse(
+                review,
+                imageUrls,
+                true
+        );
     }
 
     @Transactional
-    public ReviewResponseDTO unmarkHelpful(Long reviewId, Long userId) {
+    public ReviewResponseDTO unmarkHelpful(
+            Long reviewId,
+            Long userId
+    ) {
+
         if (userId == null) {
-            throw new RuntimeException("Thiếu userId");
+
+            throw new RuntimeException(
+                    "Thiếu userId"
+            );
         }
 
-        Review review = reviewRepository.findById(reviewId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy đánh giá"));
+        // =====================================================
+        // 1. KHÓA REVIEW TRƯỚC KHI CẬP NHẬT
+        // =====================================================
 
-        boolean alreadyHelpful = reviewHelpfulRepository
-                .existsByReviewReviewIdAndUserId(reviewId, userId);
+        Review review =
+                reviewRepository
+                        .findByIdForUpdate(reviewId)
+                        .orElseThrow(
+                                () -> new RuntimeException(
+                                        "Không tìm thấy đánh giá"
+                                )
+                        );
+
+        // =====================================================
+        // 2. KIỂM TRA LƯỢT HỮU ÍCH
+        // =====================================================
+
+        boolean alreadyHelpful =
+                reviewHelpfulRepository
+                        .existsByReviewReviewIdAndUserId(
+                                reviewId,
+                                userId
+                        );
 
         if (!alreadyHelpful) {
-            throw new RuntimeException("Bạn chưa đánh dấu hữu ích đánh giá này");
+
+            throw new RuntimeException(
+                    "Bạn chưa đánh dấu hữu ích đánh giá này"
+            );
         }
 
-        reviewHelpfulRepository.deleteByReviewReviewIdAndUserId(reviewId, userId);
+        // =====================================================
+        // 3. XÓA LƯỢT HỮU ÍCH
+        // =====================================================
 
-        int currentCount = review.getHelpfulCount() == null ? 0 : review.getHelpfulCount();
+        reviewHelpfulRepository
+                .deleteByReviewReviewIdAndUserId(
+                        reviewId,
+                        userId
+                );
 
-        review.setHelpfulCount(Math.max(0, currentCount - 1));
+        // =====================================================
+        // 4. CẬP NHẬT TỔNG LƯỢT HỮU ÍCH
+        // =====================================================
+
+        int currentCount =
+                review.getHelpfulCount() == null
+                        ? 0
+                        : review.getHelpfulCount();
+
+        review.setHelpfulCount(
+                Math.max(
+                        0,
+                        currentCount - 1
+                )
+        );
 
         reviewRepository.save(review);
 
-        List<String> imageUrls = reviewImageRepository
-                .findByReviewReviewId(review.getReviewId())
-                .stream()
-                .map(ReviewImage::getImageUrl)
-                .toList();
+        // =====================================================
+        // 5. LẤY HÌNH ẢNH
+        // =====================================================
 
-        return toResponse(review, imageUrls, userId);
+        List<String> imageUrls =
+                reviewImageRepository
+                        .findByReviewReviewId(reviewId)
+                        .stream()
+                        .map(ReviewImage::getImageUrl)
+                        .toList();
+
+        // =====================================================
+        // 6. TRẢ RESPONSE
+        // =====================================================
+
+        return toResponse(
+                review,
+                imageUrls,
+                false
+        );
     }
 
     @Transactional(readOnly = true)
-    public List<ReviewResponseDTO> getReviewsByServiceId(Long serviceId, Long currentUserId) {
-        List<Review> reviews = reviewRepository
-                .findByServiceIdAndStatusOrderByCreatedAtDesc(
-                        serviceId,
-                        ReviewStatus.VISIBLE);
+    public List<ReviewResponseDTO> getReviewsByServiceId(
+            Long serviceId,
+            Long currentUserId
+    ) {
+
+        List<Review> reviews =
+                reviewRepository
+                        .findByServiceIdAndStatusOrderByCreatedAtDesc(
+                                serviceId,
+                                ReviewStatus.VISIBLE
+                        );
+
+        if (reviews.isEmpty()) {
+            return List.of();
+        }
+
+        // =====================================================
+        // 1. LẤY HÌNH ẢNH THEO NHÓM
+        // =====================================================
+
+        Map<Long, List<String>> imagesByReviewId =
+                loadReviewImageUrls(reviews);
+
+        // =====================================================
+        // 2. LẤY LƯỢT HỮU ÍCH THEO NHÓM
+        // =====================================================
+
+        Set<Long> helpfulReviewIds =
+                loadHelpfulReviewIds(
+                        reviews,
+                        currentUserId
+                );
+
+        // =====================================================
+        // 3. CHUYỂN ĐỔI RESPONSE
+        // =====================================================
 
         return reviews.stream()
                 .map(review -> {
-                    List<String> imageUrls = reviewImageRepository
-                            .findByReviewReviewId(review.getReviewId())
-                            .stream()
-                            .map(ReviewImage::getImageUrl)
-                            .toList();
 
-                    return toResponse(review, imageUrls, currentUserId);
+                    List<String> imageUrls =
+                            imagesByReviewId.getOrDefault(
+                                    review.getReviewId(),
+                                    List.of()
+                            );
+
+                    boolean helpfulByCurrentUser =
+                            helpfulReviewIds.contains(
+                                    review.getReviewId()
+                            );
+
+                    return toResponse(
+                            review,
+                            imageUrls,
+                            helpfulByCurrentUser
+                    );
                 })
                 .toList();
     }
@@ -817,74 +1072,163 @@ public class ReviewService {
     }
 
     @Transactional(readOnly = true)
-    public List<StaffReviewResponseDTO> getStaffReviews(Long staffUserId) {
+    public List<StaffReviewResponseDTO> getStaffReviews(
+            Long staffUserId
+    ) {
 
-        List<BookingReviewInfoResponseDTO> bookings = bookingClient.getStaffReviewBookings(staffUserId);
+        List<BookingReviewInfoResponseDTO> bookings =
+                bookingClient.getStaffReviewBookings(
+                        staffUserId
+                );
 
         if (bookings == null || bookings.isEmpty()) {
             return List.of();
         }
 
-        List<Long> bookingIds = bookings.stream()
-                .filter(b -> "COMPLETED".equalsIgnoreCase(b.getStatus()))
-                .map(BookingReviewInfoResponseDTO::getBookingId)
-                .toList();
+        // =====================================================
+        // 1. LẤY BOOKING ĐÃ HOÀN THÀNH
+        // =====================================================
+
+        List<Long> bookingIds =
+                bookings.stream()
+                        .filter(booking ->
+                                "COMPLETED".equalsIgnoreCase(
+                                        booking.getStatus()
+                                )
+                        )
+                        .map(
+                                BookingReviewInfoResponseDTO
+                                        ::getBookingId
+                        )
+                        .distinct()
+                        .toList();
 
         if (bookingIds.isEmpty()) {
             return List.of();
         }
 
-        List<Review> reviews = reviewRepository
-                .findByBookingIdInAndStatusOrderByCreatedAtDesc(
-                        bookingIds,
-                        ReviewStatus.VISIBLE);
+        // =====================================================
+        // 2. TẠO MAP TRA CỨU BOOKING
+        // =====================================================
 
-        return reviews.stream().map(review -> {
+        Map<Long, BookingReviewInfoResponseDTO> bookingsById =
+                new HashMap<>();
 
-            BookingReviewInfoResponseDTO booking = bookings.stream()
-                    .filter(b -> b.getBookingId().equals(review.getBookingId()))
-                    .findFirst()
-                    .orElse(null);
+        for (BookingReviewInfoResponseDTO booking : bookings) {
 
-            List<String> reviewImages = reviewImageRepository
-                    .findByReviewReviewId(review.getReviewId())
-                    .stream()
-                    .map(ReviewImage::getImageUrl)
-                    .toList();
+            bookingsById.putIfAbsent(
+                    booking.getBookingId(),
+                    booking
+            );
+        }
 
-            return StaffReviewResponseDTO.builder()
-                    .reviewId(review.getReviewId())
-                    .bookingId(review.getBookingId())
+        // =====================================================
+        // 3. LẤY DANH SÁCH REVIEW
+        // =====================================================
 
-                    .customerId(review.getUserId())
-                    .customerName(
-                            booking != null
-                                    ? booking.getCustomerName()
-                                    : maskUser(review.getUserId()))
+        List<Review> reviews =
+                reviewRepository
+                        .findByBookingIdInAndStatusOrderByCreatedAtDesc(
+                                bookingIds,
+                                ReviewStatus.VISIBLE
+                        );
 
-                    .serviceId(review.getServiceId())
-                    .serviceName(booking != null ? booking.getServiceName() : null)
-                    .serviceImage(booking != null ? booking.getServiceImage() : null)
+        if (reviews.isEmpty()) {
+            return List.of();
+        }
 
-                    .packageId(booking != null ? booking.getPackageId() : null)
-                    .packageName(booking != null ? booking.getPackageName() : null)
+        // =====================================================
+        // 4. LẤY HÌNH ẢNH THEO NHÓM
+        // =====================================================
 
-                    .rating(review.getRating())
-                    .comment(review.getComment())
-                    .reviewImages(reviewImages)
+        Map<Long, List<String>> imagesByReviewId =
+                loadReviewImageUrls(reviews);
 
-                    .reply(
-                            review.getReply() != null
-                                    ? review.getReply().getReplyContent()
-                                    : null)
-                    .replyAt(
-                            review.getReply() != null
-                                    ? review.getReply().getCreatedAt()
-                                    : null)
+        // =====================================================
+        // 5. CHUYỂN ĐỔI DTO
+        // =====================================================
 
-                    .createdAt(review.getCreatedAt())
-                    .build();
-        }).toList();
+        return reviews.stream()
+                .map(review -> {
+
+                    BookingReviewInfoResponseDTO booking =
+                            bookingsById.get(
+                                    review.getBookingId()
+                            );
+
+                    List<String> reviewImages =
+                            imagesByReviewId.getOrDefault(
+                                    review.getReviewId(),
+                                    List.of()
+                            );
+
+                    ReviewReply reply =
+                            review.getReply();
+
+                    return StaffReviewResponseDTO
+                            .builder()
+                            .reviewId(
+                                    review.getReviewId()
+                            )
+                            .bookingId(
+                                    review.getBookingId()
+                            )
+                            .customerId(
+                                    review.getUserId()
+                            )
+                            .customerName(
+                                    booking != null
+                                            ? booking.getCustomerName()
+                                            : maskUser(review.getUserId())
+                            )
+                            .serviceId(
+                                    review.getServiceId()
+                            )
+                            .serviceName(
+                                    booking != null
+                                            ? booking.getServiceName()
+                                            : null
+                            )
+                            .serviceImage(
+                                    booking != null
+                                            ? booking.getServiceImage()
+                                            : null
+                            )
+                            .packageId(
+                                    booking != null
+                                            ? booking.getPackageId()
+                                            : null
+                            )
+                            .packageName(
+                                    booking != null
+                                            ? booking.getPackageName()
+                                            : null
+                            )
+                            .rating(
+                                    review.getRating()
+                            )
+                            .comment(
+                                    review.getComment()
+                            )
+                            .reviewImages(
+                                    reviewImages
+                            )
+                            .reply(
+                                    reply != null
+                                            ? reply.getReplyContent()
+                                            : null
+                            )
+                            .replyAt(
+                                    reply != null
+                                            ? reply.getCreatedAt()
+                                            : null
+                            )
+                            .createdAt(
+                                    review.getCreatedAt()
+                            )
+                            .build();
+                })
+                .toList();
     }
 
     // =====================================================
@@ -897,16 +1241,14 @@ public class ReviewService {
         if (userId == null || userId <= 0) {
 
             throw new IllegalArgumentException(
-                    "User ID không hợp lệ."
-            );
+                    "User ID không hợp lệ.");
         }
 
         return reviewRepository
                 .countByUserIdAndStatusAndModerationStatus(
                         userId,
                         ReviewStatus.VISIBLE,
-                        ModerationStatus.SAFE
-                );
+                        ModerationStatus.SAFE);
     }
 
     // =====================================================
@@ -914,8 +1256,7 @@ public class ReviewService {
     // =====================================================
 
     private LocalDateTime calculateReviewDeadline(
-            LocalDateTime completedAt
-    ) {
+            LocalDateTime completedAt) {
 
         if (completedAt == null) {
             return null;
@@ -925,36 +1266,30 @@ public class ReviewService {
     }
 
     private boolean isReviewExpired(
-            LocalDateTime reviewDeadline
-    ) {
+            LocalDateTime reviewDeadline) {
 
         return reviewDeadline != null
                 && !LocalDateTime.now().isBefore(reviewDeadline);
     }
 
     private void validateReviewDeadline(
-            BookingInfoResponseDTO booking
-    ) {
+            BookingInfoResponseDTO booking) {
 
-        LocalDateTime reviewDeadline =
-                calculateReviewDeadline(
-                        booking.getCompletedAt()
-                );
+        LocalDateTime reviewDeadline = calculateReviewDeadline(
+                booking.getCompletedAt());
 
         if (reviewDeadline == null) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Không xác định được thời điểm hoàn thành đơn dịch vụ."
-            );
+                    "Không xác định được thời điểm hoàn thành đơn dịch vụ.");
         }
 
         if (isReviewExpired(reviewDeadline)) {
 
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Đã hết thời hạn đánh giá dịch vụ."
-            );
+                    "Đã hết thời hạn đánh giá dịch vụ.");
         }
     }
 
@@ -965,8 +1300,7 @@ public class ReviewService {
     @Transactional(readOnly = true)
     public ReviewEligibilityResponseDTO getReviewEligibility(
             Long bookingId,
-            Long userId
-    ) {
+            Long userId) {
 
         // =================================================
         // 1. KIỂM TRA THÔNG TIN ĐẦU VÀO
@@ -976,31 +1310,27 @@ public class ReviewService {
 
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Mã đơn dịch vụ không hợp lệ."
-            );
+                    "Mã đơn dịch vụ không hợp lệ.");
         }
 
         if (userId == null || userId <= 0) {
 
             throw new ResponseStatusException(
                     HttpStatus.UNAUTHORIZED,
-                    "Không xác định được người dùng."
-            );
+                    "Không xác định được người dùng.");
         }
 
         // =================================================
         // 2. LẤY THÔNG TIN BOOKING
         // =================================================
 
-        BookingInfoResponseDTO booking =
-                bookingClient.getBookingDetail(bookingId);
+        BookingInfoResponseDTO booking = bookingClient.getBookingDetail(bookingId);
 
         if (booking == null) {
 
             throw new ResponseStatusException(
                     HttpStatus.NOT_FOUND,
-                    "Không tìm thấy đơn dịch vụ."
-            );
+                    "Không tìm thấy đơn dịch vụ.");
         }
 
         // =================================================
@@ -1009,25 +1339,25 @@ public class ReviewService {
 
         if (!Objects.equals(
                 booking.getCustomerId(),
-                userId
-        )) {
+                userId)) {
 
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Bạn không có quyền truy cập đơn dịch vụ này."
-            );
+                    "Bạn không có quyền truy cập đơn dịch vụ này.");
         }
 
-        // =================================================
+        // =====================================================
         // 4. KIỂM TRA TRẠNG THÁI ĐÁNH GIÁ
-        // =================================================
+        // =====================================================
 
-        Optional<Review> existingReview =
-                reviewRepository.findByBookingId(bookingId);
+        Optional<ReviewOwnershipDTO> existingReview =
+                reviewRepository.findOwnershipByBookingId(
+                        bookingId
+                );
 
         if (existingReview.isPresent()
                 && !Objects.equals(
-                        existingReview.get().getUserId(),
+                        existingReview.get().userId(),
                         userId
                 )) {
 
@@ -1037,7 +1367,8 @@ public class ReviewService {
             );
         }
 
-        boolean reviewed = existingReview.isPresent();
+        boolean reviewed =
+                existingReview.isPresent();
 
         boolean completed =
                 "COMPLETED".equalsIgnoreCase(
@@ -1050,15 +1381,13 @@ public class ReviewService {
 
         LocalDateTime checkedAt = LocalDateTime.now();
 
-        LocalDateTime completedAt =
-                booking.getCompletedAt();
+        LocalDateTime completedAt = booking.getCompletedAt();
 
         LocalDateTime reviewDeadline = completed
                 ? calculateReviewDeadline(completedAt)
                 : null;
 
-        boolean reviewExpired =
-                !reviewed
+        boolean reviewExpired = !reviewed
                 && completed
                 && reviewDeadline != null
                 && !checkedAt.isBefore(reviewDeadline);
@@ -1067,8 +1396,7 @@ public class ReviewService {
         // 6. KIỂM TRA ĐIỀU KIỆN ĐÁNH GIÁ
         // =================================================
 
-        boolean canReview =
-                completed
+        boolean canReview = completed
                 && !reviewed
                 && reviewDeadline != null
                 && !reviewExpired;
@@ -1106,6 +1434,124 @@ public class ReviewService {
                 .checkedAt(checkedAt)
                 .reason(reason)
                 .build();
+    }
+
+    private Map<Long, List<String>> loadReviewImageUrls(
+        List<Review> reviews
+    ) {
+
+        if (reviews.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Long> reviewIds =
+                reviews.stream()
+                        .map(Review::getReviewId)
+                        .distinct()
+                        .toList();
+
+        Map<Long, List<String>> result =
+                new HashMap<>();
+
+        final int batchSize = Math.max(
+                1,
+                reviewBatchSize
+        );
+
+        for (
+                int start = 0;
+                start < reviewIds.size();
+                start += batchSize
+        ) {
+
+            int end =
+                    Math.min(
+                            start + batchSize,
+                            reviewIds.size()
+                    );
+
+            List<Long> batch =
+                    reviewIds.subList(
+                            start,
+                            end
+                    );
+
+            List<ReviewImage> images =
+                    reviewImageRepository
+                            .findByReviewReviewIdIn(batch);
+
+            for (ReviewImage image : images) {
+
+                Long reviewId =
+                        image.getReview()
+                                .getReviewId();
+
+                result.computeIfAbsent(
+                        reviewId,
+                        key -> new ArrayList<>()
+                ).add(
+                        image.getImageUrl()
+                );
+            }
+        }
+
+        return result;
+    }
+
+
+    private Set<Long> loadHelpfulReviewIds(
+        List<Review> reviews,
+        Long currentUserId
+    ) {
+
+        if (currentUserId == null
+                || reviews.isEmpty()) {
+
+            return Set.of();
+        }
+
+        List<Long> reviewIds =
+                reviews.stream()
+                        .map(Review::getReviewId)
+                        .distinct()
+                        .toList();
+
+        Set<Long> result =
+                new HashSet<>();
+
+        final int batchSize = Math.max(
+                1,
+                reviewBatchSize
+        );
+
+        for (
+                int start = 0;
+                start < reviewIds.size();
+                start += batchSize
+        ) {
+
+            int end =
+                    Math.min(
+                            start + batchSize,
+                            reviewIds.size()
+                    );
+
+            List<Long> batch =
+                    reviewIds.subList(
+                            start,
+                            end
+                    );
+
+            result.addAll(
+                    reviewHelpfulRepository
+                            .findHelpfulReviewIds(
+                                    currentUserId,
+                                    batch
+                            )
+            );
+        }
+
+        return result;
     }
 
 }

@@ -12,7 +12,7 @@ const COMPLAINT_BASE = "/api/complaints";
 const ADMIN_COMPLAINT_BASE = "/api/admin/complaints";
 
 // =====================================================
-// TYPES
+// TYPESa
 // =====================================================
 
 export type MobileComplaintFile = {

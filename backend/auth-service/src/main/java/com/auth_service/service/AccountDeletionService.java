@@ -1,16 +1,9 @@
-
 package com.auth_service.service;
 
-import com.auth_service.client.BookingDeletionClient;
-import com.auth_service.client.ComplaintDeletionClient;
-import com.auth_service.client.PaymentDeletionClient;
-
-import com.auth_service.dto.deletion.*;
-import com.auth_service.entity.AuthUser;
-import com.auth_service.repository.AuthUserRepository;
-import com.auth_service.repository.CustomerDeletionOperationRepository;
-
-import lombok.RequiredArgsConstructor;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -19,10 +12,18 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
+import com.auth_service.client.BookingDeletionClient;
+import com.auth_service.client.ComplaintDeletionClient;
+import com.auth_service.client.PaymentDeletionClient;
+import com.auth_service.dto.deletion.DeleteAccountRequest;
+import com.auth_service.dto.deletion.DeletionBlocker;
+import com.auth_service.dto.deletion.DeletionCheckResponse;
+import com.auth_service.dto.deletion.DeletionEligibilityResponse;
+import com.auth_service.entity.AuthUser;
+import com.auth_service.repository.AuthUserRepository;
+import com.auth_service.repository.CustomerDeletionOperationRepository;
+
+import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
@@ -48,40 +49,34 @@ public class AccountDeletionService {
                 || user.getDeletedAt() != null) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Tài khoản hiện không thể yêu cầu xóa."
-            );
+                    "Tài khoản hiện không thể yêu cầu xóa.");
         }
 
         DeletionEligibilityResponse result = checkAll(authId);
 
-        long activeOperations =
-                operationRepository.countByCustomerId(authId);
+        long activeOperations = operationRepository.countByCustomerId(authId);
 
         if (activeOperations == 0) {
             return result;
         }
 
-        List<DeletionBlocker> blockers =
-                new ArrayList<>(result.blockers());
+        List<DeletionBlocker> blockers = new ArrayList<>(result.blockers());
 
         blockers.add(new DeletionBlocker(
                 "CUSTOMER_OPERATION_IN_PROGRESS",
                 "Bạn còn thao tác đang xử lý.",
-                activeOperations
-        ));
+                activeOperations));
 
         return new DeletionEligibilityResponse(
                 false,
                 result.checksComplete(),
                 List.copyOf(blockers),
-                LocalDateTime.now()
-        );
+                LocalDateTime.now());
     }
 
     public void deleteAccount(
             Long authId,
-            DeleteAccountRequest request
-    ) {
+            DeleteAccountRequest request) {
         validateRequest(request);
 
         // Transaction 1: Khóa tài khoản và ngăn thao tác mới.
@@ -92,29 +87,23 @@ public class AccountDeletionService {
                     || user.getDeletedAt() != null) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
-                        "Tài khoản không ở trạng thái hoạt động."
-                );
+                        "Tài khoản không ở trạng thái hoạt động.");
             }
 
             if (!passwordEncoder.matches(
                     request.password(),
-                    user.getPasswordHash()
-            )) {
+                    user.getPasswordHash())) {
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
-                        "Mật khẩu hiện tại không chính xác."
-                );
+                        "Mật khẩu hiện tại không chính xác.");
             }
 
-            long activeOperations =
-                    operationRepository.countByCustomerId(authId);
-
-            if (activeOperations > 0) {
+            // Chỉ cần kiểm tra tồn tại, không cần đếm toàn bộ.
+            if (operationRepository.existsByCustomerId(authId)) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "Bạn còn thao tác đang xử lý. "
-                                + "Vui lòng thử lại sau."
-                );
+                                + "Vui lòng thử lại sau.");
             }
 
             user.setStatus("DELETION_PENDING");
@@ -128,16 +117,14 @@ public class AccountDeletionService {
             if (!result.checksComplete()) {
                 throw new ResponseStatusException(
                         HttpStatus.SERVICE_UNAVAILABLE,
-                        "Không thể kiểm tra đầy đủ điều kiện xóa."
-                );
+                        "Không thể kiểm tra đầy đủ điều kiện xóa.");
             }
 
             if (!result.eligible()) {
                 throw new ResponseStatusException(
                         HttpStatus.CONFLICT,
                         "Tài khoản còn đơn hàng, khiếu nại "
-                                + "hoặc nghĩa vụ thanh toán chưa hoàn tất."
-                );
+                                + "hoặc nghĩa vụ thanh toán chưa hoàn tất.");
             }
 
             // Transaction 2: Chốt xóa mềm.
@@ -145,19 +132,16 @@ public class AccountDeletionService {
                 AuthUser user = getCustomerForUpdate(authId);
 
                 if (!"DELETION_PENDING".equalsIgnoreCase(
-                        user.getStatus()
-                )) {
+                        user.getStatus())) {
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
-                            "Trạng thái tài khoản đã thay đổi."
-                    );
+                            "Trạng thái tài khoản đã thay đổi.");
                 }
 
-                if (operationRepository.countByCustomerId(authId) > 0) {
+                if (operationRepository.existsByCustomerId(authId)) {
                     throw new ResponseStatusException(
                             HttpStatus.CONFLICT,
-                            "Vẫn còn thao tác CUSTOMER chưa hoàn tất."
-                    );
+                            "Vẫn còn thao tác CUSTOMER chưa hoàn tất.");
                 }
 
                 user.setStatus("DELETED");
@@ -172,8 +156,7 @@ public class AccountDeletionService {
                     AuthUser user = getCustomerForUpdate(authId);
 
                     if ("DELETION_PENDING".equalsIgnoreCase(
-                            user.getStatus()
-                    )) {
+                            user.getStatus())) {
                         user.setStatus("ACTIVE");
                         authUserRepository.saveAndFlush(user);
                     }
@@ -188,14 +171,11 @@ public class AccountDeletionService {
 
     private DeletionEligibilityResponse checkAll(Long authId) {
         try {
-            DeletionCheckResponse booking =
-                    bookingClient.checkDeletion(authId, internalToken);
+            DeletionCheckResponse booking = bookingClient.checkDeletion(authId, internalToken);
 
-            DeletionCheckResponse complaint =
-                    complaintClient.checkDeletion(authId, internalToken);
+            DeletionCheckResponse complaint = complaintClient.checkDeletion(authId, internalToken);
 
-            DeletionCheckResponse payment =
-                    paymentClient.checkDeletion(authId, internalToken);
+            DeletionCheckResponse payment = paymentClient.checkDeletion(authId, internalToken);
 
             validateCheck("Booking", booking);
             validateCheck("Complaint", complaint);
@@ -206,8 +186,7 @@ public class AccountDeletionService {
             blockers.addAll(complaint.blockers());
             blockers.addAll(payment.blockers());
 
-            boolean eligible =
-                    booking.eligible()
+            boolean eligible = booking.eligible()
                     && complaint.eligible()
                     && payment.eligible()
                     && blockers.isEmpty();
@@ -216,33 +195,28 @@ public class AccountDeletionService {
                     eligible,
                     true,
                     List.copyOf(blockers),
-                    LocalDateTime.now()
-            );
+                    LocalDateTime.now());
 
         } catch (Exception exception) {
             throw new ResponseStatusException(
                     HttpStatus.SERVICE_UNAVAILABLE,
                     "Không thể xác minh Booking, Complaint hoặc Payment.",
-                    exception
-            );
+                    exception);
         }
     }
 
     private void validateCheck(
             String serviceName,
-            DeletionCheckResponse response
-    ) {
+            DeletionCheckResponse response) {
         if (response == null || response.blockers() == null) {
             throw new IllegalStateException(
-                    serviceName + " returned invalid response"
-            );
+                    serviceName + " returned invalid response");
         }
 
         if (response.eligible()
                 && !response.blockers().isEmpty()) {
             throw new IllegalStateException(
-                    serviceName + " returned inconsistent response"
-            );
+                    serviceName + " returned inconsistent response");
         }
     }
 
@@ -252,31 +226,27 @@ public class AccountDeletionService {
                 || request.password().isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Vui lòng nhập mật khẩu."
-            );
+                    "Vui lòng nhập mật khẩu.");
         }
 
-        String confirmation =
-                request.confirmation() == null
-                        ? ""
-                        : request.confirmation()
-                                .trim()
-                                .toUpperCase(Locale.ROOT);
+        String confirmation = request.confirmation() == null
+                ? ""
+                : request.confirmation()
+                        .trim()
+                        .toUpperCase(Locale.ROOT);
 
         if (!"XOA".equals(confirmation)) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "Vui lòng nhập XOA để xác nhận."
-            );
+                    "Vui lòng nhập XOA để xác nhận.");
         }
     }
 
     private AuthUser getCustomer(Long authId) {
-        AuthUser user = authUserRepository.findById(authId)
+        AuthUser user = authUserRepository.findByAuthIdWithRole(authId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "Không tìm thấy tài khoản."
-                ));
+                        "Không tìm thấy tài khoản."));
 
         validateCustomer(user);
         return user;
@@ -286,8 +256,7 @@ public class AccountDeletionService {
         AuthUser user = authUserRepository.findByIdForUpdate(authId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
-                        "Không tìm thấy tài khoản."
-                ));
+                        "Không tìm thấy tài khoản."));
 
         validateCustomer(user);
         return user;
@@ -296,12 +265,10 @@ public class AccountDeletionService {
     private void validateCustomer(AuthUser user) {
         if (user.getRole() == null
                 || !"CUSTOMER".equalsIgnoreCase(
-                        user.getRole().getName()
-                )) {
+                        user.getRole().getName())) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN,
-                    "Chức năng chỉ áp dụng cho CUSTOMER."
-            );
+                    "Chức năng chỉ áp dụng cho CUSTOMER.");
         }
     }
 }

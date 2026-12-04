@@ -11,24 +11,25 @@ public class RetrainScheduler {
 
     private final RetrainManager retrainManager;
 
-    /**
-     * Kiểm tra định kỳ xem hệ thống đã đủ điều kiện retrain chưa.
-     * Mặc định mỗi 60 giây kiểm tra một lần.
+    /*
+     * =====================================================
+     * AUTOMATIC RETRAIN SCHEDULER
+     * =====================================================
+     *
+     * Kiểm tra định kỳ điều kiện huấn luyện lại.
+     *
+     * RetrainManager chịu trách nhiệm:
+     * - Kiểm tra số lượng tương tác.
+     * - Kiểm tra trạng thái training.
+     * - Ngăn huấn luyện đồng thời.
+     * - Bảo toàn bộ đếm tương tác.
      */
+
     @Scheduled(
             fixedDelayString =
                     "${recommendation.retrain.check-interval-ms:60000}"
     )
     public void checkRetrainCondition() {
-
-        if (!retrainManager.shouldRetrain()) {
-            return;
-        }
-
-        System.out.println(
-                "Auto retrain triggered | pendingInteractions="
-                        + retrainManager.getPendingInteractions()
-        );
 
         retrainManager.checkAndRetrain();
     }

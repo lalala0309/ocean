@@ -30,9 +30,16 @@ export const createBooking = async (payload) => {
 /**
  * Lấy chi tiết một booking
  */
-export const getBookingDetail = async (bookingId) => {
+export const getBookingDetail = async (
+    bookingId,
+    { signal } = {}
+) => {
+
     const response = await apiClient.get(
-        `/api/bookings/${bookingId}`
+        `/api/bookings/${bookingId}`,
+        {
+            signal,
+        }
     );
 
     return response.data;
@@ -47,6 +54,7 @@ export const getCustomerBookings = async (
     { signal } = {}
 ) => {
     const token = localStorage.getItem("token");
+
     const response = await apiClient.get(
         `/api/bookings/customer/${customerId}`,
         {
@@ -427,6 +435,7 @@ export const confirmCompletion = async (
     return customerConfirmComplete(bookingId);
 };
 
+
 /**
  * Kiểm tra quyền gọi theo booking.
  */
@@ -609,9 +618,12 @@ export const customerCancelDuringWaiting = async (
  * của khách hàng.
  */
 export const getCustomerReputation = async (
-    customerId
+    customerId,
+    { signal } = {}
 ) => {
+
     if (!customerId) {
+
         throw new Error(
             "Thiếu customerId"
         );
@@ -620,12 +632,14 @@ export const getCustomerReputation = async (
     const response = await apiClient.get(
         `/api/auth/internal/customers/${Number(
             customerId
-        )}/reputation`
+        )}/reputation`,
+        {
+            signal,
+        }
     );
 
     return response.data;
 };
-
 
 /**
  * Lấy thông tin QR thanh toán theo booking.
@@ -675,25 +689,14 @@ export const checkEmployeeScheduleConflict = async (
 };
 
 
-/**
- * Kiểm tra khả dụng Đặt ngay
- * theo thời lượng gói dịch vụ.
- *
- * Backend kiểm tra:
- * - Provider đang bận.
- * - Lịch SCHEDULED trùng thời gian hiện tại.
- *
- * available = true:
- * có thể nhận đơn Đặt ngay.
- *
- * available = false:
- * Provider đang bận hoặc lịch bị trùng.
- */
 export const getInstantAvailability = async (
     providerId,
-    durationMinutes
+    durationMinutes,
+    { signal } = {}
 ) => {
+
     if (!providerId) {
+
         throw new Error(
             "Thiếu thông tin nhà cung cấp"
         );
@@ -703,9 +706,10 @@ export const getInstantAvailability = async (
         Number(durationMinutes);
 
     if (
-        !Number.isInteger(duration)
-        || duration <= 0
+        !Number.isInteger(duration) ||
+        duration <= 0
     ) {
+
         throw new Error(
             "Thời lượng gói dịch vụ không hợp lệ"
         );
@@ -717,6 +721,8 @@ export const getInstantAvailability = async (
             params: {
                 durationMinutes: duration,
             },
+
+            signal,
         }
     );
 
@@ -751,6 +757,7 @@ export const getPaymentByBookingId = async (
         );
 
         return response.data;
+
     } catch (error) {
         let message =
             "Không thể kiểm tra trạng thái thanh toán.";
@@ -765,6 +772,7 @@ export const getPaymentByBookingId = async (
         ) {
             message =
                 responseData.message;
+
         } else if (
             responseData
             && typeof responseData.error === "string"
@@ -774,7 +782,9 @@ export const getPaymentByBookingId = async (
                 responseData.error;
         }
 
-        throw new Error(message);
+        throw new Error(message, {
+            cause: error,
+        });
     }
 };
 
@@ -819,6 +829,34 @@ export const getPublicProviderCompletedCount = async (
 
 
 /**
+ * Provider hủy lịch hẹn đã xác nhận (chưa đi).
+ * Status: CONFIRMED -> CANCELLED
+ */
+export const providerCancelBooking = async (
+    bookingId,
+    reason
+) => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+        throw new Error(
+            "Bạn chưa đăng nhập. Vui lòng đăng nhập lại."
+        );
+    }
+
+    const response = await apiClient.put(
+        `/api/bookings/${Number(bookingId)}/provider-cancel`,
+        { reason },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
+};
+
+
+/**
  * Kiểm tra xung đột lịch SCHEDULED
  * của Provider cá nhân.
  *
@@ -833,8 +871,12 @@ export const getIndividualScheduledAvailability = async ({
 }) => {
     const duration = Number(durationMinutes);
 
-    if (!providerId || !scheduledTime ||
-        !Number.isInteger(duration) || duration <= 0) {
+    if (
+        !providerId ||
+        !scheduledTime ||
+        !Number.isInteger(duration) ||
+        duration <= 0
+    ) {
         throw new Error(
             "Thông tin kiểm tra lịch không hợp lệ."
         );
@@ -896,6 +938,7 @@ export const checkProviderServiceArea = async ({
 
 /**
  * Lấy danh sách khu vực phục vụ công khai.
+ *
  * providerId là ProviderProfile.profileId.
  */
 export const getProviderServiceAreas = async (
@@ -904,11 +947,15 @@ export const getProviderServiceAreas = async (
 ) => {
     const response = await apiClient.get(
         `/api/providers/public/${providerId}/service-areas`,
-        { signal }
+        {
+            signal,
+        }
     );
 
     if (!Array.isArray(response.data)) {
-        throw new Error("Dữ liệu khu vực phục vụ không hợp lệ.");
+        throw new Error(
+            "Dữ liệu khu vực phục vụ không hợp lệ."
+        );
     }
 
     return response.data;
@@ -916,7 +963,8 @@ export const getProviderServiceAreas = async (
 
 
 /**
- * Kiểm tra quyền hủy miễn phạt vì provider đến trễ.
+ * Kiểm tra quyền hủy miễn phạt
+ * vì provider đến trễ.
  */
 export const checkProviderLateCancelEligibility = async (
     bookingId
@@ -924,13 +972,17 @@ export const checkProviderLateCancelEligibility = async (
     const id = Number(bookingId);
 
     if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new Error("bookingId không hợp lệ");
+        throw new Error(
+            "bookingId không hợp lệ"
+        );
     }
 
     const token = localStorage.getItem("token");
 
     if (!token) {
-        throw new Error("Vui lòng đăng nhập lại");
+        throw new Error(
+            "Vui lòng đăng nhập lại"
+        );
     }
 
     const response = await apiClient.get(
@@ -943,8 +995,10 @@ export const checkProviderLateCancelEligibility = async (
     return response.data;
 };
 
+
 /**
- * Khách chủ động hủy miễn phạt do provider đến trễ.
+ * Khách chủ động hủy miễn phạt
+ * do provider đến trễ.
  */
 export const cancelBookingBecauseProviderLate = async (
     bookingId
@@ -952,13 +1006,17 @@ export const cancelBookingBecauseProviderLate = async (
     const id = Number(bookingId);
 
     if (!Number.isSafeInteger(id) || id <= 0) {
-        throw new Error("bookingId không hợp lệ");
+        throw new Error(
+            "bookingId không hợp lệ"
+        );
     }
 
     const token = localStorage.getItem("token");
 
     if (!token) {
-        throw new Error("Vui lòng đăng nhập lại");
+        throw new Error(
+            "Vui lòng đăng nhập lại"
+        );
     }
 
     const response = await apiClient.post(
@@ -972,19 +1030,24 @@ export const cancelBookingBecauseProviderLate = async (
     return response.data;
 };
 
+
 // =====================================================
 // CUSTOMER ACTIVITY STATISTICS
 // =====================================================
 
+/**
+ * Lấy thống kê hoạt động đặt dịch vụ
+ * của khách hàng hiện tại.
+ */
 export const getCustomerActivityStatistics = async (
-  token
+    token
 ) => {
-  const response = await apiClient.get(
-    "/api/bookings/customer/me/statistics",
-    {
-      headers: authHeaders(token),
-    }
-  );
+    const response = await apiClient.get(
+        "/api/bookings/customer/me/statistics",
+        {
+            headers: authHeaders(token),
+        }
+    );
 
-  return response.data;
+    return response.data;
 };

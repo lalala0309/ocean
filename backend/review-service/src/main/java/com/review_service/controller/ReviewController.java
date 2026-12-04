@@ -2,7 +2,7 @@ package com.review_service.controller;
 
 import java.util.List;
 import java.util.Map;
-
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 
@@ -32,6 +32,7 @@ import com.review_service.service.ReviewService;
 
 import lombok.RequiredArgsConstructor;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/reviews")
 @RequiredArgsConstructor
@@ -153,10 +154,10 @@ public class ReviewController {
         return ResponseEntity.ok(
                 reviewService.getStaffReviews(staffUserId));
     }
-
         // =====================================================
         // THỐNG KÊ ĐÁNH GIÁ CỦA KHÁCH HÀNG
         // =====================================================
+
         @GetMapping("/me/count")
         public ResponseEntity<Map<String, Long>> getMyReviewCount(
 
@@ -167,19 +168,27 @@ public class ReviewController {
                 String authorization
         ) {
 
-        Long userId = getAuthenticatedUserId(authorization);
+        Long userId =
+                getAuthenticatedUserId(
+                        authorization
+                );
 
         long totalReviews =
-                reviewService.countCustomerReviews(userId);
+                reviewService.countCustomerReviews(
+                        userId
+                );
 
-        // LOG KIỂM TRA
-        System.out.println("==============================");
-        System.out.println("REVIEW AUTH ID = " + userId);
-        System.out.println("REVIEW TOTAL = " + totalReviews);
-        System.out.println("==============================");
+        log.debug(
+                "Customer review count: userId={}, totalReviews={}",
+                userId,
+                totalReviews
+        );
 
         return ResponseEntity.ok(
-                Map.of("totalReviews", totalReviews)
+                Map.of(
+                        "totalReviews",
+                        totalReviews
+                )
         );
         }
         // =====================================================

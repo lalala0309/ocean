@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.repository.query.Param;
 
 import com.provider_service.dto.ProviderMapInfoDTO;
@@ -44,6 +46,8 @@ public interface ProviderProfileRepository
             String status);
 
     List<ProviderProfile> findByStatus(String status);
+
+    long countByStatus(String status);
 
     List<ProviderProfile> findByStatusAndServiceCategoryId(
             String status,
@@ -99,4 +103,17 @@ public interface ProviderProfileRepository
 
     List<ProviderProfile> findAllByProfileIdIn(
             Collection<Long> profileIds);
+
+    /**
+     * Khóa dòng provider khi cập nhật thống kê,
+     * tránh hai request cập nhật cùng lúc làm mất dữ liệu.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT p
+            FROM ProviderProfile p
+            WHERE p.profileId = :profileId
+            """)
+    Optional<ProviderProfile> findByIdForUpdate(
+            @Param("profileId") Long profileId);    
 }

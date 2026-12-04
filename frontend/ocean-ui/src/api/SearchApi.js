@@ -3,6 +3,64 @@ import apiClient, {
 } from "./apiClient";
 
 // =========================================================
+// IN-FLIGHT GET REQUEST MANAGEMENT
+// =========================================================
+
+const pendingSearchRequests = new Map();
+
+
+const executeSharedSearchGet = (
+    endpoint
+) => {
+
+    const token =
+        localStorage.getItem("token");
+
+    const requestKey =
+        JSON.stringify([
+            endpoint,
+            token,
+        ]);
+
+    const existingRequest =
+        pendingSearchRequests.get(
+            requestKey
+        );
+
+    if (existingRequest) {
+        return existingRequest;
+    }
+
+    const request = apiClient.get(
+        endpoint
+    )
+        .then((response) => {
+
+            return response.data;
+        })
+        .finally(() => {
+
+            if (
+                pendingSearchRequests.get(
+                    requestKey
+                ) === request
+            ) {
+
+                pendingSearchRequests.delete(
+                    requestKey
+                );
+            }
+        });
+
+    pendingSearchRequests.set(
+        requestKey,
+        request
+    );
+
+    return request;
+};
+
+// =========================================================
 // SEARCH SUGGESTION CACHE
 // =========================================================
 
@@ -158,17 +216,14 @@ export const searchGuestServices = async ({
 // PROVIDERS
 // =========================================================
 
-// Lấy providers theo admin category
 export const getProvidersByAdminCategory = async (
     categoryId
 ) => {
-    const response = await apiClient.get(
+
+    return executeSharedSearchGet(
         `/api/providers/profile/by-service-category/${categoryId}`
     );
-
-    return response.data;
 };
-
 
 // Lấy nhiều providers theo IDs
 export const getProvidersByIds = async (ids) => {
@@ -193,14 +248,11 @@ export const getProvidersByIds = async (ids) => {
 // =========================================================
 
 export const getAdminCategories = async () => {
-    const response = await apiClient.get(
+
+    return executeSharedSearchGet(
         "/api/service-categories"
     );
-
-    return response.data;
 };
-
-
 // =========================================================
 // IMAGE HELPER
 // =========================================================
@@ -218,16 +270,12 @@ export const buildImageUrl = (url) => {
 // MAP SEARCH - USER
 // =========================================================
 
-// Lấy danh mục dịch vụ cho tìm kiếm trên bản đồ
 export const getMapSearchCategories = async () => {
-    const response = await apiClient.get(
+
+    return executeSharedSearchGet(
         "/api/search/map/categories"
     );
-
-    return response.data;
 };
-
-
 // =========================================================
 // MAP SEARCH - PROVIDERS
 // =========================================================

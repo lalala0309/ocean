@@ -1,44 +1,31 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-
 import {
-    Bell,
     CalendarClock,
     ChevronDown,
     MessageCircle,
     UserRound,
 } from "lucide-react";
-
+import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { API_BASE_URL } from "../../../api/apiClient";
-import { getMyChatRooms } from "../../../api/ChatApi";
 import { getProviderProfile } from "../../../api/ProviderApi";
 import { useAuth } from "../../../context/AuthContext";
-import { createChatClient } from "../../../websocket/chatSocket";
-
+import useChatTopbar from "../../../hooks/useChatTopbar";
+import NotificationBell from "../../notification/NotificationBell";
 export default function ProviderTopbar() {
     const navigate = useNavigate();
     const { user } = useAuth();
-
-    const [unreadChatCount, setUnreadChatCount] = useState(0);
-
     const [userName, setUserName] = useState(
         localStorage.getItem("fullName") || "Nhà cung cấp"
     );
-
     const [avatarUrl, setAvatarUrl] = useState(null);
-
     // Loại provider: INDIVIDUAL / ORGANIZATION
     const [providerType, setProviderType] = useState(null);
-
     // Dropdown tài khoản
     const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-
-    const chatClientRef = useRef(null);
     const accountMenuRef = useRef(null);
-
+    // Chuẩn hóa URL ảnh dựa trên API_BASE_URL từ cấu hình runtime.
     const getImageUrl = (url) => {
         if (!url) return null;
-
         if (
             url.startsWith("http://") ||
             url.startsWith("https://") ||
@@ -47,28 +34,53 @@ export default function ProviderTopbar() {
         ) {
             return url;
         }
-
         return `${API_BASE_URL}${url}`;
     };
+    // =========================
+    // CHAT: CACHE, BADGE VÀ TOAST
+    // =========================
+    // Cache và đồng bộ badge Chat dùng chung.
+    const unreadChatCount = useChatTopbar((room, event) => ({
+        ...room,
+        ...event,
+        roomId:
+            event.roomId ||
+            room?.roomId,
+        roomType:
+            room?.roomType,
+        lastMessage:
+            event.lastMessage ||
+            room?.lastMessage,
+        lastMessageAt:
+            event.lastMessageAt ||
+            room?.lastMessageAt,
+        senderName:
+            event.senderName ||
+            room?.targetDisplayName ||
+            room?.providerName ||
+            room?.roomName,
+        senderAvatar:
+            event.senderAvatar ||
+            room?.targetAvatarUrl ||
+            room?.providerAvatarUrl ||
+            room?.roomAvatar ||
+            room?.avatarUrl,
+    }));
 
-    // =========================
-    // LOAD PROVIDER PROFILE
-    // =========================
+    // Tải hồ sơ provider; bỏ qua kết quả nếu component đã unmount.
     useEffect(() => {
         if (!user?.authId) return;
-
+        let active = true;
         const loadProfile = async () => {
             try {
                 const data = await getProviderProfile(user.authId);
-
+                if (!active) return;
                 setUserName(
                     data.ownerFullName ||
                     data.shopName ||
                     "Nhà cung cấp"
                 );
-
                 setAvatarUrl(getImageUrl(data.avatarUrl));
-
                 setProviderType(data.providerType);
             } catch (error) {
                 console.error(
@@ -77,10 +89,9 @@ export default function ProviderTopbar() {
                 );
             }
         };
-
         loadProfile();
-    }, [user]);
-
+        return () => { active = false; };
+    }, [user?.authId]);
     // =========================
     // CLICK NGOÀI DROPDOWN
     // =========================
@@ -93,131 +104,33 @@ export default function ProviderTopbar() {
                 setAccountMenuOpen(false);
             }
         };
-
         const handleEscape = (event) => {
             if (event.key === "Escape") {
                 setAccountMenuOpen(false);
             }
         };
-
         document.addEventListener(
             "mousedown",
             handleClickOutside
         );
-
         document.addEventListener(
             "keydown",
             handleEscape
         );
-
         return () => {
             document.removeEventListener(
                 "mousedown",
                 handleClickOutside
             );
-
             document.removeEventListener(
                 "keydown",
                 handleEscape
             );
         };
     }, []);
-
     // =========================
-    // CHAT WEBSOCKET
+    // ĐIỀU HƯỚNG CHAT
     // =========================
-    useEffect(() => {
-        const authId =
-            localStorage.getItem("authId");
-
-        if (!authId) return;
-
-        loadUnreadChatCount();
-
-        const client =
-            createChatClient(authId);
-
-        client.onConnect = () => {
-            client.subscribe(
-                `/topic/chat/users/${authId}/rooms`,
-                async (frame) => {
-                    const event =
-                        JSON.parse(frame.body);
-
-                    if (
-                        String(event.senderId) ===
-                        String(authId)
-                    ) {
-                        await loadUnreadChatCount();
-                        return;
-                    }
-
-                    const rooms =
-                        await loadUnreadChatCount();
-
-                    const room =
-                        rooms.find(
-                            (r) =>
-                                String(
-                                    r.roomId
-                                ) ===
-                                String(
-                                    event.roomId
-                                )
-                        );
-
-                    window.dispatchEvent(
-                        new CustomEvent(
-                            "ocean-chat-toast",
-                            {
-                                detail: {
-                                    ...room,
-                                    ...event,
-
-                                    roomId:
-                                        event.roomId ||
-                                        room?.roomId,
-
-                                    roomType:
-                                        room?.roomType,
-
-                                    lastMessage:
-                                        event.lastMessage ||
-                                        room?.lastMessage,
-
-                                    lastMessageAt:
-                                        event.lastMessageAt ||
-                                        room?.lastMessageAt,
-
-                                    senderName:
-                                        event.senderName ||
-                                        room?.targetDisplayName ||
-                                        room?.providerName ||
-                                        room?.roomName,
-
-                                    senderAvatar:
-                                        event.senderAvatar ||
-                                        room?.targetAvatarUrl ||
-                                        room?.providerAvatarUrl ||
-                                        room?.roomAvatar ||
-                                        room?.avatarUrl,
-                                },
-                            }
-                        )
-                    );
-                }
-            );
-        };
-
-        client.activate();
-
-        chatClientRef.current = client;
-
-        return () => {
-            chatClientRef.current?.deactivate();
-        };
-    }, []);
-
     const handleOpenMessages = () => {
         if (
             user?.role ===
@@ -228,85 +141,20 @@ export default function ProviderTopbar() {
             );
             return;
         }
-
         navigate("/provider/messages");
     };
-
-    const loadUnreadChatCount = async () => {
-        try {
-            const token =
-                localStorage.getItem("token");
-
-            const authId =
-                localStorage.getItem("authId");
-
-            if (!token || !authId) {
-                return [];
-            }
-
-            const res =
-                await getMyChatRooms(
-                    token,
-                    authId
-                );
-
-            const rooms =
-                res.data || [];
-
-            const totalUnread =
-                rooms.reduce(
-                    (sum, room) =>
-                        sum +
-                        (room.unreadCount || 0),
-                    0
-                );
-
-            setUnreadChatCount(
-                totalUnread
-            );
-
-            return rooms;
-        } catch (error) {
-            console.error(
-                "LOAD UNREAD CHAT COUNT ERROR:",
-                error
-            );
-
-            return [];
-        }
-    };
-
-    useEffect(() => {
-        const handleChatRead = () => {
-            loadUnreadChatCount();
-        };
-
-        window.addEventListener(
-            "ocean-chat-read",
-            handleChatRead
-        );
-
-        return () => {
-            window.removeEventListener(
-                "ocean-chat-read",
-                handleChatRead
-            );
-        };
-    }, []);
-
+    // Đóng menu tài khoản trước khi điều hướng.
     const handleNavigateAccount = (path) => {
         setAccountMenuOpen(false);
         navigate(path);
     };
-
     return (
-        <header className="h-16 px-8 bg-[#F5EFEB]/90 border-b border-[#C8D9E6] sticky top-0 z-30 backdrop-blur flex items-center justify-between">
+        <header className="h-16 shrink-0 min-w-0 px-3 sm:px-8 bg-[#F5EFEB]/90 border-b border-[#C8D9E6] sticky top-0 z-30 backdrop-blur flex items-center justify-between">
             <div>
                 <p className="text-[12px] font-semibold text-[#567C8D]">
                     Provider Center
                 </p>
             </div>
-
             <div className="flex items-center gap-1">
                 {/* CHAT */}
                 <button
@@ -320,7 +168,6 @@ export default function ProviderTopbar() {
                         size={20}
                         className="text-[#2F4156]"
                     />
-
                     {unreadChatCount > 0 && (
                         <span className="absolute top-[6px] right-[6px] min-w-[16px] h-[16px] px-1 rounded-full bg-blue-500 text-white text-[9px] flex items-center justify-center">
                             {unreadChatCount >
@@ -330,19 +177,17 @@ export default function ProviderTopbar() {
                         </span>
                     )}
                 </button>
-
                 {/* NOTIFICATION */}
-                <button
-                    type="button"
-                    className="relative w-10 h-10 rounded-xl hover:bg-white/60 flex items-center justify-center transition"
-                >
-                    <Bell
-                        size={20}
-                        className="text-[#2F4156]"
-                    />
-
-                    <span className="absolute top-[8px] right-[8px] w-[8px] h-[8px] rounded-full bg-red-500" />
-                </button>
+                <NotificationBell
+                    ordersPath={
+                        user?.role === "SERVICE_PROVIDER_INDIVIDUAL"
+                            ? "/provider/order-individual"
+                            : "/provider/order-organization"
+                    }
+                    leavePath="/provider/leave-requests"
+                    complaintPath="/provider/complaints"
+                    walletPath="/provider/wallet"
+                />
 
                 {/* ACCOUNT */}
                 <div
@@ -389,19 +234,16 @@ export default function ProviderTopbar() {
                                 />
                             )}
                         </div>
-
                         <div className="text-left hidden sm:block min-w-[115px]">
                             <div className="text-[14px] font-bold text-[#2F4156] truncate">
                                 {
                                     userName
                                 }
                             </div>
-
                             <div className="text-[11px] text-[#567C8D]">
                                 Nhà cung cấp
                             </div>
                         </div>
-
                         <ChevronDown
                             size={15}
                             className={`
@@ -414,7 +256,6 @@ export default function ProviderTopbar() {
                             `}
                         />
                     </button>
-
                     {/* DROPDOWN */}
                     {accountMenuOpen && (
                         <div className="absolute right-0 top-[calc(100%+6px)] w-full bg-[#FBFDFE] rounded-xl border border-[#D7E4EA] shadow-[0_10px_24px_rgba(47,65,86,0.14)] p-1.5 z-50">
@@ -436,17 +277,14 @@ export default function ProviderTopbar() {
                                         className="text-[#4F7A8C]"
                                     />
                                 </div>
-
                                 <span className="text-[12px] font-semibold text-[#2F4156]">
                                     Hồ sơ
                                 </span>
                             </button>
-
                             {providerType ===
                                 "ORGANIZATION" && (
                                     <>
                                         <div className="h-px bg-[#E8EFF2] mx-2" />
-
                                         {/* LỊCH HOẠT ĐỘNG */}
                                         <button
                                             type="button"
@@ -465,7 +303,6 @@ export default function ProviderTopbar() {
                                                     className="text-[#4F7A8C]"
                                                 />
                                             </div>
-
                                             <span className="text-[12px] font-semibold text-[#2F4156]">
                                                 Lịch hoạt động
                                             </span>

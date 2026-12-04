@@ -1,6 +1,5 @@
 package com.booking_service.client;
 
-import java.time.LocalDateTime;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import org.springframework.cloud.openfeign.FeignClient;
@@ -19,9 +18,10 @@ import com.booking_service.dto.client.ProviderBookingCompletedRequest;
 @FeignClient(name = "PROVIDER-SERVICE")
 public interface ProviderClient {
 
-    @GetMapping("/api/providers/profile/public/{profileId}")
-    ProviderProfileResponseDTO getProvider(
-            @PathVariable Long profileId);
+        @GetMapping("/api/providers/profile/public/{profileId}")
+        ProviderProfileResponseDTO getProvider(
+                @PathVariable("profileId") Long profileId
+        );
 
     @GetMapping("/api/providers/working-hours/{userId}/scheduled-availability")
     Boolean checkScheduledAvailability(

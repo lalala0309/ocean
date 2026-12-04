@@ -31,6 +31,7 @@ import { getStaffBookings } from "../../api/BookingApi";
 
 import {
     getMyEmployeeProfile,
+    getMyPayroll,
     getPublicProviderProfile,
 } from "../../api/ProviderApi";
 
@@ -318,7 +319,7 @@ function HistoryPanel({ history, loading }) {
         : sortedHistory.slice(0, 5);
 
     return (
-        <section className="overflow-hidden rounded-2xl border border-[#CBD9E6]/60 bg-white shadow-sm">
+        <section className="overflow-hidden rounded-[14px] border border-[#D9E6F2] bg-white shadow-sm">
 
             <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
                 <h3 className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wide text-[#2F416D]">
@@ -480,6 +481,9 @@ export default function StaffDashboard() {
     const [summary, setSummary] = useState(null);
     const [chart, setChart] = useState(null);
     const [history, setHistory] = useState([]);
+
+    // Hoa hồng thật của nhân viên trong kỳ đang xem (null = chưa có / lỗi)
+    const [commission, setCommission] = useState(null);
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
@@ -644,6 +648,45 @@ export default function StaffDashboard() {
     ]);
 
     // =====================================================
+    // LOAD COMMISSION (hoa hồng thật trong kỳ đang xem)
+    // =====================================================
+
+    useEffect(() => {
+        if (!staffId) return;
+
+        let cancelled = false;
+
+        async function loadCommission() {
+            try {
+                const data = await getMyPayroll(
+                    localDateTime(range.from),
+                    localDateTime(range.to)
+                );
+
+                if (!cancelled) {
+                    setCommission(data);
+                }
+            } catch {
+                if (!cancelled) {
+                    setCommission(null);
+                }
+            }
+        }
+
+        loadCommission();
+
+        return () => {
+            cancelled = true;
+        };
+
+    }, [
+        staffId,
+        range.from.getTime(),
+        range.to.getTime(),
+        refreshKey,
+    ]);
+
+    // =====================================================
     // TODAY AGENDA
     // =====================================================
 
@@ -725,10 +768,14 @@ export default function StaffDashboard() {
         },
         {
             title: "Hoa hồng nhận được",
-            value: "—",
+            value: commission
+                ? money(commission.totalCommission)
+                : "—",
             icon: Coins,
-            link: "/staff/profile",
-            desc: "Chưa thiết lập cách tính",
+            link: "/staff/payroll",
+            desc: commission
+                ? `Chờ nhận ${money(commission.unpaidAmount)}`
+                : "Hoàn thành trong kỳ",
             color: "text-[#587C8D] bg-[#F5EFEB]",
         },
     ];
@@ -768,18 +815,18 @@ export default function StaffDashboard() {
     // =====================================================
 
     return (
-        <div className="mx-auto max-w-7xl space-y-4 rounded-2xl bg-[#F5EFEB]/30 p-4 text-[#2F416D]">
+        <div className="mx-auto min-h-screen max-w-7xl space-y-3.5 rounded-xl bg-[#F5EFEB] px-2 pb-4 pt-0 text-[#2F416D]">
 
             {/* HEADER */}
 
-            <div className="flex flex-col gap-3 border-b border-[#CBD9E6]/40 pb-2 md:flex-row md:items-center md:justify-between">
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
 
                 <div>
-                    <h1 className="text-xl font-black uppercase tracking-tight">
+                    <h1 className="text-[18px] font-bold">
                         Trang tổng quan nhân viên
                     </h1>
 
-                    <p className="mt-0.5 text-xs font-bold text-[#587C8D]">
+                    <p className="mt-0.5 text-[10px] text-[#6A8492]">
                         Lịch làm việc, kết quả thực hiện dịch vụ và thông tin cửa hàng.
                     </p>
                 </div>
@@ -792,10 +839,10 @@ export default function StaffDashboard() {
                         onClick={() =>
                             setRefreshKey((current) => current + 1)
                         }
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD9E6] bg-white px-3 py-2 text-xs font-bold text-[#587C8D] transition hover:bg-[#F5EFEB] disabled:opacity-50"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#D9E6F2] bg-white px-3 text-[10px] font-semibold text-[#587C8D] transition hover:bg-[#F5F9FC] disabled:opacity-60"
                     >
                         <RefreshCw
-                            size={14}
+                            size={13}
                             className={loading ? "animate-spin" : ""}
                         />
                         Làm mới
@@ -803,9 +850,9 @@ export default function StaffDashboard() {
 
                     <Link
                         to="/staff/orders"
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#2F416D] px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-[#587C8D]"
+                        className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-[#2F416D] px-3 text-[10px] font-semibold text-white shadow-sm transition hover:bg-[#587C8D]"
                     >
-                        <ClipboardList size={14} />
+                        <ClipboardList size={13} />
                         Mở đơn phân công
                     </Link>
                 </div>
@@ -845,7 +892,7 @@ export default function StaffDashboard() {
                                 <Link
                                     key={item.title}
                                     to={item.link}
-                                    className="group flex min-h-[100px] flex-col justify-between rounded-2xl border border-[#CBD9E6]/60 bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                                    className="group flex min-h-[100px] flex-col justify-between rounded-[14px] border border-[#D9E6F2] bg-white p-3 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                                 >
                                     <div className="flex items-start justify-between gap-1.5">
 
@@ -876,7 +923,7 @@ export default function StaffDashboard() {
 
                     {/* PERFORMANCE */}
 
-                    <section className="space-y-3.5 rounded-2xl border border-[#CBD9E6]/60 bg-white p-4 shadow-sm">
+                    <section className="space-y-3.5 rounded-[14px] border border-[#D9E6F2] bg-white p-4 shadow-sm">
 
                         {/* HEADER + FILTER */}
 
@@ -1017,7 +1064,9 @@ export default function StaffDashboard() {
                                     <span>Hoa hồng</span>
 
                                     <span className="font-extrabold text-[#2F416D]">
-                                        Chưa thiết lập
+                                        {commission
+                                            ? money(commission.totalCommission)
+                                            : "—"}
                                     </span>
                                 </div>
                             </div>
@@ -1124,7 +1173,7 @@ export default function StaffDashboard() {
 
                     {/* STORE PROFILE */}
 
-                    <section className="flex flex-col overflow-hidden rounded-2xl border border-[#CBD9E6]/60 bg-white shadow-sm">
+                    <section className="flex flex-col overflow-hidden rounded-[14px] border border-[#D9E6F2] bg-white shadow-sm">
 
                         <div className="relative h-20 w-full shrink-0 bg-[#CBD9E6]/40">
 
@@ -1229,7 +1278,7 @@ export default function StaffDashboard() {
 
                     {/* TODAY AGENDA */}
 
-                    <section className="space-y-3 rounded-2xl border border-[#CBD9E6]/60 bg-white p-3.5 shadow-sm">
+                    <section className="space-y-3 rounded-[14px] border border-[#D9E6F2] bg-white p-3.5 shadow-sm">
 
                         <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
 
@@ -1244,17 +1293,9 @@ export default function StaffDashboard() {
                         </div>
 
                         {todayAgenda.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center py-6 text-center">
-
-                                <Calendar
-                                    size={24}
-                                    className="mb-2 text-[#CBD9E6]"
-                                />
-
-                                <p className="text-[11px] font-bold text-[#587C8D]">
-                                    Hôm nay chưa có lịch trình công việc.
-                                </p>
-                            </div>
+                            <p className="py-1 text-center text-[11px] font-bold text-[#587C8D]">
+                                Hôm nay chưa có lịch trình công việc.
+                            </p>
                         ) : (
                             <div className="relative space-y-3 before:absolute before:bottom-2 before:left-3 before:top-2 before:w-0.5 before:bg-[#CBD9E6]/40">
 

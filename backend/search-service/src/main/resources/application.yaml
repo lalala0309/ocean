@@ -1,65 +1,130 @@
+# ==================================================
+# OCEAN SEARCH SERVICE
+# ==================================================
+
+# ==================================================
+# SERVER
+# ==================================================
+
 server:
-  port: 8084
-  address: 0.0.0.0
+  port: ${SERVER_PORT}
+  address: ${SERVER_ADDRESS}
+
+# ==================================================
+# SPRING BOOT
+# ==================================================
 
 spring:
+
+  # Nạp biến môi trường khi chạy local.
   config:
     import: optional:file:.env[.properties]
 
+  # Tên service đăng ký với Eureka.
   application:
-    name: SEARCH-SERVICE
+    name: ${SPRING_APPLICATION_NAME}
+
+  # ==================================================
+  # MYSQL DATABASE
+  # ==================================================
 
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
 
+  # ==================================================
+  # JPA / HIBERNATE
+  # ==================================================
+
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${JPA_DDL_AUTO}
+
+    show-sql: ${JPA_SHOW_SQL}
+
+  # ==================================================
+  # DEVTOOLS
+  # ==================================================
 
   devtools:
     restart:
-      enabled: false
+      enabled: ${DEVTOOLS_RESTART_ENABLED}
+
+# ==================================================
+# JWT AUTHENTICATION
+# ==================================================
 
 jwt:
   secret: ${JWT_SECRET}
-  expiration-ms: 86400000
+  expiration-ms: ${JWT_EXPIRATION_MS}
+
+# ==================================================
+# EUREKA SERVICE DISCOVERY
+# ==================================================
 
 eureka:
+
   client:
-    register-with-eureka: true
-    fetch-registry: true
+
+    # Đăng ký service với Eureka.
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+
+    # Lấy danh sách các service đã đăng ký.
+    fetch-registry: ${EUREKA_FETCH_REGISTRY}
+
     service-url:
       defaultZone: ${EUREKA_URL}
 
   instance:
-    prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
+
+    # Ưu tiên đăng ký bằng địa chỉ IP.
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+
+    # Định danh instance.
+    instance-id: ${EUREKA_INSTANCE_ID}
+
+# ==================================================
+# INTERNAL SERVICE AUTHENTICATION
+# ==================================================
 
 internal:
   service-key: ${INTERNAL_SERVICE_KEY}
 
-# =========================================================
+# ==================================================
 # SEARCH PERFORMANCE
-# =========================================================
+# ==================================================
 
 app:
+
   search:
 
-    # Bật/tắt luồng tìm kiếm tối ưu
-    optimized-search-enabled: ${SEARCH_OPTIMIZED_ENABLED:true}
+    # Bật hoặc tắt luồng tìm kiếm tối ưu.
+    optimized-search-enabled: ${SEARCH_OPTIMIZED_ENABLED}
 
-    # Số dịch vụ lấy chi tiết trong mỗi batch
-    detail-batch-size: ${SEARCH_DETAIL_BATCH_SIZE:200}
+    # Số lượng dịch vụ lấy chi tiết trong mỗi batch.
+    detail-batch-size: ${SEARCH_DETAIL_BATCH_SIZE}
 
-    # Cache gợi ý tìm kiếm
+    # ==================================================
+    # SEARCH SUGGESTIONS CACHE
+    # ==================================================
+
     suggestions:
-      cache-enabled: ${SEARCH_SUGGESTIONS_CACHE_ENABLED:true}
-      cache-ttl-seconds: ${SEARCH_SUGGESTIONS_CACHE_TTL_SECONDS:60}
 
-    # Cache danh mục tìm kiếm Map
+      # Bật hoặc tắt cache gợi ý tìm kiếm.
+      cache-enabled: ${SEARCH_SUGGESTIONS_CACHE_ENABLED}
+
+      # Thời gian tồn tại của cache, tính bằng giây.
+      cache-ttl-seconds: ${SEARCH_SUGGESTIONS_CACHE_TTL_SECONDS}
+
+    # ==================================================
+    # MAP CATEGORIES CACHE
+    # ==================================================
+
     map-categories:
-      cache-enabled: ${SEARCH_MAP_CATEGORIES_CACHE_ENABLED:true}
-      cache-ttl-seconds: ${SEARCH_MAP_CATEGORIES_CACHE_TTL_SECONDS:60}
+
+      # Bật hoặc tắt cache danh mục tìm kiếm bản đồ.
+      cache-enabled: ${SEARCH_MAP_CATEGORIES_CACHE_ENABLED}
+
+      # Thời gian tồn tại của cache, tính bằng giây.
+      cache-ttl-seconds: ${SEARCH_MAP_CATEGORIES_CACHE_TTL_SECONDS}

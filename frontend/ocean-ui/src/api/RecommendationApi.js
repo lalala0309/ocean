@@ -1,95 +1,189 @@
-import apiClient, { authHeaders } from "./apiClient";
+import apiClient, {
+    authHeaders,
+} from "./apiClient";
+
+
+// =====================================================
+// IN-FLIGHT REQUEST MANAGEMENT
+// =====================================================
+
+const pendingRequests = new Map();
+
+
+const buildRequestKey = (
+    endpoint,
+    token,
+    page,
+    size
+) => {
+    return JSON.stringify([
+        endpoint,
+        token,
+        page,
+        size,
+    ]);
+};
+
+
+const executeSharedGet = (
+    endpoint,
+    token,
+    page,
+    size
+) => {
+
+    const requestKey = buildRequestKey(
+        endpoint,
+        token,
+        page,
+        size
+    );
+
+    const existingRequest =
+        pendingRequests.get(requestKey);
+
+    if (existingRequest) {
+        return existingRequest;
+    }
+
+    const request = apiClient.get(
+        endpoint,
+        {
+            params: {
+                page,
+                size,
+            },
+
+            headers: authHeaders(token),
+        }
+    )
+        .then((response) => {
+            return response.data;
+        })
+        .finally(() => {
+
+            if (
+                pendingRequests.get(requestKey)
+                === request
+            ) {
+                pendingRequests.delete(
+                    requestKey
+                );
+            }
+        });
+
+    pendingRequests.set(
+        requestKey,
+        request
+    );
+
+    return request;
+};
+
+
+// =====================================================
+// GET SIMILAR SERVICES
+// =====================================================
 
 export const getSimilarServices = async (
-  serviceId,
-  page = 0,
-  size = 6
+    serviceId,
+    page = 0,
+    size = 6
 ) => {
-  if (!serviceId) {
-    return [];
-  }
 
-  const token = localStorage.getItem("token");
-
-  const response = await apiClient.get(
-    `/api/recommendations/services/${serviceId}`,
-    {
-      params: {
-        page,
-        size,
-      },
-      headers: authHeaders(token),
+    if (!serviceId) {
+        return [];
     }
-  );
 
-  return response.data;
+    const token =
+        localStorage.getItem("token");
+
+    const endpoint =
+        `/api/recommendations/services/${serviceId}`;
+
+    return executeSharedGet(
+        endpoint,
+        token,
+        page,
+        size
+    );
 };
 
-/**
- * Lấy danh sách dịch vụ dành riêng cho người dùng.
- */
+
+// =====================================================
+// GET PERSONALIZED RECOMMENDATIONS
+// =====================================================
+
 export const getPersonalizedRecommendations = async (
-  userId,
-  page = 0,
-  size = 6
+    userId,
+    page = 0,
+    size = 6
 ) => {
-  if (!userId) {
-    return {
-      content: [],
-      page,
-      size,
-      hasNext: false,
-    };
-  }
 
-  const token = localStorage.getItem("token");
-
-  const response = await apiClient.get(
-    `/api/recommendations/users/${userId}`,
-    {
-      params: {
-        page,
-        size,
-      },
-      headers: authHeaders(token),
+    if (!userId) {
+        return {
+            content: [],
+            page,
+            size,
+            hasNext: false,
+        };
     }
-  );
 
-  return response.data;
+    const token =
+        localStorage.getItem("token");
+
+    const endpoint =
+        `/api/recommendations/users/${userId}`;
+
+    return executeSharedGet(
+        endpoint,
+        token,
+        page,
+        size
+    );
 };
+
+
+// =====================================================
+// RECORD SERVICE VIEW
+// =====================================================
 
 /**
  * Ghi nhận hành vi người dùng mở trang chi tiết dịch vụ.
  *
- * Backend sẽ:
- * - chống trùng cùng user + service trong 30 phút;
- * - lưu View nếu hợp lệ;
- * - tăng pendingInteractions.
+ * Backend chịu trách nhiệm:
+ * - Kiểm tra lượt xem trùng lặp.
+ * - Lưu lượt xem hợp lệ.
+ * - Cập nhật pendingInteractions.
  */
+
 export const recordServiceView = async (
-  userId,
-  serviceId
+    userId,
+    serviceId
 ) => {
-  if (!userId || !serviceId) {
-    return {
-      recorded: false,
-      message: "Thiếu userId hoặc serviceId",
-    };
-  }
 
-  const token =
-    localStorage.getItem("token");
+    if (!userId || !serviceId) {
 
-  const response = await apiClient.post(
-    "/api/recommendations/views",
-    {
-      userId: Number(userId),
-      serviceId: Number(serviceId),
-    },
-    {
-      headers: authHeaders(token),
+        return {
+            recorded: false,
+            message: "Thiếu userId hoặc serviceId",
+        };
     }
-  );
 
-  return response.data;
+    const token =
+        localStorage.getItem("token");
+
+    const response = await apiClient.post(
+        "/api/recommendations/views",
+        {
+            userId: Number(userId),
+
+            serviceId: Number(serviceId),
+        },
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response.data;
 };

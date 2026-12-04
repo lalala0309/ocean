@@ -28,77 +28,63 @@ import lombok.RequiredArgsConstructor;
 @RequestMapping("/api/chat")
 @RequiredArgsConstructor
 public class MessageController {
-
+    /** Service xử lý tin nhắn, kiểm duyệt, quyền thành viên và transaction. */
     private final MessageService messageService;
 
+    /** Gửi tin nhắn theo ID phòng trên URL. */
     @PostMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<MessageResponse> sendMessage(
-            @PathVariable Long roomId,
+    public ResponseEntity<MessageResponse> sendMessage(@PathVariable Long roomId,
             @RequestBody SendMessageRequest request) {
-
         request.setRoomId(roomId);
-
-        return ResponseEntity.ok(
-                messageService.sendMessage(request));
+        return ResponseEntity.ok(messageService.sendMessage(request));
     }
 
+    /** API lịch sử cũ, giữ response để tương thích. */
     @GetMapping("/rooms/{roomId}/messages")
-    public ResponseEntity<List<MessageResponse>> getRoomMessages(
-            @PathVariable Long roomId,
+    public ResponseEntity<List<MessageResponse>> getRoomMessages(@PathVariable Long roomId,
             @RequestParam Long userId) {
-
-        return ResponseEntity.ok(
-                messageService.getRoomMessages(roomId, userId));
+        return ResponseEntity.ok(messageService.getRoomMessages(roomId, userId));
     }
 
+    /** BE13: Service sử dụng atomic upsert để xử lý request đọc lặp. */
     @PostMapping("/rooms/{roomId}/read")
-    public ResponseEntity<String> markRoomAsRead(
-            @PathVariable Long roomId,
+    public ResponseEntity<String> markRoomAsRead(@PathVariable Long roomId,
             @RequestBody ReadRoomRequest request) {
-
         messageService.markRoomAsRead(roomId, request.getUserId());
-
         return ResponseEntity.ok("Đã đánh dấu phòng là đã đọc");
     }
 
+    /** Thu hồi tin nhắn; giữ nguyên kiểm tra quyền tại Service. */
     @PutMapping("/messages/{messageId}/revoke")
-    public ResponseEntity<MessageResponse> revokeMessage(
-            @PathVariable Long messageId,
+    public ResponseEntity<MessageResponse> revokeMessage(@PathVariable Long messageId,
             @RequestParam Long userId) {
-
-        return ResponseEntity.ok(
-                messageService.revokeMessage(messageId, userId));
+        return ResponseEntity.ok(messageService.revokeMessage(messageId, userId));
     }
 
+    /** API xóa hiện tại, không thay đổi nội dung response. */
     @DeleteMapping("/messages/{messageId}")
-    public ResponseEntity<String> deleteMessage(
-            @PathVariable Long messageId,
+    public ResponseEntity<String> deleteMessage(@PathVariable Long messageId,
             @RequestParam Long userId) {
-
         messageService.deleteMessage(messageId, userId);
-
         return ResponseEntity.ok("Đã thu hồi tin nhắn");
     }
 
+    /** Gửi ảnh và tùy chọn trả lời một tin nhắn. */
     @PostMapping(value = "/rooms/{roomId}/messages/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<MessageResponse> sendImageMessage(
-            @PathVariable Long roomId,
-            @RequestParam Long senderId,
-            @RequestParam(required = false) Long replyToMessageId,
+    public ResponseEntity<MessageResponse> sendImageMessage(@PathVariable Long roomId,
+            @RequestParam Long senderId, @RequestParam(required = false) Long replyToMessageId,
             @RequestPart("files") List<MultipartFile> files) {
-
-        return ResponseEntity.ok(
-                messageService.sendImageMessage(roomId, senderId, replyToMessageId, files));
+        return ResponseEntity.ok(messageService.sendImageMessage(roomId, senderId, replyToMessageId, files));
     }
 
+    /**
+     * BE12/DB08: lấy trang mới nhất hoặc lịch sử trước cursor; size mặc định tại
+     * Service.
+     */
     @GetMapping("/rooms/{roomId}/messages/page")
-    public ResponseEntity<MessagePageResponse> getRoomMessagesPage(
-            @PathVariable Long roomId,
-            @RequestParam Long userId,
-            @RequestParam(required = false) Long beforeMessageId,
-            @RequestParam(defaultValue = "30") Integer size) {
-
-        return ResponseEntity.ok(
-                messageService.getRoomMessagesPage(roomId, userId, beforeMessageId, size));
+    public ResponseEntity<MessagePageResponse> getRoomMessagesPage(@PathVariable Long roomId,
+            @RequestParam Long userId, @RequestParam(required = false) Long beforeMessageId,
+            @RequestParam(required = false) Integer size) {
+        return ResponseEntity.ok(messageService.getRoomMessagesPage(roomId, userId, beforeMessageId, size));
     }
 }

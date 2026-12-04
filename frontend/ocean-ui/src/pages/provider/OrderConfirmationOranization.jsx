@@ -27,6 +27,7 @@ import {
     checkEmployeeScheduleConflict,
     confirmBooking,
     getProviderBookings,
+    providerCancelBooking,
     rejectBooking,
 } from "../../api/BookingApi";
 import { API_BASE_URL } from "../../api/apiClient";
@@ -684,6 +685,49 @@ export default function OrderConfirmation() {
         }
     };
 
+    const handleProviderCancel = async () => {
+        if (!selectedOrder?.booking_id) {
+            return;
+        }
+
+        const reason = window.prompt(
+            "Nhập lý do hủy lịch hẹn (khách sẽ nhận được thông báo):"
+        );
+
+        if (reason === null) {
+            return;
+        }
+
+        if (!reason.trim()) {
+            alert("Vui lòng nhập lý do hủy.");
+            return;
+        }
+
+        try {
+            await providerCancelBooking(
+                selectedOrder.booking_id,
+                reason.trim()
+            );
+
+            setActiveTab("REJECTED_GROUP");
+
+            await loadBookings();
+
+            alert("Đã hủy lịch hẹn");
+
+        } catch (error) {
+            console.error(
+                "PROVIDER CANCEL ERROR",
+                error
+            );
+
+            alert(
+                error.response?.data?.message
+                || "Không thể hủy lịch hẹn"
+            );
+        }
+    };
+
     const getInitials = (name) =>
         name
             ? name
@@ -694,10 +738,10 @@ export default function OrderConfirmation() {
             : "?";
 
     return (
-        <div className="mx-auto p-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm relative">
-            <div className="flex items-center justify-between pb-2 shrink-0">
+        <div className="mx-auto w-full max-w-[1440px] px-4 pb-5 pt-3 xl:px-5 bg-slate-50 h-[640px] flex flex-col overflow-hidden border border-sky/40 shadow-sm relative rounded-[14px]">
+            <div className="flex items-center justify-between gap-3 pb-3 shrink-0">
                 <div>
-                    <h1 className="text-md font-extrabold text-navy uppercase">
+                    <h1 className="text-[18px] font-bold text-navy">
                         Quản lý đơn tập thể
                     </h1>
 
@@ -708,19 +752,19 @@ export default function OrderConfirmation() {
 
                 <button
                     onClick={loadBookings}
-                    className="flex items-center gap-1.5 px-3 h-7 rounded-lg border border-sky bg-white text-navy text-[11px] font-semibold hover:bg-beige transition shadow-sm"
+                    className="flex h-8 items-center gap-1.5 px-3 rounded-lg border border-sky bg-white text-navy text-[10px] font-semibold hover:bg-beige transition shadow-sm"
                 >
-                    <RefreshCcw size={12} />
+                    <RefreshCcw size={14} />
                     Làm mới
                 </button>
             </div>
 
-            <section className="bg-white border border-sky rounded-lg flex shadow-sm overflow-hidden shrink-0 mb-3">
+            <section className="bg-white border border-sky rounded-[14px] flex shadow-sm overflow-hidden shrink-0 mb-3.5">
                 {TAB_LABELS.map(({ key, label }) => (
                     <button
                         key={key}
                         onClick={() => setActiveTab(key)}
-                        className={`flex-1 text-center py-2 text-xs font-semibold transition-all border-b-2 ${activeTab === key
+                        className={`flex-1 text-center py-2.5 text-[10px] font-semibold transition-all border-b-2 ${activeTab === key
                             ? "text-navy border-navy bg-slate-50/50"
                             : "text-teal border-transparent bg-white hover:text-navy"
                             }`}
@@ -733,8 +777,8 @@ export default function OrderConfirmation() {
                 ))}
             </section>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0 overflow-hidden">
-                <section className="lg:col-span-5 space-y-2 overflow-y-auto h-full pr-1 scrollbar-thin">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 flex-1 min-h-0 overflow-hidden">
+                <section className="lg:col-span-5 space-y-2.5 overflow-y-auto h-full pr-1 scrollbar-thin">
                     {filteredOrders.length === 0 ? (
                         <div className="bg-white border border-sky rounded-xl p-8 text-center text-teal text-xs">
                             Không tìm thấy đơn hàng nào.
@@ -751,7 +795,7 @@ export default function OrderConfirmation() {
                                     onClick={() =>
                                         setSelectedOrder(order)
                                     }
-                                    className={`border rounded shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
+                                    className={`border rounded-[14px] shadow-xs overflow-hidden flex flex-col cursor-pointer transition-all duration-150 ${isSelected
                                         ? "bg-sky/20 border-sky/30 translate-x-0.5"
                                         : "bg-white border-sky/70 hover:border-teal/50"
                                         }`}
@@ -836,12 +880,13 @@ export default function OrderConfirmation() {
                     )}
                 </section>
 
-                <section className="lg:col-span-7 bg-white border border-sky rounded shadow-sm h-full overflow-hidden flex flex-col">
+                <section className="lg:col-span-7 bg-white border border-sky rounded-[14px] shadow-sm h-full overflow-hidden flex flex-col">
                     {selectedOrder ? (
                         <OrderDetailPane
                             order={selectedOrder}
                             onConfirmClick={handleOpenAssign}
                             onReject={handleReject}
+                            onProviderCancel={handleProviderCancel}
                             getInitials={getInitials}
                             onTrackLocation={() =>
                                 navigate(
@@ -898,7 +943,7 @@ export default function OrderConfirmation() {
         </div>
     );
 }
-function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrackLocation }) {
+function OrderDetailPane({ order, onConfirmClick, onReject, onProviderCancel, getInitials, onTrackLocation }) {
     const [previewImage, setPreviewImage] = useState(null);
     const isRejected = REJECTED_STATUSES.includes(order.status);
 
@@ -930,15 +975,15 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrack
     return (
         <>
             <div className="flex flex-col h-full text-xs overflow-hidden">
-                <div className="px-4 py-2 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
+                <div className="px-4 py-3 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                     <div>
-                        <h2 className="text-xs font-bold text-navy">Chi tiết đơn #SO{order.booking_id}</h2>
+                        <h2 className="text-[13px] font-bold text-navy">Chi tiết đơn #SO{order.booking_id}</h2>
                         <p className="text-[10px] text-teal">Đặt lúc: {order.booked_at}</p>
                     </div>
                     <StatusBadge status={order.status} />
                 </div>
 
-                <div className="p-3 flex-1 flex flex-col gap-2 overflow-y-auto">
+                <div className="p-3 flex-1 flex flex-col gap-2.5 overflow-y-auto">
                     <div className="relative h-16 w-full rounded-lg overflow-hidden border border-sky/50 shadow-xs shrink-0">
                         <img src={order.service.image_url} alt={order.service.name} className="w-full h-full object-cover" />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent flex items-center p-2.5">
@@ -1209,10 +1254,10 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrack
                 <div className="p-2 border-t border-sky bg-slate-50/50 shrink-0">
                     {order.status === "PENDING" && (
                         <div className="grid grid-cols-2 gap-2">
-                            <button onClick={onReject} className="h-7 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-xs bg-white">
+                            <button onClick={onReject} className="h-8 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-[10px] bg-white">
                                 <X size={12} /> Từ chối
                             </button>
-                            <button onClick={onConfirmClick} className="h-7 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs">
+                            <button onClick={onConfirmClick} className="h-8 rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-[10px]">
                                 <Check size={12} /> Nhận & Phân công
                             </button>
                         </div>
@@ -1221,10 +1266,19 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrack
                     {order.status === "CONFIRMED" && !order.assigned_staff && (
                         <button
                             onClick={onConfirmClick}
-                            className="h-7 w-full rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-xs"
+                            className="h-8 w-full rounded-lg bg-navy text-white font-semibold hover:bg-teal transition flex items-center justify-center gap-1 text-[10px]"
                         >
                             <UserCheck size={12} />
                             Phân công nhân viên
+                        </button>
+                    )}
+
+                    {order.status === "CONFIRMED" && order.booking_type === "SCHEDULED" && (
+                        <button
+                            onClick={onProviderCancel}
+                            className="h-8 w-full mt-2 rounded-lg border border-red-200 text-red-500 font-semibold hover:bg-red-50 transition flex items-center justify-center gap-1 text-[10px] bg-white"
+                        >
+                            <X size={12} /> Hủy lịch hẹn
                         </button>
                     )}
 
@@ -1311,8 +1365,8 @@ function OrderDetailPane({ order, onConfirmClick, onReject, getInitials, onTrack
 
 function InfoCard({ title, children }) {
     return (
-        <div className="border border-sky rounded-lg p-1.5 px-2 bg-white shadow-xs">
-            <h4 className="text-[10px] font-bold text-navy mb-1 pb-0.5 border-b border-slate-100">
+        <div className="border border-sky rounded-lg p-2.5 bg-white shadow-xs">
+            <h4 className="text-[11px] font-bold text-navy mb-1 pb-1 border-b border-slate-100">
                 {title}
             </h4>
             <div className="min-w-0">{children}</div>
@@ -1409,10 +1463,10 @@ function AssignStaffModal({
 
     return (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center px-4 backdrop-blur-xs">
-            <div className="w-full max-w-md bg-white rounded-xl shadow-xl border border-sky/40 overflow-hidden flex flex-col max-h-[520px]">
+            <div className="w-full max-w-md bg-white rounded-[14px] shadow-xl border border-sky/40 overflow-hidden flex flex-col max-h-[520px]">
                 <div className="px-4 py-2.5 border-b border-sky bg-[#EEF5FB] flex items-center justify-between shrink-0">
                     <div>
-                        <h2 className="text-xs font-bold text-navy flex items-center gap-1.5">
+                        <h2 className="text-[13px] font-bold text-navy flex items-center gap-1.5">
                             <UserCheck size={14} /> Phân công đơn #SO{order.booking_id}
                         </h2>
                         <p className="text-[10px] text-teal">
@@ -1616,7 +1670,7 @@ function AssignStaffModal({
 
                     <button
                         onClick={onClose}
-                        className="px-3 h-6 border border-slate-200 rounded text-[11px] font-semibold text-navy hover:bg-white bg-slate-100 transition"
+                        className="px-3 h-8 border border-slate-200 rounded-lg text-[10px] font-semibold text-navy hover:bg-white bg-slate-100 transition"
                     >
                         Hủy bỏ
                     </button>

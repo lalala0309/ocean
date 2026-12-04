@@ -1,3 +1,4 @@
+import useChatTopbar from "../../../hooks/useChatTopbar";
 
 import {
     Bell,
@@ -11,8 +12,8 @@ import {
     MessageCircleMore,
     Search,
     SlidersHorizontal,
-    X,
     UserRound,
+    X,
 } from "lucide-react";
 
 import {
@@ -23,12 +24,12 @@ import {
     useState,
 } from "react";
 
+import { createPortal } from "react-dom";
 import {
     NavLink,
     useLocation,
     useNavigate,
 } from "react-router-dom";
-import { createPortal } from "react-dom";
 import {
     getCachedProvinces as getAllProvinces,
     getCachedCommunesByProvince as getCommunesByProvince,
@@ -39,25 +40,18 @@ import {
     invalidateSearchHistoryCache,
 } from "../../../api/searchHistoryCache";
 
-import {
-    getMyChatRooms,
-} from "../../../api/ChatApi";
+
 import { getProfile } from "../../../api/UserApi";
 import { resolveApiUrl } from "../../../utils/apiUrl";
-import { API_BASE_URL } from "../../../api/apiClient";
 
 import {
     clearSearchHistory,
     deleteSearchHistory,
-    getMySearchHistory,
-    getServiceSearchSuggestions,
+    getServiceSearchSuggestions
 } from "../../../api/SearchApi";
 
 import Logo from "../../../assets/images/logo.png";
 
-import {
-    createChatClient,
-} from "../../../websocket/chatSocket";
 
 import useCustomerNotifications from "../../../hooks/useCustomerNotifications";
 
@@ -206,10 +200,7 @@ export default function Topbar() {
     // CHAT
     // =====================================================
 
-    const [unreadChatCount, setUnreadChatCount] =
-        useState(0);
 
-    const chatClientRef = useRef(null);
 
     // =====================================================
     // FAVORITES
@@ -268,7 +259,7 @@ export default function Topbar() {
     // location.pathname === "/user/";
 
     const isChatPage =
-    location.pathname === "/user/chat";
+        location.pathname === "/user/chat";
 
     const isServiceHome =
         location.pathname === "/user" ||
@@ -293,6 +284,110 @@ export default function Topbar() {
     // =====================================================
     // ĐỒNG BỘ SEARCH BAR VỚI URL TRANG KẾT QUẢ
     // =====================================================
+
+    // Cache và đồng bộ badge Chat dùng chung.
+    const unreadChatCount = useChatTopbar((room, event) => ({
+        ...room,
+        ...event,
+
+        roomId:
+            event.roomId ||
+            room?.roomId,
+
+        lastMessage:
+            event.lastMessage ||
+            room?.lastMessage,
+
+        lastMessageAt:
+            event.lastMessageAt ||
+            room?.lastMessageAt,
+
+        senderName:
+            room?.roomType ===
+                "BOOKING_STAFF_CUSTOMER"
+                ? room?.targetDisplayName
+                : room?.providerName ||
+                room?.targetDisplayName,
+
+        senderAvatar:
+            room?.roomType ===
+                "BOOKING_STAFF_CUSTOMER"
+                ? room?.targetAvatarUrl
+                : room?.providerAvatarUrl ||
+                room?.targetAvatarUrl ||
+                room?.roomAvatar ||
+                room?.avatarUrl,
+    }));
+
+
+    // =====================================================
+    // CHAT NOTIFICATION TOAST
+    // =====================================================
+
+    const [chatToast, setChatToast] =
+        useState(null);
+
+    const chatToastTimerRef =
+        useRef(null);
+
+    // Đóng thông báo tin nhắn.
+    const closeChatToast = useCallback(() => {
+        window.clearTimeout(
+            chatToastTimerRef.current
+        );
+
+        setChatToast(null);
+    }, []);
+
+    // Lắng nghe sự kiện tin nhắn mới.
+    useEffect(() => {
+        const handleChatToast = (event) => {
+            const detail = event.detail;
+
+            if (
+                !detail?.roomId ||
+                isChatPage
+            ) {
+                return;
+            }
+
+            window.clearTimeout(
+                chatToastTimerRef.current
+            );
+
+            setChatToast(detail);
+
+            // Tự động đóng sau 4 giây.
+            chatToastTimerRef.current =
+                window.setTimeout(
+                    () => setChatToast(null),
+                    4000
+                );
+        };
+
+        if (isChatPage) {
+            closeChatToast();
+        }
+
+        window.addEventListener(
+            "ocean-chat-toast",
+            handleChatToast
+        );
+
+        return () => {
+            window.removeEventListener(
+                "ocean-chat-toast",
+                handleChatToast
+            );
+
+            window.clearTimeout(
+                chatToastTimerRef.current
+            );
+        };
+    }, [
+        isChatPage,
+        closeChatToast,
+    ]);
 
     useEffect(() => {
         // Chỉ đồng bộ khi đang ở trang kết quả.
@@ -329,147 +424,7 @@ export default function Topbar() {
     // LOAD CHAT UNREAD COUNT
     // =====================================================
 
-    const loadUnreadChatCount = useCallback(async () => {
-        try {
-            const token = localStorage.getItem("token");
-            const authId = localStorage.getItem("authId");
-
-            if (!token || !authId) return [];
-
-            const response =
-                await getMyChatRooms(token, authId);
-
-            const rooms = response.data || [];
-
-            const totalUnread = rooms.reduce(
-                (sum, room) =>
-                    sum + Number(room.unreadCount || 0),
-                0
-            );
-
-            setUnreadChatCount(totalUnread);
-
-            return rooms;
-        } catch (error) {
-            console.error(
-                "LOAD UNREAD CHAT COUNT ERROR:",
-                error
-            );
-
-            return [];
-        }
-    }, []);
-
-    // =====================================================
-    // CHAT WEBSOCKET
-    // =====================================================
-
-    useEffect(() => {
-        const authId = localStorage.getItem("authId");
-
-        if (!authId) return;
-
-        let disposed = false;
-
-        void loadUnreadChatCount();
-
-        const client = createChatClient(authId);
-
-        client.onConnect = () => {
-            if (disposed) return;
-
-            client.subscribe(
-                `/topic/chat/users/${authId}/rooms`,
-                async (frame) => {
-                    try {
-                        const event = JSON.parse(frame.body);
-
-                        if (
-                            String(event.senderId) ===
-                            String(authId)
-                        ) {
-                            await loadUnreadChatCount();
-                            return;
-                        }
-
-                        const rooms =
-                            await loadUnreadChatCount();
-
-                        if (disposed) return;
-
-                        const room = rooms.find(
-                            (item) =>
-                                String(item.roomId) ===
-                                String(event.roomId)
-                        );
-
-                        window.dispatchEvent(
-                            new CustomEvent(
-                                "ocean-chat-toast",
-                                {
-                                    detail: {
-                                        ...room,
-                                        ...event,
-
-                                        roomId:
-                                            event.roomId ||
-                                            room?.roomId,
-
-                                        lastMessage:
-                                            event.lastMessage ||
-                                            room?.lastMessage,
-
-                                        lastMessageAt:
-                                            event.lastMessageAt ||
-                                            room?.lastMessageAt,
-
-                                        senderName:
-                                            room?.roomType ===
-                                                "BOOKING_STAFF_CUSTOMER"
-                                                ? room?.targetDisplayName
-                                                : room?.providerName ||
-                                                room?.targetDisplayName,
-
-                                        senderAvatar:
-                                            room?.roomType ===
-                                                "BOOKING_STAFF_CUSTOMER"
-                                                ? room?.targetAvatarUrl
-                                                : room?.providerAvatarUrl ||
-                                                room?.targetAvatarUrl ||
-                                                room?.roomAvatar ||
-                                                room?.avatarUrl,
-                                    },
-                                }
-                            )
-                        );
-                    } catch (error) {
-                        console.error(
-                            "CHAT TOAST EVENT ERROR:",
-                            error
-                        );
-                    }
-                }
-            );
-        };
-
-        client.activate();
-        chatClientRef.current = client;
-
-        return () => {
-            disposed = true;
-
-            client.deactivate();
-
-            if (chatClientRef.current === client) {
-                chatClientRef.current = null;
-            }
-        };
-    }, [loadUnreadChatCount]);
-
-    // =========================================================
-    // SEARCH SUGGESTIONS
-    // =========================================================
-
+    // Goi API sau 300ms; bo qua ket qua cu khi nguoi dung go tiep.
     useEffect(() => {
         const keyword =
             searchQuery.trim();
@@ -631,10 +586,10 @@ export default function Topbar() {
             const isCurrentRequest = () => {
                 return (
                     requestId ===
-                        searchHistoryRequestIdRef.current &&
+                    searchHistoryRequestIdRef.current &&
 
                     token ===
-                        localStorage.getItem("token")
+                    localStorage.getItem("token")
                 );
             };
 
@@ -705,9 +660,6 @@ export default function Topbar() {
     );
 
     useEffect(() => {
-        const handleChatRead = () => {
-            void loadUnreadChatCount();
-        };
 
         const handleSearchHistoryUpdated = () => {
             invalidateSearchHistoryCache();
@@ -747,10 +699,7 @@ export default function Topbar() {
             });
         };
 
-        window.addEventListener(
-            "ocean-chat-read",
-            handleChatRead
-        );
+
 
         window.addEventListener(
             "search-history-updated",
@@ -758,21 +707,14 @@ export default function Topbar() {
         );
 
         return () => {
-            window.removeEventListener(
-                "ocean-chat-read",
-                handleChatRead
-            );
+
 
             window.removeEventListener(
                 "search-history-updated",
                 handleSearchHistoryUpdated
             );
         };
-    }, [
-        loadUnreadChatCount,
-        loadSearchHistory,
-        showSearchHistory,
-    ]);
+    }, [loadSearchHistory]);
 
     const handleSearchHistoryScroll = (event) => {
         const element = event.currentTarget;
@@ -1698,7 +1640,6 @@ export default function Topbar() {
     // =====================================================
 
     const handleLogout = () => {
-        chatClientRef.current?.deactivate();
 
         logout();
         navigate("/login");
@@ -1953,7 +1894,7 @@ export default function Topbar() {
     // =====================================================
 
     return (
-        <header className="sticky top-0 z-[2000] w-full select-none border-b border-sky/20 shadow-lg">
+        <header className="sticky top-0 z-[2000] w-full shrink-0 select-none border-b border-sky/20 shadow-lg">
             {/* =================================================
                 MAIN TOPBAR
             ================================================= */}
@@ -2088,7 +2029,7 @@ export default function Topbar() {
                             <button
                                 type="button"
                                 onClick={() => {
-                                    setUnreadChatCount(0);
+
                                     navigate("/user/chat");
                                 }}
                                 className={`
@@ -2197,22 +2138,22 @@ export default function Topbar() {
                             }
                             className="group flex items-center gap-2 rounded-xl py-1 pl-1 pr-2 transition-colors hover:bg-white/10 sm:pr-3"
                         >
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#E5EFF3] transition-colors group-hover:border-[#CBD9E6]">
-                            {userAvatar ? (
-                                <img
-                                    src={resolveApiUrl(userAvatar)}
-                                    alt="Ảnh đại diện"
-                                    referrerPolicy="no-referrer"
-                                    className="h-full w-full object-cover"
-                                />
-                            ) : (
-                                <UserRound
-                                    size={23}
-                                    strokeWidth={1.8}
-                                    color="#587C8D"
-                                />
-                            )}
-                        </div>
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-[#E5EFF3] transition-colors group-hover:border-[#CBD9E6]">
+                                {userAvatar ? (
+                                    <img
+                                        src={resolveApiUrl(userAvatar)}
+                                        alt="Ảnh đại diện"
+                                        referrerPolicy="no-referrer"
+                                        className="h-full w-full object-cover"
+                                    />
+                                ) : (
+                                    <UserRound
+                                        size={23}
+                                        strokeWidth={1.8}
+                                        color="#587C8D"
+                                    />
+                                )}
+                            </div>
 
                             <div className="hidden flex-col text-left sm:flex">
                                 <span className="line-clamp-1 text-sm font-bold text-white group-hover:text-beige">
@@ -2242,328 +2183,326 @@ export default function Topbar() {
                 SEARCH + LOCATION
             ================================================= */}
 
-            
-        {!hideSearchBar && (
-            <SearchPlacement inBanner={isServiceHome}>
-                <div
-                    className={
-                        isServiceHome
-                            ? "relative z-40 w-full bg-transparent py-0"
-                            : "relative z-10 w-full border-t border-white/10 bg-teal py-2"
-                    }
-                >
-                    <div className="mx-auto max-w-8xl px-4 sm:px-6 xl:px-20">
-                        {/* DESKTOP */}
-                        
-                        <div
-                            className={`
+
+            {!hideSearchBar && (
+                <SearchPlacement inBanner={isServiceHome}>
+                    <div
+                        className={
+                            isServiceHome
+                                ? "relative z-40 w-full bg-transparent py-0"
+                                : "relative z-10 w-full border-t border-white/10 bg-teal py-2"
+                        }
+                    >
+                        <div className="mx-auto max-w-8xl px-4 sm:px-6 xl:px-20">
+                            {/* DESKTOP */}
+
+                            <div
+                                className={`
                                 mx-auto hidden max-w-[1000px]
                                 items-center gap-2
                                 border p-1.5 md:flex
                                 transition-shadow duration-200
 
                                 ${isServiceHome
-                                    ? "rounded-full border-[#DDE5EC] bg-white shadow-[0_8px_30px_rgba(47,65,109,0.15)]"
-                                    : "rounded-xl border-white/20 bg-navy/25"
-                                }
+                                        ? "rounded-full border-[#DDE5EC] bg-white shadow-[0_8px_30px_rgba(47,65,109,0.15)]"
+                                        : "rounded-xl border-white/20 bg-navy/25"
+                                    }
                             `}
-                        >
+                            >
 
-                            {/* SEARCH INPUT */}
-                            <div className="relative min-w-0 flex-[2.5]">
-                                <input
-                                    ref={searchInputRef}
-                                    type="text"
-                                    placeholder="Tìm dịch vụ bạn cần..."
-                                    value={searchQuery}
-                                    onChange={(event) => {
-                                        setSearchQuery(
-                                            event.target.value
-                                        );
+                                {/* SEARCH INPUT */}
+                                <div className="relative min-w-0 flex-[2.5]">
+                                    <input
+                                        ref={searchInputRef}
+                                        type="text"
+                                        placeholder="Tìm dịch vụ bạn cần..."
+                                        value={searchQuery}
+                                        onChange={(event) => {
+                                            setSearchQuery(
+                                                event.target.value
+                                            );
 
-                                        setActiveSuggestionIndex(-1);
-                                        setShowSearchHistory(true);
-                                    }}
-                                    onFocus={() => {
-                                        setShowSearchHistory(true);
-                                        if (!searchQuery.trim()) {
-                                            setSearchHistoryPage(0);
-                                            setHasMoreSearchHistory(true);
-                                            void loadSearchHistory({
-                                                page: 0,
-                                                reset: true,
-                                            });
-                                        }
-                                    }}
-                                    onKeyDown={handleSearch}
-                                    className={`
+                                            setActiveSuggestionIndex(-1);
+                                            setShowSearchHistory(true);
+                                        }}
+                                        onFocus={() => {
+                                            setShowSearchHistory(true);
+                                            if (!searchQuery.trim()) {
+                                                setSearchHistoryPage(0);
+                                                setHasMoreSearchHistory(true);
+                                                void loadSearchHistory({
+                                                    page: 0,
+                                                    reset: true,
+                                                });
+                                            }
+                                        }}
+                                        onKeyDown={handleSearch}
+                                        className={`
                                         w-full bg-transparent py-2.5
                                         pl-4 pr-8 text-[13px]
                                         outline-none
 
                                         ${isServiceHome
-                                            ? "text-[#2F416D] placeholder:text-[#94A3B8]"
-                                            : "text-white placeholder:text-white/50"
-                                        }
+                                                ? "text-[#2F416D] placeholder:text-[#94A3B8]"
+                                                : "text-white placeholder:text-white/50"
+                                            }
                                     `}
-                                />
+                                    />
 
-                                {searchQuery && (
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setSearchQuery("")
-                                        }
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                )}
+                                    {searchQuery && (
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setSearchQuery("")
+                                            }
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    )}
 
-                                {/* SEARCH HISTORY */}
-                                {showSearchHistory && (
-                                    <div
-                                        ref={searchHistoryRef}
-                                        className="absolute left-0 right-0 top-full z-50 mt-3 overflow-hidden rounded-xl border border-sky/20 bg-white shadow-2xl"
-                                    >
-                                        {searchQuery.trim().length > 0 ? (
-                                            <>
-                                                <div className="border-b border-sky/10 px-4 py-3 text-xs font-bold text-navy">
-                                                    Gợi ý tìm kiếm
-                                                </div>
-                                                {searchQuery.trim().length < 2 ? (
-                                                    <div className="px-4 py-4 text-xs text-gray-400">
-                                                        Nhập ít nhất 2 ký tự để xem gợi ý.
+                                    {/* SEARCH HISTORY */}
+                                    {showSearchHistory && (
+                                        <div
+                                            ref={searchHistoryRef}
+                                            className="absolute left-0 right-0 top-full z-50 mt-3 overflow-hidden rounded-xl border border-sky/20 bg-white shadow-2xl"
+                                        >
+                                            {searchQuery.trim().length > 0 ? (
+                                                <>
+                                                    <div className="border-b border-sky/10 px-4 py-3 text-xs font-bold text-navy">
+                                                        Gợi ý tìm kiếm
                                                     </div>
-                                                ) : loadingSuggestions ? (
-                                                    <div className="px-4 py-4 text-xs text-gray-400">
-                                                        Đang tìm gợi ý...
-                                                    </div>
-                                                ) : suggestionsError ? (
-                                                    <div className="px-4 py-4 text-xs text-gray-400">
-                                                        Không tải được gợi ý. Bạn vẫn có thể nhấn Tìm kiếm.
-                                                    </div>
-                                                ) : searchSuggestions.length === 0 ? (
-                                                    <div className="px-4 py-4 text-xs text-gray-400">
-                                                        Không tìm thấy gợi ý phù hợp.
-                                                    </div>
-                                                ) : (
-                                                    <div className="max-h-72 overflow-y-auto py-1">
-                                                        {searchSuggestions.map((suggestion, index) => (
-                                                            <button
-                                                                key={`${suggestion}-${index}`}
-                                                                type="button"
-                                                                onMouseDown={(event) => event.preventDefault()}
-                                                                onMouseEnter={() => setActiveSuggestionIndex(index)}
-                                                                onClick={() => handleSelectSuggestion(suggestion)}
-                                                                className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-xs font-semibold text-navy transition-colors ${activeSuggestionIndex === index ? "bg-teal/10" : "hover:bg-teal/5"}`}
-                                                            >
-                                                                <Search size={14} className="shrink-0 text-teal" />
-                                                                <span className="min-w-0 truncate">{suggestion}</span>
-                                                            </button>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </>
-                                        ) : (
-                                            <>
-                                                <div className="flex items-center justify-between border-b border-sky/10 px-4 py-3">
-                                                    <span className="text-xs font-bold text-navy">
-                                                        Lịch sử tìm kiếm
-                                                    </span>
-
-                                                    {searchHistory.length > 0 && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={
-                                                                handleClearSearchHistory
-                                                            }
-                                                            className="text-[11px] font-semibold text-red-500 hover:underline"
-                                                        >
-                                                            Xóa tất cả
-                                                        </button>
-                                                    )}
-                                                </div>
-
-                                                {loadingSearchHistory &&
-                                                    searchHistory.length === 0 ? (
-                                                    <div className="px-4 py-4 text-xs text-gray-400">
-                                                        Đang tải lịch sử...
-                                                    </div>
-                                                ) : searchHistory.length === 0 ? (
-                                                    <div className="px-4 py-4 text-xs text-gray-400">
-                                                        Chưa có lịch sử tìm kiếm.
-                                                    </div>
-                                                ) : (
-                                                    <div
-                                                        ref={
-                                                            searchHistoryContainerRef
-                                                        }
-                                                        onScroll={
-                                                            handleSearchHistoryScroll
-                                                        }
-                                                        className="custom-scrollbar max-h-72 overflow-y-auto"
-                                                    >
-                                                        {searchHistory.map(
-                                                            (item) => (
-                                                                <div
-                                                                    key={
-                                                                        item.historyId
-                                                                    }
-                                                                    className="flex items-center gap-2 border-b border-gray-100 px-3 py-2 last:border-0 hover:bg-gray-50"
+                                                    {searchQuery.trim().length < 2 ? (
+                                                        <div className="px-4 py-4 text-xs text-gray-400">
+                                                            Nhập ít nhất 2 ký tự để xem gợi ý.
+                                                        </div>
+                                                    ) : loadingSuggestions ? (
+                                                        <div className="px-4 py-4 text-xs text-gray-400">
+                                                            Đang tìm gợi ý...
+                                                        </div>
+                                                    ) : suggestionsError ? (
+                                                        <div className="px-4 py-4 text-xs text-gray-400">
+                                                            Không tải được gợi ý. Bạn vẫn có thể nhấn Tìm kiếm.
+                                                        </div>
+                                                    ) : searchSuggestions.length === 0 ? (
+                                                        <div className="px-4 py-4 text-xs text-gray-400">
+                                                            Không tìm thấy gợi ý phù hợp.
+                                                        </div>
+                                                    ) : (
+                                                        <div className="max-h-72 overflow-y-auto py-1">
+                                                            {searchSuggestions.map((suggestion, index) => (
+                                                                <button
+                                                                    key={`${suggestion}-${index}`}
+                                                                    type="button"
+                                                                    onMouseDown={(event) => event.preventDefault()}
+                                                                    onMouseEnter={() => setActiveSuggestionIndex(index)}
+                                                                    onClick={() => handleSelectSuggestion(suggestion)}
+                                                                    className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-xs font-semibold text-navy transition-colors ${activeSuggestionIndex === index ? "bg-teal/10" : "hover:bg-teal/5"}`}
                                                                 >
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            handleSelectSearchHistory(
-                                                                                item
-                                                                            )
+                                                                    <Search size={14} className="shrink-0 text-teal" />
+                                                                    <span className="min-w-0 truncate">{suggestion}</span>
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <div className="flex items-center justify-between border-b border-sky/10 px-4 py-3">
+                                                        <span className="text-xs font-bold text-navy">
+                                                            Lịch sử tìm kiếm
+                                                        </span>
+
+                                                        {searchHistory.length > 0 && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={
+                                                                    handleClearSearchHistory
+                                                                }
+                                                                className="text-[11px] font-semibold text-red-500 hover:underline"
+                                                            >
+                                                                Xóa tất cả
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    {loadingSearchHistory &&
+                                                        searchHistory.length === 0 ? (
+                                                        <div className="px-4 py-4 text-xs text-gray-400">
+                                                            Đang tải lịch sử...
+                                                        </div>
+                                                    ) : searchHistory.length === 0 ? (
+                                                        <div className="px-4 py-4 text-xs text-gray-400">
+                                                            Chưa có lịch sử tìm kiếm.
+                                                        </div>
+                                                    ) : (
+                                                        <div
+                                                            ref={
+                                                                searchHistoryContainerRef
+                                                            }
+                                                            onScroll={
+                                                                handleSearchHistoryScroll
+                                                            }
+                                                            className="custom-scrollbar max-h-72 overflow-y-auto"
+                                                        >
+                                                            {searchHistory.map(
+                                                                (item) => (
+                                                                    <div
+                                                                        key={
+                                                                            item.historyId
                                                                         }
-                                                                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                                                        className="flex items-center gap-2 border-b border-gray-100 px-3 py-2 last:border-0 hover:bg-gray-50"
                                                                     >
-                                                                        <Search
-                                                                            size={13}
-                                                                            className="shrink-0 text-teal"
-                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() =>
+                                                                                handleSelectSearchHistory(
+                                                                                    item
+                                                                                )
+                                                                            }
+                                                                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                                                        >
+                                                                            <Search
+                                                                                size={13}
+                                                                                className="shrink-0 text-teal"
+                                                                            />
 
-                                                                        <div className="min-w-0">
-                                                                            <p className="truncate text-xs font-semibold text-navy">
-                                                                                {item.keyword ||
-                                                                                    "Tìm kiếm theo bộ lọc"}
-                                                                            </p>
+                                                                            <div className="min-w-0">
+                                                                                <p className="truncate text-xs font-semibold text-navy">
+                                                                                    {item.keyword ||
+                                                                                        "Tìm kiếm theo bộ lọc"}
+                                                                                </p>
 
-                                                                            <p className="text-[10px] text-gray-400">
-                                                                                {item.resultCount ??
-                                                                                    0}{" "}
-                                                                                kết quả
-                                                                            </p>
-                                                                        </div>
-                                                                    </button>
+                                                                                <p className="text-[10px] text-gray-400">
+                                                                                    {item.resultCount ??
+                                                                                        0}{" "}
+                                                                                    kết quả
+                                                                                </p>
+                                                                            </div>
+                                                                        </button>
 
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={(
-                                                                            event
-                                                                        ) => {
-                                                                            event.stopPropagation();
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={(
+                                                                                event
+                                                                            ) => {
+                                                                                event.stopPropagation();
 
-                                                                            void handleDeleteSearchHistory(
-                                                                                item.historyId
-                                                                            );
-                                                                        }}
-                                                                        className="rounded-full p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
-                                                                        title="Xóa lịch sử"
-                                                                    >
-                                                                        <X
-                                                                            size={13}
-                                                                        />
-                                                                    </button>
-                                                                </div>
-                                                            )
-                                                        )}
+                                                                                void handleDeleteSearchHistory(
+                                                                                    item.historyId
+                                                                                );
+                                                                            }}
+                                                                            className="rounded-full p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
+                                                                            title="Xóa lịch sử"
+                                                                        >
+                                                                            <X
+                                                                                size={13}
+                                                                            />
+                                                                        </button>
+                                                                    </div>
+                                                                )
+                                                            )}
 
-                                                        {loadingSearchHistory && (
-                                                            <div className="px-4 py-3 text-center text-[11px] text-gray-400">
-                                                                Đang tải thêm...
-                                                            </div>
-                                                        )}
-
-                                                        {!hasMoreSearchHistory &&
-                                                            searchHistory.length >
-                                                            0 && (
-                                                                <div className="px-4 py-2 text-center text-[10px] text-gray-300">
-                                                                    Đã hiển thị toàn
-                                                                    bộ lịch sử
+                                                            {loadingSearchHistory && (
+                                                                <div className="px-4 py-3 text-center text-[11px] text-gray-400">
+                                                                    Đang tải thêm...
                                                                 </div>
                                                             )}
-                                                    </div>
-                                                )}
-                                            </>
-                                        )}
-                                    </div>
-                                )}
-                            </div>
 
-                            <div className={`h-6 w-px ${
-                                isServiceHome ? "bg-[#DDE5EC]" : "bg-white/20"
-                            }`} />
+                                                            {!hasMoreSearchHistory &&
+                                                                searchHistory.length >
+                                                                0 && (
+                                                                    <div className="px-4 py-2 text-center text-[10px] text-gray-300">
+                                                                        Đã hiển thị toàn
+                                                                        bộ lịch sử
+                                                                    </div>
+                                                                )}
+                                                        </div>
+                                                    )}
+                                                </>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
 
-                            {/* DESKTOP LOCATION */}
-                            <div className="relative min-w-[130px] flex-[1.2]">
-                                <button
-                                    type="button"
-                                    ref={locationBtnRef}
-                                    onClick={() =>
-                                        setIsOpenLocationPopup(
-                                            (previous) => !previous
-                                        )
-                                    }
-                                    className={`
+                                <div className={`h-6 w-px ${isServiceHome ? "bg-[#DDE5EC]" : "bg-white/20"
+                                    }`} />
+
+                                {/* DESKTOP LOCATION */}
+                                <div className="relative min-w-[130px] flex-[1.2]">
+                                    <button
+                                        type="button"
+                                        ref={locationBtnRef}
+                                        onClick={() =>
+                                            setIsOpenLocationPopup(
+                                                (previous) => !previous
+                                            )
+                                        }
+                                        className={`
                                         flex w-full items-center justify-between
                                         rounded-full px-3 py-2.5
                                         text-left text-[12px] font-medium
                                         transition-colors
 
                                         ${isServiceHome
-                                            ? "bg-transparent text-[#2F416D] hover:bg-[#F5EFEB]/60"
-                                            : "border border-white/10 bg-white/10 text-white hover:bg-white/20"
-                                        }
+                                                ? "bg-transparent text-[#2F416D] hover:bg-[#F5EFEB]/60"
+                                                : "border border-white/10 bg-white/10 text-white hover:bg-white/20"
+                                            }
                                     `}
-                                >
-                                    <span className="flex min-w-0 items-center gap-1.5">
-                                        <MapPin
-                                            size={12}
-                                            className="shrink-0 text-[#587C8D]"
-                                        />
-
-                                        <span className="truncate">
-                                            {locationDisplayLabel}
-                                        </span>
-                                    </span>
-
-                                    <ChevronDown
-                                        size={11}
-                                        className={`shrink-0 ${
-                                            isServiceHome ? "text-[#587C8D]" : "text-white/60"
-                                        }`}
-                                    />
-                                </button>
-
-                                {isOpenLocationPopup && (
-                                    <div
-                                        ref={locationPopupRef}
-                                        className="absolute right-0 top-full z-50 mt-2 flex w-72 flex-col gap-3 rounded-xl border border-teal/20 bg-white p-4 shadow-2xl"
                                     >
-                                        <div className="flex items-center justify-between border-b border-teal/10 pb-2">
-                                            <span className="text-xs font-bold text-teal">
-                                                Lọc theo vị trí
+                                        <span className="flex min-w-0 items-center gap-1.5">
+                                            <MapPin
+                                                size={12}
+                                                className="shrink-0 text-[#587C8D]"
+                                            />
+
+                                            <span className="truncate">
+                                                {locationDisplayLabel}
                                             </span>
+                                        </span>
 
-                                            {(selectedProvince ||
-                                                selectedWard) && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={
-                                                            handleClearLocation
-                                                        }
-                                                        className="text-[11px] font-semibold text-red-500"
-                                                    >
-                                                        Xóa lọc
-                                                    </button>
-                                                )}
+                                        <ChevronDown
+                                            size={11}
+                                            className={`shrink-0 ${isServiceHome ? "text-[#587C8D]" : "text-white/60"
+                                                }`}
+                                        />
+                                    </button>
+
+                                    {isOpenLocationPopup && (
+                                        <div
+                                            ref={locationPopupRef}
+                                            className="absolute right-0 top-full z-50 mt-2 flex w-72 flex-col gap-3 rounded-xl border border-teal/20 bg-white p-4 shadow-2xl"
+                                        >
+                                            <div className="flex items-center justify-between border-b border-teal/10 pb-2">
+                                                <span className="text-xs font-bold text-teal">
+                                                    Lọc theo vị trí
+                                                </span>
+
+                                                {(selectedProvince ||
+                                                    selectedWard) && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={
+                                                                handleClearLocation
+                                                            }
+                                                            className="text-[11px] font-semibold text-red-500"
+                                                        >
+                                                            Xóa lọc
+                                                        </button>
+                                                    )}
+                                            </div>
+
+                                            {renderLocationFields(false)}
                                         </div>
-
-                                        {renderLocationFields(false)}
-                                    </div>
-                                )}
-                            </div>
-                            {/* SEARCH BUTTON */}
-                            <button
-                                type="button"
-                                onClick={() => executeSearch()}
-                                disabled={loadingCommunes || Boolean(communesError)}
-                                aria-label="Tìm kiếm dịch vụ"
-                                className={`
+                                    )}
+                                </div>
+                                {/* SEARCH BUTTON */}
+                                <button
+                                    type="button"
+                                    onClick={() => executeSearch()}
+                                    disabled={loadingCommunes || Boolean(communesError)}
+                                    aria-label="Tìm kiếm dịch vụ"
+                                    className={`
                                     flex shrink-0 items-center
                                     justify-center gap-2
                                     rounded-full
@@ -2572,116 +2511,254 @@ export default function Topbar() {
                                     disabled:opacity-50
 
                                     ${isServiceHome
-                                        ? "h-10 w-12 bg-[#587C8D] text-white hover:bg-[#2F416D]"
-                                        : "bg-sky px-4 py-1.5 text-[11px] font-bold text-navy hover:bg-sky/90"
-                                    }
+                                            ? "h-10 w-12 bg-[#587C8D] text-white hover:bg-[#2F416D]"
+                                            : "bg-sky px-4 py-1.5 text-[11px] font-bold text-navy hover:bg-sky/90"
+                                        }
                                 `}
-                            >
-                                <Search size={17} />
-
-                                {!isServiceHome && (
-                                    <span>Tìm kiếm</span>
-                                )}
-                            </button>
-
-                        </div>
-
-                        {/* MOBILE */}
-                        <div className={`
-                            flex items-center gap-2 md:hidden
-                            ${isServiceHome
-                                ? "rounded-full border border-[#DDE5EC] bg-white p-1.5 shadow-lg"
-                                : ""
-                            }
-                        `}>
-                            <div className="relative min-w-0 flex-1">
-                                <input
-                                    type="text"
-                                    placeholder="Tìm kiếm dịch vụ..."
-                                    value={searchQuery}
-                                    onChange={(event) =>
-                                        setSearchQuery(
-                                            event.target.value
-                                        )
-                                    }
-                                    onKeyDown={handleSearch}
-                                    className="w-full rounded-xl border border-white/20 bg-navy/25 py-1.5 pl-3.5 pr-9 text-sm text-white outline-none placeholder:text-white/60"
-                                />
-
-                                <button
-                                    type="button"
-                                    onClick={executeSearch}
-                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-white/60"
-                                    title="Tìm kiếm"
                                 >
-                                    <Search size={14} />
+                                    <Search size={17} />
+
+                                    {!isServiceHome && (
+                                        <span>Tìm kiếm</span>
+                                    )}
                                 </button>
+
                             </div>
 
-                            {/* MOBILE FILTER */}
-                            <div className="relative shrink-0">
-                                <button
-                                    type="button"
-                                    ref={mobileFilterBtnRef}
-                                    onClick={() =>
-                                        setIsMobileFilterOpen(
-                                            (previous) => !previous
-                                        )
-                                    }
-                                    className={`
+                            {/* MOBILE */}
+                            <div className={`
+                            flex items-center gap-2 md:hidden
+                            ${isServiceHome
+                                    ? "rounded-full border border-[#DDE5EC] bg-white p-1.5 shadow-lg"
+                                    : ""
+                                }
+                        `}>
+                                <div className="relative min-w-0 flex-1">
+                                    <input
+                                        type="text"
+                                        placeholder="Tìm kiếm dịch vụ..."
+                                        value={searchQuery}
+                                        onChange={(event) =>
+                                            setSearchQuery(
+                                                event.target.value
+                                            )
+                                        }
+                                        onKeyDown={handleSearch}
+                                        className="w-full rounded-xl border border-white/20 bg-navy/25 py-1.5 pl-3.5 pr-9 text-sm text-white outline-none placeholder:text-white/60"
+                                    />
+
+                                    <button
+                                        type="button"
+                                        onClick={executeSearch}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/60"
+                                        title="Tìm kiếm"
+                                    >
+                                        <Search size={14} />
+                                    </button>
+                                </div>
+
+                                {/* MOBILE FILTER */}
+                                <div className="relative shrink-0">
+                                    <button
+                                        type="button"
+                                        ref={mobileFilterBtnRef}
+                                        onClick={() =>
+                                            setIsMobileFilterOpen(
+                                                (previous) => !previous
+                                            )
+                                        }
+                                        className={`
                                         flex items-center gap-1 rounded-xl
                                         border px-2.5 py-1.5
                                         text-[11px] font-bold
                                         ${isMobileFilterOpen ||
-                                            selectedProvince
-                                            ? "border-white/40 bg-white/20 text-white"
-                                            : "border-white/20 bg-navy/25 text-white/80"
-                                        }
+                                                selectedProvince
+                                                ? "border-white/40 bg-white/20 text-white"
+                                                : "border-white/20 bg-navy/25 text-white/80"
+                                            }
                                     `}
-                                >
-                                    <SlidersHorizontal size={13} />
-
-                                    <span className="max-w-28 truncate">
-                                        {selectedProvince
-                                            ? locationDisplayLabel
-                                            : "Lọc"}
-                                    </span>
-                                </button>
-
-                                {isMobileFilterOpen && (
-                                    <div
-                                        ref={mobileFilterRef}
-                                        className="absolute right-0 top-full z-50 mt-2 flex w-64 flex-col gap-3 rounded-xl border border-teal/20 bg-white p-4 shadow-2xl"
                                     >
-                                        <div className="flex items-center justify-between border-b border-teal/10 pb-2">
-                                            <span className="text-xs font-bold text-teal">
-                                                Khu vực
-                                            </span>
+                                        <SlidersHorizontal size={13} />
 
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setIsMobileFilterOpen(
-                                                        false
-                                                    )
-                                                }
-                                            >
-                                                <X
-                                                    size={14}
-                                                    className="text-teal"
-                                                />
-                                            </button>
+                                        <span className="max-w-28 truncate">
+                                            {selectedProvince
+                                                ? locationDisplayLabel
+                                                : "Lọc"}
+                                        </span>
+                                    </button>
+
+                                    {isMobileFilterOpen && (
+                                        <div
+                                            ref={mobileFilterRef}
+                                            className="absolute right-0 top-full z-50 mt-2 flex w-64 flex-col gap-3 rounded-xl border border-teal/20 bg-white p-4 shadow-2xl"
+                                        >
+                                            <div className="flex items-center justify-between border-b border-teal/10 pb-2">
+                                                <span className="text-xs font-bold text-teal">
+                                                    Khu vực
+                                                </span>
+
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setIsMobileFilterOpen(
+                                                            false
+                                                        )
+                                                    }
+                                                >
+                                                    <X
+                                                        size={14}
+                                                        className="text-teal"
+                                                    />
+                                                </button>
+                                            </div>
+
+                                            {renderLocationFields(true)}
                                         </div>
-
-                                        {renderLocationFields(true)}
-                                    </div>
-                                )}
+                                    )}
+                                </div>
                             </div>
                         </div>
-                     </div>
-                </div>
-            </SearchPlacement>
-        )}
+                    </div>
+                </SearchPlacement>
+            )}
+
+
+            {/* =================================================
+                CHAT NOTIFICATION TOAST
+            ================================================= */}
+
+            {chatToast && createPortal(
+                <aside
+                    role="status"
+                    className="
+                        fixed right-4 top-20
+                        z-[2100]
+                        w-[340px]
+                        max-w-[calc(100vw-2rem)]
+                        rounded-xl
+                        border border-slate-200
+                        bg-white p-3
+                        shadow-xl
+                    "
+                >
+                    {/* Tiêu đề thông báo */}
+
+                    <div className="
+                        mb-2 flex items-center
+                        justify-between
+                        text-xs text-teal
+                    ">
+                        <span className="
+                            flex items-center gap-1.5
+                        ">
+                            <MessageCircleMore
+                                size={14}
+                            />
+
+                            Tin nhắn mới
+                        </span>
+
+                        <button
+                            type="button"
+                            onClick={closeChatToast}
+                            aria-label="Đóng thông báo tin nhắn"
+                            className="
+                                rounded p-1
+                                hover:bg-slate-100
+                            "
+                        >
+                            <X size={15} />
+                        </button>
+                    </div>
+
+                    {/* Nội dung tin nhắn */}
+
+                    <button
+                        type="button"
+                        className="
+                            flex w-full
+                            items-center gap-3
+                            text-left
+                        "
+                        onClick={() => {
+                            const roomId =
+                                chatToast.roomId;
+
+                            closeChatToast();
+
+                            navigate(
+                                "/user/chat",
+                                {
+                                    state: {
+                                        openedRoomId: roomId,
+                                    },
+                                }
+                            );
+                        }}
+                    >
+                        {/* Ảnh đại diện */}
+
+                        <div className="
+                            flex h-10 w-10 shrink-0
+                            items-center justify-center
+                            overflow-hidden
+                            rounded-full
+                            bg-[#CBD9E6]
+                        ">
+                            {chatToast.senderAvatar ? (
+                                <img
+                                    src={resolveApiUrl(
+                                        chatToast.senderAvatar
+                                    )}
+                                    alt=""
+                                    className="
+                                        h-full w-full
+                                        object-cover
+                                    "
+                                    onError={(event) => {
+                                        event.currentTarget.style.display =
+                                            "none";
+                                    }}
+                                />
+                            ) : (
+                                <UserRound
+                                    size={20}
+                                    className="text-teal"
+                                />
+                            )}
+                        </div>
+
+                        {/* Tên và nội dung */}
+
+                        <div className="min-w-0 flex-1">
+                            <p className="
+                                truncate text-sm
+                                font-semibold text-navy
+                            ">
+                                {chatToast.senderName ||
+                                    "Tin nhắn mới"}
+                            </p>
+
+                            <p className="
+                                line-clamp-2
+                                text-xs text-slate-600
+                            ">
+                                {chatToast.lastMessage ||
+                                    "Bạn có tin nhắn mới."}
+                            </p>
+
+                            <p className="
+                                mt-1 text-xs
+                                font-medium text-teal
+                            ">
+                                Xem tin nhắn
+                            </p>
+                        </div>
+                    </button>
+                </aside>,
+
+                document.body
+            )}
             {/* =================================================
                 LOCAL SCROLLBAR STYLE
             ================================================= */}

@@ -32,42 +32,59 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class GoogleAuthService {
 
+    // Factory tọa độ dùng chung, không tạo lại mỗi lần đăng nhập.
+    private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory(new PrecisionModel(), 4326);
+
+    // Cấu hình OAuth và các thành phần xử lý tài khoản.
     @Value("${spring.security.oauth2.client.registration.google.client-id}")
     private String clientId;
 
     private final AuthUserRepository authUserRepository;
-    private final AuthViolationRepository authViolationRepository; // ← thêm
+    private final AuthViolationRepository authViolationRepository;
     private final RoleRepository roleRepository;
     private final JwtService jwtService;
 
+    // Verifier dùng chung giữa các request, thư viện tự quản lý khóa Google.
+    private volatile GoogleIdTokenVerifier tokenVerifier;
+
+    /** Khởi tạo verifier một lần, không cache kết quả xác thực token. */
+    private GoogleIdTokenVerifier getTokenVerifier() {
+        GoogleIdTokenVerifier current = tokenVerifier;
+        if (current == null) {
+            synchronized (this) {
+                current = tokenVerifier;
+                if (current == null) {
+                    current = new GoogleIdTokenVerifier.Builder(
+                            new NetHttpTransport(), new GsonFactory())
+                            .setAudience(Collections.singletonList(clientId))
+                            .build();
+                    tokenVerifier = current;
+                }
+            }
+        }
+        return current;
+    }
+
+    /** Xác thực Google, cập nhật tài khoản và phát hành JWT như luồng cũ. */
     public LoginUserResponseDTO loginWithGoogle(GoogleLoginRequestDTO requestDTO) {
         try {
-            // Xác thực idToken với Google
-            GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier.Builder(
-                    new NetHttpTransport(),
-                    new GsonFactory())
-                    .setAudience(Collections.singletonList(clientId))
-                    .build();
-
-            GoogleIdToken idToken = verifier.verify(requestDTO.getIdToken());
+            GoogleIdToken idToken = getTokenVerifier().verify(requestDTO.getIdToken());
             if (idToken == null) {
                 throw new RuntimeException("Token Google không hợp lệ!");
             }
 
-            // Lấy thông tin từ Google
+            // Đọc thông tin Google và lấy Role cùng truy vấn tài khoản.
             GoogleIdToken.Payload payload = idToken.getPayload();
             String email = payload.getEmail();
             String nameFromGoogle = (String) payload.get("name");
             String avatarFromGoogle = (String) payload.get("picture");
 
-            // Kiểm tra user đã tồn tại chưa
-            Optional<AuthUser> userOptional = authUserRepository.findByEmail(email);
+            Optional<AuthUser> userOptional = authUserRepository.findByEmailWithRole(email);
             AuthUser authUser;
 
             if (userOptional.isEmpty()) {
                 Role defaultRole = roleRepository.findById(5L)
-                        .orElseThrow(() -> new RuntimeException(
-                                "Không tìm thấy role mặc định!"));
+                        .orElseThrow(() -> new RuntimeException("Không tìm thấy role mặc định!"));
 
                 authUser = new AuthUser();
                 authUser.setRole(defaultRole);
@@ -87,58 +104,14 @@ public class GoogleAuthService {
                 authUser.setUpdatedAt(LocalDateTime.now());
             }
 
-            /*
-             * Kiểm tra tài khoản trước khi tạo JWT
-             * User mới (authId == null) → bỏ qua, cho đăng ký bình thường
-             * User cũ → check BANNED / INACTIVE / đang bị khóa tạm thời
-             * Ném RuntimeException → AuthController bắt → trả 400 + message
-             */
+            // Kiểm tra trạng thái trước khi lưu và phát hành JWT.
             validateUserStatus(authUser);
-
-            /*
-             * Lưu vị trí người dùng đăng nhập Google
-             */
-            if (requestDTO.getLatitude() != null
-                    && requestDTO.getLongitude() != null) {
-
-                double latitude = requestDTO.getLatitude();
-                double longitude = requestDTO.getLongitude();
-
-                if (latitude < -90 || latitude > 90) {
-                    throw new IllegalArgumentException(
-                            "Vĩ độ không hợp lệ: " + latitude);
-                }
-
-                if (longitude < -180 || longitude > 180) {
-                    throw new IllegalArgumentException(
-                            "Kinh độ không hợp lệ: " + longitude);
-                }
-
-                GeometryFactory geometryFactory = new GeometryFactory(
-                        new PrecisionModel(),
-                        4326);
-
-                Point point = geometryFactory.createPoint(
-                        new Coordinate(
-                                longitude, // X = kinh độ
-                                latitude // Y = vĩ độ
-                        ));
-
-                point.setSRID(4326);
-
-                authUser.setLocation(point);
-                authUser.setLocationUpdatedAt(LocalDateTime.now());
-            }
-
-            // Lưu DB
+            updateLocation(authUser, requestDTO);
             authUserRepository.save(authUser);
 
             String token = jwtService.generateToken(
-                    authUser.getEmail(),
-                    authUser.getAuthId(),
-                    authUser.getRole().getName());
+                    authUser.getEmail(), authUser.getAuthId(), authUser.getRole().getName());
 
-            // Trả về DTO
             return LoginUserResponseDTO.builder()
                     .authId(authUser.getAuthId())
                     .fullName(authUser.getFullName())
@@ -149,49 +122,50 @@ public class GoogleAuthService {
                     .token(token)
                     .avatarUrl(authUser.getAvatarUrl())
                     .build();
-
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Lỗi xử lý đăng nhập Google: " + e.getMessage());
+            throw new RuntimeException("Lỗi xử lý đăng nhập Google: " + e.getMessage());
         }
     }
 
-    /*
-     * CHẶN NGAY LÚC ĐĂNG NHẬP:
-     *
-     * authId == null → user mới, chưa có trong DB
-     * → bỏ qua toàn bộ, cho tạo tài khoản
-     *
-     * BANNED → bị ban vĩnh viễn
-     * INACTIVE → chưa kích hoạt
-     * locks → đang bị khóa tạm thời, chưa hết hạn
-     */
-    private void validateUserStatus(AuthUser authUser) {
-
-        if (authUser.getAuthId() == null)
+    /** Lưu tọa độ nếu request có đủ vĩ độ và kinh độ. */
+    private void updateLocation(AuthUser user, GoogleLoginRequestDTO request) {
+        if (request.getLatitude() == null || request.getLongitude() == null) {
             return;
+        }
+        double latitude = request.getLatitude();
+        double longitude = request.getLongitude();
+        if (latitude < -90 || latitude > 90) {
+            throw new IllegalArgumentException("Vĩ độ không hợp lệ: " + latitude);
+        }
+        if (longitude < -180 || longitude > 180) {
+            throw new IllegalArgumentException("Kinh độ không hợp lệ: " + longitude);
+        }
+        Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(longitude, latitude));
+        point.setSRID(4326);
+        user.setLocation(point);
+        user.setLocationUpdatedAt(LocalDateTime.now());
+    }
 
+    /** Giữ nguyên điều kiện và thông báo khóa tài khoản hiện tại. */
+    private void validateUserStatus(AuthUser authUser) {
+        if (authUser.getAuthId() == null) {
+            return;
+        }
         if ("BANNED".equals(authUser.getStatus())) {
-            throw new RuntimeException(
-                    "Tài khoản đã bị vô hiệu hóa vĩnh viễn.");
+            throw new RuntimeException("Tài khoản đã bị vô hiệu hóa vĩnh viễn.");
         }
-
         if ("INACTIVE".equals(authUser.getStatus())) {
-            throw new RuntimeException(
-                    "Tài khoản chưa được kích hoạt.");
+            throw new RuntimeException("Tài khoản chưa được kích hoạt.");
         }
-
         List<AuthViolation> locks = authViolationRepository
                 .findByUser_AuthIdAndIsActiveTrueAndUnlockAtAfter(
                         authUser.getAuthId(), LocalDateTime.now());
-
         if (!locks.isEmpty()) {
             AuthViolation v = locks.get(0);
-            throw new RuntimeException(
-                    "Tài khoản bị khóa đến " + v.getUnlockAt()
-                            + ". Lý do: " + v.getReason());
+            throw new RuntimeException("Tài khoản bị khóa đến " + v.getUnlockAt()
+                    + ". Lý do: " + v.getReason());
         }
     }
 }

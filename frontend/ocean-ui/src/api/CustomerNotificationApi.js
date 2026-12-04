@@ -2,7 +2,7 @@ import apiClient, { authHeaders } from "./apiClient";
 
 /**
  * =========================================================
- * CUSTOMER NOTIFICATION API - OCEAN
+ * CUSTOMER NOTIFICATION API - OCEAN MOBILE
  * =========================================================
  *
  * Sử dụng Axios instance chung của Ocean.
@@ -62,25 +62,27 @@ export const PAYMENT_NOTIFICATION_TYPES = {
 // =========================================================
 
 /**
- * Lấy JWT Customer đang đăng nhập.
- */
-const getCustomerToken = () => {
-    return localStorage.getItem("token");
-};
-
-/**
- * Kiểm tra token và tạo Authorization headers.
+ * Tạo Authorization headers từ token của Mobile.
  */
 const getNotificationHeaders = () => {
-    const token = getCustomerToken();
+    const token = localStorage.getItem("token");
 
-    if (!token) {
+    const cleanToken = String(token || "")
+        .trim()
+        .replace(/^Bearer\s+/i, "");
+
+    if (
+        !cleanToken ||
+        cleanToken === "[object Object]" ||
+        cleanToken === "undefined" ||
+        cleanToken === "null"
+    ) {
         throw new Error(
             "Bạn cần đăng nhập để xem thông báo."
         );
     }
 
-    return authHeaders(token);
+    return authHeaders(cleanToken);
 };
 
 // =========================================================
@@ -316,13 +318,13 @@ export const sortCustomerNotificationsNewestFirst = (
  *
  * Ví dụ:
  *
- * getCustomerNotifications()
+ * getCustomerNotifications(token)
  *
- * getCustomerNotifications({
+ * getCustomerNotifications(token, {
  *     category: "PAYMENT_REFUND"
  * })
  *
- * getCustomerNotifications({
+ * getCustomerNotifications(token, {
  *     category: "COMPLAINT",
  *     page: 0,
  *     size: 30
@@ -377,7 +379,7 @@ export const getCustomerNotifications = async ({
  * Chỉ lấy một trang.
  *
  * Khi cần tải toàn bộ lịch sử, sử dụng hàm
- * getAllCustomerPaymentRefundNotifications().
+ * getAllCustomerPaymentRefundNotifications(token).
  */
 export const getCustomerPaymentRefundNotifications = async ({
     page = 0,
@@ -742,7 +744,6 @@ export const markCustomerNotificationRead = async (
         handleNotificationError(error);
     }
 };
-
 // =========================================================
 // 9. MARK GROUP AS READ
 // =========================================================

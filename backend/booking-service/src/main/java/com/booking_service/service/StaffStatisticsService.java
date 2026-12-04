@@ -20,11 +20,11 @@ import com.booking_service.dto.StaffStatisticsResponseDTO;
 import com.booking_service.dto.StaffStatisticsChartPointDTO;
 import com.booking_service.dto.StaffStatisticsChartResponseDTO;
 import com.booking_service.dto.StaffStatisticsHistoryDTO;
-import com.booking_service.entity.Booking;
-import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.repository.BookingAssignmentRepository;
-
+import com.booking_service.dto.BookingValueSummaryDTO;
+import com.booking_service.dto.BookingChartRowDTO;
+import com.booking_service.dto.StaffBookingHistoryRowDTO;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -37,49 +37,49 @@ public class StaffStatisticsService {
     // 1. THONG KE TONG QUAN STAFF
     // =====================================================
 
-    @Transactional(readOnly = true)
-    public StaffStatisticsResponseDTO getStatistics(
-            Long staffUserId,
-            LocalDateTime from,
-            LocalDateTime to) {
+        @Transactional(readOnly = true)
+        public StaffStatisticsResponseDTO getStatistics(
+                Long staffUserId,
+                LocalDateTime from,
+                LocalDateTime to
+        ) {
 
-        validateRequest(staffUserId, from, to);
+        validateRequest(
+                staffUserId,
+                from,
+                to
+        );
 
-        List<BookingAssignment> assigned =
-                assignmentRepository.findStaffAssignmentsForStatistics(
+        long assignedBookings =
+                assignmentRepository.countStaffAssignedBookings(
                         staffUserId,
                         from,
                         to
                 );
 
-        List<BookingAssignment> completed =
-                assignmentRepository.findStaffCompletedAssignmentsForStatistics(
-                        staffUserId,
-                        BookingStatus.COMPLETED,
-                        from,
-                        to
-                );
-
-        BigDecimal completedServiceValue = BigDecimal.ZERO;
-
-        for (BookingAssignment assignment : completed) {
-
-            Booking booking = assignment.getBooking();
-
-            BigDecimal value = booking.getFinalPrice() != null
-                    ? booking.getFinalPrice()
-                    : BigDecimal.ZERO;
-
-            completedServiceValue =
-                    completedServiceValue.add(value);
-        }
+        BookingValueSummaryDTO completed =
+                assignmentRepository
+                        .summarizeStaffCompletedBookings(
+                                staffUserId,
+                                BookingStatus.COMPLETED,
+                                from,
+                                to
+                        );
 
         return StaffStatisticsResponseDTO.builder()
-                .assignedBookings((long) assigned.size())
-                .completedBookings((long) completed.size())
-                .completedServiceValue(completedServiceValue)
+                .assignedBookings(assignedBookings)
+                .completedBookings(
+                        completed.bookingCount() != null
+                                ? completed.bookingCount()
+                                : 0L
+                )
+                .completedServiceValue(
+                        completed.bookingValue() != null
+                                ? completed.bookingValue()
+                                : BigDecimal.ZERO
+                )
                 .build();
-    }
+        }
 
     // =====================================================
     // 2. BIEU DO THONG KE STAFF
@@ -120,13 +120,18 @@ public class StaffStatisticsService {
             );
         }
 
-        List<BookingAssignment> completed =
-                assignmentRepository.findStaffCompletedAssignmentsForStatistics(
-                        staffUserId,
-                        BookingStatus.COMPLETED,
-                        from,
-                        to
-                );
+        List<BookingChartRowDTO> completed =
+                "DAY".equals(grouping)
+                        ? assignmentRepository.findStaffDailyChart(
+                                staffUserId,
+                                from,
+                                to
+                        )
+                        : assignmentRepository.findStaffMonthlyChart(
+                                staffUserId,
+                                from,
+                                to
+                        );
 
         Map<String, StaffStatisticsChartPointDTO> points =
                 new LinkedHashMap<>();
@@ -160,39 +165,24 @@ public class StaffStatisticsService {
             }
         }
 
-        for (BookingAssignment assignment : completed) {
+        for (BookingChartRowDTO row : completed) {
 
-            Booking booking = assignment.getBooking();
+                StaffStatisticsChartPointDTO point =
+                        points.get(row.getPeriod());
 
-            if (booking.getCompletedAt() == null) {
-                continue;
-            }
+                if (point == null) {
+                        continue;
+                }
 
-            String period = grouping.equals("DAY")
-                    ? booking.getCompletedAt()
-                            .toLocalDate()
-                            .toString()
-                    : YearMonth.from(booking.getCompletedAt())
-                            .toString();
+                point.setCompletedBookings(
+                        row.getBookingCount()
+                );
 
-            StaffStatisticsChartPointDTO point =
-                    points.get(period);
-
-            if (point == null) {
-                continue;
-            }
-
-            point.setCompletedBookings(
-                    point.getCompletedBookings() + 1L
-            );
-
-            BigDecimal value = booking.getFinalPrice() != null
-                    ? booking.getFinalPrice()
-                    : BigDecimal.ZERO;
-
-            point.setCompletedServiceValue(
-                    point.getCompletedServiceValue().add(value)
-            );
+                point.setCompletedServiceValue(
+                        row.getBookingValue() != null
+                                ? row.getBookingValue()
+                                : BigDecimal.ZERO
+                );
         }
 
         return StaffStatisticsChartResponseDTO.builder()
@@ -205,16 +195,21 @@ public class StaffStatisticsService {
     // 3. LICH SU DON HOAN THANH STAFF
     // =====================================================
 
-    @Transactional(readOnly = true)
-    public List<StaffStatisticsHistoryDTO> getHistory(
-            Long staffUserId,
-            LocalDateTime from,
-            LocalDateTime to) {
+        @Transactional(readOnly = true)
+        public List<StaffStatisticsHistoryDTO> getHistory(
+                Long staffUserId,
+                LocalDateTime from,
+                LocalDateTime to
+        ) {
 
-        validateRequest(staffUserId, from, to);
+        validateRequest(
+                staffUserId,
+                from,
+                to
+        );
 
-        List<BookingAssignment> completed =
-                assignmentRepository.findStaffCompletedAssignmentsForStatistics(
+        List<StaffBookingHistoryRowDTO> completed =
+                assignmentRepository.findStaffHistoryRows(
                         staffUserId,
                         BookingStatus.COMPLETED,
                         from,
@@ -222,27 +217,25 @@ public class StaffStatisticsService {
                 );
 
         return completed.stream()
-                .map(assignment -> {
-
-                    Booking booking = assignment.getBooking();
-
-                    BigDecimal value =
-                            booking.getFinalPrice() != null
-                                    ? booking.getFinalPrice()
-                                    : BigDecimal.ZERO;
-
-                    return StaffStatisticsHistoryDTO.builder()
-                            .bookingId(booking.getBookingId())
-                            .serviceName(booking.getServiceName())
-                            .packageName(booking.getPackageName())
-                            .customerName(booking.getCustomerName())
-                            .completedAt(booking.getCompletedAt())
-                            .completedServiceValue(value)
-                            .bookingStatus(booking.getStatus().name())
-                            .build();
-                })
+                .map(row ->
+                        StaffStatisticsHistoryDTO.builder()
+                                .bookingId(row.bookingId())
+                                .serviceName(row.serviceName())
+                                .packageName(row.packageName())
+                                .customerName(row.customerName())
+                                .completedAt(row.completedAt())
+                                .completedServiceValue(
+                                        row.finalPrice() != null
+                                                ? row.finalPrice()
+                                                : BigDecimal.ZERO
+                                )
+                                .bookingStatus(
+                                        row.status().name()
+                                )
+                                .build()
+                )
                 .toList();
-    }
+        }
 
     // =====================================================
     // 4. KHOI TAO DIEM BIEU DO

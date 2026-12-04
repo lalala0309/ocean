@@ -1,210 +1,161 @@
-import { useState, useEffect, useRef } from "react";
+import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
+import ChatAvatar from "ChatAvatar";
+import { Maximize2, MessageSquare, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { MessageSquare, X, Send, Maximize2, User } from "lucide-react";
+import { getMyChatRoomsPage } from "../../api/ChatApi";
+import { useAuth } from "../../context/AuthContext";
+import { getChatPathByRole } from "../../utils/chatPaths";
 
-// Dữ liệu mẫu giả lập danh sách hội thoại nhanh
-const mockConversations = [
-    { id: 1, name: "Cơm quê Dượng Bầu", avatar: "/avata-provider/avt.jpg", role: "Dịch vụ nấu ăn tại nhà", active: true },
-    { id: 2, name: "Nail TV", avatar: "/avata-provider/makeup.jpg", role: "Làm nail tại nhà", active: false },
-    { id: 3, name: "Pet shop", avatar: "/avata-provider/spathucung.jpg", role: "Spa thú cưng tại nhà", active: false }
-];
+const SIZE = 56;
+const MARGIN = 16;
+const PAGE_SIZE = 20;
+const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max));
+function constrain(x, y) {
+    return {
+        x: clamp(x, MARGIN, window.innerWidth - SIZE - MARGIN),
+        y: clamp(y, MARGIN, window.innerHeight - SIZE - MARGIN),
+    };
+}
+function snap({ x, y }) {
+    const edges = [x, window.innerWidth - x - SIZE, y, window.innerHeight - y - SIZE];
+    switch (edges.indexOf(Math.min(...edges))) {
+        case 0: return constrain(MARGIN, y);
+        case 1: return constrain(window.innerWidth - SIZE - MARGIN, y);
+        case 2: return constrain(x, MARGIN);
+        default: return constrain(x, window.innerHeight - SIZE - MARGIN);
+    }
+}
 
-const FloatingChatButton = () => {
+// Mini launcher dùng dữ liệu thật; gửi/nhận tin nhắn vẫn qua trang Chat chính.
+// Không mount một WebSocket thứ hai hoặc giả lập gửi tin nhắn trong popup.
+export default function FloatingChatButton() {
     const navigate = useNavigate();
-    const [position, setPosition] = useState({ x: window.innerWidth - 80, y: window.innerHeight - 100 });
+    const queryClient = useQueryClient();
+    const { user, token } = useAuth();
+    const [position, setPosition] = useState(() => constrain(window.innerWidth - 80, window.innerHeight - 100));
     const [isChatOpen, setIsChatOpen] = useState(false);
-    const [activeChat, setActiveChat] = useState(mockConversations[0]);
+    const dragRef = useRef(null);
+    const rafRef = useRef(null);
+    const skipClickRef = useRef(false);
+    const pendingPosition = useRef(null);
+    const positionRef = useRef(position);
+    const userId = user?.authId;
 
-    const isDragging = useRef(false);
-    const dragStart = useRef({ x: 0, y: 0 });
+    const roomsQuery = useInfiniteQuery({
+        queryKey: ["chat", String(userId ?? ""), "rooms", "mini", PAGE_SIZE],
+        enabled: Boolean(token && userId && isChatOpen),
+        initialPageParam: 0,
+        queryFn: async ({ pageParam, signal }) => (await getMyChatRoomsPage(token, userId, pageParam, PAGE_SIZE, signal)).data,
+        getNextPageParam: last => last?.hasMore ? Number(last.page) + 1 : undefined,
+        staleTime: 20_000,
+        gcTime: 60_000,
+        retry: false,
+    });
+
+    const rooms = Array.from(new Map((roomsQuery.data?.pages || [])
+        .flatMap(page => page.rooms || []).map(room => [String(room.roomId), room])).values());
 
     useEffect(() => {
         const handleResize = () => {
-            setPosition((prev) => ({
-                x: Math.min(prev.x, window.innerWidth - 75),
-                y: Math.min(prev.y, window.innerHeight - 75),
-            }));
+            const next = constrain(positionRef.current.x, positionRef.current.y);
+            positionRef.current = next;
+            setPosition(next);
         };
         window.addEventListener("resize", handleResize);
-        return () => window.removeEventListener("resize", handleResize);
+        return () => {
+            window.removeEventListener("resize", handleResize);
+            if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+        };
     }, []);
+    useEffect(() => { setIsChatOpen(false); }, [userId, token]);
+    useEffect(() => {
+        if (!isChatOpen) void queryClient.cancelQueries({ queryKey: ["chat", String(userId ?? ""), "rooms", "mini", PAGE_SIZE], exact: true });
+    }, [isChatOpen, userId, queryClient]);
+    if (!token || !userId) return null;
 
-    const handleMouseDown = (e) => {
-        const clientX = e.clientX || e.touches?.[0].clientX;
-        const clientY = e.clientY || e.touches?.[0].clientY;
-        isDragging.current = false;
-        dragStart.current = { x: clientX - position.x, y: clientY - position.y };
-
-        window.addEventListener("mousemove", handleMouseMove);
-        window.addEventListener("mouseup", handleMouseUp);
-        window.addEventListener("touchmove", handleMouseMove, { passive: false });
-        window.addEventListener("touchend", handleMouseUp);
-    };
-
-    const handleMouseMove = (e) => {
-        isDragging.current = true;
-        const clientX = e.clientX || e.touches?.[0].clientX;
-        const clientY = e.clientY || e.touches?.[0].clientY;
-
-        let newX = clientX - dragStart.current.x;
-        let newY = clientY - dragStart.current.y;
-
-        newX = Math.max(16, Math.min(newX, window.innerWidth - 72));
-        newY = Math.max(16, Math.min(newY, window.innerHeight - 72));
-        setPosition({ x: newX, y: newY });
-    };
-
-    const handleMouseUp = () => {
-        window.removeEventListener("mousemove", handleMouseMove);
-        window.removeEventListener("mouseup", handleMouseUp);
-        window.removeEventListener("touchmove", handleMouseMove);
-        window.removeEventListener("touchend", handleMouseUp);
-
-        setPosition((prev) => {
-            const margin = 16;
-            const size = 56;
-
-            const distances = {
-                left: prev.x,
-                right: window.innerWidth - prev.x - size,
-                top: prev.y,
-                bottom: window.innerHeight - prev.y - size,
-            };
-
-            const nearestEdge = Object.keys(distances).reduce((a, b) =>
-                distances[a] < distances[b] ? a : b
-            );
-
-            switch (nearestEdge) {
-                case "left":
-                    return { x: margin, y: prev.y };
-
-                case "right":
-                    return {
-                        x: window.innerWidth - size - margin,
-                        y: prev.y,
-                    };
-
-                case "top":
-                    return { x: prev.x, y: margin };
-
-                case "bottom":
-                    return {
-                        x: prev.x,
-                        y: window.innerHeight - size - margin,
-                    };
-
-                default:
-                    return prev;
+    function onPointerDown(event) {
+        if (!event.isPrimary || event.button !== 0) return;
+        skipClickRef.current = false;
+        dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, origin: positionRef.current, moved: false };
+        event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    function onPointerMove(event) {
+        const drag = dragRef.current;
+        if (!drag || drag.id !== event.pointerId) return;
+        const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) < 5) return;
+        drag.moved = true;
+        pendingPosition.current = constrain(drag.origin.x + dx, drag.origin.y + dy);
+        // FE11: tối đa một cập nhật vị trí mỗi animation frame.
+        if (rafRef.current == null) rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            if (pendingPosition.current) {
+                positionRef.current = pendingPosition.current;
+                setPosition(pendingPosition.current);
             }
         });
-    };
-
-    const handleButtonClick = (e) => {
-        if (isDragging.current) { e.preventDefault(); return; }
-        setIsChatOpen(!isChatOpen);
-    };
-
-    const handleMaximize = () => {
+    }
+    function finishDrag(event, canceled = false) {
+        const drag = dragRef.current;
+        if (!drag || drag.id !== event.pointerId) return;
+        dragRef.current = null;
+        if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+        skipClickRef.current = drag.moved || canceled;
+        if (drag.moved) {
+            const next = snap(pendingPosition.current || positionRef.current);
+            positionRef.current = next;
+            setPosition(next);
+        }
+        pendingPosition.current = null;
+        if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+    function openFullChat(roomId) {
         setIsChatOpen(false);
-        navigate("/user/chat"); // Di chuyển đến trang chat toàn màn hình
-    };
+        navigate(getChatPathByRole(user?.role), roomId == null ? undefined : { state: { openedRoomId: roomId } });
+    }
+    const popupWidth = Math.min(400, Math.max(0, window.innerWidth - 32));
+    const popupHeight = Math.min(420, Math.max(0, window.innerHeight - 32));
+    const popupLeft = clamp(position.x > popupWidth + MARGIN ? position.x - popupWidth - 8 : position.x + SIZE + 8, MARGIN, window.innerWidth - popupWidth - MARGIN);
+    const popupTop = clamp(position.y - popupHeight + SIZE, MARGIN, window.innerHeight - popupHeight - MARGIN);
 
-    return (
-        <>
-            {/* NÚT CHAT DRAGGABLE */}
-            <div
-                onMouseDown={handleMouseDown}
-                onTouchStart={handleMouseDown}
-                onClick={handleButtonClick}
-                style={{
-                    left: `${position.x}px`,
-                    top: `${position.y}px`,
-                    position: "fixed",
-                    zIndex: 9999,
-                    touchAction: "none"
-                }}
-                className="w-14 h-14 rounded-full bg-gradient-to-tr from-navy to-teal text-white flex items-center justify-center shadow-lg cursor-pointer active:cursor-grabbing transition-all select-none group"
-            >
-                <div className="transition-transform duration-300 group-hover:rotate-12">
-                    {isChatOpen ? <X size={24} /> : <MessageSquare size={24} />}
+    return <>
+        <button type="button" aria-label={isChatOpen ? "Đóng Chat nhanh" : "Mở Chat nhanh"} aria-expanded={isChatOpen}
+            onPointerDown={onPointerDown} onPointerMove={onPointerMove}
+            onPointerUp={event => finishDrag(event)} onPointerCancel={event => finishDrag(event, true)}
+            onLostPointerCapture={event => finishDrag(event, true)}
+            onClick={() => {
+                if (skipClickRef.current) { skipClickRef.current = false; return; }
+                setIsChatOpen(prev => !prev);
+            }}
+            style={{ left: position.x, top: position.y, position: "fixed", zIndex: 9999, touchAction: "none" }}
+            className="w-14 h-14 rounded-full bg-gradient-to-tr from-navy to-teal text-white flex items-center justify-center shadow-lg cursor-pointer active:cursor-grabbing select-none group">
+            {isChatOpen ? <X size={24} /> : <MessageSquare size={24} />}
+        </button>
+        {isChatOpen && <section aria-label="Danh sách Chat nhanh" style={{ left: popupLeft, top: popupTop, width: popupWidth, height: popupHeight, position: "fixed", zIndex: 9998 }}
+            className="min-h-0 min-w-0 bg-white rounded-2xl shadow-2xl border border-sky/40 flex flex-col overflow-hidden">
+            <div className="bg-navy p-3 text-white flex items-center justify-between shrink-0">
+                <h4 className="font-semibold text-sm">Tin nhắn</h4>
+                <div className="flex items-center gap-1">
+                    <button type="button" onClick={() => openFullChat()} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Mở Chat toàn màn hình"><Maximize2 size={15} /></button>
+                    <button type="button" onClick={() => setIsChatOpen(false)} className="p-2 hover:bg-white/10 rounded-lg" aria-label="Đóng Chat nhanh"><X size={15} /></button>
                 </div>
             </div>
-
-            {/* POPUP HỘP THOẠI CHAT MINI ĐA NĂNG */}
-            {isChatOpen && (
-                <div
-                    style={{
-                        left: position.x - 360 > 20 ? `${position.x - 360}px` : "20px",
-                        top: position.y - 440 > 80 ? `${position.y - 440}px` : "80px",
-                        position: "fixed", zIndex: 9998
-                    }}
-                    className="w-[400px] h-[420px] bg-white rounded-2xl shadow-2xl border border-sky/40 flex overflow-hidden animate-in fade-in zoom-in-95 duration-200"
-                >
-                    {/* THANH TRÁI: DANH SÁCH AVATAR ĐỂ ĐỔI CUỘC TRÒ CHUYỆN KHẨN CẤP */}
-                    <div className="w-16 bg-beige/60 border-r border-sky/30 flex flex-col items-center py-4 gap-3">
-                        <div className="text-[10px] uppercase font-bold text-navy/60 mb-1">Chat</div>
-                        {mockConversations.map((chat) => (
-                            <button
-                                key={chat.id}
-                                onClick={() => setActiveChat(chat)}
-                                className={`relative group p-0.5 rounded-full transition-all duration-200 ${activeChat.id === chat.id ? 'ring-2 ring-navy' : 'opacity-70 hover:opacity-100'}`}
-                                title={chat.name}
-                            >
-                                <img src={chat.avatar} alt={chat.name} className="w-10 h-10 rounded-full object-cover shadow-sm" />
-                                <span className={`absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full border-2 border-white bg-emerald-500`}></span>
-                            </button>
-                        ))}
-                    </div>
-
-                    {/* KHU VỰC CHÍNH ĐOẠN CHAT */}
-                    <div className="flex-1 flex flex-col bg-white">
-                        {/* Header của Popup */}
-                        <div className="bg-navy p-3 text-white flex justify-between items-center shadow-md">
-                            <div>
-                                <h4 className="font-semibold text-xs tracking-wide line-clamp-1">{activeChat.name}</h4>
-                                <p className="text-[10px] text-sky/80 font-light">{activeChat.role}</p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                                <button
-                                    onClick={handleMaximize}
-                                    className="p-1.5 hover:bg-white/10 rounded-lg transition-colors"
-                                    title="Phóng to toàn màn hình"
-                                >
-                                    <Maximize2 size={14} />
-                                </button>
-                                <button
-                                    onClick={() => setIsChatOpen(false)}
-                                    className="p-1.5 hover:bg-white/10 rounded-lg transition-colors"
-                                >
-                                    <X size={14} />
-                                </button>
-                            </div>
-                        </div>
-
-                        {/* Nội dung tin nhắn mini */}
-                        <div className="flex-1 p-3 bg-beige/20 overflow-y-auto space-y-2 text-xs">
-                            <div className="bg-sky/30 p-2.5 rounded-xl rounded-bl-sm text-navy max-w-[85%]">
-                                Xin chào, chúng tôi có thể giúp gì cho bạn ?
-                            </div>
-                        </div>
-
-                        {/* Ô nhập tin nhắn mini */}
-                        <div className="p-2 bg-white border-t border-sky/30 flex gap-1.5 items-center">
-                            <input
-                                type="text"
-                                placeholder="Nhập câu trả lời..."
-                                className="flex-1 px-3 py-1.5 bg-beige/40 border border-sky/50 rounded-xl text-xs focus:outline-none focus:border-teal focus:bg-white"
-                            />
-                            <button className="w-8 h-8 bg-teal text-white rounded-xl flex items-center justify-center hover:bg-navy transition-colors shadow-sm">
-                                <Send size={12} />
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-        </>
-    );
-};
-
-export default FloatingChatButton;
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-sky/20">
+                {roomsQuery.isPending && <p className="p-3 text-xs text-teal">Đang tải đoạn chat...</p>}
+                {roomsQuery.isError && <p className="p-3 text-xs text-red-600">Không thể tải đoạn chat. <button type="button" className="underline" onClick={() => roomsQuery.refetch()}>Thử lại</button></p>}
+                {!roomsQuery.isPending && !roomsQuery.isError && !rooms.length && <p className="p-3 text-xs text-teal">Chưa có đoạn chat.</p>}
+                {rooms.map(room => {
+                    const name = room.roomName || room.targetDisplayName || room.providerName || "Đoạn chat";
+                    return <button type="button" key={room.roomId} onClick={() => openFullChat(room.roomId)} className="w-full p-3 text-left flex items-center gap-3 hover:bg-beige/40">
+                        <ChatAvatar src={room.roomAvatar || room.targetAvatarUrl || room.avatarUrl} name={name} roomType={room.roomType} providerType={room.providerType} loading="lazy" />
+                        <span className="min-w-0 flex-1"><span className="block text-xs font-semibold text-navy truncate">{name}</span><span className="block text-xs text-teal truncate">{room.lastMessage || "Chưa có tin nhắn"}</span></span>
+                        {room.unreadCount > 0 && <span className="rounded-full bg-teal text-white px-2 py-1 text-[10px]">{room.unreadCount}</span>}
+                    </button>;
+                })}
+                {roomsQuery.hasNextPage && <button type="button" disabled={roomsQuery.isFetchingNextPage} onClick={() => { if (!roomsQuery.isFetchingNextPage) void roomsQuery.fetchNextPage({ cancelRefetch: false }); }} className="w-full p-3 text-xs font-semibold text-teal disabled:opacity-50">{roomsQuery.isFetchingNextPage ? "Đang tải..." : "Tải thêm"}</button>}
+            </div>
+        </section>}
+    </>;
+}

@@ -5,11 +5,15 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
+import lombok.extern.slf4j.Slf4j;
+
+@Slf4j
 @Configuration
 public class CallSchedulerConfig {
 
     @Bean
     public TaskScheduler callTaskScheduler() {
+
         ThreadPoolTaskScheduler scheduler =
                 new ThreadPoolTaskScheduler();
 
@@ -17,6 +21,10 @@ public class CallSchedulerConfig {
 
         scheduler.setThreadNamePrefix(
                 "call-timeout-"
+        );
+
+        scheduler.setRemoveOnCancelPolicy(
+                true
         );
 
         scheduler.setWaitForTasksToCompleteOnShutdown(
@@ -29,13 +37,12 @@ public class CallSchedulerConfig {
 
         scheduler.setErrorHandler(
                 throwable ->
-                        throwable.printStackTrace()
+                        log.error(
+                                "Lỗi xử lý call timeout task",
+                                throwable
+                        )
         );
 
-        /*
-         * Không gọi scheduler.initialize() tại đây.
-         * Spring tự khởi tạo bean.
-         */
         return scheduler;
     }
 }

@@ -16,7 +16,9 @@ import com.call_service.entity.CallEventType;
 import com.call_service.exception.CallForbiddenException;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class CallRealtimeService {
@@ -28,19 +30,47 @@ public class CallRealtimeService {
     /*
      * Kiểm tra session WebSocket có thuộc tài khoản không.
      */
-    public void assertSocketSession(
-            Long userId,
-            String socketSessionId
-    ) {
+        public void assertSocketSession(
+                Long userId,
+                String socketSessionId
+        ) {
+
         if (!hasSocketSession(
                 userId,
                 socketSessionId
         )) {
-            throw new CallForbiddenException(
-                    "Phiên kết nối cuộc gọi không hợp lệ"
-            );
+
+                SimpUser user =
+                        userId == null
+                                ? null
+                                : simpUserRegistry.getUser(
+                                        userId.toString()
+                                );
+
+                log.warn(
+                        "CALL SESSION CHECK FAILED: "
+                                + "userId={}, "
+                                + "requestedSession={}, "
+                                + "userConnected={}, "
+                                + "activeSessions={}, "
+                                + "connectedUserCount={}",
+                        userId,
+                        socketSessionId,
+                        user != null,
+                        user == null
+                                ? java.util.List.of()
+                                : user.getSessions()
+                                        .stream()
+                                        .map(SimpSession::getId)
+                                        .toList(),
+                        simpUserRegistry.getUserCount()
+                );
+
+                throw new CallForbiddenException(
+                        "Phiên kết nối cuộc gọi không hợp lệ"
+                );
         }
-    }
+        }
 
     public boolean hasSocketSession(
             Long userId,

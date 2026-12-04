@@ -1,4 +1,3 @@
-
 package com.auth_service.security.jwt;
 
 import java.io.IOException;
@@ -23,65 +22,57 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
+    // Hằng số sử dụng khi đọc Authorization header.
+    private static final String AUTHORIZATION_HEADER = "Authorization";
+
+    private static final String BEARER_PREFIX = "Bearer ";
+
+    private static final int BEARER_PREFIX_LENGTH = BEARER_PREFIX.length();
+
+    // Các Service phục vụ xác thực JWT và tài khoản.
     private final JwtService jwtService;
     private final CustomUserDetailsService customUserDetailsService;
 
-    /*
-     * =====================================================
-     * JWT AUTHENTICATION FILTER
-     * =====================================================
+    /**
+     * Xác thực JWT và thiết lập SecurityContext.
      *
-     * Giữ nguyên:
-     * - Đọc Bearer token
-     * - Xác thực JWT bằng JwtService
-     * - Load tài khoản từ database
-     * - Sử dụng CustomUserDetails
-     * - Thiết lập SecurityContext
-     *
-     * Bổ sung:
-     * - Chặn tài khoản DELETED
-     * - Chặn tài khoản DELETION_PENDING
-     * - Chặn tài khoản có deletedAt
+     * Luôn kiểm tra trạng thái tài khoản hiện tại trong database.
+     * Không cache quyền hoặc trạng thái xác thực giữa các request.
      */
     @Override
     protected void doFilterInternal(
             HttpServletRequest request,
             HttpServletResponse response,
-            FilterChain filterChain
-    ) throws ServletException, IOException {
+            FilterChain filterChain) throws ServletException, IOException {
 
-        // 1. Đọc Authorization header
-        String authHeader = request.getHeader("Authorization");
+        // Đọc Authorization header.
+        String authHeader = request.getHeader(AUTHORIZATION_HEADER);
 
-        // 2. Không có Bearer token thì tiếp tục như cũ
         if (authHeader == null
-                || !authHeader.startsWith("Bearer ")) {
+                || !authHeader.startsWith(BEARER_PREFIX)) {
 
             filterChain.doFilter(request, response);
             return;
         }
 
-        // 3. Lấy JWT
-        String token = authHeader.substring(7);
+        // Trích xuất JWT từ Bearer token.
+        String token = authHeader.substring(BEARER_PREFIX_LENGTH);
 
-        // 4. Xác thực JWT và lấy email
         String email;
 
+        // Xác thực JWT và lấy email tài khoản.
         try {
             email = jwtService.extractEmail(token);
 
-        } catch (Exception ex) {
+        } catch (Exception exception) {
 
-            // Token sai hoặc hết hạn:
-            // Không thiết lập Authentication.
-            // Giữ nguyên cách xử lý public endpoint.
             SecurityContextHolder.clearContext();
 
             filterChain.doFilter(request, response);
             return;
         }
 
-        // 5. Chỉ xác thực khi SecurityContext chưa có user
+        // Chỉ tải tài khoản khi chưa có Authentication.
         if (email != null
                 && SecurityContextHolder.getContext()
                         .getAuthentication() == null) {
@@ -92,88 +83,89 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 userDetails = customUserDetailsService
                         .loadUserByUsername(email);
 
-            } catch (UsernameNotFoundException ex) {
+            } catch (UsernameNotFoundException exception) {
 
-                // Token thuộc về tài khoản không còn tồn tại
-                SecurityContextHolder.clearContext();
+                rejectAuthentication(
+                        response,
+                        "Tai khoan khong ton tai.");
 
-                response.sendError(
-                        HttpServletResponse.SC_UNAUTHORIZED,
-                        "Tai khoan khong ton tai."
-                );
                 return;
             }
 
-            /*
-             * 6. Kiểm tra trạng thái tài khoản
-             *
-             * CustomUserDetails.isEnabled() chỉ trả true
-             * khi status = ACTIVE.
-             */
-            if (!userDetails.isEnabled()
-                    || !userDetails.isAccountNonLocked()
-                    || !userDetails.isAccountNonExpired()
-                    || !userDetails.isCredentialsNonExpired()) {
+            // Kiểm tra trạng thái và điều kiện xác thực tài khoản.
+            if (!isAccountValid(userDetails)) {
 
-                SecurityContextHolder.clearContext();
+                rejectAuthentication(
+                        response,
+                        "Tai khoan khong con hoat dong.");
 
-                response.sendError(
-                        HttpServletResponse.SC_UNAUTHORIZED,
-                        "Tai khoan khong con hoat dong."
-                );
                 return;
             }
 
-            /*
-             * 7. Kiểm tra deletedAt
-             *
-             * Đề phòng dữ liệu có status ACTIVE
-             * nhưng deletedAt đã được ghi.
-             */
-            if (userDetails instanceof CustomUserDetails customUser) {
+            // Chặn tài khoản đã được ghi nhận xóa mềm.
+            if (userDetails instanceof CustomUserDetails customUser
+                    && customUser.getUser().getDeletedAt() != null) {
 
-                if (customUser.getUser().getDeletedAt() != null) {
+                rejectAuthentication(
+                        response,
+                        "Tai khoan da bi xoa.");
 
-                    SecurityContextHolder.clearContext();
-
-                    response.sendError(
-                            HttpServletResponse.SC_UNAUTHORIZED,
-                            "Tai khoan da bi xoa."
-                    );
-                    return;
-                }
+                return;
             }
 
-            /*
-             * 8. Chỉ tạo Authentication khi
-             * tài khoản hợp lệ và đang hoạt động.
-             */
-            UsernamePasswordAuthenticationToken authToken =
-                    new UsernamePasswordAuthenticationToken(
-                            userDetails,
-                            null,
-                            userDetails.getAuthorities()
-                    );
+            // Thiết lập Authentication với quyền hiện tại của user.
+            UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
+                    userDetails,
+                    null,
+                    userDetails.getAuthorities());
 
             SecurityContextHolder.getContext()
-                    .setAuthentication(authToken);
+                    .setAuthentication(authentication);
         }
 
-        // 9. Cho request tiếp tục
         filterChain.doFilter(request, response);
     }
 
-    /*
-     * Giữ nguyên các endpoint được bỏ qua.
+    /**
+     * Kiểm tra các điều kiện xác thực tài khoản.
+     *
+     * Giữ nguyên toàn bộ điều kiện của filter hiện tại.
+     */
+    private boolean isAccountValid(UserDetails userDetails) {
+
+        return userDetails.isEnabled()
+                && userDetails.isAccountNonLocked()
+                && userDetails.isAccountNonExpired()
+                && userDetails.isCredentialsNonExpired();
+    }
+
+    /**
+     * Xóa SecurityContext và trả lỗi xác thực.
+     *
+     * Giữ nguyên HTTP status và nội dung lỗi hiện tại.
+     */
+    private void rejectAuthentication(
+            HttpServletResponse response,
+            String message) throws IOException {
+
+        SecurityContextHolder.clearContext();
+
+        response.sendError(
+                HttpServletResponse.SC_UNAUTHORIZED,
+                message);
+    }
+
+    /**
+     * Bỏ qua JWT Filter đối với các endpoint đã được quy định.
+     *
+     * Không thay đổi danh sách endpoint hiện tại.
+     * Loại bỏ System.out.println để giảm chi phí logging.
      */
     @Override
     protected boolean shouldNotFilter(
-            HttpServletRequest request
-    ) {
+            HttpServletRequest request) {
 
         String path = request.getServletPath();
-
-        System.out.println("PATH = " + path);
 
         return path.startsWith("/api/auth/internal/")
                 || path.startsWith("/api/users/internal/")

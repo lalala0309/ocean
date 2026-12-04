@@ -34,93 +34,173 @@ export default function SearchBar({ resultsPath = "/user/search-result",}) {
         useState(true);
 
     const [loadingCommunes, setLoadingCommunes] =
-        useState(false);
+        useState(Boolean(provinceCode));
 
     const [error, setError] = useState("");
 
-    // Đồng bộ khi URL thay đổi (ví dụ khách xóa filter).
+    // =========================================================
+    // SYNCHRONIZE URL PARAMETERS
+    // =========================================================
+
+    const searchParamsKey =
+        searchParams.toString();
+
+    const [previousSearchParamsKey, setPreviousSearchParamsKey] =
+        useState(searchParamsKey);
+
+    if (
+        previousSearchParamsKey !==
+        searchParamsKey
+    ) {
+
+        setPreviousSearchParamsKey(
+            searchParamsKey
+        );
+
+        setKeyword(
+            searchParams.get("q") || ""
+        );
+
+        setProvinceCode(
+            searchParams.get("province") || ""
+        );
+
+        setCommuneCode(
+            searchParams.get("ward") || ""
+        );
+    }
+
+        // =========================================================
+    // COMMUNE STATE SYNCHRONIZATION
+    // =========================================================
+
+    const [previousProvinceCode, setPreviousProvinceCode] =
+        useState(provinceCode);
+
+    if (
+        previousProvinceCode !==
+        provinceCode
+    ) {
+
+        setPreviousProvinceCode(
+            provinceCode
+        );
+
+        setCommunes([]);
+
+        setLoadingCommunes(
+            Boolean(provinceCode)
+        );
+    }
+
+    // =========================================================
+    // LOAD PROVINCES
+    // =========================================================
+
     useEffect(() => {
-        setKeyword(searchParams.get("q") || "");
-        setProvinceCode(searchParams.get("province") || "");
-        setCommuneCode(searchParams.get("ward") || "");
-    }, [searchParams]);
 
-    // Danh mục hành chính mới từ Area-Service.
-    useEffect(() => {
-        let cancelled = false;
+        let active = true;
 
-        const loadProvinces = async () => {
-            try {
-                setLoadingProvinces(true);
+        getAllProvinces()
 
-                const data = await getAllProvinces();
+            .then((data) => {
 
-                if (!cancelled) {
-                    setProvinces(
-                        Array.isArray(data) ? data : []
-                    );
+                if (!active) {
+                    return;
                 }
-            } catch (err) {
-                if (!cancelled) {
-                    setError(
-                        "Không thể tải danh sách tỉnh/thành phố."
-                    );
+
+                setProvinces(
+
+                    Array.isArray(data)
+
+                        ? data
+
+                        : []
+                );
+            })
+
+            .catch(() => {
+
+                if (!active) {
+                    return;
                 }
-            } finally {
-                if (!cancelled) {
+
+                setError(
+                    "Không thể tải danh sách tỉnh/thành phố."
+                );
+            })
+
+            .finally(() => {
+
+                if (active) {
+
                     setLoadingProvinces(false);
                 }
-            }
-        };
-
-        loadProvinces();
+            });
 
         return () => {
-            cancelled = true;
+
+            active = false;
         };
+
     }, []);
 
-    // Khi chọn tỉnh, lấy danh sách phường/xã tương ứng.
+    // =========================================================
+    // LOAD COMMUNES BY PROVINCE
+    // =========================================================
+
     useEffect(() => {
-        let cancelled = false;
 
         if (!provinceCode) {
-            setCommunes([]);
-            setLoadingCommunes(false);
             return;
         }
 
-        const loadCommunes = async () => {
-            try {
-                setLoadingCommunes(true);
-                setCommunes([]);
+        let active = true;
 
-                const data =
-                    await getCommunesByProvince(provinceCode);
+        getCommunesByProvince(
+            provinceCode
+        )
 
-                if (!cancelled) {
-                    setCommunes(
-                        Array.isArray(data) ? data : []
-                    );
+            .then((data) => {
+
+                if (!active) {
+                    return;
                 }
-            } catch (err) {
-                if (!cancelled) {
-                    setError(
-                        "Không thể tải phường/xã của tỉnh đã chọn."
-                    );
+
+                setCommunes(
+
+                    Array.isArray(data)
+
+                        ? data
+
+                        : []
+                );
+            })
+
+            .catch(() => {
+
+                if (!active) {
+                    return;
                 }
-            } finally {
-                if (!cancelled) {
+
+                setError(
+                    "Không thể tải phường/xã của tỉnh đã chọn."
+                );
+            })
+
+            .finally(() => {
+
+                if (active) {
+
                     setLoadingCommunes(false);
                 }
-            }
-        };
-
-        loadCommunes();
+            });
 
         return () => {
-            cancelled = true;
+
+            active = false;
         };
+
     }, [provinceCode]);
 
     const handleSearch = (event) => {

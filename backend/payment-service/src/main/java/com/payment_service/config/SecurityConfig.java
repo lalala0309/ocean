@@ -77,7 +77,8 @@ public class SecurityConfig {
                         // Cần rà soát bảo vệ riêng trước production.
                         .requestMatchers(
                                 "/internal/payments/**",
-                                "/internal/payment-refunds/**"
+                                "/internal/payment-refunds/**",
+                                "/internal/provider-payouts/**"
                         ).permitAll()
 
                         // =================================================

@@ -7,7 +7,6 @@ import {
     CheckCircle2,
     ChevronDown,
     ChevronRight,
-    ChevronUp,
     Clock,
     CreditCard,
     Copy,
@@ -23,6 +22,8 @@ import {
     X,
     ZoomIn,
     Headset,
+    ShieldCheck,
+    ClipboardCheck,
 } from "lucide-react";
 
 import {
@@ -62,6 +63,7 @@ import {
 
 import {
     createBookingStaffCustomerRoom,
+    createStoreCustomerRoom,
 } from "../../api/ChatApi";
 
 import {
@@ -367,12 +369,13 @@ function getCustomerCancelPenaltyInfo(booking, nowMs = Date.now()) {
 // PAYMENT DETAIL: use the configured Gateway directly.
 // Do not depend on an undeclared `api` variable in BookingApi.
 // ============================================================
-async function fetchBookingPaymentDetail(bookingId, token) {
+async function fetchBookingPaymentDetail(bookingId, token, signal) {
     const baseUrl = String(API_BASE_URL || "").replace(/\/$/, "");
     const response = await fetch(
         `${baseUrl}/api/bookings/${encodeURIComponent(bookingId)}/payment`,
         {
             method: "GET",
+            signal,
             headers: {
                 Accept: "application/json",
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -397,12 +400,13 @@ async function fetchBookingPaymentDetail(bookingId, token) {
 }
 
 // Read-only customer refund detail. Never initiate a refund from the browser.
-async function fetchBookingRefundDetail(bookingId, token) {
+async function fetchBookingRefundDetail(bookingId, token, signal) {
     const baseUrl = String(API_BASE_URL || "").replace(/\/$/, "");
     const response = await fetch(
         `${baseUrl}/api/payment-refunds/booking/${encodeURIComponent(bookingId)}`,
         {
             method: "GET",
+            signal,
             headers: {
                 Accept: "application/json",
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -524,8 +528,8 @@ const getProgressIndex = (status) => {
     }
 };
 
-const getStepTime = (history, stepKey) => {
-    const events = sortHistory(history)
+const getStepTime = (sortedHistory, stepKey) => {
+    const events = sortedHistory
         .filter((event) =>
             STEP_EVENTS[stepKey]?.includes(event.eventType)
         )
@@ -536,38 +540,6 @@ const getStepTime = (history, stepKey) => {
     return events.length
         ? getHistoryChangedAt(events[events.length - 1])
         : null;
-};
-
-const getStatusColor = (status) => {
-    if (TERMINAL_STATUSES.includes(status)) {
-        return "bg-rose-50 text-rose-600";
-    }
-
-    if (status === "COMPLETED") {
-        return "bg-emerald-50 text-emerald-700";
-    }
-
-    if ([
-        "PENDING",
-        "ARRIVAL_CONFIRMING",
-        "COMPLETION_CONFIRMING",
-    ].includes(status)) {
-        return "bg-amber-50 text-amber-700";
-    }
-
-    return "bg-blue-50 text-blue-700";
-};
-
-const getPaymentColor = (status) => {
-    if (["PAID", "SUCCESS", "REFUNDED"].includes(status)) {
-        return "bg-emerald-50 text-emerald-700";
-    }
-
-    if (["FAILED", "EXPIRED"].includes(status)) {
-        return "bg-rose-50 text-rose-600";
-    }
-
-    return "bg-amber-50 text-amber-700";
 };
 
 // ============================================================
@@ -610,6 +582,9 @@ function getBookingWorkerInfo(booking, staffProfile) {
             role: "Chủ nhà cung cấp trực tiếp thực hiện",
             rating: booking?.ownerRating ?? null,
             reviewCount: booking?.ownerReviewCount ?? null,
+            // Optional public DTO fields; do not infer verification from CCCD.
+            completedCount: booking?.ownerCompletedBookings ?? null,
+            identityVerified: booking?.ownerIdentityVerified === true,
             hasPerformer: Boolean(ownerName),
             canContactStaff: Boolean(booking?.staffUserId),
         };
@@ -637,6 +612,11 @@ function getBookingWorkerInfo(booking, staffProfile) {
                 staffProfile?.reviewCount ??
                 booking.staffReviewCount ??
                 null,
+            completedCount:
+                staffProfile?.completedBookings ??
+                booking?.staffCompletedBookings ?? null,
+            identityVerified:
+                (staffProfile?.identityVerified ?? booking?.staffIdentityVerified) === true,
             hasPerformer: true,
             canContactStaff: true,
         };
@@ -748,7 +728,10 @@ function BookingProgressTracker({
 
     const isTerminal = TERMINAL_STATUSES.includes(status);
 
-    const history = sortHistory(booking?.statusHistory);
+    const history = useMemo(
+        () => sortHistory(booking?.statusHistory),
+        [booking?.statusHistory]
+    );
 
     const reachedSteps = PROGRESS_STEPS.map((step, index) => {
         const hasEvent = Boolean(
@@ -1370,6 +1353,8 @@ const BookingLocationPreview = memo(function BookingLocationPreview({
 
 function BookingServiceAndPayment({
     booking,
+    onOpenProviderChat,
+    openingProviderChat,
     totalPrice,
     originalPrice,
     finalPrice,
@@ -1387,6 +1372,16 @@ function BookingServiceAndPayment({
     refundError,
     isPaymentHighlighted = false,
 }) {
+    const navigate = useNavigate();
+    const providerId = Number(booking.providerId);
+    const canOpenProviderStore = Number.isSafeInteger(providerId) && providerId > 0;
+
+    const handleOpenProviderStore = () => {
+        if (!canOpenProviderStore) return;
+
+        navigate(`/user/provider-store/${providerId}`);
+    };
+
     const paymentStatus = String(
         booking.paymentStatus || "UNPAID"
     ).toUpperCase();
@@ -1404,7 +1399,7 @@ function BookingServiceAndPayment({
         booking.providerName?.charAt(0)?.toUpperCase() || "N";
 
     return (
-        <section className={CARD_CLASS}>
+        <section className={`${CARD_CLASS} lg:flex-1`}>
             <div className="p-3.5">
                 <SectionTitle
                     icon={BriefcaseBusiness}
@@ -1415,46 +1410,55 @@ function BookingServiceAndPayment({
 
 
                 <div className="mt-2.5 flex min-w-0 items-center gap-2 rounded-xl bg-[#F8FAFD] px-2.5 py-1.5">
-                    {/* AVATAR */}
+                    <button
+                        type="button"
+                        onClick={handleOpenProviderStore}
+                        disabled={!canOpenProviderStore}
+                        aria-label={`Xem cửa hàng ${booking.providerName || "nhà cung cấp"}`}
+                        className="group flex min-w-0 flex-1 items-center gap-2 rounded-lg text-left enabled:cursor-pointer disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#587C8D]"
+                    >
+                        {/* AVATAR */}
 
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-orange-400 to-orange-600 text-[10px] font-extrabold text-white">
-                        {booking.providerAvatar ||
-                        booking.providerAvatarUrl ? (
-                            <img
-                                src={resolveApiUrl(
-                                    booking.providerAvatar ||
-                                    booking.providerAvatarUrl
-                                )}
-                                alt={booking.providerName || "Nhà cung cấp"}
-                                className="h-full w-full object-cover"
-                            />
-                        ) : (
-                            providerInitial
-                        )}
-                    </div>
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-orange-400 to-orange-600 text-[10px] font-extrabold text-white">
+                            {booking.providerAvatar ||
+                            booking.providerAvatarUrl ? (
+                                <img
+                                    src={resolveApiUrl(
+                                        booking.providerAvatar ||
+                                        booking.providerAvatarUrl
+                                    )}
+                                    alt={booking.providerName || "Nhà cung cấp"}
+                                    className="h-full w-full object-cover"
+                                />
+                            ) : (
+                                providerInitial
+                            )}
+                        </div>
 
-                    {/* TÊN NHÀ CUNG CẤP */}
+                        {/* TÊN NHÀ CUNG CẤP */}
 
-                    <div className="min-w-0 flex-1">
-                        <p className="truncate text-[10px] font-extrabold leading-4 text-[#2F416D]">
-                            {booking.providerName || "Nhà cung cấp"}
-                        </p>
+                        <div className="min-w-0 flex-1">
+                            <p className="truncate text-[10px] font-extrabold leading-4 text-[#2F416D] group-enabled:group-hover:underline">
+                                {booking.providerName || "Nhà cung cấp"}
+                            </p>
 
-                        <p className="text-[9px] leading-3 text-[#8292AB]">
-                            Nhà cung cấp dịch vụ
-                        </p>
-                    </div>
+                            <p className="text-[9px] leading-3 text-[#8292AB]">
+                                Nhà cung cấp dịch vụ
+                            </p>
+                        </div>
+                    </button>
 
                     {/* LIÊN HỆ */}
 
-                    {booking.providerPhone && (
-                        <a
-                            href={`tel:${booking.providerPhone}`}
-                            className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-orange-200 bg-white px-2 text-[9px] font-bold text-orange-600 transition hover:bg-orange-50"
-                        >
-                            Liên hệ
-                        </a>
-                    )}
+                    <button
+                        type="button"
+                        onClick={onOpenProviderChat}
+                        disabled={!booking.providerId || openingProviderChat}
+                        className="inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-lg border border-[#DCE5F1] bg-white px-2 text-[10px] font-bold text-[#2F416D] hover:bg-[#EDF3FB] disabled:opacity-40"
+                    >
+                        <MessageCircle size={13} />
+                        {openingProviderChat ? "Đang mở..." : "Liên hệ"}
+                    </button>
                 </div>
 
 
@@ -1715,6 +1719,7 @@ function BookingWorkerCard({
     workerInfo,
     currentStatus,
     onOpenChat,
+    onOpenProfile,
 }) {
     const isTerminal =
         TERMINAL_STATUSES.includes(currentStatus);
@@ -1733,7 +1738,13 @@ function BookingWorkerCard({
 
             {/* THÔNG TIN NGƯỜI THỰC HIỆN */}
 
-            <div className="mt-3 flex min-w-0 items-center gap-2.5">
+            <button
+                type="button"
+                disabled={!workerInfo.hasPerformer}
+                onClick={onOpenProfile}
+                aria-label="Xem thông tin người thực hiện"
+                className="group mt-3 flex w-full min-w-0 items-center gap-2.5 rounded-xl p-1 text-left hover:bg-[#F7F9FC] disabled:cursor-default disabled:hover:bg-transparent"
+            >
                 {workerInfo.avatar && workerInfo.hasPerformer ? (
                     <img
                         src={resolveApiUrl(workerInfo.avatar)}
@@ -1797,7 +1808,10 @@ function BookingWorkerCard({
                             </div>
                         )}
                 </div>
-            </div>
+                {workerInfo.hasPerformer && (
+                    <ChevronRight size={17} className="shrink-0 text-[#8292AB] group-hover:text-[#2F416D]" />
+                )}
+            </button>
 
             {/* CHỈ HIỂN THỊ GHI CHÚ KHI TẬP THỂ CHỜ PHÂN CÔNG */}
 
@@ -1859,6 +1873,173 @@ function BookingWorkerCard({
 }
 
 // ============================================================
+// PUBLIC WORKER PROFILE MODAL
+// ============================================================
+function BookingWorkerModal({ booking, workerInfo, currentStatus, onClose, onOpenChat }) {
+    const dialogRef = useRef(null);
+    const closeRef = useRef(null);
+    const [avatarFailed, setAvatarFailed] = useState(false);
+    const canContact = workerInfo.canContactStaff && Boolean(booking.staffUserId)
+        && currentStatus !== "COMPLETED" && !TERMINAL_STATUSES.includes(currentStatus);
+
+    useEffect(() => {
+        const previous = document.activeElement;
+        closeRef.current?.focus();
+        const oldOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        const handleKey = (event) => {
+            if (event.key === "Escape") onClose();
+            if (event.key === "Tab") {
+                const nodes = dialogRef.current?.querySelectorAll('button:not([disabled]), [href], [tabindex="0"]');
+                if (!nodes?.length) return;
+                const first = nodes[0], last = nodes[nodes.length - 1];
+                if (event.shiftKey && document.activeElement === first) {
+                    event.preventDefault(); last.focus();
+                } else if (!event.shiftKey && document.activeElement === last) {
+                    event.preventDefault(); first.focus();
+                }
+            }
+        };
+        document.addEventListener("keydown", handleKey);
+        return () => {
+            document.body.style.overflow = oldOverflow;
+            document.removeEventListener("keydown", handleKey);
+            previous?.focus?.();
+        };
+    }, [onClose]);
+
+    // Missing statistics remain unknown; zero is a valid confirmed count.
+    const formatCount = (value) => {
+        if (value == null || value === "") return "—";
+        const number = Number(value);
+        return Number.isSafeInteger(number) && number >= 0
+            ? number.toLocaleString("vi-VN")
+            : "—";
+    };
+    const score = Number(workerInfo.rating);
+    const ratingLabel = workerInfo.rating != null &&
+        workerInfo.rating !== "" &&
+        Number.isFinite(score) && score > 0 && score <= 5 &&
+        !(workerInfo.reviewCount != null && Number(workerInfo.reviewCount) === 0)
+        ? `${score.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}/5`
+        : "—";
+
+    return createPortal(
+        <div
+            className="fixed inset-0 flex items-center justify-center bg-black/40 p-4 backdrop-blur-sm"
+            style={{ position: "fixed", inset: 0, zIndex: 9999 }}
+            onClick={(event) => {
+                if (event.target === event.currentTarget) onClose();
+            }}
+        >
+            <section
+                ref={dialogRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="worker-profile-title"
+                className="w-full max-w-[420px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-2xl bg-white text-[#2F416D] shadow-2xl"
+            >
+                <div className="flex items-center justify-between border-b border-[#E8EEF6] px-4 py-3">
+                    <h2 id="worker-profile-title" className="text-sm font-bold">
+                        Thông tin người thực hiện
+                    </h2>
+                    <button
+                        ref={closeRef}
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Đóng thông tin người thực hiện"
+                        className="rounded-lg p-2 hover:bg-[#EDF3FB]"
+                    >
+                        <X size={18} />
+                    </button>
+                </div>
+
+                <div className="p-5 text-center">
+                    {workerInfo.avatar && !avatarFailed ? (
+                        <img
+                            src={resolveApiUrl(workerInfo.avatar)}
+                            alt={workerInfo.name}
+                            onError={() => setAvatarFailed(true)}
+                            className="mx-auto h-24 w-24 rounded-full border border-[#DCE5F1] object-cover"
+                        />
+                    ) : (
+                        <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#EAF0F9]">
+                            <UserRound size={38} />
+                        </div>
+                    )}
+                    <h3 className="mt-3 break-words text-base font-bold">
+                        {workerInfo.name}
+                    </h3>
+                    <p className="mt-1 text-xs text-[#71829E]">
+                        {workerInfo.role}
+                    </p>
+                    {workerInfo.identityVerified === true && (
+                        <div className="mt-2 flex items-center justify-center gap-1.5 text-xs font-semibold text-emerald-700">
+                            <ShieldCheck size={15} />
+                            Đã xác minh danh tính
+                        </div>
+                    )}
+                    <div className="mt-3 flex items-center justify-center gap-1.5 text-xs font-semibold">
+                        <BriefcaseBusiness size={15} className="shrink-0 text-[#587C8D]" />
+                        <span className="break-words">{booking.providerName || "Nhà cung cấp"}</span>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-3 divide-x divide-[#DCE5F1] border-y border-[#E8EEF6] bg-[#F7F9FC] py-4 text-center">
+                    <div className="flex min-w-0 flex-col items-center gap-2 px-1">
+                        <Star size={19} className="fill-amber-400 text-amber-400" />
+                        <strong className="text-lg tabular-nums">{ratingLabel}</strong>
+                        <span className="text-[10px] text-[#71829E]">Điểm đánh giá</span>
+                    </div>
+                    <div className="flex min-w-0 flex-col items-center gap-2 px-1">
+                        <MessageCircle size={19} className="text-[#587C8D]" />
+                        <strong className="text-lg tabular-nums">{formatCount(workerInfo.reviewCount)}</strong>
+                        <span className="text-[10px] text-[#71829E]">Lượt đánh giá</span>
+                    </div>
+                    <div className="flex min-w-0 flex-col items-center gap-2 px-1">
+                        <ClipboardCheck size={19} className="text-[#587C8D]" />
+                        <strong className="text-lg tabular-nums">{formatCount(workerInfo.completedCount)}</strong>
+                        <span className="text-[10px] text-[#71829E]">Đơn hoàn thành</span>
+                    </div>
+                </div>
+
+                <div className="p-4">
+                    {canContact ? (
+                        <div className="grid grid-cols-2 gap-2">
+                            <div className="flex min-h-10 min-w-0 items-center justify-center rounded-lg border border-emerald-200 bg-white">
+                                <BookingCallButton
+                                    bookingId={booking.bookingId}
+                                    bookingStatus={booking.status}
+                                    compact
+                                />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={onOpenChat}
+                                className="flex min-h-10 items-center justify-center gap-2 rounded-lg bg-[#2F416D] px-3 text-xs font-bold text-white hover:bg-[#24365C]"
+                            >
+                                <MessageCircle size={16} />
+                                Nhắn tin
+                            </button>
+                        </div>
+                    ) : (
+                        <p className="text-center text-xs text-[#71829E]">
+                            Hiện không thể gọi điện hoặc nhắn tin với người thực hiện của đơn này.
+                        </p>
+                    )}
+                    {canContact && (
+                        <p className="mt-3 text-center text-[10px] text-[#8292AB]">
+                            Liên hệ thông qua hệ thống Ocean
+                        </p>
+                    )}
+                </div>
+            </section>
+        </div>,
+        document.body
+    );
+}
+
+// ============================================================
 // REVIEW IMAGE PREVIEW
 // ============================================================
 
@@ -1868,30 +2049,37 @@ function ReviewImagePreview({
     onRemove,
     onPreview,
 }) {
-    const [src, setSrc] = useState("");
+    const imageRef = useRef(null);
 
     useEffect(() => {
-        const url = URL.createObjectURL(file);
-        setSrc(url);
+        const image = imageRef.current;
+        if (!image) return;
 
-        return () => URL.revokeObjectURL(url);
+        const url = URL.createObjectURL(file);
+        image.src = url;
+
+        return () => {
+            image.removeAttribute("src");
+            URL.revokeObjectURL(url);
+        };
     }, [file]);
 
     return (
         <div className="relative h-20 w-20 overflow-hidden rounded-lg border border-[#DCE5F1] bg-[#F1F5F9]">
-            {src && (
-                <button
-                    type="button"
-                    onClick={() => onPreview(src)}
-                    className="h-full w-full"
-                >
-                    <img
-                        src={src}
-                        alt={`Ảnh đánh giá ${index + 1}`}
-                        className="h-full w-full object-cover"
-                    />
-                </button>
-            )}
+            <button
+                type="button"
+                onClick={() => {
+                    const src = imageRef.current?.getAttribute("src");
+                    if (src) onPreview(src);
+                }}
+                className="h-full w-full"
+            >
+                <img
+                    ref={imageRef}
+                    alt={`Ảnh đánh giá ${index + 1}`}
+                    className="h-full w-full object-cover"
+                />
+            </button>
 
             <button
                 type="button"
@@ -1916,7 +2104,7 @@ const COMPLAINT_STATUS_LABELS = {
     CLOSED: "Đã đóng",
 };
 
-async function getComplaintByBookingId(token, bookingId) {
+async function getComplaintByBookingId(token, bookingId, signal) {
     if (!token || !bookingId) {
         throw new Error("Thiếu thông tin xác thực.");
     }
@@ -1931,6 +2119,7 @@ async function getComplaintByBookingId(token, bookingId) {
                 Authorization: `Bearer ${token}`,
                 Accept: "application/json",
             },
+            signal,
         }
     );
 
@@ -2128,7 +2317,17 @@ function BookingComplaintSection({
 
 export default function BookingDetailPage() {
     const { bookingId } = useParams();
+    const { user } = useAuth();
 
+    return (
+        <BookingDetailContent
+            key={JSON.stringify([bookingId, user?.authId])}
+            bookingId={bookingId}
+        />
+    );
+}
+
+function BookingDetailContent({ bookingId }) {
     const navigate = useNavigate();
     const location = useLocation();
     const timelineSectionRef = useRef(null);
@@ -2143,6 +2342,12 @@ export default function BookingDetailPage() {
 
     const { user, token } = useAuth();
 
+    const bookingReadRef = useRef(null);
+    const paymentReadRef = useRef(null);
+    const refundReadRef = useRef(null);
+    const notificationReadRef = useRef(null);
+    const complaintReadRef = useRef(null);
+
     const [booking, setBooking] = useState(null);
     const [paymentDetail, setPaymentDetail] = useState(null);
     const [refundDetail, setRefundDetail] = useState(null);
@@ -2152,10 +2357,22 @@ export default function BookingDetailPage() {
     const [paymentClock, setPaymentClock] = useState(() => Date.now());
     const [paymentQrOpen, setPaymentQrOpen] = useState(false);
     const [paymentNotifications, setPaymentNotifications] = useState([]);
-    const [paymentNotificationsLoading, setPaymentNotificationsLoading] = useState(false);
+    const [paymentNotificationsLoading, setPaymentNotificationsLoading] = useState(Boolean(bookingId));
     const [paymentNotificationsError, setPaymentNotificationsError] = useState("");
     const [showFullHistoryInline, setShowFullHistoryInline] = useState(false);
     const [staffProfile, setStaffProfile] = useState(null);
+    const [workerModalOpen, setWorkerModalOpen] = useState(false);
+    const closeWorkerModal = useCallback(() => setWorkerModalOpen(false), []);
+    const [openingProviderChat, setOpeningProviderChat] = useState(false);
+    const providerChatLock = useRef(false);
+
+    const staffId = booking?.staffUserId;
+    const [previousStaffId, setPreviousStaffId] = useState(staffId);
+    if (previousStaffId !== staffId) {
+        setPreviousStaffId(staffId);
+        setWorkerModalOpen(false);
+        setStaffProfile(null);
+    }
 
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
@@ -2204,10 +2421,6 @@ export default function BookingDetailPage() {
         setCancellingDuringWaiting,
     ] = useState(false);
 
-    const [
-        remainingWaitingSeconds,
-        setRemainingWaitingSeconds,
-    ] = useState(0);
 
     const [rating, setRating] = useState(0);
     const [hoverRating, setHoverRating] = useState(0);
@@ -2295,18 +2508,20 @@ export default function BookingDetailPage() {
     // ========================================================
 
     const loadBookingDetail = useCallback(
-        async ({ showLoading = false } = {}) => {
-            if (!bookingId) return null;
+        async ({ showLoading = false, polling = false } = {}) => {
+            if (!bookingId || (polling && bookingReadRef.current)) return null;
+
+            bookingReadRef.current?.abort();
+            const controller = new AbortController();
+            bookingReadRef.current = controller;
 
             try {
-                if (showLoading) {
-                    setLoading(true);
-                }
+                const data = await getBookingDetail(bookingId, {
+                    signal: controller.signal,
+                });
 
+                if (controller.signal.aborted) return null;
                 setError(null);
-
-                const data =
-                    await getBookingDetail(bookingId);
 
                 setBooking((previous) => {
                     if (previous && JSON.stringify(previous) === JSON.stringify(data)) {
@@ -2317,6 +2532,7 @@ export default function BookingDetailPage() {
 
                 return data;
             } catch (err) {
+                if (controller.signal.aborted) return null;
                 console.error(
                     "LOAD BOOKING DETAIL ERROR",
                     err
@@ -2330,7 +2546,8 @@ export default function BookingDetailPage() {
 
                 return null;
             } finally {
-                if (showLoading) {
+                if (bookingReadRef.current === controller) {
+                    bookingReadRef.current = null;
                     setLoading(false);
                 }
             }
@@ -2341,105 +2558,194 @@ export default function BookingDetailPage() {
     // ======================================================
     // CHECK PROVIDER LATE ELIGIBILITY
     // ======================================================
-    const refreshProviderLateEligibility = useCallback(
-        async () => {
-            if (!bookingId) {
-                setProviderLateEligible(false);
-                return;
-            }
-
-            try {
-                const response =
-                    await checkProviderLateCancelEligibility(
-                        bookingId
-                    );
-
-                setProviderLateEligible(
-                    response?.eligible === true
-                );
-
-            } catch (err) {
-                console.error(
-                    "CHECK PROVIDER LATE ERROR:",
-                    err
-                );
-
-                setProviderLateEligible(false);
-            }
-        },
-        [bookingId]
-    );
-
     useEffect(() => {
         if (!bookingId) return;
 
-        refreshProviderLateEligibility();
+        let active = true;
+        let busy = false;
 
-        const interval = window.setInterval(() => {
-            refreshProviderLateEligibility();
-        }, 15000);
+        const refresh = () => {
+            if (!active || busy) return;
+            busy = true;
+
+            checkProviderLateCancelEligibility(bookingId)
+                .then((response) => {
+                    if (active) {
+                        setProviderLateEligible(response?.eligible === true);
+                    }
+                })
+                .catch((err) => {
+                    if (!active) return;
+                    console.error("CHECK PROVIDER LATE ERROR:", err);
+                    setProviderLateEligible(false);
+                })
+                .finally(() => {
+                    busy = false;
+                });
+        };
+
+        refresh();
+        const interval = window.setInterval(refresh, 15000);
 
         return () => {
+            active = false;
             window.clearInterval(interval);
         };
-    }, [bookingId, refreshProviderLateEligibility]);
+    }, [bookingId]);
 
     useEffect(() => {
-        loadBookingDetail({
-            showLoading: true,
-        });
-    }, [loadBookingDetail]);
+        if (!bookingId) return;
+
+        const controller = new AbortController();
+        bookingReadRef.current = controller;
+
+        getBookingDetail(bookingId, { signal: controller.signal })
+            .then((data) => {
+                if (controller.signal.aborted) return;
+                setBooking(data);
+                setError(null);
+            })
+            .catch((err) => {
+                if (controller.signal.aborted) return;
+                console.error("LOAD BOOKING DETAIL ERROR", err);
+                setError("Không thể tải chi tiết đơn.");
+            })
+            .finally(() => {
+                if (bookingReadRef.current === controller) {
+                    bookingReadRef.current = null;
+                    setLoading(false);
+                }
+            });
+
+        return () => {
+            bookingReadRef.current?.abort();
+            bookingReadRef.current = null;
+        };
+    }, [bookingId]);
 
     // Payment-Service là nguồn xác thực trạng thái thanh toán thực tế.
-    const refreshPaymentDetail = useCallback(async () => {
+    const refreshPaymentDetail = useCallback(async ({ polling = false } = {}) => {
         if (!bookingId) return;
+        if (polling && paymentReadRef.current) return;
+        paymentReadRef.current?.abort();
+        const controller = new AbortController();
+        paymentReadRef.current = controller;
         try {
-            const detail = await fetchBookingPaymentDetail(bookingId, token);
+            const detail = await fetchBookingPaymentDetail(bookingId, token, controller.signal);
+            if (controller.signal.aborted) return;
             setPaymentDetail((previous) =>
                 previous && JSON.stringify(previous) === JSON.stringify(detail)
                     ? previous : detail
             );
             setPaymentDetailError("");
         } catch (err) {
+            if (controller.signal.aborted) return;
             console.warn("LOAD PAYMENT DETAIL ERROR:", err);
             // Do not mistake a temporary API failure for an expired payment.
             setPaymentDetailError(
                 err?.message || "Không thể kiểm tra trạng thái thanh toán."
             );
         } finally {
-            setPaymentChecking(false);
+            if (paymentReadRef.current === controller) {
+                paymentReadRef.current = null;
+                setPaymentChecking(false);
+            }
         }
     }, [bookingId, token]);
 
-    useEffect(() => {
+    const [previousPaymentToken, setPreviousPaymentToken] = useState(token);
+    if (previousPaymentToken !== token) {
+        setPreviousPaymentToken(token);
         setPaymentDetail(null);
         setPaymentDetailError("");
         setPaymentChecking(true);
-        void refreshPaymentDetail();
-        const timer = window.setInterval(refreshPaymentDetail, 4000);
-        return () => window.clearInterval(timer);
-    }, [refreshPaymentDetail]);
+        setRefundDetail(null);
+        setRefundError("");
+    }
+
+    useEffect(() => {
+        if (!bookingId) return;
+        const controller = new AbortController();
+        paymentReadRef.current = controller;
+
+        fetchBookingPaymentDetail(bookingId, token, controller.signal)
+            .then((detail) => {
+                if (controller.signal.aborted) return;
+                setPaymentDetail(detail);
+                setPaymentDetailError("");
+            })
+            .catch((err) => {
+                if (controller.signal.aborted) return;
+                console.warn("LOAD PAYMENT DETAIL ERROR:", err);
+                setPaymentDetailError(err?.message || "Không thể kiểm tra trạng thái thanh toán.");
+            })
+            .finally(() => {
+                if (paymentReadRef.current === controller) {
+                    paymentReadRef.current = null;
+                    setPaymentChecking(false);
+                }
+            });
+
+        const timer = window.setInterval(() => {
+            void refreshPaymentDetail({ polling: true });
+        }, 4000);
+        return () => {
+            window.clearInterval(timer);
+            paymentReadRef.current?.abort();
+            paymentReadRef.current = null;
+        };
+    }, [bookingId, token, refreshPaymentDetail]);
 
     // Keep refund details read-only. Payment Service remains the source of truth.
-    const refreshRefundDetail = useCallback(async () => {
+    const refreshRefundDetail = useCallback(async ({ polling = false } = {}) => {
         if (!bookingId || !token) return;
+        if (polling && refundReadRef.current) return;
+        refundReadRef.current?.abort();
+        const controller = new AbortController();
+        refundReadRef.current = controller;
         try {
-            const data = await fetchBookingRefundDetail(bookingId, token);
+            const data = await fetchBookingRefundDetail(bookingId, token, controller.signal);
+            if (controller.signal.aborted) return;
             setRefundDetail((previous) =>
                 JSON.stringify(previous) === JSON.stringify(data) ? previous : data
             );
             setRefundError("");
         } catch (err) {
+            if (controller.signal.aborted) return;
             console.warn("LOAD REFUND DETAIL ERROR:", err);
             setRefundError(err?.message || "Không tải được hoàn tiền.");
+        } finally {
+            if (refundReadRef.current === controller) refundReadRef.current = null;
         }
     }, [bookingId, token]);
 
     useEffect(() => {
-        setRefundDetail(null);
-        setRefundError("");
-        void refreshRefundDetail();
-    }, [refreshRefundDetail]);
+        if (!bookingId || !token) return;
+        const controller = new AbortController();
+        refundReadRef.current = controller;
+
+        fetchBookingRefundDetail(bookingId, token, controller.signal)
+            .then((data) => {
+                if (controller.signal.aborted) return;
+                setRefundDetail(data);
+                setRefundError("");
+            })
+            .catch((err) => {
+                if (controller.signal.aborted) return;
+                console.warn("LOAD REFUND DETAIL ERROR:", err);
+                setRefundError(err?.message || "Không tải được hoàn tiền.");
+            })
+            .finally(() => {
+                if (refundReadRef.current === controller) {
+                    refundReadRef.current = null;
+                }
+            });
+
+        return () => {
+            refundReadRef.current?.abort();
+            refundReadRef.current = null;
+        };
+    }, [bookingId, token]);
 
     // Cập nhật điều kiện hết hạn mà không phải reload Booking.
     useEffect(() => {
@@ -2457,7 +2763,7 @@ export default function BookingDetailPage() {
             if (disposed || busy || document.visibilityState !== "visible") return;
             busy = true;
             try {
-                await loadBookingDetail();
+                await loadBookingDetail({ polling: true });
             } finally {
                 busy = false;
             }
@@ -2479,11 +2785,14 @@ export default function BookingDetailPage() {
     // ========================================================
 
     const loadPaymentNotifications = useCallback(async ({ silent = false } = {}) => {
-        if (!bookingId) return;
+        if (!bookingId || (silent && notificationReadRef.current)) return;
+        const request = {};
+        notificationReadRef.current = request;
         // Silent polling avoids inserting/removing a loading line above the map.
         if (!silent) setPaymentNotificationsLoading(true);
         try {
             const events = await getCustomerBookingPaymentNotifications(bookingId);
+            if (notificationReadRef.current !== request) return;
             const nextEvents = Array.isArray(events) ? events : [];
             setPaymentNotifications((previous) =>
                 JSON.stringify(previous) === JSON.stringify(nextEvents)
@@ -2491,6 +2800,7 @@ export default function BookingDetailPage() {
             );
             setPaymentNotificationsError("");
         } catch (err) {
+            if (notificationReadRef.current !== request) return;
             console.error("LOAD PAYMENT NOTIFICATION HISTORY ERROR", err);
             // Keep existing data and avoid changing the layout on transient polling errors.
             if (!silent) {
@@ -2499,13 +2809,40 @@ export default function BookingDetailPage() {
                 );
             }
         } finally {
-            if (!silent) setPaymentNotificationsLoading(false);
+            if (notificationReadRef.current === request) {
+                notificationReadRef.current = null;
+                if (!silent) setPaymentNotificationsLoading(false);
+            }
         }
     }, [bookingId]);
 
     useEffect(() => {
-        loadPaymentNotifications();
-    }, [loadPaymentNotifications]);
+        if (!bookingId) return;
+        const request = {};
+        notificationReadRef.current = request;
+
+        getCustomerBookingPaymentNotifications(bookingId)
+            .then((events) => {
+                if (notificationReadRef.current !== request) return;
+                setPaymentNotifications(Array.isArray(events) ? events : []);
+                setPaymentNotificationsError("");
+            })
+            .catch((err) => {
+                if (notificationReadRef.current !== request) return;
+                console.error("LOAD PAYMENT NOTIFICATION HISTORY ERROR", err);
+                setPaymentNotificationsError(err?.message || "Không thể tải lịch sử thanh toán.");
+            })
+            .finally(() => {
+                if (notificationReadRef.current === request) {
+                    notificationReadRef.current = null;
+                    setPaymentNotificationsLoading(false);
+                }
+            });
+
+        return () => {
+            notificationReadRef.current = null;
+        };
+    }, [bookingId]);
 
     useEffect(() => {
         if (!bookingId) return undefined;
@@ -2515,7 +2852,7 @@ export default function BookingDetailPage() {
             busy = true;
             try {
                 await Promise.allSettled([
-                    refreshRefundDetail(),
+                    refreshRefundDetail({ polling: true }),
                     loadPaymentNotifications({ silent: true }),
                 ]);
             } finally {
@@ -2609,15 +2946,12 @@ export default function BookingDetailPage() {
         let active = true;
 
         const loadStaff = async () => {
-            if (!booking?.staffUserId) {
-                setStaffProfile(null);
-                return;
-            }
+            if (!staffId) return;
 
             try {
                 const profile =
                     await getUserInfoById(
-                        booking.staffUserId
+                        staffId
                     );
 
                 if (active) {
@@ -2640,15 +2974,18 @@ export default function BookingDetailPage() {
         return () => {
             active = false;
         };
-    }, [booking?.staffUserId]);
+    }, [staffId]);
 
     // ========================================================
     // LOAD MY REVIEW
     // ========================================================
-    useEffect(() => {
-
-        let active = true;
-
+    const reviewBookingId = booking?.bookingId;
+    const reviewBookingStatus = booking?.status;
+    const reviewCustomerId = user?.authId;
+    const reviewKey = JSON.stringify([token, reviewCustomerId, reviewBookingId, reviewBookingStatus, reviewLookupVersion]);
+    const [previousReviewKey, setPreviousReviewKey] = useState(reviewKey);
+    if (previousReviewKey !== reviewKey) {
+        setPreviousReviewKey(reviewKey);
         setExistingReview(null);
         setReviewEligibility(null);
         setReviewLoadError("");
@@ -2658,19 +2995,20 @@ export default function BookingDetailPage() {
         setReview("");
         setReviewImages([]);
         setReplyOpen(false);
+    }
+
+    useEffect(() => {
+        let active = true;
+        const controller = new AbortController();
 
         const loadReview = async () => {
 
             if (
                 !token ||
-                !user?.authId ||
-                !booking?.bookingId ||
-                booking?.status !== "COMPLETED"
+                !reviewCustomerId ||
+                !reviewBookingId ||
+                reviewBookingStatus !== "COMPLETED"
             ) {
-
-                if (active) {
-                    setLoadingReview(false);
-                }
 
                 return;
             }
@@ -2684,7 +3022,8 @@ export default function BookingDetailPage() {
                 const eligibilityData =
                     await getReviewEligibility(
                         token,
-                        booking.bookingId
+                        reviewBookingId,
+                        { signal: controller.signal }
                     );
 
                 if (!active) return;
@@ -2714,7 +3053,8 @@ export default function BookingDetailPage() {
                 const reviewData =
                     await getMyReviewByBookingId(
                         token,
-                        booking.bookingId
+                        reviewBookingId,
+                        { signal: controller.signal }
                     );
 
                 if (!active) return;
@@ -2722,7 +3062,7 @@ export default function BookingDetailPage() {
                 if (
                     !reviewData ||
                     String(reviewData.userId) !==
-                        String(user.authId)
+                        String(reviewCustomerId)
                 ) {
 
                     setReviewLoadError(
@@ -2785,13 +3125,14 @@ export default function BookingDetailPage() {
 
         return () => {
             active = false;
+            controller.abort();
         };
 
     }, [
         token,
-        user?.authId,
-        booking?.bookingId,
-        booking?.status,
+        reviewCustomerId,
+        reviewBookingId,
+        reviewBookingStatus,
         reviewLookupVersion,
     ]);
 
@@ -2799,43 +3140,68 @@ export default function BookingDetailPage() {
     // LOAD COMPLAINT
     // ========================================================
 
+    const complaintBookingId = booking?.bookingId;
+    const complaintStatus = booking?.status;
+    const canLoadComplaint = Boolean(token && bookingId && complaintStatus === "COMPLETED");
+    const complaintKey = JSON.stringify([token, complaintBookingId, complaintStatus]);
+    const [previousComplaintKey, setPreviousComplaintKey] = useState(complaintKey);
+
+    if (previousComplaintKey !== complaintKey) {
+        setPreviousComplaintKey(complaintKey);
+        setComplaint(null);
+        setComplaintError(null);
+        setLoadingComplaint(canLoadComplaint);
+    }
+
     const loadComplaint = useCallback(async () => {
         if (!token || !bookingId) return;
+        complaintReadRef.current?.abort();
+        const controller = new AbortController();
+        complaintReadRef.current = controller;
+        setLoadingComplaint(true);
+        setComplaintError(null);
 
         try {
-            setLoadingComplaint(true);
-            setComplaintError(null);
-
-            const data = await getComplaintByBookingId(
-                token,
-                bookingId
-            );
-
-            setComplaint(data);
+            const data = await getComplaintByBookingId(token, bookingId, controller.signal);
+            if (!controller.signal.aborted) setComplaint(data);
         } catch (err) {
+            if (controller.signal.aborted) return;
             console.error("LOAD COMPLAINT ERROR", err);
-
-            setComplaintError(
-                err?.message ||
-                "Không thể tải thông tin khiếu nại."
-            );
+            setComplaintError(err?.message || "Không thể tải thông tin khiếu nại.");
         } finally {
-            setLoadingComplaint(false);
+            if (complaintReadRef.current === controller) {
+                complaintReadRef.current = null;
+                setLoadingComplaint(false);
+            }
         }
     }, [token, bookingId]);
 
     useEffect(() => {
-        if (booking?.status !== "COMPLETED") {
-            setComplaint(null);
-            return;
-        }
+        if (!canLoadComplaint) return;
+        const controller = new AbortController();
+        complaintReadRef.current = controller;
 
-        loadComplaint();
-    }, [
-        booking?.status,
-        booking?.bookingId,
-        loadComplaint,
-    ]);
+        getComplaintByBookingId(token, bookingId, controller.signal)
+            .then((data) => {
+                if (!controller.signal.aborted) setComplaint(data);
+            })
+            .catch((err) => {
+                if (controller.signal.aborted) return;
+                console.error("LOAD COMPLAINT ERROR", err);
+                setComplaintError(err?.message || "Không thể tải thông tin khiếu nại.");
+            })
+            .finally(() => {
+                if (complaintReadRef.current === controller) {
+                    complaintReadRef.current = null;
+                    setLoadingComplaint(false);
+                }
+            });
+
+        return () => {
+            complaintReadRef.current?.abort();
+            complaintReadRef.current = null;
+        };
+    }, [canLoadComplaint, token, bookingId, complaintBookingId]);
 
     useEffect(() => {
         if (booking?.status !== "COMPLETED") {
@@ -2912,69 +3278,28 @@ export default function BookingDetailPage() {
         await loadComplaint();
     };
 
-    useEffect(() => {
-        if (
-            booking?.status !== "ARRIVAL_CONFIRMING"
-        ) {
-            setShowCancelWaitingModal(false);
-        }
-    }, [booking?.status]);
+    if (booking?.status !== "ARRIVAL_CONFIRMING" && showCancelWaitingModal) {
+        setShowCancelWaitingModal(false);
+    }
 
-    useEffect(() => {
-        if (
-            searchParams.get("openTracking") === "true"
-        ) {
+    const trackingQuery = searchParams.toString();
+    const [previousTrackingQuery, setPreviousTrackingQuery] = useState(null);
+    if (previousTrackingQuery !== trackingQuery) {
+        setPreviousTrackingQuery(trackingQuery);
+        if (searchParams.get("openTracking") === "true") {
             setShowTrackingMap(true);
         }
-    }, [searchParams]);
+    }
 
     // ========================================================
     // WAITING TIMER
     // ========================================================
 
-    useEffect(() => {
-        if (
-            booking?.status !== "ARRIVAL_CONFIRMING" ||
-            !booking?.arrivalWaitingDeadline
-        ) {
-            setRemainingWaitingSeconds(0);
-            return undefined;
-        }
-
-        const update = () => {
-            const deadline = parseDate(
-                booking.arrivalWaitingDeadline
-            )?.getTime();
-
-            if (!Number.isFinite(deadline)) {
-                setRemainingWaitingSeconds(0);
-                return;
-            }
-
-            setRemainingWaitingSeconds(
-                Math.max(
-                    0,
-                    Math.ceil(
-                        (deadline - Date.now()) / 1000
-                    )
-                )
-            );
-        };
-
-        update();
-
-        const interval = window.setInterval(
-            update,
-            1000
-        );
-
-        return () => {
-            window.clearInterval(interval);
-        };
-    }, [
-        booking?.status,
-        booking?.arrivalWaitingDeadline,
-    ]);
+    const waitingDeadline = parseDate(booking?.arrivalWaitingDeadline)?.getTime();
+    const remainingWaitingSeconds =
+        booking?.status === "ARRIVAL_CONFIRMING" && Number.isFinite(waitingDeadline)
+            ? Math.max(0, Math.ceil((waitingDeadline - paymentClock) / 1000))
+            : 0;
 
     const waitingTimeLabel = useMemo(() => {
         const minutes = Math.floor(
@@ -3030,6 +3355,26 @@ export default function BookingDetailPage() {
                 err?.response?.data?.message ||
                 "Không thể mở cuộc trò chuyện."
             );
+        }
+    };
+
+    const handleOpenProviderChat = async () => {
+        if (!token || !user?.authId || !booking?.providerId || providerChatLock.current) return;
+        providerChatLock.current = true;
+        setOpeningProviderChat(true);
+        try {
+            const response = await createStoreCustomerRoom(token, {
+                providerId: Number(booking.providerId),
+                customerId: user.authId,
+            });
+            const room = response?.data || response;
+            if (!room?.roomId) throw new Error("Không nhận được mã phòng chat.");
+            navigate("/user/chat", { state: { openedRoomId: room.roomId } });
+        } catch (err) {
+            alert(err?.response?.data?.message || err?.message || "Không thể mở cuộc trò chuyện với nhà cung cấp.");
+        } finally {
+            providerChatLock.current = false;
+            setOpeningProviderChat(false);
         }
     };
 
@@ -3518,6 +3863,14 @@ export default function BookingDetailPage() {
     // LOADING
     // ========================================================
 
+    const proofImageUrls = booking?.proofImageUrls;
+    const proofImages = useMemo(() =>
+        proofImageUrls?.length > 0
+            ? proofImageUrls.map(resolveApiUrl)
+            : [],
+        [proofImageUrls]
+    );
+
     if (loading) {
         return (
             <div className="min-h-screen bg-[#F5F8FC] p-6 text-center text-xs text-[#2F416D]">
@@ -3595,10 +3948,7 @@ export default function BookingDetailPage() {
         discountAmount > 0 &&
         originalPrice > finalPrice;
 
-    const proofImages =
-        booking.proofImageUrls?.length > 0
-            ? booking.proofImageUrls.map(resolveApiUrl)
-            : [];
+
 
     const canConfirmComplete =
         currentStatus === "COMPLETION_CONFIRMING" &&
@@ -3681,6 +4031,9 @@ export default function BookingDetailPage() {
             !workerInfo.hasPerformer
         );
 
+    // Chỉ cân chiều cao khi đã có người thực hiện thực tế.
+    const alignBookingColumns = !hideWorkerSection && workerInfo.hasPerformer;
+
     const createdAt = getBookingCreatedAt(booking);
 
     // ========================================================
@@ -3711,10 +4064,12 @@ export default function BookingDetailPage() {
 
                 {/* TWO COLUMNS */}
 
-                <div className="grid grid-cols-1 items-start gap-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+                <div className={`grid grid-cols-1 gap-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] ${
+                    alignBookingColumns ? "items-stretch" : "items-start"
+                }`}>
                     {/* LEFT COLUMN */}
 
-                    <div className="min-w-0 space-y-1">
+                    <div className="flex min-w-0 flex-col gap-1">
                         <div ref={arrivalConfirmSectionRef} className="scroll-mt-28">
                         <BookingProgressTracker
                             booking={booking}
@@ -3811,9 +4166,11 @@ export default function BookingDetailPage() {
 
                         {/* SERVICE + PAYMENT */}
 
-                        <div>
+                        <div className={`flex min-w-0 flex-col ${alignBookingColumns ? "lg:flex-1" : ""}`}>
                         <BookingServiceAndPayment
                             booking={{ ...booking, paymentStatus: effectivePaymentStatus || booking.paymentStatus }}
+                            onOpenProviderChat={handleOpenProviderChat}
+                            openingProviderChat={openingProviderChat}
                             totalPrice={totalPrice}
                             originalPrice={originalPrice}
                             finalPrice={finalPrice}
@@ -3838,7 +4195,12 @@ export default function BookingDetailPage() {
                         </div>
 
                         {/* COMPLETION PROOFS */}
-                        <div ref={completionConfirmSectionRef} className="scroll-mt-28 space-y-1">
+                        <div
+                            ref={completionConfirmSectionRef}
+                            className={`scroll-mt-28 space-y-1 ${
+                                canConfirmComplete ? "" : "hidden"
+                            }`}
+                        >
 
                         {currentStatus === "COMPLETION_CONFIRMING" && proofImages.length > 0 && (
                             <section className={`${CARD_CLASS} p-3.5`}>
@@ -3911,9 +4273,11 @@ export default function BookingDetailPage() {
 
                     {/* RIGHT COLUMN */}
 
-                    <div className="min-w-0 space-y-1 lg:sticky lg:top-24 lg:self-start">
+                    <div className={`flex min-w-0 flex-col gap-1 ${
+                        alignBookingColumns ? "" : "lg:sticky lg:top-24 lg:self-start"
+                    }`}>
                         {/* MOVEMENT HISTORY + MAP */}
-                        <section ref={timelineSectionRef} id="booking-order-timeline" className={`${CARD_CLASS} scroll-mt-24 p-3.5`}>
+                        <section ref={timelineSectionRef} id="booking-order-timeline" className={`${CARD_CLASS} scroll-mt-24 p-3.5 ${alignBookingColumns ? "lg:flex-1" : ""}`}>
                             <BookingMovementHistory
                                 history={booking.statusHistory || []}
                                 bookingStatus={currentStatus}
@@ -3952,6 +4316,7 @@ export default function BookingDetailPage() {
                                 booking={booking}
                                 workerInfo={workerInfo}
                                 currentStatus={currentStatus}
+                                onOpenProfile={() => setWorkerModalOpen(true)}
                                 onOpenChat={handleOpenBookingChat}
                             />
                         )}
@@ -4651,6 +5016,16 @@ export default function BookingDetailPage() {
                         onClose={handleCloseComplaintDetail}
                     />
                 )}
+
+            {workerModalOpen && !hideWorkerSection && workerInfo.hasPerformer && (
+                <BookingWorkerModal
+                    booking={booking}
+                    workerInfo={workerInfo}
+                    currentStatus={currentStatus}
+                    onClose={closeWorkerModal}
+                    onOpenChat={handleOpenBookingChat}
+                />
+            )}
 
             <PaymentQrModal
                 open={paymentQrOpen}

@@ -1,14 +1,11 @@
 package com.recommendation_service.service;
-
-import com.recommendation_service.entity.ServiceView;
+import lombok.extern.slf4j.Slf4j;
 import com.recommendation_service.repository.ServiceViewRepository;
-
 import com.recommendation_service.client.AIRecommendationClient;
 import com.recommendation_service.client.ProviderServiceClient;
 import com.recommendation_service.client.ServiceServiceClient;
 import com.recommendation_service.client.BookingServiceClient;
 import com.recommendation_service.client.FavoriteServiceClient;
-import com.recommendation_service.client.SearchServiceClient;
 
 import com.recommendation_service.dto.InteractionDataDTO;
 import com.recommendation_service.dto.ProviderRecommendationDTO;
@@ -20,7 +17,6 @@ import com.recommendation_service.dto.TrainRequestDTO;
 import com.recommendation_service.dto.RecommendationResponseDTO;
 import com.recommendation_service.dto.BookingRecommendationDTO;
 import com.recommendation_service.dto.FavoriteRecommendationDTO;
-import com.recommendation_service.dto.SearchRecommendationDTO;
 import com.recommendation_service.dto.PersonalizedRecommendRequestDTO;
 import com.recommendation_service.dto.PersonalizedRecommendationPageDTO;
 
@@ -38,6 +34,7 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RecommendationService {
@@ -47,7 +44,6 @@ public class RecommendationService {
     private final ProviderServiceClient providerServiceClient;
     private final BookingServiceClient bookingServiceClient;
     private final FavoriteServiceClient favoriteServiceClient;
-    private final SearchServiceClient searchServiceClient;
     private final ServiceViewRepository serviceViewRepository;
          
     public String trainSample() {
@@ -83,113 +79,254 @@ public class RecommendationService {
         return aiRecommendationClient.train(request);
     }
 
-    public String trainFromOceanData() {
+/*
+ * =========================================================
+ * TRAIN AI FROM OCEAN DATA
+ * =========================================================
+ */
 
-        List<ServiceRecommendationDTO> services =
-                serviceServiceClient.getServicesForRecommendation();
+public String trainFromOceanData() {
 
-        System.out.println("Ocean services for AI = " + services.size());
+    long totalStartedAt =
+            System.nanoTime();
 
-        if (services.isEmpty()) {
-            throw new RuntimeException(
-                    "Không có dữ liệu dịch vụ để huấn luyện AI"
-            );
-        }
+    /*
+     * =====================================================
+     * LOAD SERVICES
+     * =====================================================
+     */
 
-        List<Long> providerIds = services.stream()
-                .map(ServiceRecommendationDTO::getProviderId)
-                .filter(providerId -> providerId != null)
-                .distinct()
-                .toList();
+    long serviceStartedAt =
+            System.nanoTime();
 
-        System.out.println("Provider ids = " + providerIds);
+    List<ServiceRecommendationDTO> services =
+            serviceServiceClient
+                    .getServicesForRecommendation();
 
-        List<ProviderRecommendationDTO> providers =
-                providerIds.isEmpty()
-                        ? List.of()
-                        : providerServiceClient.getProvidersByIds(providerIds);
+    long serviceElapsedMs =
+            (System.nanoTime() - serviceStartedAt)
+                    / 1_000_000;
 
-        System.out.println("Providers loaded = " + providers.size());
+    log.debug(
+            "Ocean services loaded | count={} | elapsed={}ms",
+            services.size(),
+            serviceElapsedMs
+    );
 
-        Map<Long, ProviderRecommendationDTO> providerMap =
-                providers.stream()
-                        .collect(Collectors.toMap(
-                                ProviderRecommendationDTO::getProfileId,
-                                Function.identity(),
-                                (first, duplicate) -> first
-                        ));
-
-        System.out.println("Provider map size = " + providerMap.size());
-
-        List<ServiceDataDTO> serviceData = services.stream()
-                .map(service -> {
-
-                    ProviderRecommendationDTO provider =
-                            providerMap.get(service.getProviderId());
-
-                    String packageText =
-                            service.getPackages() == null
-                                    ? ""
-                                    : service.getPackages().stream()
-                                            .map(pkg -> buildPackageText(pkg))
-                                            .filter(text -> !text.isBlank())
-                                            .collect(Collectors.joining(" "));
-
-                    return new ServiceDataDTO(
-                            service.getServiceId().intValue(),
-                            valueOrEmpty(service.getServiceName()),
-                            valueOrEmpty(service.getDescription()),
-                            valueOrEmpty(service.getCategoryName()),
-                            provider != null
-                                    ? valueOrEmpty(provider.getShopName())
-                                    : "",
-                            packageText
-                    );
-                })
-                .toList();
-
-        System.out.println("ServiceData created = " + serviceData.size());
-
-        TrainRequestDTO request = new TrainRequestDTO(
-                serviceData,
-                List.of()
+    if (services.isEmpty()) {
+        throw new RuntimeException(
+                "Không có dữ liệu dịch vụ để huấn luyện AI"
         );
-
-        String result = aiRecommendationClient.train(request);
-
-        System.out.println("AI training result = " + result);
-
-        return result;
     }
 
-        /**
-        * Gom dữ liệu hành vi của một người dùng
-        * từ Booking, Favorite và View.
+    /*
+     * =====================================================
+     * COLLECT PROVIDER IDS
+     * =====================================================
+     */
+
+    List<Long> providerIds = services.stream()
+            .map(ServiceRecommendationDTO::getProviderId)
+            .filter(providerId -> providerId != null)
+            .distinct()
+            .toList();
+
+    log.debug(
+            "Provider IDs collected | count={}",
+            providerIds.size()
+    );
+
+    /*
+     * =====================================================
+     * BATCH LOAD PROVIDERS
+     * =====================================================
+     */
+
+    long providerStartedAt =
+            System.nanoTime();
+
+    List<ProviderRecommendationDTO> providers =
+            providerIds.isEmpty()
+                    ? List.of()
+                    : providerServiceClient
+                            .getProvidersByIds(providerIds);
+
+    long providerElapsedMs =
+            (System.nanoTime() - providerStartedAt)
+                    / 1_000_000;
+
+    log.debug(
+            "Providers loaded | count={} | elapsed={}ms",
+            providers.size(),
+            providerElapsedMs
+    );
+
+    /*
+     * =====================================================
+     * BUILD PROVIDER LOOKUP MAP
+     * =====================================================
+     */
+
+    Map<Long, ProviderRecommendationDTO> providerMap =
+            providers.stream()
+                    .collect(Collectors.toMap(
+                            ProviderRecommendationDTO::getProfileId,
+                            Function.identity(),
+                            (first, duplicate) -> first
+                    ));
+
+    /*
+     * =====================================================
+     * BUILD AI TRAINING DATA
+     * =====================================================
+     */
+
+    long mappingStartedAt =
+            System.nanoTime();
+
+    List<ServiceDataDTO> serviceData =
+            services.stream()
+                    .map(service -> {
+
+                        ProviderRecommendationDTO provider =
+                                providerMap.get(
+                                        service.getProviderId()
+                                );
+
+                        String packageText =
+                                service.getPackages() == null
+                                        ? ""
+                                        : service.getPackages()
+                                                .stream()
+                                                .map(this::buildPackageText)
+                                                .filter(text -> !text.isBlank())
+                                                .collect(
+                                                        Collectors.joining(" ")
+                                                );
+
+                        return new ServiceDataDTO(
+                                service.getServiceId().intValue(),
+                                valueOrEmpty(
+                                        service.getServiceName()
+                                ),
+                                valueOrEmpty(
+                                        service.getDescription()
+                                ),
+                                valueOrEmpty(
+                                        service.getCategoryName()
+                                ),
+                                provider != null
+                                        ? valueOrEmpty(
+                                                provider.getShopName()
+                                        )
+                                        : "",
+                                packageText
+                        );
+                    })
+                    .toList();
+
+    long mappingElapsedMs =
+            (System.nanoTime() - mappingStartedAt)
+                    / 1_000_000;
+
+    log.debug(
+            "Training data prepared | services={} | elapsed={}ms",
+            serviceData.size(),
+            mappingElapsedMs
+    );
+
+    /*
+     * =====================================================
+     * BUILD TRAINING REQUEST
+     * =====================================================
+     */
+
+    TrainRequestDTO request =
+            new TrainRequestDTO(
+                    serviceData,
+                    List.of()
+            );
+
+    /*
+     * =====================================================
+     * EXECUTE AI TRAINING
+     * =====================================================
+     */
+
+    long trainingStartedAt =
+            System.nanoTime();
+
+    String result =
+            aiRecommendationClient.train(request);
+
+    long trainingElapsedMs =
+            (System.nanoTime() - trainingStartedAt)
+                    / 1_000_000;
+
+    long totalElapsedMs =
+            (System.nanoTime() - totalStartedAt)
+                    / 1_000_000;
+
+    /*
+     * =====================================================
+     * TRAINING PERFORMANCE SUMMARY
+     * =====================================================
+     */
+
+    log.info(
+            "AI training completed | services={} | providers={} | training={}ms | total={}ms",
+            serviceData.size(),
+            providerMap.size(),
+            trainingElapsedMs,
+            totalElapsedMs
+    );
+
+    return result;
+}
+
+        /*
+        * =========================================================
+        * BUILD USER INTERACTIONS
+        * =========================================================
         *
-        * Search chỉ được lấy để log/thống kê,
-        * không gửi sang AI vì không có serviceId cụ thể.
+        * BOOKING  : 3.0 x số lần hoàn thành.
+        * FAVORITE : 2.0 mỗi dịch vụ yêu thích.
+        * VIEW     : 1.0 mỗi bản ghi lịch sử xem.
+        *
+        * Đo thời gian truy xuất từng nguồn dữ liệu.
+        * Giữ nguyên nghiệp vụ và trọng số tương tác.
         */
-    private List<InteractionDataDTO> buildInteractions(
+
+        private List<InteractionDataDTO> buildInteractions(
                 Long userId
         ) {
+        long totalStartedAt =
+                System.nanoTime();
+
         List<InteractionDataDTO> interactions =
                 new ArrayList<>();
 
         /*
-        * BOOKING
-        * Trọng số:
-        * 3.0 x số lần hoàn thành
+        * =====================================================
+        * BOOKING INTERACTIONS
+        * =====================================================
         */
+
+        long bookingStartedAt =
+                System.nanoTime();
+
         List<BookingRecommendationDTO> bookings =
                 bookingServiceClient
                         .getCompletedBookingsForRecommendation(
                                 userId
                         );
 
-        for (
-                BookingRecommendationDTO booking :
-                bookings
-        ) {
+        long bookingElapsedMs =
+                (System.nanoTime() - bookingStartedAt)
+                        / 1_000_000;
+
+        for (BookingRecommendationDTO booking : bookings) {
+
                 if (
                 booking.getServiceId() == null ||
                 booking.getCompletedCount() == null ||
@@ -199,15 +336,12 @@ public class RecommendationService {
                 }
 
                 double bookingWeight =
-                        booking.getCompletedCount()
-                                * 3.0;
+                        booking.getCompletedCount() * 3.0;
 
                 interactions.add(
                         new InteractionDataDTO(
                                 userId.intValue(),
-                                booking
-                                        .getServiceId()
-                                        .intValue(),
+                                booking.getServiceId().intValue(),
                                 InteractionType.BOOKING,
                                 bookingWeight
                         )
@@ -215,31 +349,34 @@ public class RecommendationService {
         }
 
         /*
-        * FAVORITE
-        * Trọng số cố định: 2.0
+        * =====================================================
+        * FAVORITE INTERACTIONS
+        * =====================================================
         */
+
+        long favoriteStartedAt =
+                System.nanoTime();
+
         List<FavoriteRecommendationDTO> favorites =
                 favoriteServiceClient
                         .getFavoriteServicesForRecommendation(
                                 userId
                         );
 
-        for (
-                FavoriteRecommendationDTO favorite :
-                favorites
-        ) {
-                if (
-                favorite.getServiceId() == null
-                ) {
+        long favoriteElapsedMs =
+                (System.nanoTime() - favoriteStartedAt)
+                        / 1_000_000;
+
+        for (FavoriteRecommendationDTO favorite : favorites) {
+
+                if (favorite.getServiceId() == null) {
                 continue;
                 }
 
                 interactions.add(
                         new InteractionDataDTO(
                                 userId.intValue(),
-                                favorite
-                                        .getServiceId()
-                                        .intValue(),
+                                favorite.getServiceId().intValue(),
                                 InteractionType.FAVORITE,
                                 2.0
                         )
@@ -247,34 +384,37 @@ public class RecommendationService {
         }
 
         /*
-        * VIEW
-        * Mỗi bản ghi View hợp lệ có trọng số 1.0.
+        * =====================================================
+        * VIEW INTERACTIONS
+        * =====================================================
         *
-        * Do backend đã chống trùng cùng user-service
-        * trong 30 phút nên refresh liên tục
-        * không tạo quá nhiều interaction.
+        * Sử dụng Scalar Projection.
+        * Không tải toàn bộ ServiceView Entity.
         */
-        List<ServiceView> views =
+
+        long viewStartedAt =
+                System.nanoTime();
+
+        List<Long> viewedServiceIds =
                 serviceViewRepository
-                        .findByUserId(
+                        .findServiceIdsByUserId(
                                 userId
                         );
 
-        for (
-                ServiceView view :
-                views
-        ) {
-                if (
-                view.getServiceId() == null
-                ) {
+        long viewElapsedMs =
+                (System.nanoTime() - viewStartedAt)
+                        / 1_000_000;
+
+        for (Long viewedServiceId : viewedServiceIds) {
+
+                if (viewedServiceId == null) {
                 continue;
                 }
 
                 interactions.add(
                         new InteractionDataDTO(
                                 userId.intValue(),
-                                view.getServiceId()
-                                        .intValue(),
+                                viewedServiceId.intValue(),
                                 InteractionType.VIEW,
                                 1.0
                         )
@@ -282,31 +422,33 @@ public class RecommendationService {
         }
 
         /*
-        * Search vẫn lấy để log/thống kê,
-        * nhưng không thêm vào interactions.
+        * =====================================================
+        * PERFORMANCE STATISTICS
+        * =====================================================
         */
-        List<SearchRecommendationDTO> searches =
-                searchServiceClient
-                        .getSearchHistoryForRecommendation(
-                                userId
-                        );
 
-        System.out.println(
-                "Interactions user=" + userId
-                        + ", booking="
-                        + bookings.size()
-                        + ", favorite="
-                        + favorites.size()
-                        + ", view="
-                        + views.size()
-                        + ", search="
-                        + searches.size()
-                        + ", created="
-                        + interactions.size()
+        long totalElapsedMs =
+                (System.nanoTime() - totalStartedAt)
+                        / 1_000_000;
+
+        log.debug(
+                "Interactions | booking={} | favorite={} | view={} | total={}",
+                bookings.size(),
+                favorites.size(),
+                viewedServiceIds.size(),
+                interactions.size()
+        );
+
+        log.debug(
+                "Interaction loading | booking={}ms | favorite={}ms | view={}ms | total={}ms",
+                bookingElapsedMs,
+                favoriteElapsedMs,
+                viewElapsedMs,
+                totalElapsedMs
         );
 
         return interactions;
-    }
+        }
 
     private String buildPackageText(
             ServiceRecommendationDTO.PackageDTO pkg
@@ -447,11 +589,9 @@ public class RecommendationService {
                 recommendations.size() > toIndex;
 
         List<RecommendationItemDTO> currentPage =
-                new ArrayList<>(
-                        recommendations.subList(
-                                fromIndex,
-                                toIndex
-                        )
+                recommendations.subList(
+                        fromIndex,
+                        toIndex
                 );
 
         List<RecommendationResponseDTO> content =
@@ -515,11 +655,9 @@ public class RecommendationService {
         );
 
         List<RecommendationItemDTO> currentPage =
-                new ArrayList<>(
-                        recommendations.subList(
-                                fromIndex,
-                                toIndex
-                        )
+                recommendations.subList(
+                        fromIndex,
+                        toIndex
                 );
 
         return mapRecommendationResponses(currentPage);
@@ -563,18 +701,21 @@ public class RecommendationService {
                                 Function.identity(),
                                 (first, duplicate) -> first
                         ));
+                if (serviceMap.isEmpty()) {
+                        return List.of();
+                }
 
-        // Lấy providerId của các dịch vụ được AI gợi ý
-        List<Long> providerIds = recommendations.stream()
-                .filter(item ->
-                        item != null
-                                && item.getServiceId() != null
-                )
-                .map(item ->
-                        serviceMap.get(
-                                item.getServiceId().longValue()
-                        )
-                )
+        /*
+        * =====================================================
+        * COLLECT PROVIDER IDS
+        * =====================================================
+        *
+        * Sử dụng danh sách serviceId đã được chuẩn hóa
+        * và loại bỏ trùng lặp ở bước trước.
+        */
+
+        List<Long> providerIds = serviceIds.stream()
+                .map(serviceMap::get)
                 .filter(service -> service != null)
                 .map(ServiceRecommendationDTO::getProviderId)
                 .filter(providerId -> providerId != null)
@@ -599,6 +740,10 @@ public class RecommendationService {
                                 Function.identity(),
                                 (first, duplicate) -> first
                         ));
+
+                if (providerMap.isEmpty()) {
+                        return List.of();
+                }
 
         // Ghép kết quả AI + service + provider
         return recommendations.stream()
@@ -673,17 +818,33 @@ public class RecommendationService {
                                         ? service.getRatingAvg()
                                         : BigDecimal.ZERO
                         );
+                        response.setProviderName(
+                                provider.getShopName()
+                        );
 
-                        if (provider != null) {
-                                response.setProviderName(provider.getShopName());
-                                response.setProviderAvatarUrl(provider.getAvatarUrl());
-                                response.setProviderStatus(provider.getStatus());
-                                response.setProviderOpen(provider.getIsOpen());
+                        response.setProviderAvatarUrl(
+                                provider.getAvatarUrl()
+                        );
 
-                                response.setProvinceCode(provider.getProvinceCode());
-                                response.setCommuneCode(provider.getCommuneCode());
-                                response.setAddressText(provider.getAddressText());
-                        }
+                        response.setProviderStatus(
+                                provider.getStatus()
+                        );
+
+                        response.setProviderOpen(
+                                provider.getIsOpen()
+                        );
+
+                        response.setProvinceCode(
+                                provider.getProvinceCode()
+                        );
+
+                        response.setCommuneCode(
+                                provider.getCommuneCode()
+                        );
+
+                        response.setAddressText(
+                                provider.getAddressText()
+                        );
 
                         response.setScore(item.getScore());
                         response.setReasonType(item.getReasonType());

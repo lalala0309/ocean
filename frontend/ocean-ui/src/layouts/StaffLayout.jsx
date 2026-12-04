@@ -1,25 +1,46 @@
-import { Navigate, Outlet } from "react-router-dom";
+import {
+    Navigate,
+    Outlet,
+    useLocation,
+} from "react-router-dom";
+
 import ChatToastContainer from "../components/chat/ChatToastContainer";
+
 import StaffSidebar from "../components/layouts/staff/StaffSidebar";
 import StaffTopbar from "../components/layouts/staff/StaffTopbar";
 
-export default function StaffLayout() {
-    const token = localStorage.getItem("token");
-    const role = localStorage.getItem("role");
+import { useAuth } from "../context/AuthContext";
+import { isChatPath } from "../utils/chatPaths";
 
-    if (!token || role !== "STAFF") {
+export default function StaffLayout() {
+    const { user, token } = useAuth();
+    const { pathname } = useLocation();
+
+    if (!token || user?.role !== "STAFF") {
         return <Navigate to="/login" replace />;
     }
 
+    const isChat = isChatPath(pathname);
+
     return (
-        <div className="min-h-screen flex bg-[#F5EFEB]">
+        <div
+            className={`flex min-w-0 bg-[#F5EFEB] ${isChat
+                ? "h-dvh overflow-hidden"
+                : "min-h-screen"
+                }`}
+        >
             <StaffSidebar />
 
-            <div className="flex-1 flex flex-col min-w-0">
+            <div className="flex flex-1 min-w-0 min-h-0 flex-col">
                 <StaffTopbar />
 
-                <main className="flex-1 p-3 overflow-y-auto">
-                    <Outlet />
+                <main
+                    className={`flex-1 min-w-0 min-h-0 p-3 ${isChat
+                        ? "overflow-hidden"
+                        : "overflow-y-auto"
+                        }`}
+                >
+                    <Outlet key={user?.authId} />
                 </main>
             </div>
 

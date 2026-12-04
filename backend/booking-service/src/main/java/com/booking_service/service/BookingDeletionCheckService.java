@@ -79,6 +79,39 @@ public class BookingDeletionCheckService {
                 "cutoff", cutoff
         );
 
+        Map<String, Object> bookingCounts =
+        jdbc.queryForMap("""
+                SELECT
+                    COUNT(
+                        CASE
+                            WHEN status NOT IN (:terminalStatuses)
+                                 OR status IS NULL
+                            THEN 1
+                        END
+                    ) AS active_count,
+
+                    COUNT(
+                        CASE
+                            WHEN status = 'COMPLETED'
+                                 AND completed_at > :cutoff
+                            THEN 1
+                        END
+                    ) AS recent_completed_count,
+
+                    COUNT(
+                        CASE
+                            WHEN status = 'COMPLETED'
+                                 AND completed_at IS NULL
+                            THEN 1
+                        END
+                    ) AS missing_completion_count
+
+                FROM bookings
+                WHERE customer_id = :customerId
+                """,
+                params
+        );
+
         /*
          * =====================================================
          * 1. KIỂM TRA BOOKING CHƯA KẾT THÚC
@@ -96,15 +129,10 @@ public class BookingDeletionCheckService {
          *
          * Trạng thái mới hoặc NULL cũng sẽ bị chặn.
          */
-        Long activeBookings = count("""
-                SELECT COUNT(*)
-                FROM bookings
-                WHERE customer_id = :customerId
-                  AND (
-                      status NOT IN (:terminalStatuses)
-                      OR status IS NULL
-                  )
-                """, params);
+        Long activeBookings =
+                ((Number) bookingCounts.get(
+                        "active_count"
+                )).longValue();
 
         if (activeBookings > 0) {
 
@@ -123,13 +151,10 @@ public class BookingDeletionCheckService {
          * Lấy thời gian hoàn thành thực tế
          * từ bookings.completed_at.
          */
-        Long recentCompletedBookings = count("""
-                SELECT COUNT(*)
-                FROM bookings
-                WHERE customer_id = :customerId
-                  AND status = 'COMPLETED'
-                  AND completed_at > :cutoff
-                """, params);
+        Long recentCompletedBookings =
+                ((Number) bookingCounts.get(
+                        "recent_completed_count"
+                )).longValue();
 
         if (recentCompletedBookings > 0) {
 
@@ -151,13 +176,10 @@ public class BookingDeletionCheckService {
          *
          * Do đó phải chặn xóa tài khoản.
          */
-        Long missingCompletionTime = count("""
-                SELECT COUNT(*)
-                FROM bookings
-                WHERE customer_id = :customerId
-                  AND status = 'COMPLETED'
-                  AND completed_at IS NULL
-                """, params);
+        Long missingCompletionTime =
+                ((Number) bookingCounts.get(
+                        "missing_completion_count"
+                )).longValue();
 
         if (missingCompletionTime > 0) {
 
