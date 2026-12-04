@@ -101,8 +101,10 @@ public class ComplaintController {
     // =========================
 
     @GetMapping("/my")
-    public List<ComplaintResponse> getMyComplaints() {
-        return complaintService.getMyComplaints();
+    public List<ComplaintResponse> getMyComplaints(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return complaintService.getMyComplaints(page, size);
     }
 
     @GetMapping("/{complaintId}")
@@ -131,13 +133,22 @@ public class ComplaintController {
     // =========================
 
     @GetMapping("/provider")
-    public List<ComplaintResponse> getProviderComplaints() {
-        return complaintService.getProviderComplaints();
+    public List<ComplaintResponse> getProviderComplaints(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return complaintService.getProviderComplaints(page, size);
     }
 
     @GetMapping("/staff")
-    public List<ComplaintResponse> getStaffComplaints() {
-        return complaintService.getStaffComplaints();
+    public List<ComplaintResponse> getStaffComplaints(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return complaintService.getStaffComplaints(page, size);
+    }
+
+    @GetMapping("/provider/penalty-count")
+    public java.util.Map<String, Long> getMyPenaltyCount() {
+        return complaintService.getMyPenaltyCount();
     }
     
     // =========================

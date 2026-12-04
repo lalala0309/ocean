@@ -6,18 +6,19 @@ import {
     AlertCircle,
     ChevronRight,
     FileCheck2,
-    WalletCards,
 } from "lucide-react";
 
-import { getAdminComplaints } from "../../../api/ComplaintApi";
-import { getAllRefunds } from "../../../api/PaymentRefundApi";
+import { getAdminComplaintsPage } from "../../../api/ComplaintApi";
 import { getPendingProviderRequests } from "../../../api/ProviderApi";
-
-// Hoàn tiền cần admin xử lý: đã có thông tin nhận tiền, hoặc cần kiểm tra thủ công.
-const REFUND_NEEDS_ADMIN = ["PENDING", "REVIEW_REQUIRED"];
 
 // Khiếu nại cần admin xử lý (WAITING_PROVIDER_RESPONSE đang chờ nhà cung cấp nên không tính).
 const COMPLAINT_NEEDS_ADMIN = ["PENDING", "UNDER_REVIEW"];
+
+// Cộng số đếm theo trạng thái do server trả về
+const sumCounts = (data, statuses) =>
+    data.counts
+        .filter((item) => statuses.includes(item.status))
+        .reduce((sum, item) => sum + Number(item.total), 0);
 
 const tones = {
     amber: {
@@ -42,7 +43,6 @@ const PendingActions = () => {
     // null = chưa có số (đang tải hoặc lỗi) -> hiện "—".
     const [counts, setCounts] = useState({
         registrations: null,
-        refunds: null,
         complaints: null,
     });
 
@@ -53,18 +53,17 @@ const PendingActions = () => {
             const token = localStorage.getItem("token");
 
             // Gọi song song; một API lỗi không làm hỏng các dòng còn lại.
-            const [registrations, refunds, complaints] =
+            const [registrations, complaints] =
                 await Promise.allSettled([
                     getPendingProviderRequests(),
-                    getAllRefunds(),
-                    getAdminComplaints(token),
+                    // Chỉ cần số đếm nên lấy 1 dòng
+                    getAdminComplaintsPage(token, { size: 1 }),
                 ]);
 
             if (ignore) return;
 
             const next = {
                 registrations: null,
-                refunds: null,
                 complaints: null,
             };
 
@@ -76,26 +75,16 @@ const PendingActions = () => {
             }
 
             if (
-                refunds.status === "fulfilled" &&
-                Array.isArray(refunds.value)
+                complaints.status === "fulfilled" &&
+                Array.isArray(complaints.value?.counts)
             ) {
-                next.refunds = refunds.value.filter((item) =>
-                    REFUND_NEEDS_ADMIN.includes(item.status),
-                ).length;
+                next.complaints = sumCounts(
+                    complaints.value,
+                    COMPLAINT_NEEDS_ADMIN,
+                );
             }
 
-            if (complaints.status === "fulfilled") {
-                // getAdminComplaints trả về cả response của axios.
-                const list = complaints.value?.data;
-
-                if (Array.isArray(list)) {
-                    next.complaints = list.filter((item) =>
-                        COMPLAINT_NEEDS_ADMIN.includes(item.status),
-                    ).length;
-                }
-            }
-
-            [registrations, refunds, complaints].forEach((result) => {
+            [registrations, complaints].forEach((result) => {
                 if (result.status === "rejected") {
                     console.error(
                         "Không tải được dữ liệu cần xử lý:",
@@ -122,14 +111,6 @@ const PendingActions = () => {
             icon: FileCheck2,
             tone: "amber",
             to: "/admin/business/registrations",
-        },
-        {
-            title: "Yêu cầu hoàn tiền",
-            description: "Cần kiểm tra",
-            count: counts.refunds,
-            icon: WalletCards,
-            tone: "rose",
-            to: "/admin/refunds",
         },
         {
             title: "Khiếu nại",

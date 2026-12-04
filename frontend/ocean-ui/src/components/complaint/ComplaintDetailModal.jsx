@@ -832,17 +832,6 @@ export default function ComplaintDetailModal({
                 behavior: "smooth",
             });
 
-            console.log(
-                "COMPLAINT AUTO FOCUS:",
-                {
-                    focusType,
-                    targetKey,
-                    nextScrollTop,
-                    maxScrollTop,
-                    responseCount: responses.length,
-                }
-            );
-
             focusTimeoutRef.current = null;
         }, 120);
 

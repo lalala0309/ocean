@@ -211,17 +211,6 @@ const ComplaintDetail = ({
         booking,
     } = complaint;
 
-    console.log(
-        "Complaint:",
-        complaint
-    );
-
-    console.log(
-        "Admin Decision:",
-        adminDecision
-    );
-
-
     const renderPenaltyBadge = (action) => {
         switch (action) {
             case "WARNING":

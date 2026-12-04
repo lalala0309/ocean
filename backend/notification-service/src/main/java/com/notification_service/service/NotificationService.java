@@ -362,6 +362,30 @@ public class NotificationService {
 
 
     // =========================================================
+    // CUSTOMER - LỊCH SỬ THANH TOÁN CỦA MỘT BOOKING
+    // =========================================================
+
+    @Transactional(
+            readOnly = true
+    )
+    public List<CustomerNotificationDTO> getBookingPaymentHistory(
+            Long userId,
+            Long bookingId
+    ) {
+
+        return notificationRepository
+                .findPaymentHistoryByBooking(
+                        userId,
+                        bookingId,
+                        PageRequest.of(0, 100)
+                )
+                .stream()
+                .map(CustomerNotificationDTO::fromEntity)
+                .toList();
+    }
+
+
+    // =========================================================
     // CUSTOMER - GET NOTIFICATION LIST
     // =========================================================
 

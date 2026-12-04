@@ -9,12 +9,18 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import com.common_security.jwt.JwtUser;
 import com.complaint_service.client.AuthClient;
@@ -42,6 +48,7 @@ import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
 import com.complaint_service.repository.ComplaintRepository;
 import com.complaint_service.repository.ComplaintResponseRepository;
 import com.complaint_service.repository.ComplaintStatusHistoryRepository;
+import com.complaint_service.repository.ComplaintPenaltyRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -54,6 +61,7 @@ public class ComplaintService {
     private final ComplaintStatusHistoryRepository complaintStatusHistoryRepository;
     private final ComplaintResponseRepository complaintResponseRepository;
     private final ComplaintReplyEvidenceRepository complaintReplyEvidenceRepository;
+    private final ComplaintPenaltyRepository complaintPenaltyRepository;
     private final BookingClient bookingClient;
     private final ProviderClient providerClient;
     private final AuthClient authClient;
@@ -232,20 +240,21 @@ public class ComplaintService {
     }
 
     @Transactional(readOnly = true)
-    public List<ComplaintResponse> getMyComplaints() {
+    public List<ComplaintResponse> getMyComplaints(Integer page, Integer size) {
 
         JwtUser jwtUser = getCurrentUser();
         Long customerId = jwtUser.authId();
 
-        return complaintRepository
-                .findByCustomerIdOrderByCreatedAtDesc(customerId)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        Pageable pageable = buildPageable(page, size);
+
+        List<Complaint> complaints = pageable == null
+                ? complaintRepository.findByCustomerIdOrderByCreatedAtDesc(customerId)
+                : complaintRepository.findByCustomerId(customerId, pageable);
+
+        return toResponses(complaints);
     }
 
-    @Transactional(readOnly = true)
-    public List<ComplaintResponse> getProviderComplaints() {
+    public List<ComplaintResponse> getProviderComplaints(Integer page, Integer size) {
 
         JwtUser jwtUser = getCurrentUser();
         Long providerUserId = jwtUser.authId();
@@ -258,28 +267,56 @@ public class ComplaintService {
 
         Long providerProfileId = providerProfile.getProfileId();
 
-        return complaintRepository
-                .findByProviderIdAndStatusNotOrderByCreatedAtDesc(
+        Pageable pageable = buildPageable(page, size);
+
+        List<Complaint> complaints = pageable == null
+                ? complaintRepository.findByProviderIdAndStatusNotOrderByCreatedAtDesc(
                         providerProfileId,
                         ComplaintStatus.CANCELLED)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+                : complaintRepository.findByProviderIdAndStatusNot(
+                        providerProfileId,
+                        ComplaintStatus.CANCELLED,
+                        pageable);
+
+        return toResponses(complaints);
     }
 
     @Transactional(readOnly = true)
-    public List<ComplaintResponse> getStaffComplaints() {
+    public List<ComplaintResponse> getStaffComplaints(Integer page, Integer size) {
 
         JwtUser jwtUser = getCurrentUser();
         Long staffUserId = jwtUser.authId();
 
-        return complaintRepository
-                .findByStaffUserIdAndStatusNotOrderByCreatedAtDesc(
+        Pageable pageable = buildPageable(page, size);
+
+        List<Complaint> complaints = pageable == null
+                ? complaintRepository.findByStaffUserIdAndStatusNotOrderByCreatedAtDesc(
                         staffUserId,
                         ComplaintStatus.CANCELLED)
-                .stream()
-                .map(this::toResponse)
-                .toList();
+                : complaintRepository.findByStaffUserIdAndStatusNot(
+                        staffUserId,
+                        ComplaintStatus.CANCELLED,
+                        pageable);
+
+        return toResponses(complaints);
+    }
+
+    /** Số lần provider (của người đăng nhập) bị xử lý do khiếu nại. */
+    public Map<String, Long> getMyPenaltyCount() {
+
+        JwtUser jwtUser = getCurrentUser();
+
+        ProviderProfileResponse providerProfile =
+                providerClient.getProviderProfileByUserId(jwtUser.authId());
+
+        if (providerProfile == null || providerProfile.getProfileId() == null) {
+            throw new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp");
+        }
+
+        long count = complaintPenaltyRepository
+                .countByProviderId(providerProfile.getProfileId());
+
+        return Map.of("penaltyCount", count);
     }
 
     @Transactional(readOnly = true)
@@ -499,6 +536,27 @@ public class ComplaintService {
         return responses;
     }
 
+    private Pageable buildPageable(Integer page, Integer size) {
+
+        if (page == null && size == null) {
+            return null;
+        }
+
+        int pageNumber = page == null ? 0 : page;
+        int pageSize = size == null ? 20 : size;
+
+        if (pageNumber < 0 || pageSize < 1 || pageSize > 100) {
+            throw new RuntimeException("Tham số phân trang không hợp lệ");
+        }
+
+        return PageRequest.of(
+                pageNumber,
+                pageSize,
+                Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("complaintId")));
+    }
+
     private JwtUser getCurrentUser() {
         Object principal = SecurityContextHolder
                 .getContext()
@@ -638,74 +696,112 @@ public class ComplaintService {
     }
 
     private ComplaintResponse toResponse(Complaint complaint) {
+        return toResponses(List.of(complaint)).get(0);
+    }
 
-        List<ComplaintEvidenceResponse> evidences = complaintEvidenceRepository
-                .findByComplaintId(complaint.getComplaintId())
-                .stream()
-                .map(this::toEvidenceResponse)
+    private List<ComplaintResponse> toResponses(List<Complaint> complaints) {
+
+        if (complaints.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> complaintIds = complaints.stream()
+                .map(Complaint::getComplaintId)
                 .toList();
 
-        List<ComplaintResponseResponse> responses = complaintResponseRepository
-                .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaint.getComplaintId())
-                .stream()
-                .map(reply -> {
+        // 1 query: bằng chứng của tất cả khiếu nại
+        Map<Long, List<ComplaintEvidenceResponse>> evidencesByComplaint =
+                complaintEvidenceRepository
+                        .findByComplaintIdInOrderByEvidenceIdAsc(complaintIds)
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                ComplaintEvidence::getComplaintId,
+                                Collectors.mapping(
+                                        this::toEvidenceResponse,
+                                        Collectors.toList())));
 
-                    List<ComplaintReplyEvidenceResponse> replyEvidences = complaintReplyEvidenceRepository
-                            .findByComplaintReply_ResponseIdOrderByUploadedAtAsc(
-                                    reply.getResponseId())
-                            .stream()
-                            .map(this::toReplyEvidenceResponse)
-                            .toList();
+        // 1 query: phản hồi của tất cả khiếu nại
+        List<ComplaintReply> replies = complaintResponseRepository
+                .findByComplaintIdsWithComplaint(complaintIds);
 
-                    return ComplaintResponseResponse.builder()
-                            .responseId(reply.getResponseId())
-                            .complaintId(reply.getComplaint().getComplaintId())
-                            .responderId(reply.getResponderId())
-                            .responderRole(reply.getResponderRole())
-                            .message(reply.getMessage())
-                            .createdAt(reply.getCreatedAt())
-                            .evidences(replyEvidences)
+        List<Long> replyIds = replies.stream()
+                .map(ComplaintReply::getResponseId)
+                .toList();
+
+        // 1 query: bằng chứng của tất cả phản hồi
+        Map<Long, List<ComplaintReplyEvidenceResponse>> evidencesByReply =
+                replyIds.isEmpty()
+                        ? Map.of()
+                        : complaintReplyEvidenceRepository
+                                .findByReplyIdsWithReply(replyIds)
+                                .stream()
+                                .collect(Collectors.groupingBy(
+                                        evidence -> evidence.getComplaintReply().getResponseId(),
+                                        Collectors.mapping(
+                                                this::toReplyEvidenceResponse,
+                                                Collectors.toList())));
+
+        Map<Long, List<ComplaintResponseResponse>> responsesByComplaint =
+                replies.stream()
+                        .collect(Collectors.groupingBy(
+                                reply -> reply.getComplaint().getComplaintId(),
+                                Collectors.mapping(
+                                        reply -> ComplaintResponseResponse.builder()
+                                                .responseId(reply.getResponseId())
+                                                .complaintId(reply.getComplaint().getComplaintId())
+                                                .responderId(reply.getResponderId())
+                                                .responderRole(reply.getResponderRole())
+                                                .message(reply.getMessage())
+                                                .createdAt(reply.getCreatedAt())
+                                                .evidences(evidencesByReply.getOrDefault(
+                                                        reply.getResponseId(), List.of()))
+                                                .build(),
+                                        Collectors.toList())));
+
+        // Mỗi khách hàng chỉ gọi auth-service 1 lần
+        Map<Long, UserInfoResponse> customers = new HashMap<>();
+        for (Long customerId : complaints.stream()
+                .map(Complaint::getCustomerId)
+                .distinct()
+                .toList()) {
+            try {
+                customers.put(customerId, authClient.getUserInfoById(customerId));
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+
+        return complaints.stream()
+                .map(complaint -> {
+                    UserInfoResponse customer = customers.get(complaint.getCustomerId());
+
+                    return ComplaintResponse.builder()
+                            .complaintId(complaint.getComplaintId())
+                            .bookingId(complaint.getBookingId())
+                            .customerId(complaint.getCustomerId())
+                            .customerName(
+                                    customer != null && customer.getFullName() != null
+                                            ? customer.getFullName()
+                                            : "Khách hàng #" + complaint.getCustomerId())
+                            .customerAvatarUrl(
+                                    customer != null
+                                            ? customer.getAvatarUrl()
+                                            : null)
+                            .providerId(complaint.getProviderId())
+                            .complaintType(complaint.getComplaintType())
+                            .title(complaint.getTitle())
+                            .description(complaint.getDescription())
+                            .status(complaint.getStatus())
+                            .priority(complaint.getPriority())
+                            .createdAt(complaint.getCreatedAt())
+                            .evidences(evidencesByComplaint.getOrDefault(
+                                    complaint.getComplaintId(), List.of()))
+                            .responses(responsesByComplaint.getOrDefault(
+                                    complaint.getComplaintId(), List.of()))
                             .build();
                 })
                 .toList();
-
-        UserInfoResponse customer = null;
-
-        try {
-            customer = authClient.getUserInfoById(complaint.getCustomerId());
-            System.out.println("CUSTOMER NAME = " + customer.getFullName());
-            System.out.println("CUSTOMER AVATAR = " + customer.getAvatarUrl());
-        } catch (Exception e) {
-            e.printStackTrace();
-            customer = null;
-        }
-
-        return ComplaintResponse.builder()
-                .complaintId(complaint.getComplaintId())
-                .bookingId(complaint.getBookingId())
-
-                .customerId(complaint.getCustomerId())
-                .customerName(
-                        customer != null && customer.getFullName() != null
-                                ? customer.getFullName()
-                                : "Khách hàng #" + complaint.getCustomerId())
-                .customerAvatarUrl(
-                        customer != null
-                                ? customer.getAvatarUrl()
-                                : null)
-
-                .providerId(complaint.getProviderId())
-
-                .complaintType(complaint.getComplaintType())
-                .title(complaint.getTitle())
-                .description(complaint.getDescription())
-                .status(complaint.getStatus())
-                .priority(complaint.getPriority())
-                .createdAt(complaint.getCreatedAt())
-                .evidences(evidences)
-                .responses(responses)
-                .build();
-    }
+    }    
 
     private EvidenceType detectEvidenceType(String contentType) {
         if (contentType == null) {

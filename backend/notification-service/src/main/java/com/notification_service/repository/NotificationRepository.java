@@ -89,6 +89,31 @@ public interface NotificationRepository
 
 
     // =========================================================
+    // LỊCH SỬ THANH TOÁN CỦA MỘT BOOKING
+    // =========================================================
+
+    @Query("""
+        SELECT n
+        FROM Notification n
+        WHERE n.recipientUserId = :userId
+          AND n.category = 'PAYMENT_REFUND'
+          AND n.referenceType = 'BOOKING'
+          AND n.referenceId = :bookingId
+        ORDER BY n.createdAt DESC
+    """)
+    java.util.List<Notification> findPaymentHistoryByBooking(
+
+            @Param("userId")
+            Long userId,
+
+            @Param("bookingId")
+            Long bookingId,
+
+            Pageable pageable
+    );
+
+
+    // =========================================================
     // CUSTOMER OWNERSHIP
     // =========================================================
 

@@ -8,6 +8,8 @@ import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -39,7 +41,8 @@ public class ProviderProfileService {
     private final AuthClient authClient;
     private final AreaClient areaClient;
     private final ServiceCategoryClient serviceCategoryClient;
-
+    private final AuthUserBatchLoader authUserBatchLoader;
+    
     @Value("${app.upload.provider-avatar-dir}")
     private String providerAvatarDir;
 
@@ -60,10 +63,6 @@ public class ProviderProfileService {
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy cửa hàng"));
 
         AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
-
-        System.out.println("OWNER USER ID = " + profile.getUserId()
-                + " | STATUS = " + owner.getStatus()
-                + " | SHOP = " + profile.getShopName());
 
         return toResponseDTO(profile, owner);
     }
@@ -212,16 +211,19 @@ public class ProviderProfileService {
     }
 
     public List<ProviderProfileResponseDTO> getProvidersByServiceCategory(Long categoryId) {
-        return providerProfileRepository
-                .findByServiceCategoryIdAndStatus(categoryId, "ACTIVE")
-                .stream()
-                .map(profile -> {
-                    AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
-                    return toResponseDTO(profile, owner);
-                })
+        List<ProviderProfile> profiles = providerProfileRepository
+                .findByServiceCategoryIdAndStatus(categoryId, "ACTIVE");
+
+        Map<Long, AuthUserInfoDTO> owners = authUserBatchLoader.loadByIds(
+                profiles.stream()
+                        .map(ProviderProfile::getUserId)
+                        .toList());
+
+        return profiles.stream()
+                .filter(profile -> owners.containsKey(profile.getUserId()))
+                .map(profile -> toResponseDTO(profile, owners.get(profile.getUserId())))
                 .toList();
     }
-
     public Long countProvidersByServiceCategory(Long categoryId) {
         return providerProfileRepository.countByServiceCategoryIdAndStatus(
                 categoryId,
@@ -266,6 +268,19 @@ public class ProviderProfileService {
             ProviderProfile profile,
             AuthUserInfoDTO owner) {
 
+        ProviderAddress address = providerAddressRepository
+                .findByProvider_ProfileIdAndIsPrimaryTrue(profile.getProfileId())
+                .orElse(null);
+
+        return toResponseDTO(profile, owner, address);
+    }
+
+    // PERFORMANCE OPTIMIZATION: nhận địa chỉ đã tải sẵn để dùng khi xử lý theo lô
+    private ProviderProfileResponseDTO toResponseDTO(
+            ProviderProfile profile,
+            AuthUserInfoDTO owner,
+            ProviderAddress address) {
+
         String serviceCategoryName = "Chưa có danh mục";
 
         if (profile.getServiceCategoryId() != null) {
@@ -280,10 +295,6 @@ public class ProviderProfileService {
                 serviceCategoryName = "Không xác định";
             }
         }
-
-        ProviderAddress address = providerAddressRepository
-                .findByProvider_ProfileIdAndIsPrimaryTrue(profile.getProfileId())
-                .orElse(null);
 
         String addressDetail = null;
         String provinceCode = null;
@@ -364,28 +375,132 @@ public class ProviderProfileService {
                 .build();
     }
 
+    @Value("${internal.service-key}")
+    private String internalServiceKey;
+
+    /** Nhà cung cấp theo loại hình, phân trang ở server. */
+    public Map<String, Object> getProvidersByServiceCategoryPage(
+            Long categoryId,
+            String type,
+            String keyword,
+            int page,
+            int size) {
+
+        String typeFilter = "ORGANIZATION".equalsIgnoreCase(type)
+                ? "ORGANIZATION"
+                : "INDIVIDUAL".equalsIgnoreCase(type) ? "INDIVIDUAL" : null;
+
+        String keywordFilter = keyword == null || keyword.isBlank()
+                ? null
+                : keyword.trim();
+
+        // -1 để câu IN không bị rỗng
+        List<Long> ownerIds = List.of(-1L);
+
+        if (keywordFilter != null) {
+            List<Long> found = authClient.findUserIdsByName(keywordFilter, internalServiceKey);
+
+            if (found != null && !found.isEmpty()) {
+                ownerIds = found;
+            }
+        }
+
+        var result = providerProfileRepository.searchActiveByCategory(
+                categoryId,
+                typeFilter,
+                keywordFilter,
+                ownerIds,
+                org.springframework.data.domain.PageRequest.of(
+                        Math.max(page, 0),
+                        Math.min(Math.max(size, 1), 50),
+                        org.springframework.data.domain.Sort.by("profileId")));
+
+        List<ProviderProfile> profiles = result.getContent();
+
+        // Gọi auth 1 lần cho cả trang, thay vì mỗi nhà cung cấp 1 lần
+        Map<Long, AuthUserInfoDTO> owners = profiles.isEmpty()
+                ? Map.of()
+                : authClient
+                        .getUsersByIds(
+                                profiles.stream()
+                                        .map(ProviderProfile::getUserId)
+                                        .distinct()
+                                        .toList(),
+                                internalServiceKey)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                AuthUserInfoDTO::getAuthId,
+                                owner -> owner));
+
+        Map<Long, ProviderAddress> addresses = profiles.isEmpty()
+                ? Map.of()
+                : providerAddressRepository
+                        .findPrimaryAddressesByProfileIds(
+                                profiles.stream()
+                                        .map(ProviderProfile::getProfileId)
+                                        .toList())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                address -> address.getProvider().getProfileId(),
+                                address -> address,
+                                (first, second) -> first));
+
+        List<ProviderProfileResponseDTO> content = profiles.stream()
+                .filter(profile -> owners.containsKey(profile.getUserId()))
+                .map(profile -> toResponseDTO(
+                        profile,
+                        owners.get(profile.getUserId()),
+                        addresses.get(profile.getProfileId())))
+                .toList();
+
+        return Map.of(
+                "content", content,
+                "page", result.getNumber(),
+                "size", result.getSize(),
+                "totalElements", result.getTotalElements(),
+                "totalAll", providerProfileRepository
+                        .countByServiceCategoryIdAndStatus(categoryId, "ACTIVE"));
+    }
+
     public List<ProviderProfileResponseDTO> getProvidersByIds(List<Long> ids) {
 
-        System.out.println("SEARCH IDS = " + ids);
+        List<ProviderProfile> profiles = providerProfileRepository
+                .findByProfileIdInAndStatusNot(ids, "BANNED");
 
-        List<ProviderProfileResponseDTO> result = providerProfileRepository
-                .findByProfileIdInAndStatusNot(ids, "BANNED")
-                .stream()
+        // PERFORMANCE OPTIMIZATION - BATCH QUERY: 1 query địa chỉ cho cả danh sách
+        Map<Long, ProviderAddress> addressByProvider = profiles.isEmpty()
+                ? Map.of()
+                : providerAddressRepository
+                        .findPrimaryAddressesByProfileIds(
+                                profiles.stream()
+                                        .map(ProviderProfile::getProfileId)
+                                        .toList())
+                        .stream()
+                        .collect(Collectors.toMap(
+                                address -> address.getProvider().getProfileId(),
+                                address -> address,
+                                (first, second) -> first));
+
+        Map<Long, AuthUserInfoDTO> owners = authUserBatchLoader.loadByIds(
+                profiles.stream()
+                        .map(ProviderProfile::getUserId)
+                        .toList());
+
+        return profiles.stream()
                 .map(profile -> {
-                    AuthUserInfoDTO owner = authClient.getUserInfoById(profile.getUserId());
+                    AuthUserInfoDTO owner = owners.get(profile.getUserId());
 
                     if (owner == null || "BANNED".equals(owner.getStatus())) {
                         return null;
                     }
 
-                    return toResponseDTO(profile, owner);
+                    return toResponseDTO(
+                            profile,
+                            owner,
+                            addressByProvider.get(profile.getProfileId()));
                 })
                 .filter(Objects::nonNull)
                 .toList();
-
-        System.out.println("FOUND ACTIVE PROVIDERS = " + result.size());
-
-        return result;
     }
 
     @Transactional

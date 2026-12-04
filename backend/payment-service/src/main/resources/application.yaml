@@ -22,10 +22,45 @@ spring:
     password: ${DB_PASSWORD}
     driver-class-name: com.mysql.cj.jdbc.Driver
 
+    hikari:
+      pool-name: PaymentServicePool
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      connection-timeout: ${DB_CONNECTION_TIMEOUT:5000}
+      validation-timeout: ${DB_VALIDATION_TIMEOUT:2000}
+      idle-timeout: ${DB_IDLE_TIMEOUT:600000}
+      max-lifetime: ${DB_MAX_LIFETIME:1800000}
+      keepalive-time: ${DB_KEEPALIVE_TIME:120000}
+
+  cloud:
+    openfeign:
+      httpclient:
+        max-connections: ${FEIGN_MAX_CONNECTIONS:40}
+        max-connections-per-route: ${FEIGN_MAX_CONNECTIONS_PER_ROUTE:10}
+        connection-timeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+        time-to-live: ${FEIGN_CONNECTION_TTL:300}
+        time-to-live-unit: seconds
+
+        hc5:
+          enabled: true
+          connection-request-timeout: ${FEIGN_POOL_WAIT_TIMEOUT:3}
+          connection-request-timeout-unit: seconds
+          socket-timeout: ${FEIGN_SOCKET_TIMEOUT:30}
+          socket-timeout-unit: seconds
+
+      client:
+        config:
+          default:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_READ_TIMEOUT:30000}
+            loggerLevel: none
+
   jpa:
     hibernate:
-      ddl-auto: ${JPA_DDL_AUTO:update}
+      ddl-auto: ${JPA_DDL_AUTO:validate}
+
     show-sql: ${JPA_SHOW_SQL:false}
+
     properties:
       hibernate:
         format_sql: ${HIBERNATE_FORMAT_SQL:true}

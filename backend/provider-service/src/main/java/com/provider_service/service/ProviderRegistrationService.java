@@ -183,6 +183,43 @@ public class ProviderRegistrationService {
         return requestRepository.findAll();
     }
 
+    public java.util.Map<String, Object> getRequestsPage(
+            String status,
+            String keyword,
+            int page,
+            int size) {
+
+        String statusFilter = status == null
+                || status.isBlank()
+                || "ALL".equalsIgnoreCase(status)
+                        ? null
+                        : status.trim().toUpperCase(java.util.Locale.ROOT);
+
+        String keywordFilter = keyword == null || keyword.isBlank()
+                ? null
+                : keyword.trim();
+
+        var result = requestRepository.search(
+                statusFilter,
+                keywordFilter,
+                org.springframework.data.domain.PageRequest.of(
+                        Math.max(page, 0),
+                        Math.min(Math.max(size, 1), 50),
+                        org.springframework.data.domain.Sort.by("requestId")));
+
+        return java.util.Map.of(
+                "content", result.getContent(),
+                "page", result.getNumber(),
+                "size", result.getSize(),
+                "totalElements", result.getTotalElements(),
+                "hasNext", result.hasNext(),
+                "counts", java.util.Map.of(
+                        "all", requestRepository.count(),
+                        "pending", requestRepository.countByStatus("PENDING"),
+                        "approved", requestRepository.countByStatus("APPROVED"),
+                        "rejected", requestRepository.countByStatus("REJECTED")));
+    }
+
     @Transactional
     public ProviderProfile approveRequest(Long requestId) {
 

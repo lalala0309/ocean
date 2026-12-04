@@ -915,11 +915,6 @@ function CustomerLiveTrackingContent({
                 requestId !==
                 latestRouteRequestIdRef.current
             ) {
-                console.log(
-                    "Bỏ qua phản hồi OSRM cũ:",
-                    requestId
-                );
-
                 return;
             }
 
@@ -1240,11 +1235,6 @@ function CustomerLiveTrackingContent({
                         return;
                     }
 
-                    console.log(
-                        "CUSTOMER MAP INIT:",
-                        initData
-                    );
-
                     const initialCustomerPosition =
                         extractCustomerPosition(
                             initData
@@ -1359,10 +1349,6 @@ function CustomerLiveTrackingContent({
                                 return;
                             }
 
-                            console.log(
-                                "CustomerTrackingMap WebSocket connected"
-                            );
-
                             setStatus(
                                 "Đã kết nối realtime"
                             );
@@ -1372,11 +1358,6 @@ function CustomerLiveTrackingContent({
                             if (!mounted) {
                                 return;
                             }
-
-                            console.log(
-                                "CUSTOMER MAP NHẬN GPS NHÂN VIÊN:",
-                                data
-                            );
 
                             // TrackingPublishService cũ
                             // có thể gửi chuỗi STOPPED.
@@ -1425,11 +1406,6 @@ function CustomerLiveTrackingContent({
                                 comparableLocationTime <=
                                 lastAcceptedLocationTimeRef.current
                             ) {
-                                console.log(
-                                    "Bỏ qua gói GPS cũ hoặc trùng:",
-                                    data
-                                );
-
                                 return;
                             }
 
@@ -1441,10 +1417,6 @@ function CustomerLiveTrackingContent({
                                 comparableLocationTime ===
                                 0
                             ) {
-                                console.log(
-                                    "Bỏ qua gói DEMO không có timestamp sau REAL"
-                                );
-
                                 return;
                             }
 

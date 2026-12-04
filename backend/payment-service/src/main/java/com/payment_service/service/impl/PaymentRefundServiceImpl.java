@@ -334,4 +334,19 @@ public class PaymentRefundServiceImpl
                         pageable
                 );
                 }
+
+        @Override
+        @Transactional(readOnly = true)
+        public List<PaymentRefund> getAllRefunds(Pageable pageable) {
+                return paymentRefundRepository.findAll(pageable).getContent();
+        }
+
+        @Override
+        @Transactional(readOnly = true)
+        public List<PaymentRefund> getRefundsByStatus(
+                RefundStatus status,
+                Pageable pageable
+        ) {
+                return paymentRefundRepository.findByStatus(status, pageable);
+        }
 }

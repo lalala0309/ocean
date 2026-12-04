@@ -11,8 +11,11 @@ const STATUS_OPTIONS = [
 ];
 
 export default function ComplaintWorkspace({
-    allComplaints,
+    getCount,
     complaints,
+    page = 0,
+    totalPages = 1,
+    onPageChange,
     keyword,
     selectedStatus,
     selectedComplaint,
@@ -26,11 +29,6 @@ export default function ComplaintWorkspace({
     onDecision,
 }) {
     const showMobileDetail = Boolean(selectedComplaint);
-
-    const getCount = (status) => {
-        if (status === "ALL") return allComplaints.length;
-        return allComplaints.filter((item) => item.status === status).length;
-    };
 
     return (
         <div className="flex min-h-0 flex-1 overflow-hidden rounded-md border border-sky bg-white">
@@ -144,6 +142,30 @@ export default function ComplaintWorkspace({
                             );
                         })
                     )}
+                </div>
+
+                <div className="flex shrink-0 items-center justify-between border-t border-sky px-2.5 py-2">
+                    <button
+                        type="button"
+                        disabled={loading || page <= 0}
+                        onClick={() => onPageChange(page - 1)}
+                        className="h-7 rounded-md border border-sky px-3 text-[11px] font-semibold text-navy hover:bg-beige disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        ‹ Trước
+                    </button>
+
+                    <span className="text-[11px] font-semibold text-teal">
+                        Trang {page + 1}/{totalPages}
+                    </span>
+
+                    <button
+                        type="button"
+                        disabled={loading || page + 1 >= totalPages}
+                        onClick={() => onPageChange(page + 1)}
+                        className="h-7 rounded-md border border-sky px-3 text-[11px] font-semibold text-navy hover:bg-beige disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        Sau ›
+                    </button>
                 </div>
             </aside>
 

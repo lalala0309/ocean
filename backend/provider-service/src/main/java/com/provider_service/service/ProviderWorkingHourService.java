@@ -4,6 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -215,6 +220,97 @@ public class ProviderWorkingHourService {
 
         // Cuối cùng kiểm tra lịch hoạt động
         return isWithinWorkingHours(userId);
+    }
+
+    // PERFORMANCE OPTIMIZATION - BATCH QUERY
+    // Tính currentOpen cho nhiều provider bằng 1 query lịch thay vì ~5 query mỗi provider.
+    // Provider không phải ORGANIZATION: không có trong kết quả (tương đương null).
+    @Transactional
+    public Map<Long, Boolean> getCurrentOpenByProfiles(
+            Collection<ProviderProfile> profiles) {
+
+        Map<Long, Boolean> result = new HashMap<>();
+        List<ProviderProfile> candidates = new ArrayList<>();
+
+        for (ProviderProfile profile : profiles) {
+
+            if (!"ORGANIZATION".equalsIgnoreCase(profile.getProviderType())) {
+                continue;
+            }
+
+            if (!"ACTIVE".equalsIgnoreCase(profile.getStatus())
+                    || !Boolean.TRUE.equals(profile.getIsOpen())) {
+                result.put(profile.getProfileId(), false);
+            } else {
+                candidates.add(profile);
+            }
+        }
+
+        if (candidates.isEmpty()) {
+            return result;
+        }
+
+        Map<Long, List<ProviderWorkingHour>> hoursByProvider =
+                providerWorkingHourRepository
+                        .findAllByProviderProfileIds(
+                                candidates.stream()
+                                        .map(ProviderProfile::getProfileId)
+                                        .toList())
+                        .stream()
+                        .collect(Collectors.groupingBy(
+                                hour -> hour.getProvider().getProfileId()));
+
+        ZonedDateTime now = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        int currentDay = now.getDayOfWeek().getValue();
+        LocalTime currentTime = now.toLocalTime();
+
+        for (ProviderProfile profile : candidates) {
+
+            List<ProviderWorkingHour> hours =
+                    hoursByProvider.getOrDefault(profile.getProfileId(), List.of());
+
+            long dayCount = hours.stream()
+                    .map(ProviderWorkingHour::getDayOfWeek)
+                    .filter(Objects::nonNull)
+                    .filter(day -> day >= 1 && day <= 7)
+                    .distinct()
+                    .count();
+
+            // Thiếu lịch: dùng đúng luồng cũ (tự tạo lịch mặc định rồi kiểm tra)
+            if (dayCount < 7) {
+                result.put(profile.getProfileId(),
+                        isWithinWorkingHours(profile.getUserId()));
+                continue;
+            }
+
+            ProviderWorkingHour today = hours.stream()
+                    .filter(hour -> hour.getDayOfWeek() != null
+                            && hour.getDayOfWeek() == currentDay)
+                    .findFirst()
+                    .orElse(null);
+
+            result.put(profile.getProfileId(), isOpenAt(today, currentTime));
+        }
+
+        return result;
+    }
+
+    private boolean isOpenAt(ProviderWorkingHour workingHour, LocalTime currentTime) {
+
+        if (workingHour == null
+                || Boolean.TRUE.equals(workingHour.getIsClosed())) {
+            return false;
+        }
+
+        LocalTime openTime = workingHour.getOpenTime();
+        LocalTime closeTime = workingHour.getCloseTime();
+
+        if (openTime == null || closeTime == null) {
+            return false;
+        }
+
+        return !currentTime.isBefore(openTime)
+                && currentTime.isBefore(closeTime);
     }
 
 

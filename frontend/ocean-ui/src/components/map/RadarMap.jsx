@@ -164,22 +164,6 @@ export default function RadarMap({
     // =========================================================
     // DEBUG
     // =========================================================
-
-    console.log(
-        "userLocation",
-        userLocation
-    );
-
-    console.log(
-        "radiusKm",
-        radiusKm
-    );
-
-    console.log(
-        "markers",
-        markers
-    );
-
     // =========================================================
     // UPDATE RADIUS
     // =========================================================

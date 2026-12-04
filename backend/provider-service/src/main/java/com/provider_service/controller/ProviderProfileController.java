@@ -46,7 +46,6 @@ public class ProviderProfileController {
     public ResponseEntity<ProviderProfileResponseDTO> updateProfile(
             @PathVariable Long userId,
             @RequestBody UpdateProviderProfileRequestDTO request) {
-        System.out.println("===== UPDATE PROFILE =====");
         return ResponseEntity.ok(
                 providerProfileService.updateProfile(userId, request));
     }
@@ -82,6 +81,19 @@ public class ProviderProfileController {
             @PathVariable Long categoryId) {
         return ResponseEntity.ok(
                 providerProfileService.getProvidersByServiceCategory(categoryId));
+    }
+
+    @GetMapping("/by-service-category/{categoryId}/page")
+    public ResponseEntity<Map<String, Object>> getProvidersByServiceCategoryPage(
+            @PathVariable Long categoryId,
+            @RequestParam(value = "type", required = false) String type,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size) {
+
+        return ResponseEntity.ok(
+                providerProfileService.getProvidersByServiceCategoryPage(
+                        categoryId, type, keyword, page, size));
     }
 
     @GetMapping("/count-by-service-category/{categoryId}")

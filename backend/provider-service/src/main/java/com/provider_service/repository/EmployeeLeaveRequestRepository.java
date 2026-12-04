@@ -2,6 +2,7 @@ package com.provider_service.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Collection;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -17,6 +18,28 @@ public interface EmployeeLeaveRequestRepository
 
     List<EmployeeLeaveRequest> findByEmployee_Provider_ProfileIdOrderByCreatedAtDesc(
             Long profileId);
+
+    @Query("""
+            SELECT r
+            FROM EmployeeLeaveRequest r
+            JOIN FETCH r.employee e
+            JOIN FETCH e.provider
+            WHERE e.employeeId = :employeeId
+            ORDER BY r.createdAt DESC
+            """)
+    List<EmployeeLeaveRequest> findByEmployeeIdWithEmployee(
+            @Param("employeeId") Long employeeId);
+
+    @Query("""
+            SELECT r
+            FROM EmployeeLeaveRequest r
+            JOIN FETCH r.employee e
+            JOIN FETCH e.provider p
+            WHERE p.profileId = :profileId
+            ORDER BY r.createdAt DESC
+            """)
+    List<EmployeeLeaveRequest> findByProviderIdWithEmployee(
+            @Param("profileId") Long profileId);
 
     @Query("""
             SELECT CASE WHEN COUNT(r) > 0 THEN true ELSE false END
@@ -54,4 +77,18 @@ public interface EmployeeLeaveRequestRepository
             @Param("employeeId") Long employeeId,
             @Param("startDateTime") LocalDateTime startDateTime,
             @Param("endDateTime") LocalDateTime endDateTime);
+
+    // PERFORMANCE OPTIMIZATION - BATCH QUERY
+    @Query("""
+            SELECT DISTINCT r.employee.employeeId
+            FROM EmployeeLeaveRequest r
+            WHERE r.employee.employeeId IN :employeeIds
+              AND r.status = 'APPROVED'
+              AND :currentTime BETWEEN r.startDateTime AND r.endDateTime
+            """)
+    List<Long> findCurrentlyOffEmployeeIds(
+            @Param("employeeIds") Collection<Long> employeeIds,
+            @Param("currentTime") LocalDateTime currentTime);
+
+
 }

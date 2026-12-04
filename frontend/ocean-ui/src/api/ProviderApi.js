@@ -26,6 +26,26 @@ export const getAllProviderRequests = async () => {
     return response.data;
 };
 
+export const getProviderRequestsPage = async ({
+    status,
+    keyword,
+    page = 0,
+    size = 20,
+} = {}) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/registration-requests/page`,
+        {
+            params: {
+                status: status || undefined,
+                keyword: keyword || undefined,
+                page,
+                size,
+            },
+        }
+    );
+    return response.data;
+};
+
 export const getProviderRequestDetail = async (requestId) => {
     const response = await apiClient.get(
         `${PROVIDER_BASE}/registration-requests/${requestId}`
@@ -125,6 +145,24 @@ export const uploadProviderCover = async (userId, coverFile) => {
 export const getProvidersByServiceCategory = async (categoryId) => {
     const response = await apiClient.get(
         `${PROVIDER_BASE}/profile/by-service-category/${categoryId}`
+    );
+    return response.data;
+};
+
+export const getProvidersByServiceCategoryPage = async (
+    categoryId,
+    { type, keyword, page = 0, size = 10 } = {}
+) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/profile/by-service-category/${categoryId}/page`,
+        {
+            params: {
+                type: type && type !== "ALL" ? type : undefined,
+                keyword: keyword || undefined,
+                page,
+                size,
+            },
+        }
     );
     return response.data;
 };
@@ -693,5 +731,23 @@ export const getMyPayroll = async (from, to) => {
         }
     );
 
+    return response.data;
+};
+
+/** Tìm chủ nhà cung cấp theo tên hoặc số điện thoại cửa hàng. */
+export const getProviderUserIdsByShop = async (keyword) => {
+    const response = await apiClient.get(
+        `${PROVIDER_BASE}/profile/batch/user-ids-by-shop`,
+        { params: { keyword } }
+    );
+    return response.data;
+};
+
+/** Thông tin cửa hàng của nhiều tài khoản trong một lần gọi. */
+export const getProviderSummariesByUserIds = async (userIds) => {
+    const response = await apiClient.post(
+        `${PROVIDER_BASE}/profile/batch/by-user-ids`,
+        userIds
+    );
     return response.data;
 };

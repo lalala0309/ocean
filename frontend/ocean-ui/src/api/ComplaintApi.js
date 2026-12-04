@@ -182,6 +182,19 @@ export const getStaffComplaints = async (
     return response;
 };
 
+export const getProviderPenaltyCount = async (
+    token
+) => {
+    const response = await apiClient.get(
+        `${COMPLAINT_BASE}/provider/penalty-count`,
+        {
+            headers: authHeaders(token),
+        }
+    );
+
+    return response;
+};
+
 export const createComplaintResponse = async (
     token,
     complaintId,
@@ -275,4 +288,31 @@ export const decideAdminComplaint = async (
     );
 
     return response;
+};
+
+/** Danh sách khiếu nại phân trang cho admin. */
+export const getAdminComplaintsPage = async (
+    token,
+    {
+        statuses = [],
+        keyword,
+        customerIds = [],
+        providerIds = [],
+        page = 0,
+        size = 10,
+    }
+) => {
+    const response = await apiClient.get(`${ADMIN_COMPLAINT_BASE}/page`, {
+        headers: authHeaders(token),
+        params: {
+            statuses: statuses.length > 0 ? statuses.join(",") : undefined,
+            keyword: keyword || undefined,
+            customerIds: customerIds.length > 0 ? customerIds.join(",") : undefined,
+            providerIds: providerIds.length > 0 ? providerIds.join(",") : undefined,
+            page,
+            size,
+        },
+    });
+
+    return response.data;
 };

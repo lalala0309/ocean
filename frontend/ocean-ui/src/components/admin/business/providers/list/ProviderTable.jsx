@@ -1,21 +1,14 @@
 import {
     AlertTriangle,
-    Loader2,
     RefreshCw,
     Store,
 } from "lucide-react";
 
 import {
-    useEffect,
     useMemo,
-    useRef,
-    useState,
 } from "react";
 
 import ProviderTableRow from "./ProviderTableRow";
-
-const LOAD_SIZE = 20;
-const LOAD_DISTANCE = 120;
 
 const ProviderTable = ({
     providers = [],
@@ -23,6 +16,10 @@ const ProviderTable = ({
     error = "",
     onRetry,
     onView,
+    page = 0,
+    totalPages = 1,
+    totalElements = 0,
+    onPageChange,
 }) => {
     const safeProviders = useMemo(() => {
         if (!Array.isArray(providers)) {
@@ -32,124 +29,8 @@ const ProviderTable = ({
         return providers.filter(Boolean);
     }, [providers]);
 
-    const [
-        visibleCount,
-        setVisibleCount,
-    ] = useState(LOAD_SIZE);
-
-    const [
-        loadingMore,
-        setLoadingMore,
-    ] = useState(false);
-
-    const loadingMoreRef =
-        useRef(false);
-
-    /*
-     * =====================================================
-     * RESET VISIBLE LIST
-     * =====================================================
-     *
-     * Khi search hoặc filter thay đổi,
-     * quay lại batch đầu tiên.
-     */
-
-    useEffect(() => {
-        setVisibleCount(
-            LOAD_SIZE
-        );
-
-        setLoadingMore(
-            false
-        );
-
-        loadingMoreRef.current =
-            false;
-    }, [safeProviders]);
-
-    /*
-     * =====================================================
-     * VISIBLE PROVIDERS
-     * =====================================================
-     */
-
-    const visibleProviders =
-        safeProviders.slice(
-            0,
-            visibleCount
-        );
-
-    const hasMore =
-        visibleCount <
-        safeProviders.length;
-
-    /*
-     * =====================================================
-     * LOAD MORE
-     * =====================================================
-     */
-
-    const loadMore = () => {
-        if (
-            !hasMore ||
-            loadingMoreRef.current
-        ) {
-            return;
-        }
-
-        loadingMoreRef.current =
-            true;
-
-        setLoadingMore(
-            true
-        );
-
-        window.setTimeout(
-            () => {
-                setVisibleCount(
-                    (current) =>
-                        Math.min(
-                            current +
-                            LOAD_SIZE,
-                            safeProviders.length
-                        )
-                );
-
-                setLoadingMore(
-                    false
-                );
-
-                loadingMoreRef.current =
-                    false;
-            },
-            180
-        );
-    };
-
-    /*
-     * =====================================================
-     * SCROLL
-     * =====================================================
-     */
-
-    const handleScroll = (
-        event
-    ) => {
-        const element =
-            event.currentTarget;
-
-        const distanceToBottom =
-            element.scrollHeight -
-            element.scrollTop -
-            element.clientHeight;
-
-        if (
-            distanceToBottom <=
-            LOAD_DISTANCE
-        ) {
-            loadMore();
-        }
-    };
+    // Server đã phân trang, hiển thị đúng dữ liệu của trang
+    const visibleProviders = safeProviders;
 
     /*
      * =====================================================
@@ -168,9 +49,6 @@ const ProviderTable = ({
             "
         >
             <div
-                onScroll={
-                    handleScroll
-                }
                 className="
                     max-h-[560px]
                     overflow-auto
@@ -268,76 +146,42 @@ const ProviderTable = ({
                     </tbody>
                 </table>
 
-                {/* =========================================
-                    LOAD MORE STATUS
-                ========================================== */}
-
-                {!loading &&
-                    !error &&
-                    visibleProviders.length >
-                    0 && (
-                        <div className="border-t border-slate-100 bg-white px-4 py-3">
-                            {loadingMore ? (
-                                <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
-                                    <Loader2
-                                        size={
-                                            14
-                                        }
-                                        className="animate-spin"
-                                    />
-
-                                    Đang tải thêm...
-                                </div>
-                            ) : hasMore ? (
-                                <p className="text-center text-xs text-slate-400">
-                                    Cuộn xuống để xem thêm
-                                </p>
-                            ) : (
-                                <p className="text-center text-xs text-slate-400">
-                                    Đã hiển thị toàn bộ nhà cung cấp
-                                </p>
-                            )}
-                        </div>
-                    )}
             </div>
 
-            {/* =========================================
-                TABLE FOOTER
-            ========================================== */}
+            {/* PHÂN TRANG */}
+            {!loading && !error && safeProviders.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3">
+                    <p className="text-xs text-slate-400">
+                        Đang hiển thị{" "}
+                        <span className="font-semibold text-slate-600">{safeProviders.length}</span>
+                        {" "}/{" "}
+                        <span className="font-semibold text-slate-600">{totalElements}</span>
+                        {" "}nhà cung cấp
+                    </p>
 
-            {!loading &&
-                !error &&
-                safeProviders.length >
-                0 && (
-                    <div
-                        className="
-                            flex
-                            items-center
-                            justify-between
-                            border-t
-                            border-slate-200
-                            bg-white
-                            px-4
-                            py-3
-                        "
-                    >
-                        <p className="text-xs text-slate-400">
-                            Đang hiển thị{" "}
-                            <span className="font-semibold text-slate-600">
-                                {
-                                    visibleProviders.length
-                                }
-                            </span>{" "}
-                            /{" "}
-                            <span className="font-semibold text-slate-600">
-                                {
-                                    safeProviders.length
-                                }
-                            </span>{" "}
-                            nhà cung cấp
-                        </p>
+                    <div className="flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => onPageChange(page - 1)}
+                            disabled={page <= 0}
+                            className="h-8 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                            ‹ Trước
+                        </button>
+                        <span className="text-xs font-medium text-slate-500">
+                            Trang {page + 1}/{totalPages}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => onPageChange(page + 1)}
+                            disabled={page + 1 >= totalPages}
+                            className="h-8 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+                        >
+                            Sau ›
+                        </button>
                     </div>
-                )}
+                </div>
+            )}
         </section>
     );
 };

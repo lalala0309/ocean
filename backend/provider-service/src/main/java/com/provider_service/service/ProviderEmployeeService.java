@@ -1,6 +1,8 @@
 package com.provider_service.service;
 
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;
@@ -49,26 +51,26 @@ public class ProviderEmployeeService {
                 .map(ProviderEmployeeResponseDTO::getEmployeeId)
                 .toList();
 
+        LocalDateTime currentTime = LocalDateTime.now();
+
+        // PERFORMANCE OPTIMIZATION: 1 query cho cả danh sách thay vì 1 query mỗi nhân viên
+        Set<Long> offIds = employeeIds.isEmpty()
+                ? Set.of()
+                : new HashSet<>(leaveRequestRepository
+                        .findCurrentlyOffEmployeeIds(employeeIds, currentTime));
+
         try {
             List<Long> busyIds = employeeIds.isEmpty()
                     ? List.of()
                     : bookingClient.getBusyEmployeeIds(employeeIds);
 
-            LocalDateTime currentTime = LocalDateTime.now();
-
             employees.forEach(emp -> {
-
                 if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
                     return;
                 }
 
-                boolean isOff =
-                        leaveRequestRepository.isEmployeeCurrentlyOff(
-                                emp.getEmployeeId(),
-                                currentTime);
-
-                if (isOff) {
+                if (offIds.contains(emp.getEmployeeId())) {
                     emp.setWorkStatus("OFF");
                 } else if (busyIds.contains(emp.getEmployeeId())) {
                     emp.setWorkStatus("BUSY");
@@ -81,25 +83,13 @@ public class ProviderEmployeeService {
                     "Không lấy được trạng thái bận từ booking-service: "
                             + e.getMessage());
 
-            LocalDateTime currentTime = LocalDateTime.now();
-
             employees.forEach(emp -> {
-
                 if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
                     return;
                 }
 
-                boolean isOff =
-                        leaveRequestRepository.isEmployeeCurrentlyOff(
-                                emp.getEmployeeId(),
-                                currentTime);
-
-                if (isOff) {
-                    emp.setWorkStatus("OFF");
-                } else {
-                    emp.setWorkStatus("AVAILABLE");
-                }
+                emp.setWorkStatus(offIds.contains(emp.getEmployeeId()) ? "OFF" : "AVAILABLE");
             });
         }
 
@@ -122,26 +112,26 @@ public class ProviderEmployeeService {
                 .map(ProviderEmployeeResponseDTO::getEmployeeId)
                 .toList();
 
+        LocalDateTime currentTime = LocalDateTime.now();
+
+        // PERFORMANCE OPTIMIZATION: 1 query cho cả danh sách thay vì 1 query mỗi nhân viên
+        Set<Long> offIds = employeeIds.isEmpty()
+                ? Set.of()
+                : new HashSet<>(leaveRequestRepository
+                        .findCurrentlyOffEmployeeIds(employeeIds, currentTime));
+
         try {
             List<Long> busyIds = employeeIds.isEmpty()
                     ? List.of()
                     : bookingClient.getBusyEmployeeIds(employeeIds);
 
-            LocalDateTime currentTime = LocalDateTime.now();
-
             employees.forEach(emp -> {
-
                 if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
                     return;
                 }
 
-                boolean isOff =
-                        leaveRequestRepository.isEmployeeCurrentlyOff(
-                                emp.getEmployeeId(),
-                                currentTime);
-
-                if (isOff) {
+                if (offIds.contains(emp.getEmployeeId())) {
                     emp.setWorkStatus("OFF");
                 } else if (busyIds.contains(emp.getEmployeeId())) {
                     emp.setWorkStatus("BUSY");
@@ -155,25 +145,13 @@ public class ProviderEmployeeService {
                     "Không lấy được trạng thái bận từ booking-service: "
                             + e.getMessage());
 
-            LocalDateTime currentTime = LocalDateTime.now();
-
             employees.forEach(emp -> {
-
                 if (!Boolean.TRUE.equals(emp.getIsActive())) {
                     emp.setWorkStatus("LOCKED");
                     return;
                 }
 
-                boolean isOff =
-                        leaveRequestRepository.isEmployeeCurrentlyOff(
-                                emp.getEmployeeId(),
-                                currentTime);
-
-                if (isOff) {
-                    emp.setWorkStatus("OFF");
-                } else {
-                    emp.setWorkStatus("AVAILABLE");
-                }
+                emp.setWorkStatus(offIds.contains(emp.getEmployeeId()) ? "OFF" : "AVAILABLE");
             });
         }
 
@@ -187,7 +165,6 @@ public class ProviderEmployeeService {
 
         ProviderProfile profile = providerProfileRepository.findByUserId(providerUserId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp"));
-        System.out.println("Provider user id: " + providerUserId);
 
         CreateEmployeeResponseDTO authResponse = authClient.createEmployee(request);
 

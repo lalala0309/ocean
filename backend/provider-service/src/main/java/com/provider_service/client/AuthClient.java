@@ -51,4 +51,15 @@ public interface AuthClient {
         List<AuthLocationDTO> getLocationsByAuthIds(
                 @RequestParam("authIds") List<Long> authIds
         );
+
+
+    @PostMapping("/api/auth/internal/users/by-ids")
+    List<AuthUserInfoDTO> getUsersByIds(
+            @RequestBody List<Long> authIds,
+            @org.springframework.web.bind.annotation.RequestHeader("X-Internal-Service-Key") String internalKey);
+
+    @PostMapping("/api/auth/internal/users/ids-by-name")
+    List<Long> findUserIdsByName(
+            @RequestParam("keyword") String keyword,
+            @org.springframework.web.bind.annotation.RequestHeader("X-Internal-Service-Key") String internalKey);
 }

@@ -2,6 +2,8 @@ package com.map_service.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 
@@ -43,8 +45,19 @@ public class ProviderEmployeeMapService {
             return List.of();
         }
 
+        List<Long> userIds = employees.stream()
+                .map(ProviderEmployeeMapDTO::getUserId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        Map<Long, TrackingLocationDTO> locations =
+                redisService.getLatestEmployeeLocations(userIds);
+
         return employees.stream()
-                .map(this::buildEmployeeLocation)
+                .map(employee -> buildEmployeeLocation(
+                        employee,
+                        locations.get(employee.getUserId())))
                 .toList();
     }
 
@@ -74,11 +87,8 @@ public class ProviderEmployeeMapService {
     }
 
     private ProviderEmployeeLocationDTO buildEmployeeLocation(
-            ProviderEmployeeMapDTO employee) {
-
-        TrackingLocationDTO location =
-                redisService.getLatestEmployeeLocation(
-                        employee.getUserId());
+            ProviderEmployeeMapDTO employee,
+            TrackingLocationDTO location) {
 
         boolean hasLocation =
                 location != null

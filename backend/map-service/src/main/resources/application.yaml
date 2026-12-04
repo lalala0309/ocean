@@ -1,42 +1,72 @@
 # ============================================================
-# SERVER - CỔNG VÀ ĐỊA CHỈ LẮNG NGHE
+# SERVER
 # ============================================================
 server:
   port: ${SERVER_PORT}
   address: ${SERVER_ADDRESS}
 
 spring:
-  # Đọc .env khi chạy local; Kubernetes có thể cấp ENV trực tiếp.
+
+  # Đọc .env khi chạy local.
+  # Kubernetes có thể cấp ENV trực tiếp.
   config:
     import: optional:file:.env[.properties]
 
   application:
     name: ${SPRING_APPLICATION_NAME}
 
-  # Redis lưu trữ vị trí và trạng thái tracking.
+  # ==========================================================
+  # REDIS
+  # ==========================================================
   data:
     redis:
       host: ${REDIS_HOST}
       port: ${REDIS_PORT}
-
-      # Xác thực Redis, mặc định để trống nếu không cấu hình.
       username: ${REDIS_USERNAME:}
       password: ${REDIS_PASSWORD:}
 
-  # Tự khởi động lại khi phát triển; tắt trên production.
+  # ==========================================================
+  # OPENFEIGN - HTTP CONNECTION POOL
+  # ==========================================================
+  cloud:
+    openfeign:
+      httpclient:
+        max-connections: ${FEIGN_MAX_CONNECTIONS:40}
+        max-connections-per-route: ${FEIGN_MAX_CONNECTIONS_PER_ROUTE:10}
+        connection-timeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+        time-to-live: ${FEIGN_CONNECTION_TTL:300}
+        time-to-live-unit: seconds
+
+        hc5:
+          enabled: true
+          connection-request-timeout: ${FEIGN_POOL_WAIT_TIMEOUT:3}
+          connection-request-timeout-unit: seconds
+          socket-timeout: ${FEIGN_SOCKET_TIMEOUT:30}
+          socket-timeout-unit: seconds
+
+      client:
+        config:
+          default:
+            connectTimeout: ${FEIGN_CONNECT_TIMEOUT:2000}
+            readTimeout: ${FEIGN_READ_TIMEOUT:30000}
+            loggerLevel: none
+
+  # ==========================================================
+  # DEVTOOLS
+  # ==========================================================
   devtools:
     restart:
       enabled: ${DEVTOOLS_RESTART_ENABLED}
 
 # ============================================================
-# JWT - KHÓA KÝ VÀ THỜI HẠN TOKEN (MS)
+# JWT
 # ============================================================
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS}
 
 # ============================================================
-# EUREKA - ĐĂNG KÝ VÀ KHÁM PHÁ SERVICE
+# EUREKA
 # ============================================================
 eureka:
   client:
@@ -100,9 +130,20 @@ goong:
     connect-timeout-ms: ${GOONG_API_CONNECT_TIMEOUT_MS:5000}
     read-timeout-ms: ${GOONG_API_READ_TIMEOUT_MS:8000}
 
-  # ==========================================================
-  # GOONG DISTANCE MATRIX
-  # ==========================================================
   distance:
     vehicle: ${GOONG_DISTANCE_VEHICLE:bike}
     batch-size: ${GOONG_DISTANCE_BATCH_SIZE:10}
+
+# ============================================================
+# ACTUATOR - KUBERNETES HEALTH CHECK
+# ============================================================
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+  endpoint:
+    health:
+      probes:
+        enabled: true

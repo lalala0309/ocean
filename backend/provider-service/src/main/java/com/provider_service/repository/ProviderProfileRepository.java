@@ -116,4 +116,37 @@ public interface ProviderProfileRepository
             """)
     Optional<ProviderProfile> findByIdForUpdate(
             @Param("profileId") Long profileId);    
+
+
+    @Query("""
+            SELECT p
+            FROM ProviderProfile p
+            WHERE p.serviceCategoryId = :categoryId
+              AND p.status = 'ACTIVE'
+              AND (
+                    :type IS NULL
+                    OR (:type = 'ORGANIZATION' AND p.providerType = 'ORGANIZATION')
+                    OR (:type = 'INDIVIDUAL' AND p.providerType <> 'ORGANIZATION')
+              )
+              AND (
+                    :keyword IS NULL
+                    OR LOWER(p.shopName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                    OR p.userId IN :ownerIds
+              )
+            """)
+    org.springframework.data.domain.Page<ProviderProfile> searchActiveByCategory(
+            @Param("categoryId") Long categoryId,
+            @Param("type") String type,
+            @Param("keyword") String keyword,
+            @Param("ownerIds") Collection<Long> ownerIds,
+            Pageable pageable);
+
+
+    /** Tìm chủ nhà cung cấp theo tên hoặc số điện thoại cửa hàng. */
+    @Query("""
+            SELECT p.userId FROM ProviderProfile p
+            WHERE LOWER(p.shopName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+               OR p.phone LIKE CONCAT('%', :keyword, '%')
+            """)
+    List<Long> findUserIdsByShopKeyword(@Param("keyword") String keyword);
 }

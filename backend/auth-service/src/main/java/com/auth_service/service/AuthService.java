@@ -112,6 +112,11 @@ public class AuthService {
             throw new RuntimeException("Tài khoản của bạn đã bị khóa vĩnh viễn.");
         }
 
+        if ("INACTIVE".equalsIgnoreCase(status)) {
+            throw new RuntimeException(
+                    "Tài khoản của bạn đang bị tạm khóa. Vui lòng liên hệ nhà cung cấp.");
+        }
+
         if ("SUSPENDED".equalsIgnoreCase(status)) {
 
             LocalDateTime now = LocalDateTime.now();

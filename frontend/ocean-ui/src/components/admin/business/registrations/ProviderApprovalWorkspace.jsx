@@ -24,6 +24,10 @@ const STATUS_OPTIONS = [
 export default function ProviderApprovalWorkspace({
     allRequests,
     requests,
+    counts,
+    page,
+    totalPages,
+    onPageChange,
 
     keyword,
     selectedStatus,
@@ -48,6 +52,9 @@ export default function ProviderApprovalWorkspace({
         Boolean(selectedRequest);
 
     const getCount = (status) => {
+        if (counts) {
+            return counts[status] ?? 0;
+        }
         if (status === "ALL") {
             return allRequests.length;
         }
@@ -248,6 +255,33 @@ export default function ProviderApprovalWorkspace({
                         )
                     )}
                 </div>
+
+                {/* PAGINATION */}
+                {!error && requests.length > 0 && (
+                    <div className="flex h-11 shrink-0 items-center justify-between border-t border-sky px-2.5">
+                        <button
+                            type="button"
+                            onClick={() => onPageChange(page - 1)}
+                            disabled={loading || page <= 0}
+                            className="h-8 rounded-md border border-sky px-3 text-[12px] font-semibold text-navy hover:bg-beige disabled:opacity-40"
+                        >
+                            ‹ Trước
+                        </button>
+
+                        <span className="text-[12px] font-semibold text-teal">
+                            Trang {page + 1}/{totalPages}
+                        </span>
+
+                        <button
+                            type="button"
+                            onClick={() => onPageChange(page + 1)}
+                            disabled={loading || page + 1 >= totalPages}
+                            className="h-8 rounded-md border border-sky px-3 text-[12px] font-semibold text-navy hover:bg-beige disabled:opacity-40"
+                        >
+                            Sau ›
+                        </button>
+                    </div>
+                )}
             </aside>
 
             {/* RIGHT PANEL */}

@@ -114,4 +114,15 @@ public interface ProviderAddressRepository
     List<Long> findProviderIdsByLocation(
             @Param("provinceCode") String provinceCode,
             @Param("communeCode") String communeCode);
+
+    // PERFORMANCE OPTIMIZATION - BATCH QUERY
+    @Query("""
+            SELECT a
+            FROM ProviderAddress a
+            JOIN FETCH a.provider p
+            WHERE p.profileId IN :profileIds
+              AND a.isPrimary = true
+            """)
+    List<ProviderAddress> findPrimaryAddressesByProfileIds(
+            @Param("profileIds") Collection<Long> profileIds);
 }

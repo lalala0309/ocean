@@ -86,6 +86,32 @@ public class NotificationController {
 
 
     // =========================================================
+    // PAYMENT HISTORY OF ONE BOOKING
+    // =========================================================
+
+    @GetMapping("/by-booking/{bookingId}")
+    public ResponseEntity<java.util.List<CustomerNotificationDTO>>
+    getBookingPaymentHistory(
+
+            @AuthenticationPrincipal
+            JwtUser currentUser,
+
+            @PathVariable
+            Long bookingId
+
+    ) {
+
+        return ResponseEntity.ok(
+                notificationService
+                        .getBookingPaymentHistory(
+                                currentUser.authId(),
+                                bookingId
+                        )
+        );
+    }
+
+
+    // =========================================================
     // GET UNREAD COUNT
     // =========================================================
 

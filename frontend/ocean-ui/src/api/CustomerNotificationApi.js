@@ -471,8 +471,24 @@ export const getCustomerBookingPaymentNotifications =
             );
         }
 
-        const allNotifications =
-            await getAllCustomerPaymentRefundNotifications();
+        // Chỉ lấy thông báo thanh toán của đúng đơn đang xem,
+        // không tải toàn bộ lịch sử của khách ở mỗi lần cập nhật.
+        let allNotifications = [];
+
+        try {
+            const response = await apiClient.get(
+                `/api/notifications/by-booking/${normalizedBookingId}`,
+                {
+                    headers: getNotificationHeaders(),
+                }
+            );
+
+            allNotifications = Array.isArray(response.data)
+                ? response.data
+                : [];
+        } catch (error) {
+            handleNotificationError(error);
+        }
 
         const bookingNotifications =
             allNotifications.filter((notification) => {

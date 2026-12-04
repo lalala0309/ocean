@@ -992,11 +992,6 @@ export default function LiveTrackingMap({
             );
         }
 
-        console.log(logLabel, {
-            ...payload,
-            source,
-        });
-
         /*
          * Marker được cập nhật ngay bằng GPS local để chuyển động không bị chậm.
          *
@@ -1075,9 +1070,6 @@ export default function LiveTrackingMap({
 
         watchIdRef.current = null;
 
-        console.log(
-            "Đã dừng watch GPS"
-        );
     };
 
     const stopDemoGpsMovement = () => {
@@ -1465,11 +1457,6 @@ export default function LiveTrackingMap({
                 source: "DEMO",
             };
 
-            console.log(
-                "DEMO GPS THEO OSRM GỬI:",
-                payload
-            );
-
             sendGpsLocation(payload);
         };
 
@@ -1602,7 +1589,6 @@ export default function LiveTrackingMap({
         }
 
         if (watchIdRef.current !== null) {
-            console.log("GPS đã được watch rồi");
             return;
         }
 
@@ -1614,9 +1600,6 @@ export default function LiveTrackingMap({
             navigator.geolocation.watchPosition(
                 (position) => {
                     if (demoGpsModeRef.current) {
-                        console.log(
-                            "Đang bật Demo GPS nên bỏ qua GPS thật"
-                        );
                         return;
                     }
 
@@ -1664,14 +1647,6 @@ export default function LiveTrackingMap({
                         Number(position.coords.latitude),
                         Number(position.coords.longitude),
                     ];
-
-                    console.log("GPS CALLBACK THẬT:", {
-                        latitude: newMoverPosition[0],
-                        longitude: newMoverPosition[1],
-                        accuracy,
-                        speed: position.coords.speed,
-                        heading: position.coords.heading,
-                    });
 
                     const currentDisplayedPosition =
                         lastSentPositionRef.current ||
@@ -1853,11 +1828,6 @@ export default function LiveTrackingMap({
                     return;
                 }
 
-                console.log(
-                    "MAP INIT:",
-                    initData
-                );
-
                 let initialCustomerPosition =
                     null;
 
@@ -1893,12 +1863,6 @@ export default function LiveTrackingMap({
                                     initData.latestLocation
                                 )
                                 : initData.latestLocation;
-
-                        console.log(
-                            "LATEST LOCATION FROM REDIS:",
-                            parsed
-                        );
-
                         /*
                          * GPS Redis chỉ dùng để đặt marker ban đầu.
                          * Không dùng arrivalAllowed cũ để bật nút sau reload.
@@ -1971,10 +1935,6 @@ export default function LiveTrackingMap({
                     bookingId,
 
                     onConnected: () => {
-                        console.log(
-                            "LiveTrackingMap WebSocket connected"
-                        );
-
                         setStatus(
                             "Đã kết nối realtime"
                         );
@@ -1985,11 +1945,6 @@ export default function LiveTrackingMap({
                     },
 
                     onLocation: (data) => {
-                        console.log(
-                            "LIVE MAP NHẬN GPS:",
-                            data
-                        );
-
                         /*
                          * Backend đã phản hồi -> hủy timer chuyển sang WAITING
                          * (nếu còn đang chờ) để tránh nhấp nháy UI không cần thiết.

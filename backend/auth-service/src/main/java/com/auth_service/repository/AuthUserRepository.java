@@ -136,4 +136,62 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
             """)
     Optional<String> findEmailOnly(
             @Param("email") String email);
+
+
+    /** Tìm ID tài khoản theo họ tên, cho API nội bộ. */
+    @Query("""
+            SELECT u.authId FROM AuthUser u
+            WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+            """)
+    List<Long> findIdsByFullName(@Param("keyword") String keyword);
+
+
+    /** Danh sách admin phân trang theo vai trò, trạng thái và từ khóa. */
+    @Query(value = """
+            SELECT u FROM AuthUser u JOIN FETCH u.role r
+            WHERE r.name IN :roles
+              AND (:status IS NULL
+                   OR (:status = 'ACTIVE'
+                       AND (u.status IS NULL OR u.status NOT IN ('SUSPENDED', 'BANNED')))
+                   OR u.status = :status)
+              AND (:keyword IS NULL
+                   OR u.authId IN :extraIds
+                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR u.phone LIKE CONCAT('%', :keyword, '%')
+                   OR LOWER(CONCAT('ncc', CAST(u.authId AS string))) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR (u.authId < 10
+                       AND CONCAT('ncc0', CAST(u.authId AS string)) LIKE LOWER(CONCAT('%', :keyword, '%'))))
+            """,
+            countQuery = """
+            SELECT COUNT(u) FROM AuthUser u JOIN u.role r
+            WHERE r.name IN :roles
+              AND (:status IS NULL
+                   OR (:status = 'ACTIVE'
+                       AND (u.status IS NULL OR u.status NOT IN ('SUSPENDED', 'BANNED')))
+                   OR u.status = :status)
+              AND (:keyword IS NULL
+                   OR u.authId IN :extraIds
+                   OR LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR LOWER(u.email) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR u.phone LIKE CONCAT('%', :keyword, '%')
+                   OR LOWER(CONCAT('ncc', CAST(u.authId AS string))) LIKE LOWER(CONCAT('%', :keyword, '%'))
+                   OR (u.authId < 10
+                       AND CONCAT('ncc0', CAST(u.authId AS string)) LIKE LOWER(CONCAT('%', :keyword, '%'))))
+            """)
+    org.springframework.data.domain.Page<AuthUser> searchAdminUsers(
+            @Param("roles") List<String> roles,
+            @Param("status") String status,
+            @Param("keyword") String keyword,
+            @Param("extraIds") List<Long> extraIds,
+            Pageable pageable);
+
+    /** Số tài khoản theo vai trò và trạng thái, một truy vấn. */
+    @Query("""
+            SELECT u.role.name, u.status, COUNT(u)
+            FROM AuthUser u
+            WHERE u.role.name IN :roles
+            GROUP BY u.role.name, u.status
+            """)
+    List<Object[]> countByRolesGrouped(@Param("roles") List<String> roles);
 }

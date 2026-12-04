@@ -3,7 +3,7 @@ import {
   connectMapSocket,
   disconnectMapSocket,
   sendGpsLocation,
-} from "../../api/mapTrackingSocket";
+} from "../../api/MapTrackingSocket";
 
 export default function ProviderLiveTracking({ bookingId }) {
   const [status, setStatus] = useState("Chưa kết nối");
@@ -11,11 +11,9 @@ export default function ProviderLiveTracking({ bookingId }) {
 
   const watchIdRef = useRef(null);
   const lastSendTimeRef = useRef(0);
-
+  
   useEffect(() => {
     const token = localStorage.getItem("token");
-
-    console.log("TOKEN TRONG PROVIDER LIVE:", token);
 
     if (!token) {
       setStatus("Chưa đăng nhập");
@@ -27,14 +25,11 @@ export default function ProviderLiveTracking({ bookingId }) {
       bookingId,
 
       onConnected: () => {
-        console.log("BẮT ĐẦU WATCH GPS");
         setStatus("Đã kết nối WebSocket");
         startWatchGps();
       },
 
-      onLocation: (data) => {
-        console.log("PROVIDER NHẬN LẠI REALTIME:", data);
-      },
+      onLocation: (data) => {},
 
       onError: (error) => {
         console.error("LỖI WS:", error);
@@ -72,8 +67,6 @@ export default function ProviderLiveTracking({ bookingId }) {
           speed: position.coords.speed,
           heading: position.coords.heading,
         };
-
-        console.log("GPS PAYLOAD CHUẨN BỊ GỬI:", payload);
 
         setLastLocation(payload);
 

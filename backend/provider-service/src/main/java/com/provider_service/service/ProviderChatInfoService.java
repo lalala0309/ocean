@@ -33,17 +33,8 @@ public class ProviderChatInfoService {
 
     public ProviderChatInfoResponseDTO getProviderChatInfo(Long providerId) {
 
-        System.out.println(">>>>> [DEBUG] getProviderChatInfo() duoc goi voi providerId = " + providerId);
-
         ProviderProfile provider = providerProfileRepository.findById(providerId)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy cửa hàng"));
-
-        System.out.println(">>>>> [DEBUG] Tim thay provider: profileId=" + provider.getProfileId()
-                + " | userId=" + provider.getUserId()
-                + " | shopName=" + provider.getShopName()
-                + " | providerType=[" + provider.getProviderType() + "]"
-                + " | class="
-                + (provider.getProviderType() == null ? "null" : provider.getProviderType().getClass().getName()));
 
         String serviceCategoryName = "Chưa có danh mục";
 
@@ -108,9 +99,6 @@ public class ProviderChatInfoService {
                 .email(owner.getEmail())
                 .fullAddress(fullAddress)
                 .build();
-
-        System.out.println(">>>>> [DEBUG] Response tra ve: providerId=" + response.getProviderId()
-                + " | providerType=[" + response.getProviderType() + "]");
 
         return response;
     }

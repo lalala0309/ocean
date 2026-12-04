@@ -1,19 +1,13 @@
 import {
     AlertTriangle,
-    Loader2,
     RefreshCw,
     Users,
 } from "lucide-react";
 import {
-    useEffect,
     useMemo,
-    useState,
 } from "react";
 
 import UserTableRow from "./UserTableRow";
-
-const LOAD_SIZE = 20;
-const LOAD_MORE_DISTANCE = 120;
 
 const UserTable = ({
     users = [],
@@ -21,6 +15,10 @@ const UserTable = ({
     error = "",
     onRetry,
     onView,
+    page = 0,
+    totalPages = 1,
+    totalElements = 0,
+    onPageChange,
 }) => {
     const safeUsers = useMemo(() => {
         if (!Array.isArray(users)) {
@@ -30,84 +28,8 @@ const UserTable = ({
         return users.filter(Boolean);
     }, [users]);
 
-    const [
-        visibleCount,
-        setVisibleCount,
-    ] = useState(LOAD_SIZE);
-
-    const [
-        loadingMore,
-        setLoadingMore,
-    ] = useState(false);
-
-    /*
-     * Khi search/filter thay đổi,
-     * quay lại batch đầu tiên.
-     */
-    useEffect(() => {
-        setVisibleCount(LOAD_SIZE);
-        setLoadingMore(false);
-    }, [safeUsers]);
-
-    const visibleUsers =
-        safeUsers.slice(
-            0,
-            visibleCount
-        );
-
-    const hasMore =
-        visibleCount <
-        safeUsers.length;
-
-    const loadMore = () => {
-        if (
-            !hasMore ||
-            loadingMore
-        ) {
-            return;
-        }
-
-        setLoadingMore(true);
-
-        /*
-         * Delay rất nhỏ để UI có cảm giác
-         * đang tải thêm dữ liệu.
-         *
-         * Khi backend có pagination thật
-         * thì thay đoạn này bằng API call.
-         */
-        window.setTimeout(() => {
-            setVisibleCount(
-                (current) =>
-                    Math.min(
-                        current +
-                        LOAD_SIZE,
-                        safeUsers.length
-                    )
-            );
-
-            setLoadingMore(false);
-        }, 250);
-    };
-
-    const handleScroll = (
-        event
-    ) => {
-        const element =
-            event.currentTarget;
-
-        const distanceToBottom =
-            element.scrollHeight -
-            element.scrollTop -
-            element.clientHeight;
-
-        if (
-            distanceToBottom <=
-            LOAD_MORE_DISTANCE
-        ) {
-            loadMore();
-        }
-    };
+    // Server đã phân trang, hiển thị đúng dữ liệu của trang
+    const visibleUsers = safeUsers;
 
     return (
         <section
@@ -124,9 +46,6 @@ const UserTable = ({
             ================================================== */}
 
             <div
-                onScroll={
-                    handleScroll
-                }
                 className="
                     max-h-[560px]
                     overflow-auto
@@ -211,76 +130,51 @@ const UserTable = ({
                     </tbody>
                 </table>
 
-                {/* =============================================
-                    LOAD MORE
-                ============================================== */}
-
-                {!loading &&
-                    !error &&
-                    visibleUsers.length >
-                    0 && (
-                        <div className="border-t border-slate-100 bg-white px-4 py-3">
-                            {loadingMore ? (
-                                <div className="flex items-center justify-center gap-2 text-xs text-slate-500">
-                                    <Loader2
-                                        size={
-                                            14
-                                        }
-                                        className="animate-spin"
-                                    />
-
-                                    Đang tải thêm...
-                                </div>
-                            ) : hasMore ? (
-                                <p className="text-center text-xs text-slate-400">
-                                    Cuộn xuống để xem thêm
-                                </p>
-                            ) : (
-                                <p className="text-center text-xs text-slate-400">
-                                    Đã hiển thị toàn bộ người dùng
-                                </p>
-                            )}
-                        </div>
-                    )}
             </div>
 
             {/* =================================================
                 TABLE FOOTER
             ================================================== */}
 
-            {!loading &&
-                !error &&
-                safeUsers.length >
-                0 && (
-                    <div
-                        className="
-                            flex
-                            items-center
-                            justify-between
-                            border-t
-                            border-slate-200
-                            bg-white
-                            px-4
-                            py-3
-                        "
-                    >
-                        <p className="text-xs text-slate-400">
-                            Đang hiển thị{" "}
-                            <span className="font-semibold text-slate-600">
-                                {
-                                    visibleUsers.length
-                                }
-                            </span>{" "}
-                            /{" "}
-                            <span className="font-semibold text-slate-600">
-                                {
-                                    safeUsers.length
-                                }
-                            </span>{" "}
-                            người dùng
-                        </p>
+            {!loading && !error && totalElements > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-white px-4 py-3">
+                    <p className="text-xs text-slate-400">
+                        Đang hiển thị{" "}
+                        <span className="font-semibold text-slate-600">
+                            {visibleUsers.length}
+                        </span>{" "}
+                        /{" "}
+                        <span className="font-semibold text-slate-600">
+                            {totalElements}
+                        </span>{" "}
+                        người dùng
+                    </p>
+
+                    <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={page <= 0}
+                                onClick={() => onPageChange?.(page - 1)}
+                                className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                ‹ Trước
+                            </button>
+
+                            <span className="px-2 text-xs font-medium text-slate-600">
+                                Trang {page + 1}/{totalPages}
+                            </span>
+
+                            <button
+                                type="button"
+                                disabled={page + 1 >= totalPages}
+                                onClick={() => onPageChange?.(page + 1)}
+                                className="h-9 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                Sau ›
+                            </button>
                     </div>
-                )}
+                </div>
+            )}
         </section>
     );
 };

@@ -82,18 +82,9 @@ export function connectProviderEmployeeTrackingSocket({
 
         reconnectDelay: 3000,
 
-        debug: (message) => {
-            console.log(
-                "[PROVIDER EMPLOYEE STOMP]",
-                message
-            );
-        },
+        debug: () => {},
 
         onConnect: () => {
-            console.log(
-                "Provider Employee WebSocket connected"
-            );
-
             if (
                 !stompClient
                 || !stompClient.connected
@@ -106,11 +97,6 @@ export function connectProviderEmployeeTrackingSocket({
                     `/topic/provider/${normalizedProviderId}/employees`,
                     (message) => {
                         try {
-                            console.log(
-                                "PROVIDER NHẬN GPS NHÂN VIÊN:",
-                                message.body
-                            );
-
                             const data =
                                 JSON.parse(
                                     message.body
@@ -128,20 +114,10 @@ export function connectProviderEmployeeTrackingSocket({
                     }
                 );
 
-            console.log(
-                "Provider subscribed:",
-                `/topic/provider/${normalizedProviderId}/employees`
-            );
-
             onConnected?.();
         },
 
         onStompError: (frame) => {
-            console.error(
-                "PROVIDER EMPLOYEE STOMP ERROR:",
-                frame
-            );
-
             onError?.(frame);
         },
 
@@ -155,18 +131,10 @@ export function connectProviderEmployeeTrackingSocket({
         },
 
         onWebSocketClose: () => {
-            console.log(
-                "Provider Employee WebSocket closed"
-            );
-
             onDisconnected?.();
         },
 
         onDisconnect: () => {
-            console.log(
-                "Provider Employee WebSocket disconnected"
-            );
-
             onDisconnected?.();
         },
     });

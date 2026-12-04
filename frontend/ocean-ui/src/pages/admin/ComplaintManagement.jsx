@@ -200,16 +200,6 @@ const ComplaintManagement = () => {
 
         const detail = res.data;
 
-        console.log(
-            "ADMIN DECISION:",
-            detail.adminDecision
-        );
-
-        console.log(
-            "ADMIN COMPLAINT DETAIL:",
-            detail
-        );
-
         const providerReply =
             detail.replies?.find((reply) =>
                 reply.responderRole?.startsWith(
@@ -404,11 +394,6 @@ const ComplaintManagement = () => {
                     decisionNote:
                         decisionNote.trim(),
                 };
-
-                console.log(
-                    "PAYLOAD DECISION:",
-                    payload
-                );
 
                 await decideAdminComplaint(
                     token,

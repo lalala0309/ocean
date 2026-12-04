@@ -2,7 +2,9 @@ package com.provider_service.repository;
 
 import java.util.List;
 import java.util.Optional;
-
+import java.util.Collection;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -29,4 +31,14 @@ public interface ProviderWorkingHourRepository
                     Long profileId,
                     Integer dayOfWeek
             );
+
+    // PERFORMANCE OPTIMIZATION - BATCH QUERY
+    @Query("""
+            SELECT h
+            FROM ProviderWorkingHour h
+            JOIN FETCH h.provider p
+            WHERE p.profileId IN :providerIds
+            """)
+    List<ProviderWorkingHour> findAllByProviderProfileIds(
+            @Param("providerIds") Collection<Long> providerIds);
 }

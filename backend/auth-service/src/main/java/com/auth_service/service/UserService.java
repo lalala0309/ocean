@@ -461,8 +461,9 @@ public class UserService {
         }
 
         // Chỉ cho phép các trạng thái quản trị thông thường
-        if (!java.util.Set.of(
+            if (!java.util.Set.of(
                 "ACTIVE",
+                "INACTIVE",
                 "SUSPENDED",
                 "BANNED").contains(newStatus)) {
 

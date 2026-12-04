@@ -10,6 +10,7 @@ import {
     Power,
     Star,
     Store,
+    ShieldAlert,
     UserRound,
     UsersRound,
 } from "lucide-react";
@@ -40,6 +41,9 @@ import {
     getServicesByCategoryIds,
 } from "../../api/ServiceApi";
 
+import {
+    getProviderPenaltyCount,
+} from "../../api/ComplaintApi";
 
 export default function ProviderDashboard() {
 
@@ -84,6 +88,43 @@ export default function ProviderDashboard() {
         packageCount: 0,
     });
 
+    const [
+        penaltyCount,
+        setPenaltyCount,
+    ] = useState(null);
+
+    useEffect(() => {
+
+        const loadPenaltyCount = async () => {
+
+            try {
+
+                const token =
+                    localStorage.getItem("token");
+
+                const response =
+                    await getProviderPenaltyCount(token);
+
+                setPenaltyCount(
+                    Number(
+                        response?.data?.penaltyCount ?? 0
+                    )
+                );
+
+            } catch (error) {
+
+                console.error(
+                    "LOAD PENALTY COUNT ERROR:",
+                    error
+                );
+
+            }
+
+        };
+
+        loadPenaltyCount();
+
+    }, []);
 
     // =====================================================
     // LOAD PROVIDER PROFILE
@@ -483,6 +524,9 @@ export default function ProviderDashboard() {
                     summary={
                         dashboardSummary
                     }
+                    penaltyCount={
+                        penaltyCount
+                    }
                     isIndividual={
                         isIndividual
                     }
@@ -803,6 +847,7 @@ function ProviderOverviewCard({
     loading,
     summaryLoading,
     summary,
+    penaltyCount,
     isIndividual,
     isOrganization,
 }) {
@@ -945,11 +990,20 @@ function ProviderOverviewCard({
             tone:
                 "violet",
         },
+        {
+            label: "Bị ghi nhận",
+            value:
+                penaltyCount ?? "–",
+            description:
+                "Do khiếu nại được duyệt",
+            icon:
+                ShieldAlert,
+            tone:
+                "rose",
+        },
     ];
 
-
     return (
-
         <section
             className="
                 overflow-hidden
@@ -1106,7 +1160,7 @@ function ProviderOverviewCard({
 
                         sm:grid-cols-3
 
-                        lg:grid-cols-5
+                        lg:grid-cols-6
                     "
                 >
 
@@ -1194,6 +1248,13 @@ function DashboardStat({
                 "bg-violet-50 text-violet-600",
             value:
                 "text-[#2F416D]",
+        },
+
+        rose: {
+            icon:
+                "bg-rose-50 text-rose-600",
+            value:
+                "text-rose-700",
         },
 
     };

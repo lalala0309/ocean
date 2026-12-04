@@ -1,6 +1,9 @@
 package com.provider_service.controller;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
@@ -61,11 +64,8 @@ public class ProviderSearchInternalController {
             return List.of();
         }
 
-        return providerAddressRepository
-                .findProviderSearchItemsByIds(ids)
-                .stream()
-                .map(this::applyCurrentOpen)
-                .toList();
+        return applyCurrentOpenBatch(
+                providerAddressRepository.findProviderSearchItemsByIds(ids));
     }
 
     // =========================================================
@@ -99,13 +99,10 @@ public class ProviderSearchInternalController {
             return List.of();
         }
 
-        return providerAddressRepository
-                .searchProvidersByLocation(
+        return applyCurrentOpenBatch(
+                providerAddressRepository.searchProvidersByLocation(
                         province,
-                        commune)
-                .stream()
-                .map(this::applyCurrentOpen)
-                .toList();
+                        commune));
     }
 
     // =========================================================
@@ -153,6 +150,58 @@ public class ProviderSearchInternalController {
                 .ratingAvg(profile.getRatingAvg())
                 .ratingCount(profile.getRatingCount())
                 .build();
+    }
+
+    // PERFORMANCE OPTIMIZATION - BATCH QUERY
+    private List<ProviderSearchItemDTO> applyCurrentOpenBatch(
+            List<ProviderSearchItemDTO> dtos) {
+
+        if (dtos == null || dtos.isEmpty()) {
+            return dtos;
+        }
+
+        List<Long> ids = dtos.stream()
+                .filter(Objects::nonNull)
+                .map(ProviderSearchItemDTO::getProfileId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (ids.isEmpty()) {
+            return dtos;
+        }
+
+        Map<Long, ProviderProfile> profiles = providerProfileRepository
+                .findByProfileIdIn(ids)
+                .stream()
+                .collect(Collectors.toMap(
+                        ProviderProfile::getProfileId,
+                        profile -> profile,
+                        (first, second) -> first));
+
+        Map<Long, Boolean> openMap = providerWorkingHourService
+                .getCurrentOpenByProfiles(profiles.values());
+
+        for (ProviderSearchItemDTO dto : dtos) {
+
+            if (dto == null || dto.getProfileId() == null) {
+                continue;
+            }
+
+            ProviderProfile profile = profiles.get(dto.getProfileId());
+
+            if (profile == null) {
+                continue;
+            }
+
+            if ("ORGANIZATION".equalsIgnoreCase(profile.getProviderType())) {
+                dto.setCurrentOpen(openMap.get(dto.getProfileId()));
+            } else {
+                dto.setCurrentOpen(null);
+            }
+        }
+
+        return dtos;
     }
 
     // =========================================================

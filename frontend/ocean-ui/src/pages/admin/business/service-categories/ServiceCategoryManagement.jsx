@@ -22,7 +22,7 @@ import {
 } from "../../../../api/ServiceApi";
 
 import {
-    getProvidersByServiceCategory,
+    getProvidersByServiceCategoryPage,
 } from "../../../../api/ProviderApi";
 
 import CategoryProviderPanel
@@ -92,6 +92,8 @@ const PaneEnter = ({
         </div>
     );
 };
+
+const PROVIDER_PAGE_SIZE = 10;
 
 const ServiceCategoryManagement =
     () => {
@@ -274,83 +276,76 @@ const ServiceCategoryManagement =
             void fetchCategories();
         }, [fetchCategories]);
 
-        const fetchProviders =
-            useCallback(
-                async (
-                    categoryId
-                ) => {
-                    if (
-                        !categoryId
-                    ) {
+        // Nhà cung cấp theo loại hình: phân trang và lọc ở server
+        const [providerPage, setProviderPage] = useState(0);
+        const [providerTotals, setProviderTotals] = useState({
+            total: 0,
+            all: 0,
+        });
+        const [providerReload, setProviderReload] = useState(0);
+
+        const fetchProviders = useCallback(async () => {
+            setProviderPage(0);
+            setProviderReload((value) => value + 1);
+        }, []);
+
+        const selectedCategoryId = selectedCategory?.categoryId;
+
+        useEffect(() => {
+            const requestId = ++providerRequestRef.current;
+
+            if (!selectedCategoryId) {
+                setLoadingProviders(false);
+                return undefined;
+            }
+
+            setLoadingProviders(true);
+            setProviderError(false);
+
+            // Chờ 300ms để không gọi API theo từng phím gõ
+            const timer = setTimeout(async () => {
+                try {
+                    const data = await getProvidersByServiceCategoryPage(
+                        selectedCategoryId,
+                        {
+                            type: providerType,
+                            keyword: providerKeyword.trim(),
+                            page: providerPage,
+                            size: PROVIDER_PAGE_SIZE,
+                        }
+                    );
+
+                    if (requestId !== providerRequestRef.current) {
                         return;
                     }
 
-                    const requestId =
-                        ++providerRequestRef.current;
-
-                    try {
-                        setLoadingProviders(
-                            true
-                        );
-
-                        setProviderError(
-                            false
-                        );
-
-                        const data =
-                            await getProvidersByServiceCategory(
-                                categoryId
-                            );
-
-                        if (
-                            requestId !==
-                            providerRequestRef.current
-                        ) {
-                            return;
-                        }
-
-                        setProviders(
-                            Array.isArray(
-                                data
-                            )
-                                ? data
-                                : []
-                        );
-                    } catch (
-                        error
-                    ) {
-                        if (
-                            requestId !==
-                            providerRequestRef.current
-                        ) {
-                            return;
-                        }
-
-                        console.error(
-                            "LOAD CATEGORY PROVIDERS ERROR:",
-                            error
-                        );
-
-                        setProviders(
-                            []
-                        );
-
-                        setProviderError(
-                            true
-                        );
-                    } finally {
-                        if (
-                            requestId ===
-                            providerRequestRef.current
-                        ) {
-                            setLoadingProviders(
-                                false
-                            );
-                        }
+                    setProviders(data?.content ?? []);
+                    setProviderTotals({
+                        total: data?.totalElements ?? 0,
+                        all: data?.totalAll ?? 0,
+                    });
+                    setLoadingProviders(false);
+                } catch (error) {
+                    if (requestId !== providerRequestRef.current) {
+                        return;
                     }
-                },
-                []
-            );
+
+                    console.error("LOAD CATEGORY PROVIDERS ERROR:", error);
+                    setProviders([]);
+                    setProviderTotals({ total: 0, all: 0 });
+                    setProviderError(true);
+                    setLoadingProviders(false);
+                }
+            }, 300);
+
+            return () => clearTimeout(timer);
+        }, [
+            selectedCategoryId,
+            providerKeyword,
+            providerType,
+            providerPage,
+            providerReload,
+        ]);
 
         const filteredCategories =
             useMemo(() => {
@@ -1063,12 +1058,22 @@ const ServiceCategoryManagement =
                                                 error={
                                                     providerError
                                                 }
-                                                onKeywordChange={
-                                                    setProviderKeyword
-                                                }
-                                                onProviderTypeChange={
-                                                    setProviderType
-                                                }
+                                                onKeywordChange={(value) => {
+                                                    setProviderKeyword(value);
+                                                    setProviderPage(0);
+                                                }}
+                                                onProviderTypeChange={(value) => {
+                                                    setProviderType(value);
+                                                    setProviderPage(0);
+                                                }}
+                                                page={providerPage}
+                                                totalPages={Math.max(
+                                                    1,
+                                                    Math.ceil(providerTotals.total / PROVIDER_PAGE_SIZE)
+                                                )}
+                                                totalElements={providerTotals.total}
+                                                totalAll={providerTotals.all}
+                                                onPageChange={setProviderPage}
                                                 onProviderClick={
                                                     handleProviderClick
                                                 }

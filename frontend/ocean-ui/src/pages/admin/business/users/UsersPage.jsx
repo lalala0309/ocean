@@ -1,12 +1,12 @@
 import {
     useCallback,
     useEffect,
-    useMemo,
+    useRef,
     useState,
 } from "react";
 
 import {
-    getUsers,
+    getAdminUsersPage,
 } from "../../../../api/UserApi";
 
 import CustomerDetail from "../../../../components/admin/business/users/CustomerDetail";
@@ -17,6 +17,37 @@ import UserTable from "../../../../components/admin/business/users/UserTable";
 const STATUS_ALL = "Tất cả";
 
 const PAGE_SIZE = 10;
+
+const USER_ROLES = ["CUSTOMER"];
+
+const STATUS_API = {
+    "Đang hoạt động": "ACTIVE",
+    "Tạm khóa": "SUSPENDED",
+    "Khóa vĩnh viễn": "BANNED",
+};
+
+// Tìm theo mã "KH05" -> authId 5
+const parseCustomerCode = (value) => {
+    const match = /^kh0*(\d+)$/i.exec(value);
+
+    return match ? [Number(match[1])] : [];
+};
+
+const toCustomerRow = (user) => ({
+    authId: user.authId,
+    id: `KH${String(user.authId).padStart(2, "0")}`,
+    name: user.fullName || "Chưa cập nhật",
+    phone: user.phone || "Chưa cập nhật",
+    email: user.email || "Chưa cập nhật",
+    avatarUrl: user.avatarUrl || "",
+    status: convertStatus(user.status),
+    joinDate: user.createdAt
+        ? new Date(user.createdAt).toLocaleDateString("vi-VN")
+        : "Chưa cập nhật",
+    completedOrders: 0,
+    totalSpent: "0đ",
+    address: "Chưa cập nhật",
+});
 
 const convertStatus = (
     status
@@ -64,257 +95,104 @@ const UsersPage = () => {
         STATUS_ALL
     );
 
-    const [
-        currentPage,
-        setCurrentPage,
-    ] = useState(1);
+    const [page, setPage] = useState(0);
 
     const [
         selectedCustomer,
         setSelectedCustomer,
     ] = useState(null);
 
-    const loadUsers =
-        useCallback(async () => {
+    const [totalElements, setTotalElements] = useState(0);
+    const [counts, setCounts] = useState([]);
+    const [reload, setReload] = useState(0);
+    const requestSeq = useRef(0);
+
+    const loadUsers = useCallback(() => {
+        setReload((value) => value + 1);
+    }, []);
+
+    // Phân trang ở server: mỗi lần chỉ tải 1 trang
+    useEffect(() => {
+        const seq = ++requestSeq.current;
+
+        setLoading(true);
+        setError("");
+
+        // Chờ 300ms để không gọi API theo từng phím gõ
+        const timer = setTimeout(async () => {
             try {
-                setLoading(true);
-                setError("");
+                const search = keyword.trim();
 
-                const data =
-                    await getUsers();
+                const data = await getAdminUsersPage({
+                    roles: USER_ROLES,
+                    status: STATUS_API[selectedStatus],
+                    keyword: search,
+                    extraIds: parseCustomerCode(search),
+                    page,
+                    size: PAGE_SIZE,
+                });
 
-                const customerUsers =
-                    Array.isArray(data)
-                        ? data
-                            .filter(
-                                (
-                                    user
-                                ) =>
-                                    user.role ===
-                                    "CUSTOMER"
-                            )
-                            .map(
-                                (
-                                    user
-                                ) => ({
-                                    authId:
-                                        user.authId,
+                if (seq !== requestSeq.current) {
+                    return;
+                }
 
-                                    id: `KH${String(
-                                        user.authId
-                                    ).padStart(
-                                        2,
-                                        "0"
-                                    )}`,
-
-                                    name:
-                                        user.fullName ||
-                                        "Chưa cập nhật",
-
-                                    phone:
-                                        user.phone ||
-                                        "Chưa cập nhật",
-
-                                    email:
-                                        user.email ||
-                                        "Chưa cập nhật",
-
-                                    avatarUrl:
-                                        user.avatarUrl ||
-                                        "",
-
-                                    status:
-                                        convertStatus(
-                                            user.status
-                                        ),
-
-                                    joinDate:
-                                        user.createdAt
-                                            ? new Date(
-                                                user.createdAt
-                                            ).toLocaleDateString(
-                                                "vi-VN"
-                                            )
-                                            : "Chưa cập nhật",
-
-                                    completedOrders:
-                                        0,
-
-                                    totalSpent:
-                                        "0đ",
-
-                                    address:
-                                        "Chưa cập nhật",
-                                })
-                            )
-                        : [];
-
-                setUsers(
-                    customerUsers
-                );
+                setUsers((data?.content ?? []).map(toCustomerRow));
+                setTotalElements(data?.totalElements ?? 0);
+                setCounts(data?.counts ?? []);
+                setLoading(false);
             } catch (err) {
-                console.error(
-                    "Lỗi lấy danh sách người dùng:",
-                    err
-                );
+                if (seq !== requestSeq.current) {
+                    return;
+                }
 
-                setError(
-                    err?.message ||
-                    "Đã xảy ra lỗi khi tải dữ liệu."
-                );
-            } finally {
+                console.error("Lỗi lấy danh sách người dùng:", err);
+                setUsers([]);
+                setTotalElements(0);
+                setError(err?.message || "Đã xảy ra lỗi khi tải dữ liệu.");
                 setLoading(false);
             }
-        }, []);
+        }, 300);
 
-    useEffect(() => {
-        loadUsers();
-    }, [loadUsers]);
+        return () => clearTimeout(timer);
+    }, [keyword, selectedStatus, page, reload]);
 
-    const statusOptions =
-        useMemo(() => {
-            const statuses = [
-                STATUS_ALL,
-                "Đang hoạt động",
-                "Tạm khóa",
-                "Khóa vĩnh viễn",
-            ];
-
-            return statuses.map(
-                (status) => ({
-                    value: status,
-
-                    label: status,
-
-                    count:
-                        status ===
-                            STATUS_ALL
-                            ? users.length
-                            : users.filter(
-                                (
-                                    user
-                                ) =>
-                                    user.status ===
-                                    status
-                            )
-                                .length,
-                })
-            );
-        }, [users]);
-
-    const filteredUsers =
-        useMemo(() => {
-            const search =
-                keyword
-                    .trim()
-                    .toLowerCase();
-
-            return users.filter(
-                (user) => {
-                    const statusMatch =
-                        selectedStatus ===
-                        STATUS_ALL ||
-                        user.status ===
-                        selectedStatus;
-
-                    if (!statusMatch) {
-                        return false;
-                    }
-
-                    if (!search) {
-                        return true;
-                    }
-
-                    const searchableText =
-                        [
-                            user.id,
-                            user.name,
-                            user.email,
-                            user.phone,
-                        ]
-                            .join(" ")
-                            .toLowerCase();
-
-                    return searchableText.includes(
-                        search
-                    );
-                }
-            );
-        }, [
-            users,
-            keyword,
-            selectedStatus,
-        ]);
-
-    const totalPages =
-        Math.max(
-            1,
-            Math.ceil(
-                filteredUsers.length /
-                PAGE_SIZE
+    // Số đếm tính trên toàn bộ khách hàng
+    const countByStatus = (status) =>
+        counts
+            .filter(
+                (item) =>
+                    status === STATUS_ALL ||
+                    convertStatus(item.status) === status
             )
-        );
+            .reduce((sum, item) => sum + Number(item.total), 0);
 
-    useEffect(() => {
-        if (
-            currentPage >
-            totalPages
-        ) {
-            setCurrentPage(
-                totalPages
-            );
-        }
-    }, [
-        currentPage,
-        totalPages,
-    ]);
+    const statusOptions = [
+        STATUS_ALL,
+        "Đang hoạt động",
+        "Tạm khóa",
+        "Khóa vĩnh viễn",
+    ].map((status) => ({
+        value: status,
+        label: status,
+        count: countByStatus(status),
+    }));
 
-    const paginatedUsers =
-        useMemo(() => {
-            const start =
-                (currentPage - 1) *
-                PAGE_SIZE;
+    const totalPages = Math.max(1, Math.ceil(totalElements / PAGE_SIZE));
 
-            return filteredUsers.slice(
-                start,
-                start + PAGE_SIZE
-            );
-        }, [
-            filteredUsers,
-            currentPage,
-        ]);
-
-    const activeUsers =
-        useMemo(
-            () =>
-                users.filter(
-                    (user) =>
-                        user.status ===
-                        "Đang hoạt động"
-                ).length,
-            [users]
-        );
-
-    const handleKeywordChange = (
-        value
-    ) => {
+    const handleKeywordChange = (value) => {
         setKeyword(value);
-        setCurrentPage(1);
+        setPage(0);
     };
 
-    const handleStatusChange = (
-        value
-    ) => {
+    const handleStatusChange = (value) => {
         setSelectedStatus(value);
-        setCurrentPage(1);
+        setPage(0);
     };
 
     const handleReset = () => {
         setKeyword("");
-        setSelectedStatus(
-            STATUS_ALL
-        );
-        setCurrentPage(1);
+        setSelectedStatus(STATUS_ALL);
+        setPage(0);
     };
 
     if (selectedCustomer) {
@@ -342,10 +220,10 @@ const UsersPage = () => {
 
                 <UserPageHeader
                     totalUsers={
-                        users.length
+                        countByStatus(STATUS_ALL)
                     }
                     activeUsers={
-                        activeUsers
+                        countByStatus("Đang hoạt động")
                     }
                     loading={
                         loading
@@ -366,7 +244,7 @@ const UsersPage = () => {
                         statusOptions
                     }
                     resultCount={
-                        filteredUsers.length
+                        totalElements
                     }
                     onKeywordChange={
                         handleKeywordChange
@@ -380,33 +258,15 @@ const UsersPage = () => {
                 />
 
                 <UserTable
-                    users={
-                        paginatedUsers
-                    }
-                    loading={
-                        loading
-                    }
-                    error={
-                        error
-                    }
-                    page={
-                        currentPage
-                    }
-                    pageSize={
-                        PAGE_SIZE
-                    }
-                    totalItems={
-                        filteredUsers.length
-                    }
-                    onPageChange={
-                        setCurrentPage
-                    }
-                    onRetry={
-                        loadUsers
-                    }
-                    onView={
-                        setSelectedCustomer
-                    }
+                    users={users}
+                    loading={loading}
+                    error={error}
+                    page={page}
+                    totalPages={totalPages}
+                    totalElements={totalElements}
+                    onPageChange={setPage}
+                    onRetry={loadUsers}
+                    onView={setSelectedCustomer}
                 />
             </div>
         </div>

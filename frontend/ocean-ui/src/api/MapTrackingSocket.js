@@ -73,18 +73,9 @@ export function connectMapSocket({
 
     reconnectDelay: 3000,
 
-    debug: (message) => {
-      console.log(
-        "[MAP STOMP]",
-        message
-      );
-    },
+    debug: (message) => {},
 
     onConnect: () => {
-      console.log(
-        "Map WebSocket connected"
-      );
-
       if (
         !stompClient ||
         !stompClient.connected
@@ -97,11 +88,6 @@ export function connectMapSocket({
           `/topic/tracking/${normalizedBookingId}`,
           (message) => {
             try {
-              console.log(
-                "NHẬN MESSAGE TỪ TOPIC:",
-                message.body
-              );
-
               if (
                 message.body ===
                 "TRACKING_STOPPED"
@@ -151,11 +137,7 @@ export function connectMapSocket({
       onError?.(error);
     },
 
-    onDisconnect: () => {
-      console.log(
-        "Map WebSocket disconnected"
-      );
-    },
+    onDisconnect: () => {},
   });
 
   stompClient.activate();
@@ -268,11 +250,6 @@ export function sendGpsLocation({
     source:
       normalizedSource,
   };
-
-  console.log(
-    "GỬI GPS QUA WEBSOCKET:",
-    payload
-  );
 
   stompClient.publish({
     destination:

@@ -1,11 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
     decideAdminComplaint,
     getAdminComplaintDetail,
-    getAdminComplaints,
+    getAdminComplaintsPage,
     resolveComplaintAssetUrl,
 } from "../../../../api/ComplaintApi";
+
+import {
+    getProviderSummariesByUserIds,
+    getProviderUserIdsByShop,
+} from "../../../../api/ProviderApi";
+
+import { getAdminUsersPage } from "../../../../api/UserApi";
 
 import ComplaintDecisionModal from "../../../../components/admin/support/complaints/ComplaintDecisionModal";
 import ComplaintManagementHeader from "../../../../components/admin/support/complaints/ComplaintManagementHeader";
@@ -13,8 +20,20 @@ import ComplaintWorkspace from "../../../../components/admin/support/complaints/
 
 const STATUS_ALL = "ALL";
 
+const PAGE_SIZE = 10;
+
+// Nhãn trên giao diện -> trạng thái trong database
+const STATUS_API = {
+    "Chờ xử lý": ["PENDING", "WAITING_PROVIDER_RESPONSE"],
+    "Đang xử lý": ["UNDER_REVIEW"],
+    "Đã giải quyết": ["RESOLVED"],
+    "Đã từ chối": ["REJECTED"],
+};
+
 const STATUS_MAP = {
-    NEW: "Chờ xử lý",
+    PENDING: "Chờ xử lý",
+    WAITING_PROVIDER_RESPONSE: "Chờ xử lý",
+    CANCELLED: "Đã hủy",
     UNDER_REVIEW: "Đang xử lý",
     RESOLVED: "Đã giải quyết",
     REJECTED: "Đã từ chối",
@@ -25,13 +44,6 @@ const PRIORITY_MAP = {
     MEDIUM: "Trung bình",
     HIGH: "Cao",
     URGENT: "Khẩn cấp",
-};
-
-const normalizeResponse = (response) => {
-    if (Array.isArray(response)) return response;
-    if (Array.isArray(response?.data)) return response.data;
-    if (Array.isArray(response?.data?.data)) return response.data.data;
-    return [];
 };
 
 const unwrapResponse = (response) => {
@@ -107,6 +119,49 @@ const mapComplaintListItem = (item) => ({
     penaltyType: item.penaltyType || null,
 });
 
+// Tìm id khách hàng / nhà cung cấp theo tên (dữ liệu nằm ở service khác)
+const findIdsByName = async (keyword) => {
+    const lower = keyword.toLowerCase();
+
+    // Tìm theo mã khiếu nại / booking thì không cần tra tên
+    if (!keyword || /^(kn\d+|booking.*|#?\d+)$/i.test(keyword)) {
+        return { customerIds: [], providerIds: [] };
+    }
+
+    const findCustomers = async () => {
+        const data = await getAdminUsersPage({
+            roles: ["CUSTOMER"],
+            keyword,
+            size: 50,
+        });
+
+        return (data?.content ?? [])
+            .filter((user) => user.fullName?.toLowerCase().includes(lower))
+            .map((user) => user.authId);
+    };
+
+    const findProviders = async () => {
+        const userIds = await getProviderUserIdsByShop(keyword);
+
+        if (!userIds?.length) return [];
+
+        const profiles = await getProviderSummariesByUserIds(
+            userIds.slice(0, 100)
+        );
+
+        return profiles
+            .filter((profile) => profile.shopName?.toLowerCase().includes(lower))
+            .map((profile) => profile.profileId);
+    };
+
+    const [customerIds, providerIds] = await Promise.all([
+        findCustomers(),
+        findProviders(),
+    ]);
+
+    return { customerIds, providerIds };
+};
+
 export default function ComplaintManagement() {
     const [complaints, setComplaints] = useState([]);
     const [selectedComplaint, setSelectedComplaint] = useState(null);
@@ -121,46 +176,16 @@ export default function ComplaintManagement() {
     const [decision, setDecision] = useState("APPROVED_COMPLAINT");
     const [decisionLoading, setDecisionLoading] = useState(false);
 
-    const loadComplaints = async (preferredId = null) => {
-        try {
-            setLoading(true);
-            setError("");
+    const [page, setPage] = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
+    const [counts, setCounts] = useState([]);
+    const [reload, setReload] = useState(0);
+    const requestSeq = useRef(0);
+    const selectedIdRef = useRef(null);
+    selectedIdRef.current = selectedComplaint?.complaintId ?? null;
 
-            const token = localStorage.getItem("token");
-            const response = await getAdminComplaints(token);
-
-            const mapped = normalizeResponse(response).map(mapComplaintListItem);
-
-            setComplaints(mapped);
-
-            if (
-                preferredId &&
-                mapped.some(
-                    (item) =>
-                        Number(item.complaintId) ===
-                        Number(preferredId)
-                )
-            ) {
-                await loadDetail(preferredId, mapped);
-                return;
-            }
-
-            if (window.innerWidth >= 1024 && mapped.length > 0) {
-                await loadDetail(mapped[0].complaintId, mapped);
-            } else {
-                setSelectedComplaint(null);
-            }
-        } catch (loadError) {
-            console.error("LOAD ADMIN COMPLAINTS ERROR:", loadError);
-
-            setError(
-                loadError?.response?.data?.message ||
-                loadError?.message ||
-                "Không thể tải danh sách khiếu nại."
-            );
-        } finally {
-            setLoading(false);
-        }
+    const loadComplaints = () => {
+        setReload((value) => value + 1);
     };
 
     const loadDetail = async (
@@ -325,122 +350,97 @@ export default function ComplaintManagement() {
         }
     };
 
+    // Phân trang ở server: mỗi lần chỉ tải 1 trang
     useEffect(() => {
-        void loadComplaints();
+        const seq = ++requestSeq.current;
 
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+        setLoading(true);
+        setError("");
 
-    const filteredComplaints =
-        useMemo(() => {
-            const search =
-                keyword
-                    .trim()
-                    .toLowerCase();
+        // Chờ 300ms để không gọi API theo từng phím gõ
+        const timer = setTimeout(async () => {
+            try {
+                const search = keyword.trim();
+                const { customerIds, providerIds } =
+                    await findIdsByName(search);
 
-            return complaints.filter(
-                (item) => {
-                    const statusMatch =
-                        selectedStatus ===
-                        STATUS_ALL ||
-                        item.status ===
-                        selectedStatus;
-
-                    if (!statusMatch) {
-                        return false;
+                const data = await getAdminComplaintsPage(
+                    localStorage.getItem("token"),
+                    {
+                        statuses: STATUS_API[selectedStatus],
+                        keyword: search,
+                        customerIds,
+                        providerIds,
+                        page,
+                        size: PAGE_SIZE,
                     }
+                );
 
-                    if (!search) {
-                        return true;
-                    }
+                if (seq !== requestSeq.current) return;
 
-                    const text = [
-                        item.complaintId,
-                        `kn${item.complaintId}`,
-                        item.customer,
-                        item.provider,
-                        item.title,
-                        item.orderId,
-                    ]
-                        .filter(Boolean)
-                        .join(" ")
-                        .toLowerCase();
+                const mapped = (data?.content ?? []).map(mapComplaintListItem);
 
-                    return text.includes(
-                        search
-                    );
+                setComplaints(mapped);
+                setTotalElements(data?.totalElements ?? 0);
+                setCounts(data?.counts ?? []);
+                setLoading(false);
+
+                // Giữ khiếu nại đang chọn nếu còn trong trang, không thì chọn dòng đầu
+                const current = mapped.find(
+                    (item) =>
+                        Number(item.complaintId) ===
+                        Number(selectedIdRef.current)
+                );
+                const target =
+                    current ??
+                    (window.innerWidth >= 1024 ? mapped[0] : null);
+
+                if (target) {
+                    await loadDetail(target.complaintId, mapped);
+                } else {
+                    setSelectedComplaint(null);
                 }
-            );
-        }, [
-            complaints,
-            keyword,
-            selectedStatus,
-        ]);
+            } catch (loadError) {
+                if (seq !== requestSeq.current) return;
 
-    useEffect(() => {
-        if (!selectedComplaint) {
-            return;
-        }
-
-        const visible =
-            filteredComplaints.some(
-                (item) =>
-                    Number(
-                        item.complaintId
-                    ) ===
-                    Number(
-                        selectedComplaint.complaintId
-                    )
-            );
-
-        if (!visible) {
-            if (
-                window.innerWidth >=
-                1024 &&
-                filteredComplaints.length >
-                0
-            ) {
-                void loadDetail(
-                    filteredComplaints[0]
-                        .complaintId
+                console.error("LOAD ADMIN COMPLAINTS ERROR:", loadError);
+                setComplaints([]);
+                setTotalElements(0);
+                setError(
+                    loadError?.response?.data?.message ||
+                    loadError?.message ||
+                    "Không thể tải danh sách khiếu nại."
                 );
-            } else {
-                setSelectedComplaint(
-                    null
-                );
+                setLoading(false);
             }
-        }
+        }, 300);
+
+        return () => clearTimeout(timer);
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [filteredComplaints]);
+    }, [keyword, selectedStatus, page, reload]);
 
-    const pendingCount =
-        complaints.filter(
-            (item) =>
-                item.status ===
-                "Chờ xử lý"
-        ).length;
+    // Số đếm tính trên toàn bộ khiếu nại
+    const getCount = (status) =>
+        counts
+            .filter(
+                (item) =>
+                    status === STATUS_ALL ||
+                    STATUS_MAP[item.status] === status
+            )
+            .reduce((sum, item) => sum + Number(item.total), 0);
 
-    const reviewingCount =
-        complaints.filter(
-            (item) =>
-                item.status ===
-                "Đang xử lý"
-        ).length;
+    const totalPages = Math.max(1, Math.ceil(totalElements / PAGE_SIZE));
 
-    const resolvedCount =
-        complaints.filter(
-            (item) =>
-                item.status ===
-                "Đã giải quyết"
-        ).length;
+    const handleKeywordChange = (value) => {
+        setKeyword(value);
+        setPage(0);
+    };
 
-    const rejectedCount =
-        complaints.filter(
-            (item) =>
-                item.status ===
-                "Đã từ chối"
-        ).length;
+    const handleStatusChange = (value) => {
+        setSelectedStatus(value);
+        setPage(0);
+    };
 
     const handleOpenDecision = (
         selectedDecision
@@ -492,11 +492,13 @@ export default function ComplaintManagement() {
                     targetStatus
                 );
 
+                setPage(0);
+
                 setSelectedComplaint(
                     null
                 );
 
-                await loadComplaints();
+                loadComplaints();
 
                 window.alert(
                     "Xử lý khiếu nại thành công."
@@ -525,38 +527,23 @@ export default function ComplaintManagement() {
         <div className="h-[calc(100dvh-var(--admin-topbar-height,64px))] w-full overflow-hidden px-3 text-slate-900 md:px-4 xl:px-5">
             <div className="mx-auto flex h-full min-h-0 max-w-[1600px] flex-col gap-2 py-2">
                 <ComplaintManagementHeader
-                    total={
-                        complaints.length
-                    }
-                    pending={
-                        pendingCount
-                    }
-                    reviewing={
-                        reviewingCount
-                    }
-                    resolved={
-                        resolvedCount
-                    }
-                    rejected={
-                        rejectedCount
-                    }
+                    total={getCount(STATUS_ALL)}
+                    pending={getCount("Chờ xử lý")}
+                    reviewing={getCount("Đang xử lý")}
+                    resolved={getCount("Đã giải quyết")}
+                    rejected={getCount("Đã từ chối")}
                     loading={
                         loading
                     }
-                    onRefresh={() =>
-                        loadComplaints(
-                            selectedComplaint?.complaintId
-                        )
-                    }
+                    onRefresh={loadComplaints}
                 />
 
                 <ComplaintWorkspace
-                    allComplaints={
-                        complaints
-                    }
-                    complaints={
-                        filteredComplaints
-                    }
+                    getCount={getCount}
+                    complaints={complaints}
+                    page={page}
+                    totalPages={totalPages}
+                    onPageChange={setPage}
                     keyword={
                         keyword
                     }
@@ -572,12 +559,8 @@ export default function ComplaintManagement() {
                     error={
                         error
                     }
-                    onKeywordChange={
-                        setKeyword
-                    }
-                    onStatusChange={
-                        setSelectedStatus
-                    }
+                    onKeywordChange={handleKeywordChange}
+                    onStatusChange={handleStatusChange}
                     onSelect={
                         loadDetail
                     }
@@ -586,9 +569,7 @@ export default function ComplaintManagement() {
                             null
                         )
                     }
-                    onRetry={() =>
-                        loadComplaints()
-                    }
+                    onRetry={loadComplaints}
                     onDecision={
                         handleOpenDecision
                     }
