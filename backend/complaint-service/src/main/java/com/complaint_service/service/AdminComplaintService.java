@@ -2,10 +2,16 @@ package com.complaint_service.service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import com.common_security.jwt.JwtUser;
 import com.complaint_service.client.AuthClient;
@@ -40,6 +46,7 @@ import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
 import com.complaint_service.repository.ComplaintRepository;
 import com.complaint_service.repository.ComplaintResponseRepository;
 import com.complaint_service.repository.ComplaintStatusHistoryRepository;
+import com.complaint_service.entity.ComplaintReply;
 
 import lombok.RequiredArgsConstructor;
 
@@ -60,19 +67,67 @@ public class AdminComplaintService {
     private final ComplaintNotificationOutboxService complaintNotificationOutboxService;
 
     @Transactional(readOnly = true)
-    public List<ComplaintResponse> getAllComplaints(ComplaintStatus status) {
+    public List<ComplaintResponse> getAllComplaints(
+            ComplaintStatus status,
+            Integer page,
+            Integer size) {
+
+        Pageable pageable = buildPageable(page, size);
 
         List<Complaint> complaints;
 
-        if (status != null) {
-            complaints = complaintRepository.findByStatusOrderByCreatedAtDesc(status);
+        if (pageable == null) {
+            complaints = status != null
+                    ? complaintRepository.findByStatusOrderByCreatedAtDesc(status)
+                    : complaintRepository.findAllByOrderByCreatedAtDesc();
         } else {
-            complaints = complaintRepository.findAllByOrderByCreatedAtDesc();
+            complaints = status != null
+                    ? complaintRepository.findByStatus(status, pageable)
+                    : complaintRepository.findAll(pageable).getContent();
         }
 
-        return complaints.stream()
-                .map(this::toResponse)
+        return toResponses(complaints);
+    }
+
+    // Danh sách phân trang cho admin. Không mở transaction vì có gọi service khác.
+    public Map<String, Object> getComplaintsPage(
+            List<ComplaintStatus> statuses,
+            String keyword,
+            List<Long> customerIds,
+            List<Long> providerIds,
+            int page,
+            int size) {
+
+        String keywordFilter = keyword == null || keyword.isBlank() ? null : keyword.trim();
+
+        var result = complaintRepository.searchForAdmin(
+                statuses == null || statuses.isEmpty()
+                        ? List.of(ComplaintStatus.values())
+                        : statuses,
+                keywordFilter,
+                // -1 để câu IN không bị rỗng
+                customerIds == null || customerIds.isEmpty() ? List.of(-1L) : customerIds,
+                providerIds == null || providerIds.isEmpty() ? List.of(-1L) : providerIds,
+                PageRequest.of(
+                        Math.max(page, 0),
+                        Math.min(Math.max(size, 1), 50),
+                        Sort.by(
+                                Sort.Order.desc("createdAt"),
+                                Sort.Order.desc("complaintId"))));
+
+        List<Map<String, Object>> counts = complaintRepository.countGroupByStatus()
+                .stream()
+                .map(row -> Map.of(
+                        "status", (Object) String.valueOf(row[0]),
+                        "total", row[1]))
                 .toList();
+
+        return Map.of(
+                "content", toResponses(result.getContent()),
+                "page", result.getNumber(),
+                "size", result.getSize(),
+                "totalElements", result.getTotalElements(),
+                "counts", counts);
     }
 
     @Transactional(readOnly = true)
@@ -99,27 +154,36 @@ public class AdminComplaintService {
                 .map(this::toHistoryResponse)
                 .toList();
 
-        List<ComplaintResponseResponse> replies = complaintResponseRepository
-                .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaintId)
-                .stream()
-                .map(reply -> {
+        List<ComplaintReply> replyEntities = complaintResponseRepository
+                .findByComplaint_ComplaintIdOrderByCreatedAtAsc(complaintId);
 
-                    List<ComplaintReplyEvidenceResponse> replyEvidences = complaintReplyEvidenceRepository
-                            .findByComplaintReply_ResponseIdOrderByUploadedAtAsc(reply.getResponseId())
-                            .stream()
-                            .map(this::toReplyEvidenceResponse)
-                            .toList();
+        List<Long> replyIds = replyEntities.stream()
+                .map(ComplaintReply::getResponseId)
+                .toList();
 
-                    return ComplaintResponseResponse.builder()
-                            .responseId(reply.getResponseId())
-                            .complaintId(reply.getComplaint().getComplaintId())
-                            .responderId(reply.getResponderId())
-                            .responderRole(reply.getResponderRole())
-                            .message(reply.getMessage())
-                            .createdAt(reply.getCreatedAt())
-                            .evidences(replyEvidences)
-                            .build();
-                })
+        Map<Long, List<ComplaintReplyEvidenceResponse>> replyEvidencesByReply =
+                replyIds.isEmpty()
+                        ? Map.of()
+                        : complaintReplyEvidenceRepository
+                                .findByReplyIdsWithReply(replyIds)
+                                .stream()
+                                .collect(Collectors.groupingBy(
+                                        evidence -> evidence.getComplaintReply().getResponseId(),
+                                        Collectors.mapping(
+                                                this::toReplyEvidenceResponse,
+                                                Collectors.toList())));
+
+        List<ComplaintResponseResponse> replies = replyEntities.stream()
+                .map(reply -> ComplaintResponseResponse.builder()
+                        .responseId(reply.getResponseId())
+                        .complaintId(reply.getComplaint().getComplaintId())
+                        .responderId(reply.getResponderId())
+                        .responderRole(reply.getResponderRole())
+                        .message(reply.getMessage())
+                        .createdAt(reply.getCreatedAt())
+                        .evidences(replyEvidencesByReply.getOrDefault(
+                                reply.getResponseId(), List.of()))
+                        .build())
                 .toList();
 
         AdminDecisionResponse adminDecision = adminDecisionRepository.findByComplaintId(complaintId)
@@ -129,8 +193,6 @@ public class AdminComplaintService {
         PenaltyType penaltyType = complaintPenaltyRepository.findTopByComplaintIdOrderByCreatedAtDesc(complaintId)
                 .map(ComplaintPenalty::getPenaltyType)
                 .orElse(null);
-
-        System.out.println("Penalty Type = " + penaltyType);
 
         return AdminComplaintDetailResponse.builder()
                 .complaintId(complaint.getComplaintId())
@@ -212,28 +274,10 @@ public class AdminComplaintService {
                 .decisionNote(request.getDecisionNote())
                 .build();
 
-        System.out.println("============== ADMIN REQUEST ==============");
-        System.out.println("Decision = " + request.getDecision());
-        System.out.println("PenaltyType = " + request.getPenaltyType());
-        System.out.println("AccountStatus = " + request.getAccountStatus());
-        System.out.println("SuspendDays = " + request.getSuspendDays());
-        System.out.println("DecisionNote = " + request.getDecisionNote());
-        System.out.println("===========================================");
-
         AdminDecision savedDecision = adminDecisionRepository.save(adminDecision);
-
-        System.out.println("==============");
-        System.out.println("PenaltyType = " + request.getPenaltyType());
-        System.out.println("Decision = " + request.getDecision());
-        System.out.println("==============");
-
-        System.out.println("Decision = " + request.getDecision());
-        System.out.println("PenaltyType = " + request.getPenaltyType());
 
         if (request.getDecision() == DecisionType.APPROVED_COMPLAINT
                 && request.getPenaltyType() != null) {
-
-            System.out.println(">>> SAVE PENALTY <<<");
 
             ComplaintPenalty penalty = ComplaintPenalty.builder()
                     .complaintId(complaintId)
@@ -251,7 +295,6 @@ public class AdminComplaintService {
 
             complaintPenaltyRepository.save(penalty);
 
-            System.out.println(">>> SAVED <<<");
         }
 
         ComplaintStatus oldStatus = complaint.getStatus();
@@ -288,6 +331,32 @@ public class AdminComplaintService {
                 "decision", request.getDecision().name()
         )
         );
+
+        boolean hasPenalty = request.getPenaltyType() != null
+                || (request.getAccountStatus() != null
+                        && !"ACTIVE".equalsIgnoreCase(request.getAccountStatus()));
+
+        if (request.getDecision() == DecisionType.APPROVED_COMPLAINT
+                && hasPenalty
+                && provider.getUserId() != null) {
+
+            Map<String, Object> penaltyData = new java.util.LinkedHashMap<>();
+            penaltyData.put(
+                    "penaltyType",
+                    request.getPenaltyType() != null
+                            ? request.getPenaltyType().name()
+                            : null);
+            penaltyData.put("accountStatus", request.getAccountStatus());
+            penaltyData.put("suspendDays", request.getSuspendDays());
+            penaltyData.put("reason", request.getDecisionNote());
+
+            complaintNotificationOutboxService.enqueueForRecipient(
+                    complaint,
+                    provider.getUserId(),
+                    "PROVIDER_COMPLAINT_PENALTY",
+                    "complaint-" + complaintId + "-provider-penalty",
+                    penaltyData);
+        }
 
         return AdminDecisionResponse.builder()
                 .decisionId(savedDecision.getDecisionId())
@@ -337,6 +406,89 @@ public class AdminComplaintService {
         }
 
         throw new RuntimeException("Loại nhà cung cấp không hợp lệ");
+    }
+
+    private List<ComplaintResponse> toResponses(List<Complaint> complaints) {
+
+        if (complaints.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> complaintIds = complaints.stream()
+                .map(Complaint::getComplaintId)
+                .toList();
+
+        // Mỗi khách hàng / provider chỉ gọi service khác 1 lần
+        Map<Long, UserInfoResponse> customers = new HashMap<>();
+        for (Long customerId : complaints.stream()
+                .map(Complaint::getCustomerId)
+                .distinct()
+                .toList()) {
+            try {
+                customers.put(customerId, authClient.getUserInfoById(customerId));
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+
+        Map<Long, ProviderProfileResponse> providers = new HashMap<>();
+        for (Long providerId : complaints.stream()
+                .map(Complaint::getProviderId)
+                .distinct()
+                .toList()) {
+            try {
+                providers.put(providerId, providerClient.getProviderProfileById(providerId));
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+
+        // 1 query: hình phạt mới nhất của mỗi khiếu nại
+        Map<Long, ComplaintPenalty> latestPenalties = new HashMap<>();
+        for (ComplaintPenalty penalty
+                : complaintPenaltyRepository.findByComplaintIdIn(complaintIds)) {
+            ComplaintPenalty current = latestPenalties.get(penalty.getComplaintId());
+            if (current == null || isNewerPenalty(penalty, current)) {
+                latestPenalties.put(penalty.getComplaintId(), penalty);
+            }
+        }
+
+        return complaints.stream()
+                .map(complaint -> {
+                    UserInfoResponse customer = customers.get(complaint.getCustomerId());
+                    ProviderProfileResponse provider = providers.get(complaint.getProviderId());
+                    ComplaintPenalty penalty = latestPenalties.get(complaint.getComplaintId());
+
+                    return ComplaintResponse.builder()
+                            .complaintId(complaint.getComplaintId())
+                            .bookingId(complaint.getBookingId())
+                            .customerId(complaint.getCustomerId())
+                            .customerName(customer != null ? customer.getFullName() : null)
+                            .customerAvatarUrl(customer != null ? customer.getAvatarUrl() : null)
+                            .providerId(complaint.getProviderId())
+                            .providerName(provider != null ? provider.getShopName() : null)
+                            .complaintType(complaint.getComplaintType())
+                            .title(complaint.getTitle())
+                            .description(complaint.getDescription())
+                            .status(complaint.getStatus())
+                            .priority(complaint.getPriority())
+                            .createdAt(complaint.getCreatedAt())
+                            .penaltyType(penalty != null ? penalty.getPenaltyType() : null)
+                            .build();
+                })
+                .toList();
+    }
+
+    private boolean isNewerPenalty(ComplaintPenalty candidate, ComplaintPenalty current) {
+        if (current.getCreatedAt() == null) {
+            return true;
+        }
+        if (candidate.getCreatedAt() == null) {
+            return false;
+        }
+        int byTime = candidate.getCreatedAt().compareTo(current.getCreatedAt());
+        return byTime > 0
+                || (byTime == 0 && candidate.getPenaltyId() > current.getPenaltyId());
     }
 
     private ComplaintResponse toResponse(Complaint complaint) {
@@ -422,6 +574,27 @@ public class AdminComplaintService {
                 .decisionNote(decision.getDecisionNote())
                 .createdAt(decision.getCreatedAt())
                 .build();
+    }
+
+    private Pageable buildPageable(Integer page, Integer size) {
+
+        if (page == null && size == null) {
+            return null;
+        }
+
+        int pageNumber = page == null ? 0 : page;
+        int pageSize = size == null ? 20 : size;
+
+        if (pageNumber < 0 || pageSize < 1 || pageSize > 100) {
+            throw new RuntimeException("Tham số phân trang không hợp lệ");
+        }
+
+        return PageRequest.of(
+                pageNumber,
+                pageSize,
+                Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("complaintId")));
     }
 
     private JwtUser getCurrentUser() {

@@ -3,10 +3,6 @@ import {
     Search,
 } from "lucide-react";
 
-import {
-    useMemo,
-} from "react";
-
 import AutoHideScrollArea
     from "./AutoHideScrollArea";
 
@@ -27,51 +23,14 @@ const CategoryProviderPanel = ({
     onProviderTypeChange,
     onProviderClick,
     onRetry,
+    page = 0,
+    totalPages = 1,
+    totalElements = 0,
+    totalAll = 0,
+    onPageChange,
 }) => {
-    const filteredProviders =
-        useMemo(() => {
-            const search =
-                keyword
-                    .trim()
-                    .toLowerCase();
-
-            return providers.filter(
-                (provider) => {
-                    const normalizedType =
-                        provider.providerType ===
-                        "ORGANIZATION"
-                            ? "ORGANIZATION"
-                            : "INDIVIDUAL";
-
-                    const typeMatch =
-                        providerType ===
-                            "ALL" ||
-                        normalizedType ===
-                            providerType;
-
-                    if (!typeMatch) {
-                        return false;
-                    }
-
-                    if (!search) {
-                        return true;
-                    }
-
-                    return [
-                        provider.shopName,
-                        provider.ownerFullName,
-                    ]
-                        .filter(Boolean)
-                        .join(" ")
-                        .toLowerCase()
-                        .includes(search);
-                }
-            );
-        }, [
-            providers,
-            keyword,
-            providerType,
-        ]);
+    // Server đã lọc theo từ khóa và hình thức
+    const filteredProviders = providers;
 
     return (
         <section
@@ -119,7 +78,7 @@ const CategoryProviderPanel = ({
                 >
                     {loading
                         ? "Đang tải..."
-                        : `${filteredProviders.length}/${providers.length}`}
+                        : `${totalElements}/${totalAll}`}
                 </span>
             </div>
 
@@ -407,6 +366,32 @@ const CategoryProviderPanel = ({
                     </div>
                 )}
             </AutoHideScrollArea>
+
+            {!error && providers.length > 0 && (
+                <div className="flex h-11 shrink-0 items-center justify-between border-t border-[#D7E0E8] px-3">
+                    <button
+                        type="button"
+                        onClick={() => onPageChange(page - 1)}
+                        disabled={loading || page <= 0}
+                        className="h-8 rounded-lg border border-[#CBD9E6] bg-white px-3 text-[12px] font-medium text-[#2F416D] hover:bg-[#F5EFEB] disabled:opacity-40"
+                    >
+                        ‹ Trước
+                    </button>
+
+                    <span className="text-[12px] font-medium text-[#587C8D]">
+                        Trang {page + 1}/{totalPages}
+                    </span>
+
+                    <button
+                        type="button"
+                        onClick={() => onPageChange(page + 1)}
+                        disabled={loading || page + 1 >= totalPages}
+                        className="h-8 rounded-lg border border-[#CBD9E6] bg-white px-3 text-[12px] font-medium text-[#2F416D] hover:bg-[#F5EFEB] disabled:opacity-40"
+                    >
+                        Sau ›
+                    </button>
+                </div>
+            )}
         </section>
     );
 };

@@ -96,19 +96,8 @@ public class InternalPaymentRefundController {
         // =================================================
         // 1. VERIFY REQUEST FROM BOOKING-SERVICE
         // =================================================
-
-        System.out.println(
-                "[PAYMENT REFUND] Received request bookingId="
-                        + bookingId
-                        + ", reason="
-                        + reason);
-
-        System.out.println(
-                "[PAYMENT REFUND] Internal key provided="
-                        + (providedKey != null && !providedKey.isBlank()));
+       
         requireInternalKey(providedKey);
-        System.out.println(
-                "[PAYMENT REFUND] Incoming internal key VERIFIED");
 
         // =================================================
         // 2. VALIDATE REFUND REASON
@@ -133,10 +122,6 @@ public class InternalPaymentRefundController {
         BookingRefundVerificationDTO booking = bookingVerificationClient.verify(
                 bookingId,
                 bookingInternalServiceKey);
-
-        System.out.println(
-                "[PAYMENT REFUND] Booking verification SUCCESS: "
-                        + bookingId);
 
         if (booking == null
                 || !bookingId.equals(booking.bookingId())) {

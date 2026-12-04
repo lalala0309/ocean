@@ -184,6 +184,15 @@ const CUSTOMER_CANCELLABLE_STATUSES = [
     "ON_THE_WAY",
 ];
 
+// Đơn đã kết thúc: dữ liệu ít thay đổi nên tự cập nhật thưa hơn.
+const FINISHED_BOOKING_STATUSES = [
+    "COMPLETED",
+    "CANCELLED",
+    "REJECTED",
+    "BOOM",
+];
+const FINISHED_POLL_MS = 30000;
+
 const TERMINAL_STATUSES = [
     "CANCELLED",
     "REJECTED",
@@ -2338,6 +2347,10 @@ export default function BookingDetailPage() {
         [bookingId]
     );
 
+    const pollingFinished = FINISHED_BOOKING_STATUSES.includes(
+        String(booking?.status || "").toUpperCase()
+    );
+
     // ======================================================
     // CHECK PROVIDER LATE ELIGIBILITY
     // ======================================================
@@ -2371,18 +2384,29 @@ export default function BookingDetailPage() {
     );
 
     useEffect(() => {
-        if (!bookingId) return;
+        if (!bookingId) return undefined;
+
+        // Đơn đã kết thúc thì không còn hủy do trễ hẹn.
+        if (pollingFinished) {
+            setProviderLateEligible(false);
+            return undefined;
+        }
 
         refreshProviderLateEligibility();
 
-        const interval = window.setInterval(() => {
-            refreshProviderLateEligibility();
-        }, 15000);
+        const refreshIfVisible = () => {
+            if (document.visibilityState === "visible") {
+                refreshProviderLateEligibility();
+            }
+        };
+        const interval = window.setInterval(refreshIfVisible, 15000);
+        document.addEventListener("visibilitychange", refreshIfVisible);
 
         return () => {
             window.clearInterval(interval);
+            document.removeEventListener("visibilitychange", refreshIfVisible);
         };
-    }, [bookingId, refreshProviderLateEligibility]);
+    }, [bookingId, pollingFinished, refreshProviderLateEligibility]);
 
     useEffect(() => {
         loadBookingDetail({
@@ -2416,9 +2440,30 @@ export default function BookingDetailPage() {
         setPaymentDetailError("");
         setPaymentChecking(true);
         void refreshPaymentDetail();
-        const timer = window.setInterval(refreshPaymentDetail, 4000);
-        return () => window.clearInterval(timer);
     }, [refreshPaymentDetail]);
+
+    // Tạm dừng khi tab bị ẩn và không gửi chồng request.
+    useEffect(() => {
+        let busy = false;
+        const poll = async () => {
+            if (busy || document.visibilityState !== "visible") return;
+            busy = true;
+            try {
+                await refreshPaymentDetail();
+            } finally {
+                busy = false;
+            }
+        };
+        const timer = window.setInterval(
+            poll,
+            pollingFinished ? FINISHED_POLL_MS : 4000
+        );
+        document.addEventListener("visibilitychange", poll);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", poll);
+        };
+    }, [refreshPaymentDetail, pollingFinished]);
 
     // Keep refund details read-only. Payment Service remains the source of truth.
     const refreshRefundDetail = useCallback(async () => {
@@ -2462,7 +2507,10 @@ export default function BookingDetailPage() {
                 busy = false;
             }
         };
-        const timer = window.setInterval(sync, 5000);
+        const timer = window.setInterval(
+            sync,
+            pollingFinished ? FINISHED_POLL_MS : 5000
+        );
         const onVisible = () => {
             if (document.visibilityState === "visible") void sync();
         };
@@ -2472,7 +2520,7 @@ export default function BookingDetailPage() {
             window.clearInterval(timer);
             document.removeEventListener("visibilitychange", onVisible);
         };
-    }, [bookingId, loadBookingDetail]);
+    }, [bookingId, loadBookingDetail, pollingFinished]);
 
     // ========================================================
     // LOAD PAYMENT NOTIFICATIONS FOR THE CURRENT BOOKING
@@ -2522,9 +2570,16 @@ export default function BookingDetailPage() {
                 busy = false;
             }
         };
-        const timer = window.setInterval(refresh, 8000);
-        return () => window.clearInterval(timer);
-    }, [bookingId, refreshRefundDetail, loadPaymentNotifications]);
+        const timer = window.setInterval(
+            refresh,
+            pollingFinished ? FINISHED_POLL_MS : 8000
+        );
+        document.addEventListener("visibilitychange", refresh);
+        return () => {
+            window.clearInterval(timer);
+            document.removeEventListener("visibilitychange", refresh);
+        };
+    }, [bookingId, pollingFinished, refreshRefundDetail, loadPaymentNotifications]);
 
     // From payment notification: scroll to the payment block only.
     // Keep the legacy timeline focus for other existing callers.

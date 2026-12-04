@@ -1,42 +1,120 @@
 import React, {
   useEffect,
+  useRef,
   useState,
 } from 'react';
 
 import {
-  getAllRefunds,
-  markRefundProcessing,
+  getRefundById,
+  getRefundsPage,
 } from '../../api/PaymentRefundApi';
+
+const PAGE_SIZE = 10;
+
+// Trạng thái đã kết thúc thì không cần hỏi lại liên tục
+const FINAL_STATUSES = ['COMPLETED', 'FAILED', 'CANCELLED'];
 
 const PaymentRefundManagement = () => {
   // State quản lý Tab đang chọn và Item đang mở Modal
   const [activeTab, setActiveTab] = useState('ALL');
   const [selectedRefund, setSelectedRefund] = useState(null);
   const [refunds, setRefunds] = useState([]);
-  const [isStartingProcessing, setIsStartingProcessing] =
-    useState(false);
 
+  const [page, setPage] = useState(0);
+  const [totalElements, setTotalElements] = useState(0);
+  const [counts, setCounts] = useState([]);
+  const requestSeq = useRef(0);
+
+  const totalPages = Math.max(1, Math.ceil(totalElements / PAGE_SIZE));
+
+  // Phân trang ở server: chỉ tải trang đang xem
   const loadRefunds = async () => {
+    const seq = ++requestSeq.current;
+
     try {
-      const data = await getAllRefunds();
-      console.log("Refund List:", data);
-      setRefunds(data);
+      const data = await getRefundsPage({
+        status: activeTab === 'ALL' ? undefined : activeTab,
+        page,
+        size: PAGE_SIZE,
+      });
+
+      if (seq !== requestSeq.current) {
+        return;
+      }
+
+      const content = data?.content ?? [];
+
+      setRefunds(content);
+      setTotalElements(data?.totalElements ?? 0);
+      setCounts(data?.counts ?? []);
+
+      // Trang hiện tại bị trống thì lùi 1 trang
+      if (content.length === 0 && page > 0) {
+        setPage(page - 1);
+      }
     } catch (error) {
       console.error(error);
     }
   };
 
+  const isRefundModalOpen = selectedRefund !== null;
+
+  // Tải khi đổi trang / đổi tab, sau đó 20 giây một lần.
+  // Popup đang mở hoặc tab trình duyệt bị ẩn thì không tải danh sách.
   useEffect(() => {
+    if (isRefundModalOpen) {
+      return undefined;
+    }
+
     loadRefunds();
 
     const intervalId = setInterval(() => {
-      loadRefunds();
-    }, 3000);
+      if (!document.hidden) {
+        loadRefunds();
+      }
+    }, 20000);
 
     return () => {
       clearInterval(intervalId);
     };
-  }, []);
+  }, [isRefundModalOpen, activeTab, page]);
+
+  const openRefundId = selectedRefund?.refundId;
+  const openRefundFinished = FINAL_STATUSES.includes(selectedRefund?.status);
+
+  // Popup đang mở: chỉ hỏi đúng yêu cầu đó mỗi 3 giây để tự đóng khi webhook xác nhận.
+  useEffect(() => {
+    if (!openRefundId || openRefundFinished) {
+      return undefined;
+    }
+
+    let ignore = false;
+
+    const intervalId = setInterval(async () => {
+      if (document.hidden) {
+        return;
+      }
+
+      try {
+        const latest = await getRefundById(openRefundId);
+
+        if (!ignore) {
+          setRefunds((list) =>
+            list.map((refund) =>
+              refund.refundId === latest.refundId ? latest : refund,
+            ),
+          );
+        }
+      } catch (error) {
+        console.error(error);
+      }
+    }, 3000);
+
+    return () => {
+      ignore = true;
+      clearInterval(intervalId);
+    };
+  }, [openRefundId, openRefundFinished]);
 
   useEffect(() => {
     if (!selectedRefund) {
@@ -49,13 +127,6 @@ const PaymentRefundManagement = () => {
     );
 
     if (!latestRefund) {
-      return;
-    }
-
-    // Webhook đã xác nhận hoàn tiền thành công
-    // thì tự đóng popup.
-    if (latestRefund.status === 'COMPLETED') {
-      setSelectedRefund(null);
       return;
     }
 
@@ -86,45 +157,6 @@ const PaymentRefundManagement = () => {
     }));
   }, [refunds]);
 
-  const handleStartProcessing = async () => {
-    if (
-      !selectedRefund ||
-      selectedRefund.status !== 'PENDING' ||
-      isStartingProcessing
-    ) {
-      return;
-    }
-
-    try {
-      setIsStartingProcessing(true);
-
-      const updatedRefund =
-        await markRefundProcessing(
-          selectedRefund.refundId,
-        );
-
-      await loadRefunds();
-
-      setSelectedRefund((currentRefund) => ({
-        ...currentRefund,
-        ...updatedRefund,
-        status: 'PROCESSING',
-      }));
-    } catch (error) {
-      console.error(
-        'Không thể bắt đầu xử lý hoàn tiền:',
-        error,
-      );
-
-      alert(
-        error?.response?.data?.message ||
-        'Không thể cập nhật trạng thái hoàn tiền.',
-      );
-    } finally {
-      setIsStartingProcessing(false);
-    }
-  };
- 
   const formatDateTime = (dateTime) => {
     if (!dateTime) {
       return '-';
@@ -176,24 +208,21 @@ const PaymentRefundManagement = () => {
     bankReferenceCode: refund.bankReferenceCode,
   }));
 
-  // Tính số lượng cho Tabs
+  // Số đếm tính trên toàn bộ yêu cầu hoàn tiền (server trả về)
   const getStatusCount = (status) =>
-    refundList.filter((item) => item.status === status).length;
+    counts
+      .filter((item) => status === 'ALL' || item.status === status)
+      .reduce((sum, item) => sum + Number(item.total), 0);
 
   const tabs = [
     {
       id: 'ALL',
       label: 'Tất cả',
-      count: refundList.length,
-    },
-    {
-      id: 'WAITING_BANK_INFO',
-      label: 'Chờ cập nhật TK',
-      count: getStatusCount('WAITING_BANK_INFO'),
+      count: getStatusCount('ALL'),
     },
     {
       id: 'PENDING',
-      label: 'Chờ xử lý',
+      label: 'Chờ hoàn',
       count: getStatusCount('PENDING'),
     },
     {
@@ -211,22 +240,37 @@ const PaymentRefundManagement = () => {
       label: 'Thất bại',
       count: getStatusCount('FAILED'),
     },
+    {
+      id: 'REVIEW_REQUIRED',
+      label: 'Tạm giữ',
+      count: getStatusCount('REVIEW_REQUIRED'),
+    },
   ];
 
-  // Lọc danh sách theo Tab
-  const filteredRefunds =
-    activeTab === 'ALL'
-      ? refundList
-      : refundList.filter((item) => item.status === activeTab);
+  // Server đã lọc theo tab
+  const filteredRefunds = refundList;
+
+  const handleTabChange = (tabId) => {
+    if (tabId === activeTab) {
+      return;
+    }
+
+    setRefunds([]);
+    setTotalElements(0);
+    setActiveTab(tabId);
+    setPage(0);
+  };
 
   // Helper render Badge trạng thái theo chuẩn tone màu
   const renderStatusBadge = (status) => {
     const config = {
-      WAITING_BANK_INFO: { text: 'Chờ khách nhập STK', bg: 'bg-amber-50 text-amber-700 border-amber-200' },
-      PENDING: { text: 'Chờ duyệt', bg: 'bg-sky-50 text-[#4A677A] border-sky/30' },
+      WAITING_BANK_INFO: { text: 'Thiếu tài khoản', bg: 'bg-amber-50 text-amber-700 border-amber-200' },
+      PENDING: { text: 'Chờ hoàn', bg: 'bg-sky-50 text-[#4A677A] border-sky/30' },
       PROCESSING: { text: 'Đang xử lý', bg: 'bg-purple-50 text-purple-700 border-purple-200' },
       COMPLETED: { text: 'Thành công', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
       FAILED: { text: 'Thất bại', bg: 'bg-rose-50 text-rose-700 border-rose-200' },
+      REVIEW_REQUIRED: { text: 'Tạm giữ', bg: 'bg-orange-50 text-orange-700 border-orange-200' },
+      CANCELLED: { text: 'Đã hủy', bg: 'bg-gray-50 text-gray-600 border-gray-200' },
     };
     const item = config[status] || { text: status, bg: 'bg-gray-50 text-gray-700 border-gray-200' };
     return (
@@ -242,7 +286,7 @@ const PaymentRefundManagement = () => {
       <div className="border-b border-sky/30 pb-3 mb-4">
         <h1 className="text-sm font-bold text-navy tracking-tight">Quản lý hoàn tiền</h1>
         <p className="text-[10px] text-teal/80 mt-0.5">
-          Theo dõi và xử lý các yêu cầu hoàn tiền của khách hàng.
+          Theo dõi các yêu cầu hoàn tiền của khách hàng. Hoàn tiền được hệ thống xử lý tự động qua SePay.
         </p>
       </div>
 
@@ -253,7 +297,7 @@ const PaymentRefundManagement = () => {
           return (
             <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => handleTabChange(tab.id)}
               className={`px-3 py-1 text-[11px] font-bold rounded-md border transition-all duration-200 cursor-pointer flex items-center gap-1.5 ${
                 isSelected
                   ? 'bg-[#4A677A] text-white border-[#4A677A] shadow-xs'
@@ -286,7 +330,7 @@ const PaymentRefundManagement = () => {
               <th className="p-3">Số tiền</th>
               <th className="p-3">Trạng thái</th>
               <th className="p-3">Thời gian</th>
-              <th className="p-3 text-right">Thao tác</th>
+              <th className="p-3 text-right">Chi tiết</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-sky/10">
@@ -321,7 +365,7 @@ const PaymentRefundManagement = () => {
                       onClick={() => setSelectedRefund(item)}
                       className="px-2.5 py-1 text-[11px] bg-[#4A677A] hover:bg-[#3b5363] text-white font-medium rounded-md transition-colors shadow-xs cursor-pointer"
                     >
-                      {item.status === 'PENDING' ? 'Xử lý hoàn tiền' : 'Xem chi tiết'}
+                      Xem chi tiết
                     </button>
                   </td>
                 </tr>
@@ -337,10 +381,42 @@ const PaymentRefundManagement = () => {
         </table>
       </div>
 
+      {totalElements > 0 && (
+        <div className="flex items-center justify-between mt-3 text-[11px] text-teal/80">
+          <span>
+            Đang hiển thị {filteredRefunds.length} / {totalElements} yêu cầu
+          </span>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={page <= 0}
+              onClick={() => setPage(page - 1)}
+              className="px-3 py-1 border border-sky/40 rounded-md text-navy font-medium cursor-pointer hover:bg-beige/20 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              ‹ Trước
+            </button>
+
+            <span className="font-semibold">
+              Trang {page + 1}/{totalPages}
+            </span>
+
+            <button
+              type="button"
+              disabled={page + 1 >= totalPages}
+              onClick={() => setPage(page + 1)}
+              className="px-3 py-1 border border-sky/40 rounded-md text-navy font-medium cursor-pointer hover:bg-beige/20 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Sau ›
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 3. MODAL XỬ LÝ (VIETQR) */}
       {selectedRefund && (
         <div className="fixed inset-0 bg-navy/40 backdrop-blur-xs flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl w-full max-w-4xl overflow-hidden border border-sky/30 animate-in fade-in zoom-in-95 duration-150">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-xl overflow-hidden border border-sky/30 animate-in fade-in zoom-in-95 duration-150">
 
             {/* Modal Header */}
             <div className="px-5 py-4 border-b border-sky/30 flex items-center justify-between bg-white">
@@ -381,216 +457,67 @@ const PaymentRefundManagement = () => {
                 </span>
               </div>
 
-              {/* Nội dung chính */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-
-                {/* CỘT TRÁI */}
-                <div className="rounded-xl border border-sky/20 bg-white p-4">
-
-                  <p className="text-[11px] font-bold text-[#4A677A] uppercase tracking-wide mb-2">
-                    Thông tin tài khoản nhận
-                  </p>
-
-                  {/* Danh sách thông tin */}
-                  <div className="space-y-2 text-xs">
-
-                    <p>
-                      <span className="text-teal/80">Ngân hàng:</span>{' '}
-                      <strong className="text-navy">
-                        {selectedRefund.bankName}
-                      </strong>
-                    </p>
-
-                    <p>
-                      <span className="text-teal/80">Số tài khoản:</span>{' '}
-                      <strong className="text-navy font-mono">
-                        {selectedRefund.accountNumber}
-                      </strong>
-                    </p>
-
-                    <p>
-                      <span className="text-teal/80">Chủ tài khoản:</span>{' '}
-                      <strong className="text-navy uppercase">
-                        {selectedRefund.accountName}
-                      </strong>
-                    </p>
-
-                    <p>
-                      <span className="text-teal/80">Số tiền hoàn:</span>{' '}
-                      <strong className="text-rose-600">
-                        {selectedRefund.amount.toLocaleString('vi-VN')} đ
-                      </strong>
-                    </p>
-
-                    <p>
-                      <span className="text-teal/80">Nội dung:</span>{' '}
-                      <strong className="text-navy">
-                        SEVQR HOAN TIEN {selectedRefund.id}
-                      </strong>
-                    </p>
-
+              {/* Thông tin hoàn tiền (chỉ xem) */}
+              <div className="rounded-xl border border-sky/20 bg-white p-4 space-y-2 text-xs">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Số tiền hoàn</span>
+                    <strong className="text-navy text-right break-all">
+                      {`${selectedRefund.amount.toLocaleString('vi-VN')} đ`}
+                    </strong>
                   </div>
-
-                  {/* Trạng thái xử lý */}
-                  <div className="mt-4 rounded-xl border border-sky-300 bg-sky-50/50 p-3">
-                    <p className="text-[10px] font-bold text-[#4A677A] uppercase">
-                      Trạng thái xử lý
-                    </p>
-
-                    {selectedRefund.status === 'WAITING_BANK_INFO' && (
-                      <div className="mt-2 flex items-start gap-2">
-                        <span className="mt-1 w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0" />
-
-                        <p className="text-[11px] leading-5 text-amber-700">
-                          Chờ khách hàng cập nhật thông tin tài khoản nhận hoàn tiền.
-                        </p>
-                      </div>
-                    )}
-
-                    {selectedRefund.status === 'PENDING' && (
-                      <div className="mt-2 flex items-start gap-2">
-                        <span className="mt-1 w-2.5 h-2.5 rounded-full bg-sky-500 shrink-0" />
-
-                        <p className="text-[11px] leading-5 text-sky-700">
-                          Chờ Admin bắt đầu xử lý và thực hiện chuyển khoản.
-                        </p>
-                      </div>
-                    )}
-
-                    {selectedRefund.status === 'PROCESSING' && (
-                      <div className="mt-2 flex items-start gap-2">
-                        <span className="mt-1 w-2.5 h-2.5 rounded-full bg-purple-500 shrink-0 animate-pulse" />
-
-                        <p className="text-[11px] leading-5 text-purple-700">
-                          Đang xử lý và chờ SePay xác nhận giao dịch tiền ra.
-                        </p>
-                      </div>
-                    )}
-
-                    {selectedRefund.status === 'COMPLETED' && (
-                      <div className="mt-2 flex items-start gap-2">
-                        <span className="mt-1 w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0" />
-
-                        <p className="text-[11px] leading-5 text-emerald-700">
-                          Giao dịch hoàn tiền đã được xác nhận thành công.
-                        </p>
-                      </div>
-                    )}
-
-                    {selectedRefund.status === 'FAILED' && (
-                      <div className="mt-2 flex items-start gap-2">
-                        <span className="mt-1 w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-
-                        <p className="text-[11px] leading-5 text-rose-700">
-                          Giao dịch hoàn tiền không thành công.
-                        </p>
-                      </div>
-                    )}
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Ngân hàng</span>
+                    <strong className="text-navy text-right break-all">
+                      {selectedRefund.bankName}
+                    </strong>
                   </div>
-
-                  {/* Lưu ý */}
-                  <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-                    <div className="flex items-start gap-2">
-                      <span className="text-amber-600 mt-0.5">
-                        ⓘ
-                      </span>
-
-                      <p className="text-[11px] leading-5 text-amber-800">
-                        Admin kiểm tra đúng số tiền và nội dung chuyển khoản trước khi xác nhận giao dịch trên ứng dụng ngân hàng.
-                      </p>
-                    </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Số tài khoản</span>
+                    <strong className="text-navy text-right break-all">
+                      {selectedRefund.accountNumber}
+                    </strong>
                   </div>
-                </div>
-
-                {/* CỘT PHẢI - QR */}
-                <div className="rounded-xl border border-sky/20 bg-white p-4 flex flex-col">
-
-                  {selectedRefund.accountNumber !== '-' &&
-                  (
-                    selectedRefund.status === 'PROCESSING' ||
-                    selectedRefund.status === 'COMPLETED'
-                  ) ? (
-                    <>
-                      <div className="text-center">
-                        <p className="text-[12px] font-bold text-navy uppercase tracking-wide">
-                          QR hoàn tiền
-                        </p>
-
-                        <p className="text-[10px] text-teal/70 mt-1">
-                          Quét bằng ứng dụng ngân hàng
-                        </p>
-                      </div>
-
-                      {/* QR lớn hơn */}
-                      <div className="mt-4 flex justify-center">
-                        <div className="rounded-xl border border-sky/30 bg-white p-3 shadow-sm">
-                          <img
-                            src={`https://img.vietqr.io/image/${selectedRefund.bankName}-${selectedRefund.accountNumber}-compact2.png?amount=${selectedRefund.amount}&addInfo=SEVQR%20HOAN%20TIEN%20${selectedRefund.id}`}
-                            alt={`VietQR hoàn tiền ${selectedRefund.id}`}
-                            className="w-64 h-64 object-contain rounded-lg bg-white"
-                          />
-                        </div>
-                      </div>
-
-                      {/* Thông tin dưới QR */}
-                      <div className="mt-4 rounded-xl bg-beige/20 border border-sky/20 p-3 space-y-2">
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-[10px] text-teal/70">
-                            Số tiền
-                          </span>
-
-                          <strong className="text-[12px] text-rose-600">
-                            {selectedRefund.amount.toLocaleString('vi-VN')} đ
-                          </strong>
-                        </div>
-
-                        <div className="flex items-start justify-between gap-3">
-                          <span className="text-[10px] text-teal/70 shrink-0">
-                            Nội dung
-                          </span>
-
-                          <strong className="text-[11px] text-navy text-right break-all">
-                            SEVQR HOAN TIEN {selectedRefund.id}
-                          </strong>
-                        </div>
-                      </div>
-                    </>
-                  ) : (
-                    <div className="flex-1 min-h-80 flex flex-col items-center justify-center text-center">
-                      <div className="w-14 h-14 rounded-full bg-amber-50 flex items-center justify-center text-2xl">
-                        🏦
-                      </div>
-
-                      {selectedRefund.status === 'PENDING' ? (
-                        <>
-                          <p className="mt-3 text-[12px] font-semibold text-navy">
-                            Chờ Admin bắt đầu xử lý
-                          </p>
-
-                          <p className="mt-1 text-[10px] leading-4 text-teal/60 max-w-xs text-center">
-                            QR sẽ được tạo sau khi Admin bấm
-                            <strong> "Bắt đầu xử lý"</strong>.
-                          </p>
-                        </>
-                      ) : (
-                        <>
-                          <p className="mt-3 text-[12px] font-semibold text-navy">
-                            Chưa có thông tin tài khoản
-                          </p>
-
-                          <p className="mt-1 text-[10px] leading-4 text-teal/60 max-w-xs">
-                            QR sẽ được hiển thị sau khi khách hàng cập nhật tài khoản nhận hoàn tiền.
-                          </p>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Chủ tài khoản</span>
+                    <strong className="text-navy text-right break-all">
+                      {selectedRefund.accountName}
+                    </strong>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Thời gian tạo</span>
+                    <strong className="text-navy text-right break-all">
+                      {selectedRefund.createdAt}
+                    </strong>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Bắt đầu hoàn</span>
+                    <strong className="text-navy text-right break-all">
+                      {formatDateTime(selectedRefund.processedAt)}
+                    </strong>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Hoàn tất lúc</span>
+                    <strong className="text-navy text-right break-all">
+                      {formatDateTime(selectedRefund.completedAt)}
+                    </strong>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Mã giao dịch</span>
+                    <strong className="text-navy text-right break-all">
+                      {selectedRefund.bankTransactionId || '-'}
+                    </strong>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-teal/80 shrink-0">Mã tham chiếu</span>
+                    <strong className="text-navy text-right break-all">
+                      {selectedRefund.bankReferenceCode || '-'}
+                    </strong>
+                  </div>
               </div>
             </div>
 
             {/* Modal Footer */}
-            <div className="px-5 py-4 bg-white border-t border-sky/30 flex items-center justify-end gap-2 text-xs">
+            <div className="px-5 py-4 bg-white border-t border-sky/30 flex items-center justify-end text-xs">
               <button
                 type="button"
                 onClick={() => setSelectedRefund(null)}
@@ -598,29 +525,6 @@ const PaymentRefundManagement = () => {
               >
                 Đóng
               </button>
-
-              {selectedRefund.status === 'PENDING' && (
-                <button
-                  type="button"
-                  onClick={handleStartProcessing}
-                  disabled={isStartingProcessing}
-                  className="px-4 py-2 bg-[#4A677A] hover:bg-[#3b5363] text-white rounded-lg font-medium shadow-xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isStartingProcessing
-                    ? 'Đang cập nhật...'
-                    : 'Bắt đầu xử lý'}
-                </button>
-              )}
-
-              {selectedRefund.status === 'PROCESSING' && (
-                <div className="flex items-center gap-2 px-4 py-2 rounded-lg border border-purple-200 bg-purple-50">
-                  <div className="w-2 h-2 rounded-full bg-purple-500 animate-pulse"></div>
-
-                  <span className="text-purple-700 font-medium">
-                    Đang chờ SePay xác nhận giao dịch...
-                  </span>
-                </div>
-              )}
             </div>
           </div>
         </div>

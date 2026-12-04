@@ -633,11 +633,6 @@ const getCurrentBrowserLocation =
                                 ),
                         };
 
-                        console.log(
-                            "===== GPS RESULT =====",
-                            gps
-                        );
-
                         resolve(
                             gps
                         );
@@ -2584,12 +2579,6 @@ export default function ServiceBookingMap() {
                 const currentLocation =
                     userLocationRef.current;
 
-                console.log(
-                    "GPS accuracy:",
-                    accuracy,
-                    "m"
-                );
-
                 // =================================================
                 // GPS QUÁ KÉM
                 // =================================================
@@ -2633,14 +2622,6 @@ export default function ServiceBookingMap() {
                             longitude,
                             latitude
                         );
-
-                    console.log(
-                        "GPS moved:",
-                        movedMeters.toFixed(
-                            1
-                        ),
-                        "m"
-                    );
 
                     if (
                         movedMeters >

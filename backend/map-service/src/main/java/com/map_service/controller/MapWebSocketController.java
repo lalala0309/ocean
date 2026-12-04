@@ -23,27 +23,15 @@ public class MapWebSocketController {
             GpsLocationRequestDTO request,
             Principal principal
     ) {
-        System.out.println("========== WS GPS RECEIVED ==========");
-        System.out.println("bookingId = " + request.getBookingId());
-        System.out.println("lat = " + request.getLatitude());
-        System.out.println("lng = " + request.getLongitude());
-        System.out.println("speed = " + request.getSpeed());
-        System.out.println("heading = " + request.getHeading());
-        System.out.println("principal = " + principal);
-
         if (principal == null) {
             throw new RuntimeException("WebSocket chưa xác thực");
         }
 
         Long currentUserId = Long.valueOf(principal.getName());
 
-        System.out.println("currentUserId from JWT = " + currentUserId);
-
         mapTrackingService.receiveGps(
                 request,
                 currentUserId
         );
-
-        System.out.println("========== WS GPS SAVED TO REDIS ==========");
     }
 }

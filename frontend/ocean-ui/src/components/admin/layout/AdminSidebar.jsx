@@ -1,18 +1,11 @@
 import {
-    BarChart3,
     CalendarCheck2,
-    CreditCard,
     FileCheck2,
-    FileClock,
-    FileSpreadsheet,
-    Gauge,
     LayoutDashboard,
     MessageCircleMore,
     MessageSquareWarning,
     Percent,
     ReceiptText,
-    Settings,
-    ShieldCheck,
     Store,
     Tags,
     Users,
@@ -38,9 +31,6 @@ const AdminSidebar = ({
         setOpenGroups,
     ] = useState({
         services: true,
-        monitoring: false,
-        security: false,
-        settings: false,
     });
 
     /*
@@ -490,9 +480,6 @@ const AdminSidebar = ({
     }, [
         visualCollapsed,
         openGroups.services,
-        openGroups.monitoring,
-        openGroups.security,
-        openGroups.settings,
     ]);
 
     /*
@@ -725,7 +712,7 @@ const AdminSidebar = ({
                             openGroups.services ? (
                             <SubMenuContainer>
                                 <AdminSidebarItem
-                                    to="/admin/business/service-categories" I
+                                    to="/admin/business/service-categories"
                                     label="Loại hình kinh doanh"
                                     isSubItem
                                 />
@@ -736,15 +723,6 @@ const AdminSidebar = ({
                                     isSubItem
                                 />
 
-                                <AdminSidebarItem
-                                    label="Gói dịch vụ"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở gói dịch vụ",
-                                        );
-                                    }}
-                                />
                             </SubMenuContainer>
                         ) : null}
 
@@ -770,20 +748,6 @@ const AdminSidebar = ({
                             visualCollapsed
                         }
                     >
-                        <AdminSidebarItem
-                            label="Thanh toán"
-                            icon={
-                                CreditCard
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở thanh toán",
-                                );
-                            }}
-                        />
 
                         <AdminSidebarItem
                             to="/admin/refunds"
@@ -807,20 +771,6 @@ const AdminSidebar = ({
                             }
                         />
 
-                        <AdminSidebarItem
-                            label="Đối soát"
-                            icon={
-                                FileSpreadsheet
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở đối soát",
-                                );
-                            }}
-                        />
                     </AdminSidebarGroup>
 
                     {/* =====================
@@ -841,21 +791,6 @@ const AdminSidebar = ({
                         />
 
                         <AdminSidebarItem
-                            label="Đánh giá"
-                            icon={
-                                MessageCircleMore
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở quản lý đánh giá",
-                                );
-                            }}
-                        />
-
-                        <AdminSidebarItem
                             to="/admin/complaints"
                             label="Khiếu nại"
                             icon={
@@ -866,335 +801,9 @@ const AdminSidebar = ({
                             }
                         />
 
-                        <AdminSidebarItem
-                            label="Kiểm duyệt"
-                            icon={
-                                ShieldCheck
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở kiểm duyệt nội dung",
-                                );
-                            }}
-                        />
                     </AdminSidebarGroup>
 
-                    {/* =====================
-                        VẬN HÀNH
-                    ====================== */}
-
-                    <AdminSidebarGroup
-                        title="Vận hành"
-                        collapsed={
-                            visualCollapsed
-                        }
-                    >
-                        {/* =================
-                            GIÁM SÁT
-                        ================== */}
-
-                        <AdminSidebarItem
-                            label="Giám sát"
-                            icon={
-                                Gauge
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            hasChildren
-                            expanded={
-                                openGroups.monitoring
-                            }
-                            onClick={() => {
-                                toggleGroup(
-                                    "monitoring",
-                                );
-                            }}
-                        />
-
-                        {!visualCollapsed &&
-                            openGroups.monitoring ? (
-                            <SubMenuContainer>
-                                <AdminSidebarItem
-                                    label="Tổng quan"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở tổng quan giám sát",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Microservices"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Microservices",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="API Gateway"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở API Gateway",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="API Traffic"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở API Traffic Analytics",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Tracing"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Distributed Tracing",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Topology"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Topology",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Database"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Database Performance",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Redis"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Redis Dashboard",
-                                        );
-                                    }}
-                                />
-                            </SubMenuContainer>
-                        ) : null}
-
-                        {/* =================
-                            BẢO MẬT
-                        ================== */}
-
-                        <AdminSidebarItem
-                            label="Bảo mật"
-                            icon={
-                                ShieldCheck
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            hasChildren
-                            expanded={
-                                openGroups.security
-                            }
-                            onClick={() => {
-                                toggleGroup(
-                                    "security",
-                                );
-                            }}
-                        />
-
-                        {!visualCollapsed &&
-                            openGroups.security ? (
-                            <SubMenuContainer>
-                                <AdminSidebarItem
-                                    label="Security Center"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Security Center",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Gateway Security"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở Gateway Security",
-                                        );
-                                    }}
-                                />
-
-                                <AdminSidebarItem
-                                    label="Hoạt động đăng nhập"
-                                    isSubItem
-                                    onClick={() => {
-                                        console.log(
-                                            "Mở hoạt động đăng nhập",
-                                        );
-                                    }}
-                                />
-                            </SubMenuContainer>
-                        ) : null}
-
-                        <AdminSidebarItem
-                            label="Audit Log"
-                            icon={
-                                FileClock
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở Audit Log",
-                                );
-                            }}
-                        />
-                    </AdminSidebarGroup>
-
-                    {/* =====================
-                        PHÂN TÍCH
-                    ====================== */}
-
-                    <AdminSidebarGroup
-                        title="Phân tích"
-                        collapsed={
-                            visualCollapsed
-                        }
-                    >
-                        <AdminSidebarItem
-                            label="Báo cáo"
-                            icon={
-                                BarChart3
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở báo cáo nghiệp vụ",
-                                );
-                            }}
-                        />
-
-                        <AdminSidebarItem
-                            label="Xuất dữ liệu"
-                            icon={
-                                FileSpreadsheet
-                            }
-                            collapsed={
-                                visualCollapsed
-                            }
-                            onClick={() => {
-                                console.log(
-                                    "Mở xuất dữ liệu",
-                                );
-                            }}
-                        />
-                    </AdminSidebarGroup>
                 </nav>
-
-                {/* =========================================
-                    CÀI ĐẶT
-                ========================================== */}
-
-                <div className="shrink-0 border-t border-[#E5E5E5] bg-white py-1">
-                    <AdminSidebarItem
-                        label="Cài đặt"
-                        icon={
-                            Settings
-                        }
-                        collapsed={
-                            visualCollapsed
-                        }
-                        hasChildren
-                        expanded={
-                            openGroups.settings
-                        }
-                        onClick={() => {
-                            toggleGroup(
-                                "settings",
-                            );
-                        }}
-                    />
-
-                    {!visualCollapsed &&
-                        openGroups.settings ? (
-                        <SubMenuContainer>
-                            <AdminSidebarItem
-                                label="Cấu hình nghiệp vụ"
-                                isSubItem
-                                onClick={() => {
-                                    console.log(
-                                        "Mở cấu hình nghiệp vụ",
-                                    );
-                                }}
-                            />
-
-                            <AdminSidebarItem
-                                label="AI Moderation"
-                                isSubItem
-                                onClick={() => {
-                                    console.log(
-                                        "Mở cấu hình AI Moderation",
-                                    );
-                                }}
-                            />
-
-                            <AdminSidebarItem
-                                label="Cấu hình bảo mật"
-                                isSubItem
-                                onClick={() => {
-                                    console.log(
-                                        "Mở cấu hình bảo mật",
-                                    );
-                                }}
-                            />
-
-                            <AdminSidebarItem
-                                label="Feature Flags"
-                                isSubItem
-                                onClick={() => {
-                                    console.log(
-                                        "Mở Feature Flags",
-                                    );
-                                }}
-                            />
-
-                            <AdminSidebarItem
-                                label="Lịch sử cấu hình"
-                                isSubItem
-                                onClick={() => {
-                                    console.log(
-                                        "Mở lịch sử cấu hình",
-                                    );
-                                }}
-                            />
-                        </SubMenuContainer>
-                    ) : null}
-                </div>
 
                 {/* =========================================
                     CUSTOM SCROLLBAR

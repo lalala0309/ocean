@@ -4,6 +4,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -173,11 +175,13 @@ public class EmployeeLeaveRequestService {
                         new RuntimeException(
                                 "Tài khoản nhân viên đang bị khóa hoặc không tồn tại"));
 
+        Map<Long, String> avatarCache = new HashMap<>();
+
         return leaveRequestRepository
-                .findByEmployee_EmployeeIdOrderByCreatedAtDesc(
+                .findByEmployeeIdWithEmployee(
                         employee.getEmployeeId())
                 .stream()
-                .map(this::toResponseDTO)
+                .map(request -> toResponseDTO(request, avatarCache))
                 .toList();
     }
 
@@ -234,11 +238,13 @@ public class EmployeeLeaveRequestService {
                         new RuntimeException(
                                 "Không tìm thấy hồ sơ nhà cung cấp"));
 
+        Map<Long, String> avatarCache = new HashMap<>();
+
         return leaveRequestRepository
-                .findByEmployee_Provider_ProfileIdOrderByCreatedAtDesc(
+                .findByProviderIdWithEmployee(
                         provider.getProfileId())
                 .stream()
-                .map(this::toResponseDTO)
+                .map(request -> toResponseDTO(request, avatarCache))
                 .toList();
     }
 
@@ -357,16 +363,24 @@ public class EmployeeLeaveRequestService {
     private EmployeeLeaveRequestResponseDTO toResponseDTO(
             EmployeeLeaveRequest leaveRequest) {
 
+        return toResponseDTO(leaveRequest, new HashMap<>());
+    }
+
+    private EmployeeLeaveRequestResponseDTO toResponseDTO(
+            EmployeeLeaveRequest leaveRequest,
+            Map<Long, String> avatarCache) {
+
         ProviderEmployee employee =
                 leaveRequest.getEmployee();
 
         String avatarUrl = employee.getAvatarUrl();
 
         if (avatarUrl == null || avatarUrl.isBlank()) {
-        AuthUserInfoDTO user =
-                authClient.getUserInfoById(employee.getUserId());
-
-        avatarUrl = user.getAvatarUrl();
+            avatarUrl = avatarCache.computeIfAbsent(
+                    employee.getUserId(),
+                    userId -> authClient
+                            .getUserInfoById(userId)
+                            .getAvatarUrl());
         }
 
         return EmployeeLeaveRequestResponseDTO.builder()

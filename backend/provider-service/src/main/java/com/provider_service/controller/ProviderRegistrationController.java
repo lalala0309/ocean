@@ -54,6 +54,21 @@ public class ProviderRegistrationController {
         return ResponseEntity.ok(providerRegistrationService.getPendingRequests());
     }
 
+    @GetMapping("/registration-requests/page")
+    public ResponseEntity<?> getRequestsPage(
+            @RequestParam(value = "status", required = false) String status,
+            @RequestParam(value = "keyword", required = false) String keyword,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+
+        return ResponseEntity.ok(
+                providerRegistrationService.getRequestsPage(
+                        status,
+                        keyword,
+                        page,
+                        size));
+    }
+
     @PutMapping("/registration-requests/{requestId}/approve")
     public ResponseEntity<?> approveRequest(@PathVariable Long requestId) {
         return ResponseEntity.ok(providerRegistrationService.approveRequest(requestId));

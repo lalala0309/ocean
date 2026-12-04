@@ -1,13 +1,13 @@
 import {
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from "react";
 
 import {
     approveProviderRequest,
-    getAllProviderRequests,
-    getProviderRequestDetail,
+    getProviderRequestsPage,
     rejectProviderRequest,
     resolveProviderFileUrl,
 } from "../../../../api/ProviderApi";
@@ -21,6 +21,14 @@ import ProviderApprovalWorkspace from "../../../../components/admin/business/reg
 
 const STATUS_ALL =
     "ALL";
+
+const PAGE_SIZE = 10;
+
+const API_STATUS = {
+    "Chờ xét duyệt": "PENDING",
+    "Đã phê duyệt": "APPROVED",
+    "Đã từ chối": "REJECTED",
+};
 
 const normalizeArray = (
     value
@@ -365,220 +373,120 @@ export default function ProviderApproval() {
 
     /*
      * =====================================================
-     * LOAD
+     * LOAD (tải từng phần)
      * =====================================================
      */
 
-    const loadRequests =
-        async (
-            preferredId = null
-        ) => {
-            try {
-                setLoading(
-                    true
-                );
+    const [page, setPage] = useState(0);
+    const [totalElements, setTotalElements] = useState(0);
 
-                setError(
-                    ""
-                );
+    const [counts, setCounts] = useState({
+        all: 0,
+        pending: 0,
+        approved: 0,
+        rejected: 0,
+    });
 
-                const [
-                    requestResponse,
-                    categoryResponse,
-                ] =
-                    await Promise.all(
-                        [
-                            getAllProviderRequests(),
-                            getServiceCategories(),
-                        ]
-                    );
+    const [categories, setCategories] = useState([]);
+    const requestSeq = useRef(0);
 
-                const rawRequests =
-                    normalizeArray(
-                        requestResponse
-                    );
+    const loadRequests = async (preferredId = null, targetPage = null) => {
+        const seq = ++requestSeq.current;
+        // Có preferredId (làm mới, duyệt, từ chối): ở lại trang đang xem
+        let nextPage = targetPage ?? (preferredId ? page : 0);
 
-                const categories =
-                    normalizeArray(
-                        categoryResponse
-                    );
+        try {
+            setLoading(true);
+            setError("");
 
-                const detailResponses =
-                    await Promise.all(
-                        rawRequests.map(
-                            async (
-                                item
-                            ) => {
-                                try {
-                                    return await getProviderRequestDetail(
-                                        item.requestId
-                                    );
-                                } catch (
-                                detailError
-                                ) {
-                                    console.error(
-                                        "LOAD PROVIDER REQUEST DETAIL ERROR:",
-                                        item.requestId,
-                                        detailError
-                                    );
+            const fetchPage = (number) =>
+                getProviderRequestsPage({
+                    status: API_STATUS[selectedStatus],
+                    keyword: keyword.trim(),
+                    page: number,
+                    size: PAGE_SIZE,
+                });
 
-                                    return item;
-                                }
-                            }
-                        )
-                    );
+            const [firstResponse, categoryResponse] = await Promise.all([
+                fetchPage(nextPage),
+                categories.length > 0
+                    ? Promise.resolve(categories)
+                    : getServiceCategories(),
+            ]);
 
-                const mapped =
-                    detailResponses.map(
-                        (
-                            detail
-                        ) =>
-                            buildViewModel(
-                                detail,
-                                categories
-                            )
-                    );
+            let pageResponse = firstResponse;
 
-                setRequests(
-                    mapped
-                );
+            // Trang hiện tại bị trống (vd: duyệt hồ sơ cuối cùng) thì lùi 1 trang
+            if (nextPage > 0 && normalizeArray(pageResponse).length === 0) {
+                nextPage -= 1;
+                pageResponse = await fetchPage(nextPage);
+            }
 
-                if (
-                    preferredId &&
-                    mapped.some(
-                        (
-                            item
-                        ) =>
-                            Number(
-                                item.id
-                            ) ===
-                            Number(
-                                preferredId
-                            )
-                    )
-                ) {
-                    setSelectedId(
-                        preferredId
-                    );
+            if (seq !== requestSeq.current) {
+                return;
+            }
 
-                    return;
-                }
+            const categoryList = normalizeArray(categoryResponse);
 
-                if (
-                    window.innerWidth >=
-                    1024 &&
-                    mapped.length >
-                    0
-                ) {
-                    setSelectedId(
-                        mapped[0].id
-                    );
-                } else {
-                    setSelectedId(
-                        null
-                    );
-                }
-            } catch (
-            loadError
+            const mapped = normalizeArray(pageResponse).map((item) =>
+                buildViewModel(item, categoryList)
+            );
+
+            setCategories(categoryList);
+            setRequests(mapped);
+            setCounts(pageResponse.counts);
+            setTotalElements(pageResponse.totalElements);
+            setPage(nextPage);
+
+            if (
+                preferredId &&
+                mapped.some((item) => Number(item.id) === Number(preferredId))
             ) {
-                console.error(
-                    "LOAD PROVIDER REQUESTS ERROR:",
-                    loadError
-                );
+                setSelectedId(preferredId);
+                return;
+            }
 
-                setRequests(
-                    []
-                );
+            if (window.innerWidth >= 1024 && mapped.length > 0) {
+                setSelectedId(mapped[0].id);
+            } else {
+                setSelectedId(null);
+            }
+        } catch (loadError) {
+            if (seq !== requestSeq.current) {
+                return;
+            }
 
-                setError(
-                    loadError
-                        ?.response
-                        ?.data
-                        ?.message ||
+            console.error("LOAD PROVIDER REQUESTS ERROR:", loadError);
+            setRequests([]);
+            setTotalElements(0);
+            setError(
+                loadError?.response?.data?.message ||
                     loadError?.message ||
                     "Không thể tải danh sách hồ sơ."
-                );
-            } finally {
-                setLoading(
-                    false
-                );
+            );
+        } finally {
+            if (seq === requestSeq.current) {
+                setLoading(false);
             }
-        };
+        }
+    };
 
+    // Đổi tab hoặc gõ tìm kiếm: chờ 300ms rồi tải lại từ trang đầu
     useEffect(
         () => {
-            void loadRequests();
+            const timer = setTimeout(() => {
+                void loadRequests();
+            }, 300);
+
+            return () => clearTimeout(timer);
 
             // eslint-disable-next-line react-hooks/exhaustive-deps
         },
-        []
+        [selectedStatus, keyword]
     );
 
-    /*
-     * =====================================================
-     * FILTER
-     * =====================================================
-     */
-
-    const filteredRequests =
-        useMemo(
-            () => {
-                const search =
-                    keyword
-                        .trim()
-                        .toLowerCase();
-
-                return requests.filter(
-                    (
-                        item
-                    ) => {
-                        const statusMatch =
-                            selectedStatus ===
-                            STATUS_ALL ||
-                            item.status ===
-                            selectedStatus;
-
-                        if (
-                            !statusMatch
-                        ) {
-                            return false;
-                        }
-
-                        if (
-                            !search
-                        ) {
-                            return true;
-                        }
-
-                        const text =
-                            [
-                                item.id,
-                                `hs${item.id}`,
-                                item.fullName,
-                                item.providerName,
-                                item.email,
-                                item.phone,
-                            ]
-                                .filter(
-                                    Boolean
-                                )
-                                .join(
-                                    " "
-                                )
-                                .toLowerCase();
-
-                        return text.includes(
-                            search
-                        );
-                    }
-                );
-            },
-            [
-                requests,
-                keyword,
-                selectedStatus,
-            ]
-        );
+    // Server đã lọc theo trạng thái và từ khóa
+    const filteredRequests = requests;
 
     const selectedRequest =
         useMemo(
@@ -655,26 +563,9 @@ export default function ProviderApproval() {
      * =====================================================
      */
 
-    const pendingCount =
-        requests.filter(
-            (item) =>
-                item.status ===
-                "Chờ xét duyệt"
-        ).length;
-
-    const approvedCount =
-        requests.filter(
-            (item) =>
-                item.status ===
-                "Đã phê duyệt"
-        ).length;
-
-    const rejectedCount =
-        requests.filter(
-            (item) =>
-                item.status ===
-                "Đã từ chối"
-        ).length;
+    const pendingCount = counts.pending;
+    const approvedCount = counts.approved;
+    const rejectedCount = counts.rejected;
 
     /*
      * =====================================================
@@ -785,7 +676,7 @@ export default function ProviderApproval() {
             <div className="mx-auto flex h-full min-h-0 max-w-[1600px] flex-col gap-2 py-2">
                 <ProviderApprovalHeader
                     total={
-                        requests.length
+                        counts.all
                     }
                     pending={
                         pendingCount
@@ -812,6 +703,20 @@ export default function ProviderApproval() {
                     }
                     requests={
                         filteredRequests
+                    }
+                    counts={{
+                        ALL: counts.all,
+                        "Chờ xét duyệt": counts.pending,
+                        "Đã phê duyệt": counts.approved,
+                        "Đã từ chối": counts.rejected,
+                    }}
+                    page={page}
+                    totalPages={Math.max(
+                        1,
+                        Math.ceil(totalElements / PAGE_SIZE)
+                    )}
+                    onPageChange={(number) =>
+                        loadRequests(null, number)
                     }
                     keyword={
                         keyword

@@ -41,4 +41,11 @@ public interface PaymentRefundService {
     List<PaymentRefund> getRefundsByStatus(
             RefundStatus status
     );
+
+    List<PaymentRefund> getAllRefunds(Pageable pageable);
+
+    List<PaymentRefund> getRefundsByStatus(
+            RefundStatus status,
+            Pageable pageable
+    );
 }

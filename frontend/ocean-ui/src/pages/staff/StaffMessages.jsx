@@ -1107,7 +1107,8 @@ export default function StaffMessages() {
 
     return (
         // ngoài cùng
-        <div className="h-full min-h-0 min-w-0 flex bg-white shadow-sm border border-sky/30 overflow-hidden">
+        <div className="h-full min-h-0 min-w-0 box-border flex flex-col pb-3">
+        <div className="flex-1 min-h-0 min-w-0 flex bg-white shadow-sm border border-sky/30 rounded-xl overflow-hidden">
             <div className={`w-full lg:w-72 xl:w-85 min-h-0 flex-col border-r border-sky/40 bg-white shrink-0 ${mobileView === "list" ? "flex" : "hidden lg:flex"}`}>
                 <div className="px-4 py-3 border-b border-sky/20 bg-white">
                     <div className="relative flex items-center">
@@ -1187,8 +1188,8 @@ export default function StaffMessages() {
                             />
                         ))
                     ) : (
-                        <div className="p-8 text-center text-sm text-teal/50 flex flex-col items-center gap-2">
-                            <MessageSquare className="w-8 h-8 text-sky" />
+                        <div className="p-6 text-center text-sm text-teal/50 flex flex-col items-center gap-2">
+                            <MessageSquare className="w-6 h-6 text-sky" />
                             Không có cuộc trò chuyện phù hợp.
                         </div>
                     )}
@@ -1223,7 +1224,7 @@ export default function StaffMessages() {
             <div className={`flex-1 min-h-0 min-w-0 flex-col bg-beige/10 ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}>
                 {selectedChat ? (
                     <>
-                        <div className="p-4 border-b border-sky/30 bg-white flex items-center justify-between shadow-xs">
+                        <div className="shrink-0 p-4 border-b border-sky/30 bg-white flex items-center justify-between shadow-xs">
                             <div className="flex min-w-0 items-center gap-3">
                                 <button type="button" onClick={() => setMobileView("list")} className="lg:hidden shrink-0 rounded-lg p-2 text-teal hover:bg-beige" aria-label="Quay lại danh sách"><ArrowLeft size={18} /></button>
                                 <div className="w-10 h-10 rounded-full bg-navy text-white flex items-center justify-center font-bold shadow-inner overflow-hidden">
@@ -1533,7 +1534,7 @@ export default function StaffMessages() {
                         )}
 
                         {replyingTo && (
-                            <div className="px-4 pt-3 bg-white border-t border-sky">
+                            <div className="px-3 pt-2 bg-white border-t border-sky">
                                 <div className="rounded-xl border border-sky bg-beige/30 px-3 py-2 flex items-start justify-between gap-3">
                                     <div className="min-w-0">
                                         <div className="text-xs font-bold text-teal">
@@ -1559,7 +1560,7 @@ export default function StaffMessages() {
                         )}
 
                         {selectedImages.length > 0 && (
-                            <div className="px-4 py-2 bg-white border-t border-sky flex gap-2 overflow-x-auto">
+                            <div className="px-3 py-2 bg-white border-t border-sky flex gap-2 overflow-x-auto">
                                 {selectedImages.map((file, index) => (
                                     <div key={index} className="relative shrink-0">
                                         <ChatFilePreview
@@ -1593,7 +1594,7 @@ export default function StaffMessages() {
                                 {moderationNotice.message}
                             </div>
                         )}
-                        <div className="p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
+                        <div className="shrink-0 p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
                             <label
                                 htmlFor="staff-message-image-upload"
                                 className={
@@ -1677,7 +1678,7 @@ export default function StaffMessages() {
                             <button
                                 onClick={handleSendMessage}
                                 disabled={isBookingChatClosed}
-                                className="p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
+                                className="shrink-0 p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
                             >
                                 <Send className="w-4 h-4" />
                             </button>
@@ -1690,6 +1691,7 @@ export default function StaffMessages() {
                     </div>
                 )}
             </div>
+        </div>
         </div>
     );
 }

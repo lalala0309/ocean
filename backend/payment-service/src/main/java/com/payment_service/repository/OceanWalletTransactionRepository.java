@@ -149,4 +149,24 @@ public interface OceanWalletTransactionRepository
             @Param("referenceCode")
             String referenceCode
     );
+
+    /*
+     * Dùng cho đối soát rút tiền: chỉ lấy giao dịch trong khoảng
+     * [from, to), để database lọc thay vì Java.
+     */
+    @Query("""
+            SELECT t
+            FROM OceanWalletTransaction t
+            WHERE t.transactionType = :transactionType
+              AND t.status = :status
+              AND t.createdAt >= :from
+              AND t.createdAt < :to
+            ORDER BY t.createdAt DESC
+            """)
+    List<OceanWalletTransaction> findByTypeAndStatusAndCreatedAtRange(
+            @Param("transactionType") WalletTransactionType transactionType,
+            @Param("status") WalletTransactionStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to
+    );
 }

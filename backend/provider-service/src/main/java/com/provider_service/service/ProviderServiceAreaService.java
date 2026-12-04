@@ -43,12 +43,15 @@ public class ProviderServiceAreaService {
 
         ProviderProfile profile = getOwnedProvider(userId);
 
+        Map<String, ProvinceResponse> provinceCache = new HashMap<>();
+        Map<String, CommuneResponse> communeCache = new HashMap<>();
+
         return areaRepository
                 .findByProvider_ProfileIdOrderByProvinceCodeAscCommuneCodeAsc(
                         profile.getProfileId())
                 .stream()
                 .filter(a -> Boolean.TRUE.equals(a.getIsActive()))
-                .map(this::toResponse)
+                .map(a -> toResponse(a, provinceCache, communeCache))
                 .toList();
     }
 
@@ -77,13 +80,16 @@ public class ProviderServiceAreaService {
                 return List.of();
         }
 
+        Map<String, ProvinceResponse> provinceCache = new HashMap<>();
+        Map<String, CommuneResponse> communeCache = new HashMap<>();
+
         return areaRepository
                 .findByProvider_ProfileIdOrderByProvinceCodeAscCommuneCodeAsc(
                         providerId)
                 .stream()
                 .filter(area ->
                         Boolean.TRUE.equals(area.getIsActive()))
-                .map(this::toResponse)
+                .map(area -> toResponse(area, provinceCache, communeCache))
                 .toList();
         }
 
@@ -215,7 +221,6 @@ public class ProviderServiceAreaService {
      * Không lọc theo isOpen.
      * Provider đóng cửa vẫn có thể nhận đặt lịch trước.
      */
-    @Transactional(readOnly = true)
     public List<Long> searchProviderIdsByArea(
             String provinceCode,
             String communeCode) {
@@ -332,15 +337,27 @@ public class ProviderServiceAreaService {
     private ProviderServiceAreaResponseDTO toResponse(
             ProviderServiceArea area) {
 
+        return toResponse(area, new HashMap<>(), new HashMap<>());
+    }
+
+    private ProviderServiceAreaResponseDTO toResponse(
+            ProviderServiceArea area,
+            Map<String, ProvinceResponse> provinceCache,
+            Map<String, CommuneResponse> communeCache) {
+
         String provinceName;
         String communeName;
 
         try {
             ProvinceResponse province =
-                    areaClient.getProvince(area.getProvinceCode());
+                    provinceCache.computeIfAbsent(
+                            area.getProvinceCode(),
+                            areaClient::getProvince);
 
             CommuneResponse commune =
-                    areaClient.getCommune(area.getCommuneCode());
+                    communeCache.computeIfAbsent(
+                            area.getCommuneCode(),
+                            areaClient::getCommune);
 
             if (province == null || commune == null) {
                 throw new IllegalStateException(

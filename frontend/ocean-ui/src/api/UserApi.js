@@ -214,3 +214,27 @@ export const changeMyPassword = async (
 
     return response.data;
 };
+
+/** Danh sách người dùng phân trang (chỉ admin). */
+export const getAdminUsersPage = async ({
+    roles,
+    status,
+    keyword,
+    extraIds = [],
+    page = 0,
+    size = 10,
+}) => {
+    const response = await apiClient.get(`${USER_BASE}/admin/page`, {
+        headers: authHeaders(localStorage.getItem("token")),
+        params: {
+            roles: roles.join(","),
+            status: status || undefined,
+            keyword: keyword || undefined,
+            extraIds: extraIds.length > 0 ? extraIds.join(",") : undefined,
+            page,
+            size,
+        },
+    });
+
+    return response.data;
+};

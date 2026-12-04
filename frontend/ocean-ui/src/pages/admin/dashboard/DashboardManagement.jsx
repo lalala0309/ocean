@@ -15,10 +15,6 @@ import RevenueChart from "../../../components/admin/dashboard/RevenueChart";
 
 import BookingChart from "../../../components/admin/dashboard/BookingChart";
 
-import TopProviders from "../../../components/admin/dashboard/TopProviders";
-
-import TrendingServices from "../../../components/admin/dashboard/TrendingServices";
-
 const DashboardManagement = () => {
     return (
         <div className="min-h-full w-full px-3 text-slate-900 md:px-4 xl:px-5">
@@ -45,20 +41,13 @@ const DashboardManagement = () => {
                     <BookingChart />
                 </div>
 
-                {/* TRENDING + PENDING */}
+                {/* SUMMARY + PENDING */}
                 <div className="grid grid-cols-1 gap-2 lg:grid-cols-3">
-                    <div className="lg:col-span-2">
-                        <TrendingServices />
+                    <div className="flex lg:col-span-2">
+                        <ActivitySummary />
                     </div>
 
                     <PendingActions />
-                </div>
-
-                {/* PROVIDERS + SUMMARY */}
-                <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
-                    <TopProviders />
-
-                    <ActivitySummary />
                 </div>
             </div>
         </div>
@@ -130,7 +119,7 @@ const ActivitySummary = () => {
             : "—";
 
     return (
-        <section className="rounded-lg border border-slate-200 bg-white p-5">
+        <section className="flex-1 rounded-lg border border-slate-200 bg-white p-5">
             <div>
                 <h2 className="text-sm font-semibold text-slate-900">
                     Tóm tắt hoạt động

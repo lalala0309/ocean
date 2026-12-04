@@ -1,4 +1,3 @@
-
 package com.payment_service.repository;
 
 import java.util.List;
@@ -59,6 +58,11 @@ public interface PaymentRefundRepository
             RefundStatus status
     );
 
+    List<PaymentRefund> findByStatus(
+            RefundStatus status,
+            Pageable pageable
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
         SELECT r
@@ -72,4 +76,17 @@ public interface PaymentRefundRepository
     List<PaymentRefund> findByStatusAndAutoRefundTrue(
         RefundStatus status
         );
+
+    // Trang hoàn tiền cho admin
+    @Query(
+            value = "SELECT r FROM PaymentRefund r WHERE r.status = :status",
+            countQuery = "SELECT COUNT(r) FROM PaymentRefund r WHERE r.status = :status"
+    )
+    Page<PaymentRefund> searchByStatus(
+            @Param("status") RefundStatus status,
+            Pageable pageable
+    );
+
+    @Query("SELECT r.status, COUNT(r) FROM PaymentRefund r GROUP BY r.status")
+    List<Object[]> countGroupByStatus();
 }

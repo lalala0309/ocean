@@ -48,12 +48,17 @@ public class PaymentRefundController {
         );
     }
 
-    // Lấy danh sách refund
     @GetMapping
-    public ResponseEntity<List<PaymentRefund>> getAllRefunds() {
+    public ResponseEntity<List<PaymentRefund>> getAllRefunds(
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+
+        PageRequest pageable = buildPageRequest(page, size);
 
         return ResponseEntity.ok(
-                paymentRefundService.getAllRefunds()
+                pageable == null
+                        ? paymentRefundService.getAllRefunds()
+                        : paymentRefundService.getAllRefunds(pageable)
         );
     }
 
@@ -90,20 +95,34 @@ public class PaymentRefundController {
     // Lấy refund theo khách hàng
     @GetMapping("/customer/{customerId}")
     public ResponseEntity<List<PaymentRefund>> getRefundsByCustomerId(
-            @PathVariable Long customerId) {
+            @PathVariable Long customerId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+
+        PageRequest pageable = buildPageRequest(page, size);
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundsByCustomerId(customerId)
+                pageable == null
+                        ? paymentRefundService.getRefundsByCustomerId(customerId)
+                        : paymentRefundService
+                                .getRefundsByCustomerId(customerId, pageable)
+                                .getContent()
         );
     }
 
     // Lấy refund theo trạng thái
     @GetMapping("/status/{status}")
     public ResponseEntity<List<PaymentRefund>> getRefundsByStatus(
-            @PathVariable RefundStatus status) {
+            @PathVariable RefundStatus status,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+
+        PageRequest pageable = buildPageRequest(page, size);
 
         return ResponseEntity.ok(
-                paymentRefundService.getRefundsByStatus(status)
+                pageable == null
+                        ? paymentRefundService.getRefundsByStatus(status)
+                        : paymentRefundService.getRefundsByStatus(status, pageable)
         );
     }
 
@@ -162,4 +181,30 @@ public class PaymentRefundController {
 
         return ResponseEntity.ok(refunds);
         }
+
+    private PageRequest buildPageRequest(Integer page, Integer size) {
+
+        if (page == null && size == null) {
+            return null;
+        }
+
+        int pageNumber = page == null ? 0 : page;
+        int pageSize = size == null ? 20 : size;
+
+        if (pageNumber < 0 || pageSize < 1 || pageSize > 100) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tham số phân trang không hợp lệ"
+            );
+        }
+
+        return PageRequest.of(
+                pageNumber,
+                pageSize,
+                Sort.by(
+                        Sort.Order.desc("createdAt"),
+                        Sort.Order.desc("refundId")
+                )
+        );
+    }
 }

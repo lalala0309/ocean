@@ -9,6 +9,7 @@ import { revokeMessage, uploadChatImages } from "../../api/ChatApi";
 import ChatEmojiPicker from "../../components/chat/ChatEmojiPicker";
 import ChatFilePreview from "../../components/chat/ChatFilePreview";
 import ChatSafeAvatar from "../../components/chat/ChatSafeAvatar";
+import ChatUnreadBadge from "../../components/chat/ChatUnreadBadge";
 import useChatPaneVisible from "../../hooks/useChatPaneVisible";
 import useChatRequests, { isChatCanceled, mergeChatMessages, sameChatId } from "../../hooks/useChatRequests";
 import { resolveApiUrl } from "../../utils/apiUrl";
@@ -743,8 +744,8 @@ export default function ChatPage() {
     );
 
     const RoomSkeleton = () => (
-        <div className="flex items-center gap-3 p-2.5">
-            <SkeletonLine className="w-12 h-12 rounded-full shrink-0" />
+        <div className="flex items-center gap-3 p-4">
+            <SkeletonLine className="w-10 h-10 rounded-full shrink-0" />
             <div className="flex-1 space-y-2">
                 <SkeletonLine className="w-32 h-3" />
                 <SkeletonLine className="w-44 h-2.5" />
@@ -979,14 +980,15 @@ export default function ChatPage() {
     };
 
     return (
-        <div className="h-full min-h-0 min-w-0 w-full flex bg-beige/30 text-navy font-sans overflow-hidden relative">
+        <div className="h-[calc(100dvh-5rem)] min-h-0 min-w-0 w-full box-border md:p-3 bg-beige/50 text-navy font-sans">
+        <div className="h-full min-h-0 min-w-0 w-full flex bg-white md:shadow-sm md:border md:border-sky/30 md:rounded-xl overflow-hidden relative">
 
             {/* CỘT TRÁI: DANH SÁCH CHAT */}
-            <div className={`w-full md:w-72 xl:w-80 bg-white border-r border-sky min-h-0 flex-col h-full shrink-0
+            <div className={`w-full md:w-72 xl:w-85 bg-white border-r border-sky/40 min-h-0 flex-col h-full shrink-0
             ${mobileView === "list" ? "flex" : "hidden md:flex"}`}
             >
                 {/* Header list chuẩn Messenger */}
-                <div className="p-4 pb-2 flex flex-col gap-2 bg-white relative">
+                <div className="px-4 py-3 flex flex-col gap-3 bg-white relative border-b border-sky/20">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <button
@@ -995,7 +997,7 @@ export default function ChatPage() {
                             >
                                 <ArrowLeft size={18} />
                             </button>
-                            <h2 className="text-xl font-extrabold tracking-tight text-navy">Đoạn chat</h2>
+                            <h2 className="text-lg font-bold tracking-tight text-navy">Đoạn chat</h2>
                         </div>
 
                         {/* NÚT CHẤM THAN THÔNG BÁO QUY TẮC AN TOÀN */}
@@ -1035,42 +1037,42 @@ export default function ChatPage() {
                     </div>
 
                     {/* Thanh tìm kiếm bo tròn dạng Messenger */}
-                    <div className="relative flex items-center mt-1">
+                    <div className="relative flex items-center">
                         <Search className="absolute left-3 text-teal/60" size={16} />
                         <input
                             type="text"
                             placeholder="Tìm kiếm trên đoạn chat"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="w-full pl-9 pr-4 py-2 bg-beige/40 border border-transparent rounded-full text-sm focus:outline-none focus:bg-beige/60 transition-all text-navy"
+                            className="w-full pl-9 pr-4 py-2.5 bg-beige/40 border border-transparent rounded-full text-sm focus:outline-none focus:bg-white focus:border-sky transition-all text-navy placeholder:text-teal/50"
                         />
                     </div>
                 </div>
 
                 {/* Bộ lọc tin nhắn: Tất cả / Chưa đọc / Đã đọc */}
-                <div className="px-4 pb-2 flex gap-1.5 border-b border-sky/30 text-xs font-semibold">
+                <div className="px-4 pb-2 pt-4 border-b border-sky/20 flex gap-4 text-xs font-semibold text-teal/80 bg-beige/20">
                     <button
                         onClick={() => setFilterTab("all")}
-                        className={`px-3 py-1.5 rounded-full transition-all ${filterTab === "all" ? "bg-sky/40 text-navy" : "text-teal hover:bg-beige/50"}`}
+                        className={`pb-1.5 border-b-2 transition-all ${filterTab === "all" ? "border-navy text-navy font-bold" : "border-transparent hover:text-navy"}`}
                     >
                         Tất cả
                     </button>
                     <button
                         onClick={() => setFilterTab("unread")}
-                        className={`px-3 py-1.5 rounded-full transition-all ${filterTab === "unread" ? "bg-sky/40 text-navy" : "text-teal hover:bg-beige/50"}`}
+                        className={`pb-1.5 border-b-2 transition-all ${filterTab === "unread" ? "border-navy text-navy font-bold" : "border-transparent hover:text-navy"}`}
                     >
                         Chưa đọc
                     </button>
                     <button
                         onClick={() => setFilterTab("read")}
-                        className={`px-3 py-1.5 rounded-full transition-all ${filterTab === "read" ? "bg-sky/40 text-navy" : "text-teal hover:bg-beige/50"}`}
+                        className={`pb-1.5 border-b-2 transition-all ${filterTab === "read" ? "border-navy text-navy font-bold" : "border-transparent hover:text-navy"}`}
                     >
                         Đã đọc
                     </button>
                 </div>
 
                 {/* Danh sách cuộn chuẩn Messenger */}
-                <div className="min-h-0 overscroll-contain flex-1 overflow-y-auto space-y-0.5 p-2">
+                <div className="min-h-0 overscroll-contain flex-1 overflow-y-auto divide-y divide-sky/10">
                     {roomLoadError && <div className="p-3 text-xs text-red-600">{roomLoadError} <button type="button" className="underline" onClick={() => loadRooms({ force: true })}>Thử lại</button></div>}
                     {loadingRooms ? (
                         <>
@@ -1086,7 +1088,7 @@ export default function ChatPage() {
                                     handleSelectRoom(room);
                                     setMobileView("chat");
                                 }}
-                                className={`flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition-all ${selectedRoom?.roomId === room.roomId ? "bg-sky/20" : "hover:bg-beige/30"
+                                className={`flex items-center gap-3 p-4 cursor-pointer transition-all ${selectedRoom?.roomId === room.roomId ? "bg-sky/20 text-navy" : "hover:bg-beige/30"
                                     }`}
                             >
                                 <div className="relative shrink-0">
@@ -1094,10 +1096,10 @@ export default function ChatPage() {
                                         <ChatSafeAvatar loading="lazy"
                                             src={resolveApiUrl(room.roomAvatar || room.providerAvatarUrl)}
                                             alt={room.roomName}
-                                            className="w-11 h-11 rounded-full object-cover border border-sky"
+                                            className="w-10 h-10 rounded-full object-cover border border-sky"
                                         />
                                     ) : (
-                                        <div className="w-11 h-11 rounded-full bg-teal text-white flex items-center justify-center font-bold text-sm">
+                                        <div className="w-10 h-10 rounded-full bg-teal text-white flex items-center justify-center font-bold text-sm">
                                             {getRoomDisplayName(room).charAt(0)}
                                         </div>
                                     )}
@@ -1107,24 +1109,24 @@ export default function ChatPage() {
                                     <div className="flex items-center justify-between gap-2">
                                         <h4 className={`text-sm truncate ${room.roomId !== selectedRoom?.roomId && room.unreadCount > 0
                                             ? "font-bold text-navy"
-                                            : "font-medium text-navy/90"
+                                            : "font-medium text-navy/80"
                                             }`}>
                                             {getRoomDisplayName(room)}
                                         </h4>
 
-                                        <span className="text-[10px] text-teal/60 shrink-0">
+                                        <span className="text-xs text-teal/60 shrink-0">
                                             {formatRoomTime(room.lastMessageAt)}
                                         </span>
                                     </div>
                                     <p className={`truncate text-xs mt-0.5 ${room.roomId !== selectedRoom?.roomId && room.unreadCount > 0
-                                        ? "text-navy font-bold"
-                                        : "text-teal/70"}`}>
+                                        ? "text-navy font-semibold"
+                                        : "text-teal/80"}`}>
                                         {getRoomPreview(room)}
                                     </p>
                                 </div>
 
                                 {room.roomId !== selectedRoom?.roomId && room.unreadCount > 0 && (
-                                    <span className="w-2.5 h-2.5 bg-teal rounded-full"></span>
+                                    <ChatUnreadBadge count={room.unreadCount} />
                                 )}
                             </div>
                         ))
@@ -1137,11 +1139,11 @@ export default function ChatPage() {
             </div>
 
             {/* CỘT GIỮA: NỘI DUNG CHÍNH ĐOẠN CHAT */}
-            <div className={`flex-1 min-w-0 min-h-0 flex-col bg-white h-full relative
+            <div className={`flex-1 min-w-0 min-h-0 flex-col bg-beige/25 h-full relative
             ${mobileView === "chat" ? "flex" : "hidden md:flex"}`}
             >
                 {/* Header thanh Chat */}
-                <div className="p-4 border-b border-sky flex justify-between items-center bg-white shadow-xs z-10">
+                <div className="shrink-0 p-4 border-b border-sky/30 flex justify-between items-center bg-white shadow-xs z-10">
                     <div className="flex items-center gap-3 min-w-0">
                         {/* NÚT BACK CHO MOBILE */}
                         <button
@@ -1156,7 +1158,7 @@ export default function ChatPage() {
                             <ChatSafeAvatar
                                 src={resolveApiUrl(selectedRoom?.providerAvatarUrl || selectedRoom?.roomAvatar)}
                                 alt={selectedRoom?.providerName}
-                                className="w-10 h-10 rounded-full object-cover border border-sky"
+                                className="w-10 h-10 rounded-full object-cover border-2 border-sky shadow-sm"
                             />
                         ) : (
                             <div className="w-10 h-10 rounded-full bg-teal text-white flex items-center justify-center font-bold">
@@ -1164,7 +1166,7 @@ export default function ChatPage() {
                             </div>
                         )}
                         <div className="min-w-0">
-                            <h3 className="font-bold text-navy leading-tight">
+                            <h3 className="text-sm md:text-base font-bold text-navy leading-tight truncate">
                                 {getRoomDisplayName(selectedRoom)}
                             </h3>
 
@@ -1320,7 +1322,7 @@ export default function ChatPage() {
                             loadOlderMessages();
                         }
                     }}
-                    className="flex-1 min-h-0 min-w-0 overscroll-contain px-4 pt-4 md:px-6 md:pt-6 pb-3 md:pb-4 bg-beige/10 overflow-y-auto space-y-[2px]"
+                    className="flex-1 min-h-0 min-w-0 overscroll-contain px-4 pt-4 md:px-6 md:pt-6 pb-3 md:pb-4 bg-transparent overflow-y-auto space-y-[2px]"
                 >
                     {messageLoadError && <div className="p-2 text-xs text-red-600">{messageLoadError} <button type="button" className="underline" onClick={() => loadMessages(selectedRoom?.roomId, true)}>Thử lại</button></div>}
                     {loadingOlderMessages && (
@@ -1844,6 +1846,7 @@ export default function ChatPage() {
             }
 
         </div >
+        </div>
     );
 
 }

@@ -76,9 +76,10 @@ public class OceanWalletWithdrawReconcileScheduler {
 
         List<OceanWalletTransaction> pendingList =
                 transactionRepository
-                        .findByTransactionTypeAndStatusAndCreatedAtBefore(
+                        .findByTypeAndStatusAndCreatedAtRange(
                                 WalletTransactionType.WITHDRAW,
                                 WalletTransactionStatus.PENDING,
+                                now.minusMinutes(maxAgeMinutes),
                                 now.minusSeconds(3)
                         );
 

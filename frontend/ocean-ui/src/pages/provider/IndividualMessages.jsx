@@ -25,6 +25,7 @@ import { resolveApiUrl } from "../../api/apiClient";
 import ChatEmojiPicker from "../../components/chat/ChatEmojiPicker";
 import ChatFilePreview from "../../components/chat/ChatFilePreview";
 import ChatSafeAvatar from "../../components/chat/ChatSafeAvatar";
+import ChatUnreadBadge from "../../components/chat/ChatUnreadBadge";
 import { useAuth } from "../../context/AuthContext";
 import useChatPaneVisible from "../../hooks/useChatPaneVisible";
 import useChatRequests, { isChatCanceled, mergeChatMessages, sameChatId } from "../../hooks/useChatRequests";
@@ -1018,14 +1019,15 @@ export default function MessagesIndividual() {
     };
 
     return (
-        <div className="flex h-full min-h-0 w-full min-w-0 overflow-hidden rounded-[14px] border border-[#DDE5EC] bg-white shadow-sm">
+        <div className="h-full min-h-0 min-w-0 box-border flex flex-col pb-3">
+        <div className="flex-1 min-h-0 min-w-0 flex bg-white shadow-sm border border-sky/30 rounded-xl overflow-hidden">
             {/* DANH SÁCH CUỘC TRÒ CHUYỆN */}
-            <div className={`w-full lg:w-[260px] xl:w-[310px] min-h-0 shrink-0 flex-col border-r border-[#DDE5EC] bg-white ${mobileView === "list" ? "flex" : "hidden lg:flex"}`}>
-                <div className="border-b border-[#DDE5EC] px-3 py-2.5">
+            <div className={`w-full lg:w-72 xl:w-85 min-h-0 shrink-0 flex-col border-r border-sky/40 bg-white ${mobileView === "list" ? "flex" : "hidden lg:flex"}`}>
+                <div className="shrink-0 px-4 py-3 border-b border-sky/20">
                     <div className="relative">
                         <Search
-                            size={14}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#587C8D]"
+                            size={16}
+                            className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
                         />
 
                         <input
@@ -1035,19 +1037,19 @@ export default function MessagesIndividual() {
                             onChange={(e) =>
                                 setSearchQuery(e.target.value)
                             }
-                            className="h-8 w-full rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/50 pl-9 pr-3 text-[11px] text-[#2F416D] outline-none transition focus:border-[#587C8D] focus:bg-white"
+                            className="w-full pl-9 pr-4 py-2.5 bg-beige/40 border border-transparent rounded-full text-sm focus:outline-none focus:bg-white focus:border-sky transition-all text-navy placeholder:text-teal/50"
                         />
                     </div>
                 </div>
 
-                <div className="flex gap-5 border-b border-[#DDE5EC] px-4 pt-2">
+                <div className="px-4 pb-2 pt-4 border-b border-sky/20 flex gap-4 text-xs font-semibold text-teal/80 bg-beige/20">
                     {["all", "unread", "read"].map((filter) => (
                         <button
                             key={filter}
                             onClick={() => setSubFilter(filter)}
-                            className={`border-b-2 pb-2 text-[11px] font-medium transition ${subFilter === filter
-                                ? "border-[#2F416D] text-[#2F416D]"
-                                : "border-transparent text-[#587C8D] hover:text-[#2F416D]"
+                            className={`pb-1.5 border-b-2 transition-all cursor-pointer ${subFilter === filter
+                                ? "border-navy text-navy font-bold"
+                                : "border-transparent hover:text-navy"
                                 }`}
                         >
                             {filter === "all"
@@ -1059,12 +1061,8 @@ export default function MessagesIndividual() {
                     ))}
                 </div>
 
-                <div className="min-h-0 overscroll-contain min-h-0 flex-1 overflow-y-auto">
+                <div className="min-h-0 overscroll-contain flex-1 overflow-y-auto divide-y divide-sky/10">
                     {roomLoadError && <div className="p-3 text-xs text-red-600">{roomLoadError} <button type="button" className="underline" onClick={() => loadRooms({ force: true })}>Thử lại</button></div>}
-                    <div className="px-4 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-wide text-[#587C8D]">
-                        Tin nhắn khách hàng
-                    </div>
-
                     {filteredChats.length > 0 ? (
                         filteredChats.map((chat) => (
                             <div
@@ -1072,10 +1070,10 @@ export default function MessagesIndividual() {
                                 onClick={() =>
                                     handleSelectChat(chat)
                                 }
-                                className={`flex cursor-pointer items-center gap-2.5 border-b border-[#DDE5EC]/60 px-3 py-2.5 transition-colors ${selectedChat?.roomId ===
+                                className={`p-4 flex items-center gap-3 cursor-pointer transition-all ${selectedChat?.roomId ===
                                     chat.roomId
-                                    ? "bg-[#CBD9E6]/40"
-                                    : "hover:bg-[#F5EFEB]/60"
+                                    ? "bg-sky/20 text-navy"
+                                    : "hover:bg-beige/30"
                                     }`}
                             >
                                 {getImageUrl(
@@ -1088,10 +1086,10 @@ export default function MessagesIndividual() {
                                             chat.avatarUrl
                                         )}
                                         alt={getRoomName(chat)}
-                                        className="h-8 w-8 shrink-0 rounded-full border border-[#DDE5EC] object-cover"
+                                        className="w-10 h-10 shrink-0 rounded-full object-cover border border-sky"
                                     />
                                 ) : (
-                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#CBD9E6] text-[11px] font-semibold text-[#2F416D]">
+                                    <div className="w-10 h-10 shrink-0 rounded-full bg-teal text-white flex items-center justify-center text-sm font-bold">
                                         {getRoomName(chat).charAt(0)}
                                     </div>
                                 )}
@@ -1099,15 +1097,15 @@ export default function MessagesIndividual() {
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center justify-between gap-2">
                                         <h4
-                                            className={`truncate text-[11px] ${chat.unreadCount > 0
-                                                ? "font-semibold text-[#2F416D]"
-                                                : "font-medium text-[#2F416D]"
+                                            className={`text-sm truncate ${chat.unreadCount > 0
+                                                ? "font-bold text-navy"
+                                                : "font-medium text-navy/80"
                                                 }`}
                                         >
                                             {getRoomName(chat)}
                                         </h4>
 
-                                        <span className="shrink-0 text-[9px] text-[#587C8D]">
+                                        <span className="text-xs shrink-0 ml-2 text-teal/60">
                                             {formatRoomTime(
                                                 chat.lastMessageAt
                                             )}
@@ -1116,29 +1114,27 @@ export default function MessagesIndividual() {
 
                                     <div className="mt-1 flex items-center gap-2">
                                         <p
-                                            className={`min-w-0 flex-1 truncate text-[10px] ${chat.unreadCount > 0
-                                                ? "font-semibold text-[#2F416D]"
-                                                : "text-[#587C8D]"
+                                            className={`min-w-0 flex-1 truncate text-xs ${chat.unreadCount > 0
+                                                ? "text-navy font-semibold"
+                                                : "text-teal/80"
                                                 }`}
                                         >
                                             {getRoomPreview(chat)}
                                         </p>
-
-                                        {chat.unreadCount > 0 && (
-                                            <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" />
-                                        )}
                                     </div>
                                 </div>
+
+                                <ChatUnreadBadge count={chat.unreadCount} />
                             </div>
                         ))
                     ) : (
-                        <div className="flex flex-col items-center gap-2 px-5 py-10 text-center">
+                        <div className="p-6 text-center text-sm text-teal/50 flex flex-col items-center gap-2">
                             <MessageSquare
                                 size={24}
-                                className="text-[#CBD9E6]"
+                                className="text-sky"
                             />
 
-                            <p className="text-[11px] text-[#587C8D]">
+                            <p className="text-sm text-teal/50">
                                 Chưa có cuộc trò chuyện với khách hàng.
                             </p>
                         </div>
@@ -1147,12 +1143,12 @@ export default function MessagesIndividual() {
             </div>
 
             {/* KHU VỰC NHẮN TIN */}
-            <div className={`min-h-0 min-w-0 flex-1 flex-col bg-[#F5EFEB]/20 ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}>
+            <div className={`min-h-0 min-w-0 flex-1 flex-col bg-beige/10 ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}>
                 {selectedChat ? (
                     <>
                         {/* HEADER CUỘC TRÒ CHUYỆN */}
-                        <div className="flex h-[54px] shrink-0 items-center justify-between border-b border-[#DDE5EC] bg-white px-4">
-                            <div className="flex min-w-0 items-center gap-2.5">
+                        <div className="shrink-0 p-4 border-b border-sky/30 bg-white flex items-center justify-between shadow-xs">
+                            <div className="flex min-w-0 items-center gap-3">
                                 <button type="button" onClick={() => setMobileView("list")} className="lg:hidden shrink-0 rounded-lg p-2 text-teal hover:bg-beige" aria-label="Quay lại danh sách"><ArrowLeft size={18} /></button>
                                 {getImageUrl(
                                     selectedChat.targetAvatarUrl ||
@@ -1164,20 +1160,20 @@ export default function MessagesIndividual() {
                                             selectedChat.avatarUrl
                                         )}
                                         alt={getRoomName(selectedChat)}
-                                        className="h-8 w-8 shrink-0 rounded-full border border-[#DDE5EC] object-cover"
+                                        className="w-10 h-10 shrink-0 rounded-full object-cover border-2 border-sky shadow-sm"
                                     />
                                 ) : (
-                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2F416D] text-[11px] font-semibold text-white">
+                                    <div className="w-10 h-10 shrink-0 rounded-full bg-navy text-white flex items-center justify-center font-bold shadow-inner">
                                         {getRoomName(selectedChat).charAt(0)}
                                     </div>
                                 )}
 
                                 <div className="min-w-0">
-                                    <h3 className="truncate text-[12px] font-semibold text-[#2F416D]">
+                                    <h3 className="text-sm md:text-base font-bold text-navy truncate">
                                         {getRoomName(selectedChat)}
                                     </h3>
 
-                                    <p className="mt-0.5 text-[10px] text-[#587C8D]">
+                                    <p className="text-xs text-teal font-medium">
                                         {getRoomTypeLabel(selectedChat)}
                                     </p>
                                 </div>
@@ -1190,20 +1186,20 @@ export default function MessagesIndividual() {
                                     setShowMessageSearch(!showMessageSearch);
                                     setMessageSearchKeyword("");
                                 }}
-                                className="rounded-lg p-2 text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D]"
+                                className="p-2 text-teal hover:bg-beige rounded-full transition-colors"
                             >
-                                <Search size={15} />
+                                <Search size={20} />
                             </button>
                         </div>
 
                         {/* TÌM KIẾM TIN NHẮN */}
                         {showMessageSearch && (
-                            <div className="shrink-0 space-y-2 border-b border-[#DDE5EC] bg-white p-3">
+                            <div className="shrink-0 space-y-3 border-b border-sky bg-white p-3">
                                 <div className="flex items-center gap-2">
                                     <div className="relative min-w-0 flex-1">
                                         <Search
-                                            size={14}
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 text-[#587C8D]"
+                                            size={16}
+                                            className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
                                         />
 
                                         <input
@@ -1220,14 +1216,14 @@ export default function MessagesIndividual() {
                                                 }
                                             }}
                                             placeholder="Tìm tin nhắn..."
-                                            className="h-8 w-full rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/40 pl-9 pr-3 text-[11px] text-[#2F416D] outline-none focus:border-[#587C8D]"
+                                            className="w-full pl-9 pr-3 py-2 bg-beige/40 border border-sky rounded-xl text-sm focus:outline-none focus:border-teal text-navy"
                                         />
                                     </div>
 
                                     <button
                                         type="button"
                                         onClick={handleSearchMessages}
-                                        className="h-8 rounded-lg bg-[#2F416D] px-3 text-[10px] font-medium text-white hover:bg-[#587C8D]"
+                                        className="px-3 py-2 bg-teal text-white rounded-xl text-sm hover:bg-navy"
                                     >
                                         Tìm
                                     </button>
@@ -1240,14 +1236,14 @@ export default function MessagesIndividual() {
                                             setMessageSearchResults([]);
                                             setHasSearchedMessages(false);
                                         }}
-                                        className="rounded-lg p-1.5 text-[#587C8D] hover:bg-[#F5EFEB]"
+                                        className="p-2 text-teal hover:text-red-500"
                                     >
                                         <X size={14} />
                                     </button>
                                 </div>
 
                                 {searchingMessages ? (
-                                    <p className="text-[10px] text-[#587C8D]">
+                                    <p className="text-xs text-teal">
                                         Đang tìm...
                                     </p>
                                 ) : hasSearchedMessages &&
@@ -1277,22 +1273,22 @@ export default function MessagesIndividual() {
                                                                 false
                                                             );
                                                         }}
-                                                        className="w-full rounded-lg p-2 text-left transition hover:bg-[#F5EFEB]"
+                                                        className="w-full text-left p-2 rounded-xl hover:bg-beige/50 transition"
                                                     >
                                                         <div className="flex items-center justify-between gap-2">
-                                                            <span className="truncate text-[10px] font-semibold text-[#2F416D]">
+                                                            <span className="text-xs font-semibold text-teal truncate">
                                                                 {msg.senderName ||
                                                                     "Người dùng"}
                                                             </span>
 
-                                                            <span className="shrink-0 text-[9px] text-[#587C8D]">
+                                                            <span className="text-[10px] text-slate-500 shrink-0">
                                                                 {formatTimeSection(
                                                                     msg.createdAt
                                                                 )}
                                                             </span>
                                                         </div>
 
-                                                        <p className="mt-1 truncate text-[11px] text-[#587C8D]">
+                                                        <p className="text-sm text-navy truncate">
                                                             {msg.messageType ===
                                                                 "IMAGE"
                                                                 ? "Hình ảnh"
@@ -1325,7 +1321,7 @@ export default function MessagesIndividual() {
                                     loadOlderMessages();
                                 }
                             }}
-                            className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overscroll-contain overflow-y-auto px-3 py-3"
+                            className="flex-1 min-h-0 min-w-0 overscroll-contain p-4 overflow-y-auto flex flex-col gap-1"
                         >
                             {messageLoadError && <div className="p-2 text-xs text-red-600">{messageLoadError} <button type="button" className="underline" onClick={() => loadMessages(selectedChat?.roomId, true)}>Thử lại</button></div>}
                             {loadingOlderMessages && (
@@ -1394,8 +1390,8 @@ export default function MessagesIndividual() {
                                             className="w-full"
                                         >
                                             {showTimeSection && (
-                                                <div className="my-2.5 flex justify-center">
-                                                    <span className="rounded-full bg-[#CBD9E6]/50 px-2.5 py-1 text-[9px] font-medium text-[#587C8D]">
+                                                <div className="flex justify-center my-2">
+                                                    <span className="px-3 py-1 rounded-full bg-slate-200 text-slate-600 text-[11px] font-medium">
                                                         {formatTimeSection(
                                                             msg.createdAt
                                                         )}
@@ -1404,7 +1400,7 @@ export default function MessagesIndividual() {
                                             )}
 
                                             <div
-                                                className={`group flex max-w-[80%] gap-1.5 ${isMine
+                                                className={`group flex gap-2 max-w-[75%] ${isMine
                                                     ? "ml-auto justify-end"
                                                     : ""
                                                     }`}
@@ -1421,10 +1417,10 @@ export default function MessagesIndividual() {
                                                                 alt={
                                                                     msg.senderName
                                                                 }
-                                                                className="h-7 w-7 shrink-0 self-end rounded-full border border-[#DDE5EC] object-cover"
+                                                                className="w-8 h-8 rounded-full object-cover border border-sky shrink-0 self-end"
                                                             />
                                                         ) : (
-                                                            <div className="flex h-7 w-7 shrink-0 self-end items-center justify-center rounded-full bg-[#CBD9E6] text-[10px] font-semibold text-[#2F416D]">
+                                                            <div className="w-8 h-8 rounded-full bg-sky text-navy flex items-center justify-center text-xs font-bold shrink-0 self-end">
                                                                 {(
                                                                     msg.senderName ||
                                                                     getRoomName(
@@ -1434,7 +1430,7 @@ export default function MessagesIndividual() {
                                                             </div>
                                                         )
                                                     ) : (
-                                                        <div className="h-7 w-7 shrink-0" />
+                                                        <div className="w-8 h-8 shrink-0" />
                                                     ))}
 
                                                 {isMine && !isRevoked && (
@@ -1514,7 +1510,7 @@ export default function MessagesIndividual() {
                                     );
                                 })
                             ) : (
-                                <div className="flex flex-1 items-center justify-center text-[11px] text-[#587C8D]">
+                                <div className="flex-1 flex items-center justify-center text-sm text-teal/50">
                                     Chưa có tin nhắn trong đoạn chat này.
                                 </div>
                             )}
@@ -1524,22 +1520,22 @@ export default function MessagesIndividual() {
 
                         {/* TRẠNG THÁI ĐANG NHẬP */}
                         {typingUser && (
-                            <div className="shrink-0 px-3 py-1 text-[10px] italic text-[#587C8D]">
+                            <div className="px-4 py-1 text-xs text-slate-500 italic animate-pulse">
                                 {typingUser} đang nhập...
                             </div>
                         )}
 
                         {/* TRẢ LỜI TIN NHẮN */}
                         {replyingTo && (
-                            <div className="shrink-0 border-t border-[#DDE5EC] bg-white px-3 pt-2">
-                                <div className="flex items-start justify-between gap-3 rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/50 px-2.5 py-1.5">
+                            <div className="shrink-0 px-3 pt-2 bg-white border-t border-sky">
+                                <div className="rounded-xl border border-sky bg-beige/30 px-3 py-2 flex items-start justify-between gap-3">
                                     <div className="min-w-0">
-                                        <p className="text-[10px] font-semibold text-[#2F416D]">
+                                        <p className="text-xs font-semibold text-teal">
                                             Đang trả lời{" "}
                                             {getDisplaySenderName(replyingTo)}
                                         </p>
 
-                                        <p className="mt-0.5 truncate text-[10px] text-[#587C8D]">
+                                        <p className="truncate text-sm text-navy/70">
                                             {isMessageRevoked(replyingTo)
                                                 ? "Tin nhắn đã được thu hồi"
                                                 : replyingTo.messageType ===
@@ -1555,7 +1551,7 @@ export default function MessagesIndividual() {
                                         onClick={() =>
                                             setReplyingTo(null)
                                         }
-                                        className="text-[#587C8D] hover:text-red-500"
+                                        className="text-teal hover:text-red-500"
                                     >
                                         <X size={14} />
                                     </button>
@@ -1565,7 +1561,7 @@ export default function MessagesIndividual() {
 
                         {/* XEM TRƯỚC ẢNH */}
                         {selectedImages.length > 0 && (
-                            <div className="flex shrink-0 gap-2 overflow-x-auto border-t border-[#DDE5EC] bg-white px-3 py-2">
+                            <div className="shrink-0 px-3 py-2 bg-white border-t border-sky flex gap-2 overflow-x-auto">
                                 {selectedImages.map((file, index) => (
                                     <div
                                         key={index}
@@ -1574,7 +1570,7 @@ export default function MessagesIndividual() {
                                         <ChatFilePreview
                                             file={file}
                                             alt="preview"
-                                            className="h-12 w-12 rounded-lg border border-[#DDE5EC] object-cover"
+                                            className="w-16 h-16 rounded-xl object-cover border border-sky"
                                         />
 
                                         <button
@@ -1586,7 +1582,7 @@ export default function MessagesIndividual() {
                                                     )
                                                 )
                                             }
-                                            className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[#2F416D] text-white"
+                                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-navy text-white flex items-center justify-center"
                                         >
                                             <X size={11} />
                                         </button>
@@ -1598,7 +1594,7 @@ export default function MessagesIndividual() {
                         {/* THÔNG BÁO KIỂM DUYỆT */}
                         {moderationNotice && (
                             <div
-                                className={`mx-3 mb-2 rounded-lg border px-3 py-2 text-[10px] font-medium ${moderationNotice.type === "BLOCKED"
+                                className={`mx-4 mb-2 rounded-xl border px-4 py-2 text-xs font-semibold ${moderationNotice.type === "BLOCKED"
                                     ? "border-red-200 bg-red-50 text-red-600"
                                     : "border-amber-200 bg-amber-50 text-amber-700"
                                     }`}
@@ -1608,12 +1604,12 @@ export default function MessagesIndividual() {
                         )}
 
                         {/* THANH NHẬP TIN NHẮN */}
-                        <div className="flex shrink-0 items-center gap-2 border-t border-[#DDE5EC] bg-white px-3 py-2">
+                        <div className="shrink-0 p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
                             <label
                                 htmlFor="message-image-upload"
-                                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D]"
+                                className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"
                             >
-                                <Image size={15} />
+                                <Image size={20} />
                             </label>
 
                             <div
@@ -1626,13 +1622,13 @@ export default function MessagesIndividual() {
                                     onClick={() =>
                                         setShowEmoji((prev) => !prev)
                                     }
-                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-[#587C8D] transition hover:bg-[#F5EFEB] hover:text-[#2F416D] disabled:opacity-50"
+                                    className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl disabled:opacity-50"
                                 >
-                                    <Smile size={15} />
+                                    <Smile size={20} />
                                 </button>
 
                                 {showEmoji && (
-                                    <div className="absolute bottom-10 left-0 z-50 shadow-xl">
+                                    <div className="absolute bottom-12 left-0 z-50 shadow-2xl">
                                         <ChatEmojiPicker
                                             onEmojiClick={handleEmojiClick}
 
@@ -1696,33 +1692,34 @@ export default function MessagesIndividual() {
                                         handleSendMessage();
                                     }
                                 }}
-                                className="h-8 min-w-0 flex-1 rounded-lg border border-[#DDE5EC] bg-[#F5EFEB]/40 px-3 text-[11px] text-[#2F416D] outline-none transition placeholder:text-[#587C8D]/60 focus:border-[#587C8D] focus:bg-white"
+                                className="flex-1 min-w-0 px-4 py-3 bg-beige/30 border border-sky/30 rounded-xl text-sm text-navy placeholder:text-teal/40 focus:outline-none focus:border-teal focus:ring-1 focus:ring-teal transition-all"
                             />
 
                             <button
                                 type="button"
                                 onClick={handleSendMessage}
-                                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2F416D] text-white transition hover:bg-[#587C8D] active:scale-95"
+                                className="shrink-0 p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
                             >
-                                <Send size={14} />
+                                <Send size={16} />
                             </button>
                         </div>
                     </>
                 ) : (
-                    <div className="flex flex-1 flex-col items-center justify-center gap-3 text-[#587C8D]">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#CBD9E6]/40">
+                    <div className="flex-1 flex flex-col items-center justify-center text-teal/50 gap-2">
+                        <div>
                             <MessageSquare
-                                size={23}
-                                className="text-[#587C8D]"
+                                size={40}
+                                className="text-sky animate-pulse"
                             />
                         </div>
 
-                        <p className="text-[11px] font-medium">
+                        <p className="text-sm font-medium">
                             Chọn khách hàng để bắt đầu nhắn tin
                         </p>
                     </div>
                 )}
             </div>
+        </div>
         </div>
     );
 }
@@ -1865,16 +1862,16 @@ function MessageBubble({
         >
             <div
                 className={
-                    `w-fit max-w-[280px] ${highlightMessageId === msg.messageId
+                    `w-fit max-w-[320px] ${highlightMessageId === msg.messageId
                         ? "ring-2 ring-amber-300"
                         : ""
                     } ` +
                     `${getBubbleRadius()} ` +
                     (isRevoked
-                        ? "border border-dashed border-slate-300 bg-slate-100 px-2.5 py-1.5 text-slate-500 italic shadow-sm"
+                        ? "bg-slate-100 text-slate-500 px-3 py-2 border border-dashed border-slate-300 italic shadow-sm"
                         : isMine
-                            ? "bg-teal px-2.5 py-1.5 text-white shadow-sm"
-                            : "border border-sky/20 bg-white px-2.5 py-1.5 shadow-sm")
+                            ? "bg-teal text-white px-3 py-2 shadow-sm"
+                            : "bg-white px-3 py-2 border border-sky/20 shadow-sm")
                 }
             >
                 {msg.replyToMessageId && !isRevoked && (
@@ -1886,7 +1883,7 @@ function MessageBubble({
                                 msg.replyToMessageId
                             );
                         }}
-                        className={`mb-1.5 cursor-pointer rounded-md border-l-[3px] px-2 py-1.5 text-[10px] leading-[15px] hover:opacity-80 ${isMine
+                        className={`mb-2 rounded-lg border-l-4 px-3 py-2 text-xs cursor-pointer hover:opacity-80 ${isMine
                             ? "border-white/70 bg-white/15 text-white"
                             : "border-teal bg-beige/40 text-navy"
                             }`}
@@ -1913,9 +1910,9 @@ function MessageBubble({
                 )}
 
                 {isRevoked ? (
-                    <div className="flex items-center gap-1.5 text-[10.5px] leading-4">
+                    <div className="flex items-center gap-2 text-sm">
                         <AlertCircle
-                            size={12}
+                            size={14}
                             className="shrink-0"
                         />
                         <span>
@@ -1926,8 +1923,8 @@ function MessageBubble({
                     <div
                         className={
                             msg.attachments?.length >= 2
-                                ? "grid max-w-[220px] grid-cols-2 gap-1"
-                                : "max-w-[220px]"
+                                ? "grid grid-cols-2 gap-1 max-w-64"
+                                : "max-w-64"
                         }
                     >
                         {msg.attachments?.map((att) => (
@@ -1937,21 +1934,21 @@ function MessageBubble({
                                 alt="chat" loading="lazy" decoding="async"
                                 className={
                                     msg.attachments?.length >= 2
-                                        ? "h-[105px] w-[105px] rounded-md object-cover"
-                                        : "max-h-[260px] max-w-[220px] rounded-lg object-cover"
+                                        ? "w-32 h-32 rounded-lg object-cover"
+                                        : "max-w-64 max-h-80 rounded-xl object-cover"
                                 }
                             />
                         ))}
                     </div>
                 ) : (
-                    <p className="whitespace-pre-wrap break-words text-[11px] leading-[17px]">
+                    <p className="text-sm leading-relaxed whitespace-pre-wrap break-words">
                         {msg.content}
                     </p>
                 )}
 
                 {(showInlineTime || showSeen) && (
                     <div
-                        className={`mt-1 text-right text-[9px] ${isMine
+                        className={`text-[10px] mt-1 text-right ${isMine
                             ? "text-sky/70"
                             : "text-teal/50"
                             }`}
@@ -1971,13 +1968,13 @@ function MessageBubble({
             {msg.moderationStatus === "FLAGGED" &&
                 !isRevoked && (
                     <div
-                        className={`mt-0.5 flex max-w-[280px] items-center gap-1 text-[9.5px] font-medium text-amber-600 ${isMine
+                        className={`mt-0.5 flex max-w-[320px] items-center gap-1 text-[11px] font-medium text-amber-600 ${isMine
                             ? "justify-end text-right"
                             : "justify-start text-left"
                             }`}
                     >
                         <TriangleAlert
-                            size={11}
+                            size={13}
                             className="shrink-0"
                         />
 

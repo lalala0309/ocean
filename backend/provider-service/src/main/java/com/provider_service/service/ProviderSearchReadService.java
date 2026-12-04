@@ -1,13 +1,14 @@
 package com.provider_service.service;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 
-import com.provider_service.client.AuthClient;
 import com.provider_service.dto.AuthUserInfoDTO;
 import com.provider_service.dto.ProviderSearchSuggestionDTO;
+import com.provider_service.entity.ProviderProfile;
 import com.provider_service.repository.ProviderProfileRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -16,80 +17,49 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class ProviderSearchReadService {
 
-    private final ProviderProfileRepository
-            providerProfileRepository;
+    private final ProviderProfileRepository providerProfileRepository;
 
-    private final AuthClient authClient;
+    private final AuthUserBatchLoader authUserBatchLoader;
 
     // =========================================================
     // LẤY DỮ LIỆU NHÀ CUNG CẤP PHỤC VỤ GỢI Ý TÌM KIẾM
     // =========================================================
 
     public List<ProviderSearchSuggestionDTO> getSuggestionSources(
-            List<Long> providerIds
-    ) {
+            List<Long> providerIds) {
 
         if (providerIds == null || providerIds.isEmpty()) {
-
             return List.of();
         }
 
-        List<Long> validIds =
-                providerIds.stream()
-
-                        .filter(Objects::nonNull)
-
-                        .distinct()
-
-                        .toList();
+        List<Long> validIds = providerIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
 
         if (validIds.isEmpty()) {
-
             return List.of();
         }
 
-        return providerProfileRepository
+        List<ProviderProfile> profiles = providerProfileRepository
+                .findByProfileIdInAndStatusNot(validIds, "BANNED");
 
-                .findByProfileIdInAndStatusNot(
-                        validIds,
-                        "BANNED"
-                )
+        // Gọi auth theo lô, thay vì mỗi nhà cung cấp một lần
+        Map<Long, AuthUserInfoDTO> owners = authUserBatchLoader.loadByIds(
+                profiles.stream()
+                        .map(ProviderProfile::getUserId)
+                        .toList());
 
-                .stream()
-
-                .map(profile -> {
-
+        return profiles.stream()
+                .filter(profile -> {
                     // Giữ nguyên bước kiểm tra tài khoản
-                    // giống ProviderProfileService hiện tại.
-
-                    AuthUserInfoDTO owner =
-                            authClient.getUserInfoById(
-                                    profile.getUserId()
-                            );
-
-                    if (
-                            owner == null
-                            || "BANNED".equals(
-                                    owner.getStatus()
-                            )
-                    ) {
-
-                        return null;
-                    }
-
-                    // Chỉ trả về dữ liệu cần cho Search.
-                    // Không gọi mapper hồ sơ đầy đủ.
-
-                    return new ProviderSearchSuggestionDTO(
-
-                            profile.getProfileId(),
-
-                            profile.getShopName()
-                    );
+                    AuthUserInfoDTO owner = owners.get(profile.getUserId());
+                    return owner != null && !"BANNED".equals(owner.getStatus());
                 })
-
-                .filter(Objects::nonNull)
-
+                // Chỉ trả về dữ liệu cần cho Search
+                .map(profile -> new ProviderSearchSuggestionDTO(
+                        profile.getProfileId(),
+                        profile.getShopName()))
                 .toList();
     }
 }

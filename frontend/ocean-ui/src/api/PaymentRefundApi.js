@@ -84,3 +84,26 @@ export const refreshMyRefundBankAccounts = async () => {
 
     return response.data;
 };
+
+/**
+ * Danh sách hoàn tiền phân trang (chỉ admin)
+ */
+export const getRefundsPage = async ({
+    status,
+    page = 0,
+    size = 10,
+} = {}) => {
+    const response = await apiClient.get(
+        "/api/payment-refunds/page",
+        {
+            headers: authHeaders(getToken()),
+            params: {
+                status: status || undefined,
+                page,
+                size,
+            },
+        }
+    );
+
+    return response.data;
+};

@@ -166,19 +166,9 @@ export default function ProviderEmployeeTracking() {
             token,
             providerId,
 
-            onConnected: () => {
-                console.log(
-                    "PROVIDER EMPLOYEE TRACKING CONNECTED:",
-                    providerId
-                );
-            },
+            onConnected: () => {},
 
-            onLocation: (data) => {
-                console.log(
-                    "PROVIDER NHẬN GPS REALTIME:",
-                    data
-                );
-
+            onLocation: (data) => { 
                 const moverUserId =
                     Number(data?.moverUserId);
 
@@ -202,11 +192,6 @@ export default function ProviderEmployeeTracking() {
                  */
 
                 if (data?.stopped === true) {
-                    console.log(
-                        "NHÂN VIÊN DỪNG TRACKING:",
-                        moverUserId
-                    );
-
                     setEmployees(
                         (previousEmployees) =>
                             previousEmployees.map(
@@ -311,11 +296,7 @@ export default function ProviderEmployeeTracking() {
                 );
             },
 
-            onDisconnected: () => {
-                console.log(
-                    "PROVIDER EMPLOYEE TRACKING DISCONNECTED"
-                );
-            },
+            onDisconnected: () => {},
 
             onError: (socketError) => {
                 console.error(
