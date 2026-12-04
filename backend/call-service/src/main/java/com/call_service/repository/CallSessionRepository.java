@@ -14,6 +14,9 @@ import org.springframework.data.repository.query.Param;
 
 import com.call_service.entity.CallSession;
 import com.call_service.entity.CallStatus;
+import com.call_service.dto.CallSessionResponseDTO;
+import com.call_service.dto.CallTimeoutRowDTO;
+import com.call_service.dto.ArrivalCallEvidenceSummaryDTO;
 
 public interface CallSessionRepository
         extends JpaRepository<CallSession, Long> {
@@ -139,6 +142,105 @@ public interface CallSessionRepository
                 AND callSession.startedAt <= :toTime
                 """)
         long countArrivalEvidenceCalls(
+                @Param("bookingId")
+                Long bookingId,
+
+                @Param("callerId")
+                Long callerId,
+
+                @Param("receiverId")
+                Long receiverId,
+
+                @Param("fromTime")
+                LocalDateTime fromTime,
+
+                @Param("toTime")
+                LocalDateTime toTime
+        );
+
+
+
+        @Query("""
+                SELECT new com.call_service.dto.CallSessionResponseDTO(
+                c.callSessionId,
+                c.bookingId,
+                c.callerId,
+                c.receiverId,
+                c.callType,
+                c.status,
+                c.startedAt,
+                c.ringExpiresAt,
+                c.acceptedAt,
+                c.endedAt,
+                c.endedById,
+                c.durationSeconds
+                )
+                FROM CallSession c
+                WHERE c.bookingId = :bookingId
+                ORDER BY c.createdAt DESC
+                """)
+        List<CallSessionResponseDTO> findCallHistoryDTOs(
+                @Param("bookingId") Long bookingId
+        );
+
+
+        @Query("""
+                SELECT new com.call_service.dto.CallTimeoutRowDTO(
+                c.callSessionId,
+                c.ringExpiresAt
+                )
+                FROM CallSession c
+                WHERE c.status = :status
+                """)
+        List<CallTimeoutRowDTO> findTimeoutRowsByStatus(
+                @Param("status") CallStatus status
+        );
+
+
+        @Query(
+                value = """
+                        SELECT
+                        COUNT(*) AS totalCallCount,
+
+                        COUNT(
+                                CASE
+                                WHEN status = 'MISSED'
+                                THEN 1
+                                END
+                        ) AS missedCount,
+
+                        COUNT(
+                                CASE
+                                WHEN status = 'REJECTED'
+                                THEN 1
+                                END
+                        ) AS rejectedCount,
+
+                        COUNT(
+                                CASE
+                                WHEN accepted_at IS NOT NULL
+                                THEN 1
+                                END
+                        ) AS answeredCount,
+
+                        COUNT(
+                                CASE
+                                WHEN status = 'CANCELLED'
+                                THEN 1
+                                END
+                        ) AS callerCancelledCount
+
+                        FROM call_sessions
+
+                        WHERE booking_id = :bookingId
+                        AND caller_id = :callerId
+                        AND receiver_id = :receiverId
+                        AND started_at >= :fromTime
+                        AND started_at <= :toTime
+                        """,
+                nativeQuery = true
+        )
+        ArrivalCallEvidenceSummaryDTO summarizeArrivalEvidence(
                 @Param("bookingId")
                 Long bookingId,
 

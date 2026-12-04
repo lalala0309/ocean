@@ -21,10 +21,17 @@ import java.text.Normalizer;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 public class MapSearchHistoryService {
+
+    private static final Pattern DIACRITICS_PATTERN =
+        Pattern.compile("\\p{M}+");
+
+    private static final Pattern WHITESPACE_PATTERN =
+            Pattern.compile("\\s+");
 
     private final MapServiceSearchHistoryRepository serviceHistoryRepository;
     private final MapAddressSearchHistoryRepository addressHistoryRepository;
@@ -201,10 +208,25 @@ public class MapSearchHistoryService {
     }
 
     private String normalize(String value) {
-        String text = Normalizer.normalize(value, Normalizer.Form.NFD);
-        text = text.replaceAll("\\p{M}+", "");
-        text = text.replace('đ', 'd').replace('Đ', 'D');
-        return text.toLowerCase(Locale.ROOT).trim().replaceAll("\\s+", " ");
+
+        String text = Normalizer.normalize(
+                value,
+                Normalizer.Form.NFD
+        );
+
+        text = DIACRITICS_PATTERN
+                .matcher(text)
+                .replaceAll("");
+
+        text = text
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT)
+                .trim();
+
+        return WHITESPACE_PATTERN
+                .matcher(text)
+                .replaceAll(" ");
     }
 
     private String sha256(String text) {

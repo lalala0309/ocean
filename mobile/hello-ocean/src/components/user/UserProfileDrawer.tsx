@@ -9,6 +9,7 @@ import {
     Alert,
     Image,
     Modal,
+    Platform,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -36,6 +37,13 @@ import {
     SafeAreaView,
     SafeAreaProvider,
 } from "react-native-safe-area-context";
+
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { UserStackParamList } from "../../navigation/types";
+import { useUserNotificationContext } from "../../contexts/UserNotificationContext";
+import NotificationBellButton from "../user/header/NotificationBellButton";
+import { API_BASE_URL } from "../../api/apiClient";
 
 import * as ImagePicker from "expo-image-picker";
 
@@ -70,8 +78,7 @@ const TEAL = "#587C8D";
 const SKY = "#CBD9E6";
 const BEIGE = "#F5EFEB";
 
-const API_URL =
-    process.env.EXPO_PUBLIC_API_URL ?? "";
+const API_URL = API_BASE_URL;
 
 // =====================================================
 // TYPES
@@ -223,6 +230,15 @@ export default function UserProfileDrawer({
         logout,
         updateUser,
     } = useAuth();
+
+    const navigation =
+        useNavigation<NativeStackNavigationProp<UserStackParamList>>();
+
+    const { open: openNotifications } =
+        useUserNotificationContext();
+
+    const pendingNotification = useRef<(() => void) | null>(null);
+    const notificationTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const authUser = user as any;
 
@@ -504,6 +520,44 @@ export default function UserProfileDrawer({
         action();
     };
 
+    const finishNotificationOpen = () => {
+        if (notificationTimer.current !== null) {
+            clearTimeout(notificationTimer.current);
+            notificationTimer.current = null;
+        }
+
+        const action = pendingNotification.current;
+        pendingNotification.current = null;
+        action?.();
+    };
+
+    const handleOpenNotifications = () => {
+        if (uploadLock.current || pendingNotification.current) {
+            return;
+        }
+
+        const token = accessToken;
+
+        if (!token) {
+            return;
+        }
+
+        pendingNotification.current = () => {
+            if (tokenRef.current === token) {
+                openNotifications(navigation);
+            }
+        };
+
+        // Close the existing native modal before presenting the shared one.
+        // iOS uses onDismiss; the timer also covers a parent unmount.
+        notificationTimer.current = setTimeout(
+            finishNotificationOpen,
+            Platform.OS === "ios" ? 650 : 350,
+        );
+
+        onClose();
+    };
+
     // =================================================
     // UPLOAD AVATAR / COVER
     // =================================================
@@ -742,6 +796,7 @@ export default function UserProfileDrawer({
             presentationStyle="fullScreen"
             statusBarTranslucent={false}
             onRequestClose={onClose}
+            onDismiss={finishNotificationOpen}
         >
             <SafeAreaProvider style={{ flex: 1 }}>
                 <SafeAreaView
@@ -753,7 +808,7 @@ export default function UserProfileDrawer({
                 >
                     {/* HEADER */}
 
-                    <View className="h-12 shrink-0 flex-row items-center gap-3 border-b border-slate-200 bg-white px-3">
+                    <View className="h-14 shrink-0 flex-row items-center gap-2 border-b border-slate-200 bg-white px-3">
 
                         <Pressable
                             onPress={onClose}
@@ -769,6 +824,24 @@ export default function UserProfileDrawer({
                         <Text className="flex-1 text-[18px] font-semibold text-[#2F416D]">
                             Tôi
                         </Text>
+
+                        <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Dịch vụ yêu thích"
+                            onPress={() => openPage(onFavorite)}
+                            hitSlop={6}
+                            className="h-10 w-10 items-center justify-center active:opacity-60"
+                        >
+                            <Heart
+                                size={24}
+                                color={NAVY}
+                                strokeWidth={2}
+                            />
+                        </Pressable>
+
+                        <NotificationBellButton
+                            onPress={handleOpenNotifications}
+                        />
 
                     </View>
 
@@ -967,6 +1040,7 @@ export default function UserProfileDrawer({
                             stats={stats}
                             loading={statsLoading}
                             error={statsError}
+                            onFavorite={() => openPage(onFavorite)}
                             onRetry={() =>
                                 void loadData(true)
                             }
@@ -1098,11 +1172,13 @@ function ActivitySummary({
     loading,
     error,
     onRetry,
+    onFavorite,
 }: {
     stats: ActivityStats;
     loading: boolean;
     error: string;
     onRetry: () => void;
+    onFavorite: () => void;
 }) {
     const items = [
         {
@@ -1182,6 +1258,7 @@ function ActivitySummary({
                                     value={item.value}
                                     background={item.background}
                                     loading={loading}
+                                    onPress={item.label === "Dịch vụ yêu thích" ? onFavorite : undefined}
                                 />
                             ))}
                     </View>
@@ -1222,15 +1299,19 @@ function ActivityItem({
     value,
     background,
     loading,
+    onPress,
 }: {
     icon: any;
     label: string;
     value: number | string | null;
     background: string;
     loading: boolean;
+    onPress?: () => void;
 }) {
+    const Container = onPress ? Pressable : View;
+
     return (
-        <View className="min-w-0 flex-1 flex-row items-center gap-2 rounded-lg bg-[#F8FAFC] px-2 py-3">
+        <Container onPress={onPress} className="min-w-0 flex-1 flex-row items-center gap-2 rounded-lg bg-[#F8FAFC] px-2 py-3">
 
             <View
                 className="h-8 w-8 shrink-0 items-center justify-center rounded-md"
@@ -1264,7 +1345,7 @@ function ActivityItem({
 
             </View>
 
-        </View>
+        </Container>
     );
 }
 

@@ -30,9 +30,16 @@ export const createBooking = async (payload) => {
 /**
  * Lấy chi tiết một booking
  */
-export const getBookingDetail = async (bookingId) => {
+export const getBookingDetail = async (
+    bookingId,
+    { signal } = {}
+) => {
+
     const response = await apiClient.get(
-        `/api/bookings/${bookingId}`
+        `/api/bookings/${bookingId}`,
+        {
+            signal,
+        }
     );
 
     return response.data;
@@ -611,9 +618,12 @@ export const customerCancelDuringWaiting = async (
  * của khách hàng.
  */
 export const getCustomerReputation = async (
-    customerId
+    customerId,
+    { signal } = {}
 ) => {
+
     if (!customerId) {
+
         throw new Error(
             "Thiếu customerId"
         );
@@ -622,12 +632,14 @@ export const getCustomerReputation = async (
     const response = await apiClient.get(
         `/api/auth/internal/customers/${Number(
             customerId
-        )}/reputation`
+        )}/reputation`,
+        {
+            signal,
+        }
     );
 
     return response.data;
 };
-
 
 /**
  * Lấy thông tin QR thanh toán theo booking.
@@ -677,25 +689,14 @@ export const checkEmployeeScheduleConflict = async (
 };
 
 
-/**
- * Kiểm tra khả dụng Đặt ngay
- * theo thời lượng gói dịch vụ.
- *
- * Backend kiểm tra:
- * - Provider đang bận.
- * - Lịch SCHEDULED trùng thời gian hiện tại.
- *
- * available = true:
- * có thể nhận đơn Đặt ngay.
- *
- * available = false:
- * Provider đang bận hoặc lịch bị trùng.
- */
 export const getInstantAvailability = async (
     providerId,
-    durationMinutes
+    durationMinutes,
+    { signal } = {}
 ) => {
+
     if (!providerId) {
+
         throw new Error(
             "Thiếu thông tin nhà cung cấp"
         );
@@ -705,9 +706,10 @@ export const getInstantAvailability = async (
         Number(durationMinutes);
 
     if (
-        !Number.isInteger(duration)
-        || duration <= 0
+        !Number.isInteger(duration) ||
+        duration <= 0
     ) {
+
         throw new Error(
             "Thời lượng gói dịch vụ không hợp lệ"
         );
@@ -719,6 +721,8 @@ export const getInstantAvailability = async (
             params: {
                 durationMinutes: duration,
             },
+
+            signal,
         }
     );
 
@@ -778,7 +782,9 @@ export const getPaymentByBookingId = async (
                 responseData.error;
         }
 
-        throw new Error(message);
+        throw new Error(message, {
+            cause: error,
+        });
     }
 };
 

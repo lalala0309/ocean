@@ -629,12 +629,12 @@ public class CallSessionService {
         );
     }
 
-    @Transactional(readOnly = true)
-    public List<CallSessionResponseDTO>
-    getBookingCallHistory(
-            Long bookingId,
-            String authorizationHeader
-    ) {
+        @Transactional(readOnly = true)
+        public List<CallSessionResponseDTO> getBookingCallHistory(
+                Long bookingId,
+                String authorizationHeader
+        ) {
+
         BookingCallAccessResponseDTO access =
                 bookingClient.getCallAccess(
                         bookingId,
@@ -644,19 +644,16 @@ public class CallSessionService {
         if (access == null
                 || !access.participant()) {
 
-            throw new CallForbiddenException(
-                    "Bạn không thuộc booking này"
-            );
+                throw new CallForbiddenException(
+                        "Bạn không thuộc booking này"
+                );
         }
 
         return callSessionRepository
-                .findByBookingIdOrderByCreatedAtDesc(
+                .findCallHistoryDTOs(
                         bookingId
-                )
-                .stream()
-                .map(this::toResponseDTO)
-                .toList();
-    }
+                );
+        }
 
     private void validateBookingAccess(
             BookingCallAccessResponseDTO access

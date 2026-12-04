@@ -45,7 +45,10 @@ public class BookingCallAccessService {
     public BookingCallAccessResponseDTO getCallAccess(
             Long bookingId
     ) {
-        log.info("CALL-ACCESS start bookingId={}", bookingId);
+        log.debug(
+                "CALL-ACCESS start bookingId={}",
+                bookingId
+        );
 
         Long currentUserId =
                 currentUserService.getCurrentUserId();
@@ -133,10 +136,10 @@ public class BookingCallAccessService {
             );
 
         } else {
-            log.info(
-                    "CALL-ACCESS gọi ProviderClient với providerId={}",
-                    booking.getProviderId()
-            );
+                log.debug(
+                        "CALL-ACCESS gọi ProviderClient với providerId={}",
+                        booking.getProviderId()
+                );
 
             ProviderCallIdentityResponseDTO providerIdentityDTO;
 
@@ -185,11 +188,9 @@ public class BookingCallAccessService {
                 currentUserId.equals(customerAuthId)
                         || currentUserId.equals(executorAuthId);
 
-        log.info(
-                "CALL-ACCESS participant={}, customerAuthId={}, executorAuthId={}",
-                participant,
-                customerAuthId,
-                executorAuthId
+        log.debug(
+                "CALL-ACCESS participant={}",
+                participant
         );
 
         if (!participant) {

@@ -59,11 +59,14 @@ public class BookingChatInfoService {
                     "Khách hàng không thuộc booking này");
         }
 
-        BookingAssignment assignment = bookingAssignmentRepository
-                .findTopByBooking_BookingIdAndStaffUserIdOrderByAssignedAtDesc(bookingId, staffUserId)
-                .orElse(null);
+        boolean assigned =
+                bookingAssignmentRepository
+                        .existsByBooking_BookingIdAndStaffUserId(
+                                bookingId,
+                                staffUserId
+                        );
 
-        if (assignment == null) {
+        if (!assigned) {
             return denied(
                     booking,
                     staffUserId,

@@ -101,6 +101,10 @@ payment:
     api-token: ${SEPAY_REFUND_API_TOKEN:}
     bank-account-xid: ${SEPAY_REFUND_BANK_ACCOUNT_XID:}
     poll-ms: ${SEPAY_REFUND_POLL_MS:10000}
+  
+  provider-payout:
+    enabled: ${PROVIDER_PAYOUT_ENABLED:true}
+    platform-fee-rate: ${PLATFORM_FEE_RATE:0.10}
 
   provider-payout:
     enabled: ${PROVIDER_PAYOUT_ENABLED:true}

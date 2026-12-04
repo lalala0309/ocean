@@ -17,10 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 import com.booking_service.dto.ProviderBookingStatisticsDTO;
 import com.booking_service.dto.ProviderRevenueChartDTO;
 import com.booking_service.dto.ProviderRevenueChartPointDTO;
-import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.repository.BookingRepository;
-
+import com.booking_service.dto.BookingValueSummaryDTO;
+import com.booking_service.dto.BookingChartRowDTO;
 import lombok.RequiredArgsConstructor;
 
 @Service
@@ -35,35 +35,29 @@ public class ProviderBookingStatisticsService {
 
     private final BookingRepository bookingRepository;
 
-    @Transactional(readOnly = true)
-    public ProviderBookingStatisticsDTO getStatistics(
-            Long providerId,
-            LocalDateTime from,
-            LocalDateTime to
-    ) {
+
+
+        @Transactional(readOnly = true)
+        public ProviderBookingStatisticsDTO getStatistics(
+                Long providerId,
+                LocalDateTime from,
+                LocalDateTime to
+        ) {
 
         if (providerId == null || providerId <= 0) {
-            throw new IllegalArgumentException(
-                    "Provider ID không hợp lệ"
-            );
+                throw new IllegalArgumentException(
+                        "Provider ID không hợp lệ"
+                );
         }
 
         if (from == null || to == null || !from.isBefore(to)) {
-            throw new IllegalArgumentException(
-                    "Khoảng thời gian thống kê không hợp lệ"
-            );
+                throw new IllegalArgumentException(
+                        "Khoảng thời gian thống kê không hợp lệ"
+                );
         }
 
-        Long completedBookings =
-                bookingRepository.countCompletedBookingsForStatistics(
-                        providerId,
-                        BookingStatus.COMPLETED,
-                        from,
-                        to
-                );
-
-        BigDecimal completedBookingValue =
-                bookingRepository.sumCompletedBookingValueForStatistics(
+        BookingValueSummaryDTO summary =
+                bookingRepository.findCompletedBookingSummary(
                         providerId,
                         BookingStatus.COMPLETED,
                         from,
@@ -75,17 +69,17 @@ public class ProviderBookingStatisticsService {
                 .from(from)
                 .to(to)
                 .completedBookings(
-                        completedBookings != null
-                                ? completedBookings
+                        summary.bookingCount() != null
+                                ? summary.bookingCount()
                                 : 0L
                 )
                 .completedBookingValue(
-                        completedBookingValue != null
-                                ? completedBookingValue
+                        summary.bookingValue() != null
+                                ? summary.bookingValue()
                                 : BigDecimal.ZERO
                 )
                 .build();
-    }
+        }
 
     @Transactional(readOnly = true)
     public ProviderRevenueChartDTO getRevenueChart(
@@ -180,45 +174,37 @@ public class ProviderBookingStatisticsService {
             }
         }
 
-        // Lay cac don hang da hoan thanh trong khoang thoi gian
-        List<Booking> bookings =
-                bookingRepository.findCompletedBookingsForStatistics(
+List<BookingChartRowDTO> rows =
+        "DAY".equals(normalizedGroupBy)
+                ? bookingRepository.findProviderDailyRevenue(
                         providerId,
-                        BookingStatus.COMPLETED,
+                        from,
+                        to
+                )
+                : bookingRepository.findProviderMonthlyRevenue(
+                        providerId,
                         from,
                         to
                 );
 
-        // Gom don hang theo ngay hoac thang hoan thanh
-        for (Booking booking : bookings) {
+        for (BookingChartRowDTO row : rows) {
 
-            if (booking.getCompletedAt() == null) {
-                continue;
-            }
+                ProviderRevenueChartPointDTO point =
+                        pointsMap.get(row.getPeriod());
 
-            String period = "DAY".equals(normalizedGroupBy)
-                    ? booking.getCompletedAt().format(DAY_FORMAT)
-                    : booking.getCompletedAt().format(MONTH_FORMAT);
+                if (point == null) {
+                        continue;
+                }
 
-            ProviderRevenueChartPointDTO point =
-                    pointsMap.get(period);
+                point.setCompletedBookings(
+                        row.getBookingCount()
+                );
 
-            if (point == null) {
-                continue;
-            }
-
-            point.setCompletedBookings(
-                    point.getCompletedBookings() + 1
-            );
-
-            BigDecimal bookingValue =
-                    booking.getTotalPrice() != null
-                            ? booking.getTotalPrice()
-                            : BigDecimal.ZERO;
-
-            point.setCompletedBookingValue(
-                    point.getCompletedBookingValue().add(bookingValue)
-            );
+                point.setCompletedBookingValue(
+                        row.getBookingValue() != null
+                                ? row.getBookingValue()
+                                : BigDecimal.ZERO
+                );
         }
 
         return ProviderRevenueChartDTO.builder()

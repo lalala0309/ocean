@@ -12,9 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.booking_service.dto.AdminBookingCountRowDTO;
 import com.booking_service.dto.AdminBookingStatisticsDTO;
-import com.booking_service.dto.BookingCountRow;
-import com.booking_service.entity.BookingStatus;
 import com.booking_service.repository.BookingRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -52,27 +51,27 @@ public class AdminBookingStatisticsService {
         long[] completed = new long[bucketCount];
         long[] cancelled = new long[bucketCount];
 
-        List<BookingCountRow> rows =
-                bookingRepository.findCountRows(start, end);
+        List<AdminBookingCountRowDTO> rows = byMonth
+                ? bookingRepository.summarizeAdminBookingsByMonth(
+                        start,
+                        end)
+                : bookingRepository.summarizeAdminBookingsByDay(
+                        start,
+                        end);
 
-        for (BookingCountRow row : rows) {
-            int index = byMonth
-                    ? row.createdAt().getMonthValue() - 1
-                    : (int) ChronoUnit.DAYS.between(
-                            start.toLocalDate(),
-                            row.createdAt().toLocalDate());
+        for (AdminBookingCountRowDTO row : rows) {
+
+            int index = row.getBucketIndex();
 
             if (index < 0 || index >= bucketCount) {
                 continue;
             }
 
-            total[index]++;
+            total[index] = row.getTotalCount();
 
-            if (row.status() == BookingStatus.COMPLETED) {
-                completed[index]++;
-            } else if (row.status() == BookingStatus.CANCELLED) {
-                cancelled[index]++;
-            }
+            completed[index] = row.getCompletedCount();
+
+            cancelled[index] = row.getCancelledCount();
         }
 
         List<AdminBookingStatisticsDTO.Point> points = new ArrayList<>();

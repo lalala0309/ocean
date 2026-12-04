@@ -10,13 +10,14 @@ import org.springframework.stereotype.Component;
 import com.common_security.jwt.SharedJwtService;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 
 @Component
 public class JwtService extends SharedJwtService {
 
-    private final SecretKey secretKey;
+    private final JwtParser jwtParser;
 
     public JwtService(
             @Value("${jwt.secret}")
@@ -25,21 +26,26 @@ public class JwtService extends SharedJwtService {
             @Value("${jwt.expiration-ms:86400000}")
             long expirationMillis
     ) {
+
         super(secret, expirationMillis);
 
-        this.secretKey =
+        SecretKey secretKey =
                 Keys.hmacShaKeyFor(
                         secret.getBytes(
                                 StandardCharsets.UTF_8
                         )
                 );
+
+        this.jwtParser =
+                Jwts.parser()
+                        .verifyWith(secretKey)
+                        .build();
     }
 
     public Long extractAuthId(String token) {
+
         Claims claims =
-                Jwts.parser()
-                        .verifyWith(secretKey)
-                        .build()
+                jwtParser
                         .parseSignedClaims(token)
                         .getPayload();
 
@@ -51,9 +57,12 @@ public class JwtService extends SharedJwtService {
         }
 
         if (authIdValue instanceof String value) {
+
             try {
                 return Long.valueOf(value);
+
             } catch (NumberFormatException exception) {
+
                 throw new IllegalStateException(
                         "Claim authId trong JWT không hợp lệ"
                 );

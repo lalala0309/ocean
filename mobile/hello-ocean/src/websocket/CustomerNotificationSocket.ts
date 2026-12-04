@@ -1,93 +1,240 @@
-import apiClient, { authHeaders } from './apiClient';
+import { Client } from "@stomp/stompjs";
 
-export type NotificationId = number | string;
-export type CustomerNotification = {
-    notificationId: NotificationId;
-    category?: string; type?: string; title?: string; content?: string;
-    body?: string; message?: string; isRead?: boolean; readAt?: string;
-    createdAt?: string; eventOccurredAt?: string; referenceType?: string;
-    referenceId?: NotificationId; bookingId?: NotificationId; complaintId?: NotificationId;
-    metadata?: unknown; data?: unknown; serviceName?: string; packageName?: string;
-    serviceImage?: string; serviceImageUrl?: string; bookingCode?: string;
-    actionRequired?: boolean; actionStatus?: string;
-    [key: string]: unknown;
-};
-export type NotificationPage = { content: CustomerNotification[]; hasNext?: boolean; last?: boolean; number?: number; totalPages?: number };
-export type NotificationQuery = { page?: number; size?: number; category?: string | null; isRead?: boolean | null };
-export const NOTIFICATION_CATEGORY = { BOOKING: 'BOOKING', PAYMENT_REFUND: 'PAYMENT_REFUND', WALLET: 'WALLET', COMPLAINT: 'COMPLAINT', CHAT: 'CHAT', SYSTEM: 'SYSTEM' } as const;
-export const PAYMENT_NOTIFICATION_TYPES = { PAYMENT_PENDING: 'PAYMENT_PENDING', PAYMENT_SUCCESS: 'PAYMENT_SUCCESS', PAYMENT_EXPIRED: 'PAYMENT_EXPIRED', REFUND_PENDING: 'REFUND_PENDING', REFUND_COMPLETED: 'REFUND_COMPLETED', REFUND_FAILED: 'REFUND_FAILED', REFUND_REVIEW_REQUIRED: 'REFUND_REVIEW_REQUIRED' } as const;
+import { API_BASE_URL } from "../api/apiClient";
 
-export function notificationError(error: unknown): string {
-    const e = error as { response?: { data?: { message?: string; detail?: string; error?: string } }; message?: string };
-    return e?.response?.data?.message || e?.response?.data?.detail || e?.response?.data?.error || e?.message || 'Không thể kết nối Notification Service.';
-}
-function headers(token: string) {
-    const clean = String(token || '').trim().replace(/^Bearer\s+/i, '');
-    if (!clean) throw new Error('Bạn cần đăng nhập để xem thông báo.');
-    return authHeaders(clean);
-}
-async function request<T>(fn: () => Promise<{ data: T }>): Promise<T> {
-    try { return (await fn()).data; } catch (error) { throw new Error(notificationError(error)); }
-}
-export const getNotificationMetadata = (n: CustomerNotification): Record<string, any> => {
-    let value = n?.metadata ?? n?.data;
-    if (typeof value === 'string') { try { value = JSON.parse(value); } catch { return {}; } }
-    return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {};
+// =========================================================
+// CUSTOMER NOTIFICATION SOCKET - MOBILE
+// =========================================================
+//
+// Backend:
+// NOTIFICATION-SERVICE
+//
+// Native WebSocket:
+// /ws-notifications-native
+//
+// STOMP subscribe:
+// /user/queue/notifications
+//
+// Authentication:
+// Authorization: Bearer JWT
+// =========================================================
+
+
+// =========================================================
+// SOCKET URL
+// =========================================================
+
+const getNotificationSocketUrl = () => {
+    const baseUrl = String(API_BASE_URL || "")
+        .trim()
+        .replace(/\/+$/, "");
+
+    if (!baseUrl) {
+        throw new Error(
+            "Chưa cấu hình API_BASE_URL."
+        );
+    }
+
+    const socketBaseUrl = baseUrl
+        .replace(/^https:\/\//i, "wss://")
+        .replace(/^http:\/\//i, "ws://");
+
+    if (!/^wss?:\/\//i.test(socketBaseUrl)) {
+        throw new Error(
+            "Địa chỉ WebSocket Notification không hợp lệ."
+        );
+    }
+
+    return `${socketBaseUrl}/ws-notifications-native`;
 };
-export function validNotificationId(value: unknown): number | null {
-    const id = Number(value); return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-export function getNotificationBookingId(n: CustomerNotification): number | null {
-    const m = getNotificationMetadata(n);
-    return validNotificationId(String(n.referenceType).toUpperCase() === 'BOOKING' ? n.referenceId ?? m.bookingId ?? n.bookingId : m.bookingId ?? n.bookingId);
-}
-export function getNotificationCategory(n: CustomerNotification): string {
-    const category = String(n.category || '').trim().toUpperCase();
-    const type = String(n.type || '').trim().toUpperCase();
-    if (category === 'PAYMENT_REFUND' || /^(PAYMENT|REFUND)_/.test(type)) return 'PAYMENT_REFUND';
-    if (category === 'COMPLAINT' || type.startsWith('COMPLAINT_')) return 'COMPLAINT';
-    return category || (/^(BOOKING|WALLET|CHAT)_/.test(type) ? type.split('_')[0] : 'SYSTEM');
-}
-export const isPaymentRefundNotification = (n: CustomerNotification) => getNotificationCategory(n) === 'PAYMENT_REFUND';
-export const getNotificationTimestamp = (n: CustomerNotification) => Date.parse(n.eventOccurredAt || n.createdAt || '') || 0;
-export function sortCustomerNotificationsNewestFirst<T extends CustomerNotification>(items: T[] = []): T[] {
-    return [...items].sort((a,b) => getNotificationTimestamp(b) - getNotificationTimestamp(a) || Number(b.notificationId) - Number(a.notificationId));
-}
-export function notificationPageHasMore(p: NotificationPage): boolean {
-    return typeof p.hasNext === 'boolean' ? p.hasNext : typeof p.last === 'boolean' ? !p.last : typeof p.number === 'number' && typeof p.totalPages === 'number' && p.number + 1 < p.totalPages;
-}
-export function getCustomerNotifications(token: string, {page=0,size=30,category=null,isRead=null}: NotificationQuery = {}) {
-    const params: Record<string, unknown> = {page,size};
-    if (category?.trim()) params.category = category.trim().toUpperCase();
-    if (typeof isRead === 'boolean') params.isRead = isRead;
-    return request<NotificationPage>(() => apiClient.get('/api/notifications', {params,headers:headers(token)}));
-}
-export function getCustomerPaymentRefundNotifications(token: string, query: NotificationQuery = {}) {
-    return getCustomerNotifications(token, {...query, category:'PAYMENT_REFUND'});
-}
-export async function getAllCustomerPaymentRefundNotifications(token: string) {
-    const all: CustomerNotification[] = []; let page = 0;
-    do { const result = await getCustomerPaymentRefundNotifications(token,{page,size:100}); all.push(...(result.content || [])); if (!notificationPageHasMore(result)) break; page++; } while (true);
-    return sortCustomerNotificationsNewestFirst(all);
-}
-export async function getCustomerBookingPaymentNotifications(token: string, bookingId: NotificationId) {
-    const id = validNotificationId(bookingId); if (!id) throw new Error('Booking ID không hợp lệ.');
-    return (await getAllCustomerPaymentRefundNotifications(token)).filter(n => getNotificationBookingId(n) === id).reverse();
-}
-export type NotificationGroup = CustomerNotification & { groupCount?: number; groupNotificationIds?: NotificationId[]; groupUnreadNotificationIds?: NotificationId[]; paymentEvents?: CustomerNotification[] };
-export function groupPaymentRefundNotificationsByBooking(items: CustomerNotification[] = []): NotificationGroup[] {
-    const groups = new Map<number, CustomerNotification[]>(); const output: NotificationGroup[] = [];
-    for (const n of items.filter(isPaymentRefundNotification)) { const id = getNotificationBookingId(n); if (!id) { output.push(n); continue; } groups.set(id,[...(groups.get(id)||[]),n]); }
-    for (const [id, values] of groups) { const sorted = sortCustomerNotificationsNewestFirst(values); const latest = sorted[0]; const detail = sorted.find(n => { const m=getNotificationMetadata(n); return m.serviceName || m.packageName || m.serviceImage; }) || latest; const unread=sorted.filter(n=>n.isRead===false); output.push({...latest,bookingId:id,referenceType:'BOOKING',referenceId:id,category:'PAYMENT_REFUND',metadata:{...getNotificationMetadata(detail),...getNotificationMetadata(latest),bookingId:id},groupCount:sorted.length,groupNotificationIds:sorted.map(n=>n.notificationId),groupUnreadNotificationIds:unread.map(n=>n.notificationId),isRead:!unread.length,paymentEvents:[...sorted].reverse()}); }
-    return sortCustomerNotificationsNewestFirst(output);
-}
-function pathId(id: NotificationId) { if (id == null || String(id).trim()==='') throw new Error('Thiếu ID thông báo.'); return encodeURIComponent(String(id)); }
-export const getCustomerNotificationDetail = (token: string,id: NotificationId) => request<CustomerNotification>(()=>apiClient.get(`/api/notifications/${pathId(id)}`,{headers:headers(token)}));
-export const getCustomerUnreadCount = (token: string) => request<{unreadCount:number}>(()=>apiClient.get('/api/notifications/unread-count',{headers:headers(token)}));
-export const markCustomerNotificationRead = (token: string,id: NotificationId) => request<Partial<CustomerNotification>>(()=>apiClient.patch(`/api/notifications/${pathId(id)}/read`,null,{headers:headers(token)}));
-export const markAllCustomerNotificationsRead = (token: string) => request<unknown>(()=>apiClient.patch('/api/notifications/read-all',null,{headers:headers(token)}));
-export async function markPaymentNotificationGroupRead(token: string, ids: NotificationId[] = []) {
-    const unique = [...new Map(ids.filter(id=>id!=null).map(id=>[String(id),id])).values()];
-    const results = await Promise.allSettled(unique.map(id=>markCustomerNotificationRead(token,id)));
-    return {successfulIds:unique.filter((_,i)=>results[i].status==='fulfilled'),failedIds:unique.filter((_,i)=>results[i].status==='rejected')};
+
+
+// =========================================================
+// CONNECT CUSTOMER NOTIFICATION
+// =========================================================
+
+export function connectCustomerNotificationSocket({
+    token,
+    onConnect,
+    onNotification,
+    onError,
+    onDisconnect,
+    onReconnecting,
+} = {}) {
+    const cleanToken = String(token || "")
+        .trim()
+        .replace(/^Bearer\s+/i, "");
+
+    if (!cleanToken) {
+        throw new Error(
+            "Không tìm thấy JWT Customer. Vui lòng đăng nhập."
+        );
+    }
+
+    let stopped = false;
+    let subscription = null;
+
+    const socketUrl = getNotificationSocketUrl();
+
+    const client = new Client({
+        // =================================================
+        // NATIVE WEBSOCKET
+        // =================================================
+
+        webSocketFactory: () =>
+            new WebSocket(socketUrl),
+
+        // =================================================
+        // AUTHENTICATION
+        // =================================================
+
+        connectHeaders: {
+            Authorization: `Bearer ${cleanToken}`,
+        },
+
+        // =================================================
+        // CONNECTION CONFIGURATION
+        // =================================================
+
+        reconnectDelay: 5000,
+
+        heartbeatIncoming: 10000,
+        heartbeatOutgoing: 10000,
+
+        // Tương thích WebSocket trên React Native.
+        forceBinaryWSFrames: true,
+        appendMissingNULLonIncoming: true,
+
+        // Không ghi STOMP frame chứa JWT.
+        debug: () => {},
+
+        // =================================================
+        // CONNECTED
+        // =================================================
+
+        onConnect: () => {
+            if (stopped) return;
+
+            if (subscription) {
+                try {
+                    subscription.unsubscribe();
+                } catch {
+                    // Subscription cũ đã mất hiệu lực.
+                }
+
+                subscription = null;
+            }
+
+            subscription = client.subscribe(
+                "/user/queue/notifications",
+                (message) => {
+                    if (stopped) return;
+
+                    try {
+                        const payload = JSON.parse(
+                            message.body
+                        );
+
+                        const notification =
+                            payload?.notification ??
+                            payload;
+
+                        if (
+                            !notification ||
+                            notification.notificationId == null
+                        ) {
+                            onError?.(
+                                new Error(
+                                    "Notification realtime thiếu notificationId."
+                                )
+                            );
+
+                            return;
+                        }
+
+                        onNotification?.(
+                            notification
+                        );
+                    } catch (error) {
+                        onError?.(error);
+                    }
+                }
+            );
+
+            onConnect?.();
+        },
+
+        // =================================================
+        // STOMP ERROR
+        // =================================================
+
+        onStompError: (frame) => {
+            if (stopped) return;
+
+            onError?.(
+                new Error(
+                    frame.headers?.message ||
+                    "STOMP Notification gặp lỗi."
+                )
+            );
+        },
+
+        // =================================================
+        // TRANSPORT ERROR
+        // =================================================
+
+        onWebSocketError: () => {
+            if (stopped) return;
+
+            onError?.(
+                new Error(
+                    "Không thể kết nối WebSocket Notification."
+                )
+            );
+        },
+
+        // =================================================
+        // DISCONNECTED
+        // =================================================
+
+        onWebSocketClose: () => {
+            subscription = null;
+
+            if (stopped) return;
+
+            onDisconnect?.();
+
+            if (client.active) {
+                onReconnecting?.();
+            }
+        },
+    });
+
+    // =====================================================
+    // ACTIVATE CONNECTION
+    // =====================================================
+
+    client.activate();
+
+    // =====================================================
+    // CLEANUP
+    // =====================================================
+
+    return () => {
+        if (stopped) return;
+
+        stopped = true;
+
+        if (subscription) {
+            try {
+                subscription.unsubscribe();
+            } catch {
+                // Socket có thể đã ngắt trước đó.
+            }
+
+            subscription = null;
+        }
+
+        void client.deactivate();
+    };
 }

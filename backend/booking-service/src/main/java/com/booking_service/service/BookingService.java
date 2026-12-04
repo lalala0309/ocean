@@ -7,11 +7,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -39,6 +40,7 @@ import com.booking_service.dto.BookingHistoryPageResponse;
 import com.booking_service.dto.BookingRecommendationDTO;
 import com.booking_service.dto.BookingReviewInfoResponseDTO;
 import com.booking_service.dto.BookingStatusHistoryDTO;
+import com.booking_service.dto.BookingValueSummaryDTO;
 import com.booking_service.dto.ComplaintBookingResponse;
 import com.booking_service.dto.CreateBookingRequestDTO;
 import com.booking_service.dto.CustomerBookingStatisticsDTO;
@@ -46,6 +48,7 @@ import com.booking_service.dto.EmployeeAssignmentStatusDTO;
 import com.booking_service.dto.InteractionSignalRequestDTO;
 import com.booking_service.dto.ProviderLateCancelEligibilityDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
+import com.booking_service.dto.ServiceBookingCountDTO;
 import com.booking_service.dto.ServiceResponseDTO;
 import com.booking_service.dto.client.BookingCompletedStatisticsRequest;
 import com.booking_service.dto.client.ProviderBookingCompletedRequest;
@@ -193,6 +196,14 @@ public class BookingService {
 
         return deadline;
     }
+
+    private static final List<BookingStatus> ACTIVE_BOOKING_STATUSES = List.of(
+            BookingStatus.CONFIRMED,
+            BookingStatus.ON_THE_WAY,
+            BookingStatus.ARRIVAL_CONFIRMING,
+            BookingStatus.ARRIVED,
+            BookingStatus.IN_PROGRESS,
+            BookingStatus.COMPLETION_CONFIRMING);
 
     // =========================================================
     // KHÁCH HÀNG TẠO BOOKING
@@ -1154,15 +1165,7 @@ public class BookingService {
     @Transactional(readOnly = true)
     public CustomerBookingStatisticsDTO getCustomerActivityStatistics() {
 
-        System.out.println(
-                "========== CUSTOMER STATISTICS START ==========");
-
-        // 1. LẤY CUSTOMER ID
-
         Long customerId = currentUserService.getCurrentUserId();
-
-        System.out.println(
-                "[STATISTICS] Customer ID: " + customerId);
 
         if (customerId == null || customerId <= 0) {
 
@@ -1171,140 +1174,52 @@ public class BookingService {
                     "Vui lòng đăng nhập để xem thống kê.");
         }
 
-        // 2. ĐẾM BOOKING HOÀN THÀNH
-
-        System.out.println(
-                "[STATISTICS] Counting completed bookings...");
-
-        long completedBookings = bookingRepository.countByCustomerIdAndStatus(
-                customerId,
-                BookingStatus.COMPLETED);
-
-        System.out.println(
-                "[STATISTICS] Completed bookings: "
-                        + completedBookings);
-
-        // 3. TÍNH TỔNG CHI TIÊU
-
-        System.out.println(
-                "[STATISTICS] Calculating total spending...");
-
-        BigDecimal totalSpending = bookingRepository.sumCustomerTotalSpending(
+        BookingValueSummaryDTO summary = bookingRepository.summarizeCustomerActivity(
                 customerId,
                 BookingStatus.COMPLETED,
                 PaymentStatus.PAID);
 
-        if (totalSpending == null) {
-            totalSpending = BigDecimal.ZERO;
-        }
-
-        System.out.println(
-                "[STATISTICS] Total spending: "
-                        + totalSpending);
-
-        // 4. TẠO RESPONSE
-
-        CustomerBookingStatisticsDTO response = CustomerBookingStatisticsDTO.builder()
-                .completedBookings(completedBookings)
-                .totalSpending(totalSpending)
+        return CustomerBookingStatisticsDTO.builder()
+                .completedBookings(
+                        summary.bookingCount() != null
+                                ? summary.bookingCount()
+                                : 0L)
+                .totalSpending(
+                        summary.bookingValue() != null
+                                ? summary.bookingValue()
+                                : BigDecimal.ZERO)
                 .build();
-
-        System.out.println(
-                "[STATISTICS] Response: " + response);
-
-        System.out.println(
-                "========== CUSTOMER STATISTICS SUCCESS ==========");
-
-        return response;
     }
 
     // =========================================================
     // DANH SÁCH BOOKING CỦA KHÁCH
     // =========================================================
 
+    @Transactional(readOnly = true)
     public List<BookingDetailResponse> getCustomerBookings(
             Long customerId) {
 
         List<Booking> bookings = bookingRepository
-                .findCustomerBookingsOrderByLatestUpdate(customerId);
+                .findCustomerBookingsOrderByLatestUpdate(
+                        customerId);
 
-        Map<Long, ProviderProfileResponseDTO> providers = new java.util.HashMap<>();
-        Map<Long, ServiceResponseDTO> services = new java.util.HashMap<>();
-        Map<Long, java.util.Optional<CustomerReputationResponseDTO>> reputations = new java.util.HashMap<>();
-
-        return bookings.stream()
-                .map(booking -> toResponse(
-                        booking,
-                        providers,
-                        services,
-                        reputations))
-                .toList();
-    }
-
-    // =========================================================
-    // RECOMMENDATION
-    // =========================================================
-
-    public List<BookingRecommendationDTO> getCompletedBookingsForRecommendation(
-            Long customerId) {
-
-        List<Booking> completedBookings = bookingRepository
-                .findByCustomerIdAndStatus(
-
-                        customerId,
-
-                        BookingStatus.COMPLETED);
-
-        Map<Long, Long> completedCountByService = completedBookings.stream()
-
-                .map(
-                        Booking::getServiceId)
-
-                .collect(
-                        Collectors.groupingBy(
-
-                                Function.identity(),
-
-                                Collectors.counting()));
-
-        return completedCountByService
-                .entrySet()
-
-                .stream()
-
-                .map(
-                        entry -> BookingRecommendationDTO
-                                .builder()
-
-                                .serviceId(
-                                        entry.getKey())
-
-                                .completedCount(
-                                        entry.getValue())
-
-                                .build())
-
-                .toList();
+        return toResponseList(bookings);
     }
 
     // =========================================================
     // DANH SÁCH BOOKING CỦA PROVIDER
     // =========================================================
 
+    @Transactional(readOnly = true)
     public List<BookingDetailResponse> getProviderBookings(
             Long providerId) {
 
         List<Booking> bookings = bookingRepository
                 .findVisibleBookingsForProvider(
-
                         providerId,
-
                         PaymentStatus.PAID);
 
-        return bookings.stream()
-                .map(
-                        this::toResponse)
-                .toList();
+        return toResponseList(bookings);
     }
 
     // =========================================================
@@ -1313,67 +1228,14 @@ public class BookingService {
     // =========================================================
 
     @Transactional(readOnly = true)
-    /**
-     * Kiểm tra Provider cá nhân có đang bận; phiên bản có duration còn kiểm tra
-     * lịch hẹn xác nhận sắp tới.
-     */
-    public Map<String, Object> getInstantAvailability(Long providerId) {
+    public Map<String, Object> getInstantAvailability(
+            Long providerId) {
 
-        if (providerId == null || providerId <= 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Provider ID không hợp lệ");
-        }
+        ProviderProfileResponseDTO provider = getProviderForAvailability(providerId);
 
-        ProviderProfileResponseDTO provider = providerClient.getProvider(providerId);
-
-        if (provider == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Không tìm thấy nhà cung cấp");
-        }
-
-        // Provider tổ chức không bị khóa theo trạng thái
-        // bận của toàn bộ cửa hàng.
-        if ("ORGANIZATION".equalsIgnoreCase(
-                provider.getProviderType())) {
-
-            return Map.of(
-                    "available", true,
-                    "reason", "");
-        }
-
-        if (!"INDIVIDUAL".equalsIgnoreCase(
-                provider.getProviderType())) {
-
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Loại nhà cung cấp không hợp lệ");
-        }
-
-        List<BookingStatus> activeStatuses = List.of(
-                BookingStatus.CONFIRMED,
-                BookingStatus.ON_THE_WAY,
-                BookingStatus.ARRIVAL_CONFIRMING,
-                BookingStatus.ARRIVED,
-                BookingStatus.IN_PROGRESS,
-                BookingStatus.COMPLETION_CONFIRMING);
-
-        boolean isBusy = bookingRepository
-                .existsActiveBookingForInstantAvailability(
-                        providerId,
-                        activeStatuses);
-
-        if (isBusy) {
-            return Map.of(
-                    "available", false,
-                    "reason",
-                    "Nhà cung cấp đang thực hiện đơn dịch vụ khác.");
-        }
-
-        return Map.of(
-                "available", true,
-                "reason", "");
+        return checkInstantAvailability(
+                providerId,
+                provider);
     }
 
     // =========================================================
@@ -1381,37 +1243,29 @@ public class BookingService {
     // Chỉ áp dụng cho Provider cá nhân
     // =========================================================
     @Transactional(readOnly = true)
-    /**
-     * Kiểm tra Provider cá nhân có đang bận; phiên bản có duration còn kiểm tra
-     * lịch hẹn xác nhận sắp tới.
-     */
     public Map<String, Object> getInstantAvailability(
             Long providerId,
             Integer durationMinutes) {
 
-        if (durationMinutes == null || durationMinutes <= 0) {
+        if (durationMinutes == null
+                || durationMinutes <= 0) {
+
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
                     "Thời lượng gói dịch vụ không hợp lệ");
         }
 
-        // Tận dụng kiểm tra Provider đang bận đã hoạt động
-        Map<String, Object> currentAvailability = getInstantAvailability(providerId);
+        ProviderProfileResponseDTO provider = getProviderForAvailability(providerId);
+
+        Map<String, Object> currentAvailability = checkInstantAvailability(
+                providerId,
+                provider);
 
         if (!Boolean.TRUE.equals(
                 currentAvailability.get("available"))) {
             return currentAvailability;
         }
 
-        ProviderProfileResponseDTO provider = providerClient.getProvider(providerId);
-
-        if (provider == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Không tìm thấy nhà cung cấp");
-        }
-
-        // Giữ nguyên cách xử lý Provider tổ chức
         if ("ORGANIZATION".equalsIgnoreCase(
                 provider.getProviderType())) {
             return currentAvailability;
@@ -1428,11 +1282,72 @@ public class BookingService {
                         endTime);
 
         if (hasScheduledConflict) {
+
             return Map.of(
                     "available", false,
                     "reason",
                     "Nhà cung cấp có lịch hẹn sắp tới, "
                             + "không đủ thời gian thực hiện gói dịch vụ này.");
+        }
+
+        return Map.of(
+                "available", true,
+                "reason", "");
+    }
+
+    private ProviderProfileResponseDTO getProviderForAvailability(
+            Long providerId) {
+
+        if (providerId == null || providerId <= 0) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Provider ID không hợp lệ");
+        }
+
+        ProviderProfileResponseDTO provider = providerClient.getProvider(providerId);
+
+        if (provider == null) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.NOT_FOUND,
+                    "Không tìm thấy nhà cung cấp");
+        }
+
+        return provider;
+    }
+
+    private Map<String, Object> checkInstantAvailability(
+            Long providerId,
+            ProviderProfileResponseDTO provider) {
+
+        if ("ORGANIZATION".equalsIgnoreCase(
+                provider.getProviderType())) {
+
+            return Map.of(
+                    "available", true,
+                    "reason", "");
+        }
+
+        if (!"INDIVIDUAL".equalsIgnoreCase(
+                provider.getProviderType())) {
+
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Loại nhà cung cấp không hợp lệ");
+        }
+
+        boolean isBusy = bookingRepository
+                .existsActiveBookingForInstantAvailability(
+                        providerId,
+                        ACTIVE_BOOKING_STATUSES);
+
+        if (isBusy) {
+
+            return Map.of(
+                    "available", false,
+                    "reason",
+                    "Nhà cung cấp đang thực hiện đơn dịch vụ khác.");
         }
 
         return Map.of(
@@ -2491,9 +2406,8 @@ public class BookingService {
                                 "Không tìm thấy booking"));
         requirePaymentBeforeExecution(booking);
 
-        if (!bookingAssignmentRepository
-                .findByBooking_BookingId(bookingId)
-                .isEmpty()) {
+        if (bookingAssignmentRepository
+                .existsByBooking_BookingId(bookingId)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
                     "Đơn hàng đã được phân công nhân viên");
@@ -2739,22 +2653,19 @@ public class BookingService {
     // DANH SÁCH BOOKING CỦA NHÂN VIÊN
     // =========================================================
 
+    @Transactional(readOnly = true)
     public List<BookingDetailResponse> getStaffBookings(
             Long staffUserId) {
 
         List<BookingAssignment> assignments = bookingAssignmentRepository
-                .findByStaffUserIdOrderByAssignedAtDesc(
+                .findStaffAssignmentsWithBooking(
                         staffUserId);
 
-        return assignments.stream()
-
-                .map(
-                        BookingAssignment::getBooking)
-
-                .map(
-                        this::toResponse)
-
+        List<Booking> bookings = assignments.stream()
+                .map(BookingAssignment::getBooking)
                 .toList();
+
+        return toResponseList(bookings);
     }
 
     // =========================================================
@@ -3516,23 +3427,107 @@ public class BookingService {
     // CHUYỂN BOOKING SANG DTO
     // =========================================================
 
-    /** Chuyển entity Booking sang DTO phản hồi API. */
     private BookingDetailResponse toResponse(
             Booking booking) {
 
+        BookingArrival arrival = bookingArrivalRepository
+                .findByBooking_BookingId(
+                        booking.getBookingId())
+                .orElse(null);
+
+        List<String> proofImageUrls = bookingProofImageRepository
+                .findByBooking_BookingId(
+                        booking.getBookingId())
+                .stream()
+                .map(BookingProofImage::getImageUrl)
+                .toList();
+
         return toResponse(
                 booking,
-                new java.util.HashMap<>(),
-                new java.util.HashMap<>(),
-                new java.util.HashMap<>());
+                new HashMap<>(),
+                new HashMap<>(),
+                new HashMap<>(),
+                arrival,
+                proofImageUrls);
+    }
+
+    private List<BookingDetailResponse> toResponseList(
+            List<Booking> bookings) {
+
+        if (bookings.isEmpty()) {
+            return List.of();
+        }
+
+        Map<Long, ProviderProfileResponseDTO> providers = new HashMap<>();
+
+        Map<Long, ServiceResponseDTO> services = new HashMap<>();
+
+        Map<Long, Optional<CustomerReputationResponseDTO>> reputations = new HashMap<>();
+
+        List<BookingDetailResponse> result = new ArrayList<>(bookings.size());
+
+        final int batchSize = 50;
+
+        for (int start = 0; start < bookings.size(); start += batchSize) {
+
+            int end = Math.min(
+                    start + batchSize,
+                    bookings.size());
+
+            List<Booking> batch = bookings.subList(start, end);
+
+            List<Long> bookingIds = batch.stream()
+                    .map(Booking::getBookingId)
+                    .distinct()
+                    .toList();
+
+            Map<Long, BookingArrival> arrivals = new HashMap<>();
+
+            for (BookingArrival arrival : bookingArrivalRepository
+                    .findByBooking_BookingIdIn(bookingIds)) {
+
+                arrivals.put(
+                        arrival.getBooking().getBookingId(),
+                        arrival);
+            }
+
+            Map<Long, List<String>> proofImages = new HashMap<>();
+
+            for (BookingProofImage proof : bookingProofImageRepository
+                    .findByBooking_BookingIdIn(bookingIds)) {
+
+                proofImages.computeIfAbsent(
+                        proof.getBooking().getBookingId(),
+                        id -> new ArrayList<>()).add(proof.getImageUrl());
+            }
+
+            for (Booking booking : batch) {
+
+                Long bookingId = booking.getBookingId();
+
+                result.add(
+                        toResponse(
+                                booking,
+                                providers,
+                                services,
+                                reputations,
+                                arrivals.get(bookingId),
+                                proofImages.getOrDefault(
+                                        bookingId,
+                                        List.of())));
+            }
+        }
+
+        return List.copyOf(result);
     }
 
     private BookingDetailResponse toResponse(
             Booking booking,
             Map<Long, ProviderProfileResponseDTO> providers,
             Map<Long, ServiceResponseDTO> services,
-            Map<Long, java.util.Optional<CustomerReputationResponseDTO>> reputations) {
-
+            Map<Long, Optional<CustomerReputationResponseDTO>> reputations,
+            BookingArrival arrival,
+            List<String> proofImageUrls) {
         ProviderProfileResponseDTO provider = providers.computeIfAbsent(
                 booking.getProviderId(), providerClient::getProvider);
 
@@ -3548,24 +3543,6 @@ public class BookingService {
                                         .get(0)
 
                                 : null;
-
-        BookingArrival arrival = bookingArrivalRepository
-                .findByBooking_BookingId(
-                        booking.getBookingId())
-
-                .orElse(
-                        null);
-
-        List<String> proofImageUrls = bookingProofImageRepository
-                .findByBooking_BookingId(
-                        booking.getBookingId())
-
-                .stream()
-
-                .map(
-                        BookingProofImage::getImageUrl)
-
-                .toList();
 
         ComplaintBookingResponse complaintInfo;
 
@@ -4685,20 +4662,8 @@ public class BookingService {
                 customerId,
                 PageRequest.of(page, size));
 
-        Map<Long, ProviderProfileResponseDTO> providers = new java.util.HashMap<>();
-
-        Map<Long, ServiceResponseDTO> services = new java.util.HashMap<>();
-
-        Map<Long, java.util.Optional<CustomerReputationResponseDTO>> reputations = new java.util.HashMap<>();
-
-        List<BookingDetailResponse> content = bookingPage.getContent()
-                .stream()
-                .map(booking -> toResponse(
-                        booking,
-                        providers,
-                        services,
-                        reputations))
-                .toList();
+        List<BookingDetailResponse> content = toResponseList(
+                bookingPage.getContent());
 
         return new BookingHistoryPageResponse(
                 content,
@@ -4707,6 +4672,24 @@ public class BookingService {
                 bookingPage.getTotalElements(),
                 bookingPage.getTotalPages(),
                 bookingPage.hasNext());
+    }
+
+    @Transactional(readOnly = true)
+    public List<BookingRecommendationDTO> getCompletedBookingsForRecommendation(
+            Long customerId) {
+
+        List<ServiceBookingCountDTO> rows = bookingRepository.countCustomerBookingsByService(
+                customerId,
+                BookingStatus.COMPLETED);
+
+        return rows.stream()
+                .map(row -> BookingRecommendationDTO.builder()
+                        .serviceId(
+                                row.serviceId())
+                        .completedCount(
+                                row.bookingCount())
+                        .build())
+                .toList();
     }
 
 }

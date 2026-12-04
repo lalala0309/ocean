@@ -9,8 +9,12 @@ import java.util.List;
 public interface ReviewImageRepository
         extends JpaRepository<ReviewImage, Long> {
 
-    List<ReviewImage> findByReviewReviewId(Long reviewId);
+        List<ReviewImage> findByReviewReviewId(Long reviewId);
 
-    List<ReviewImage> findByModerationStatus(
-            ModerationStatus moderationStatus);
+        List<ReviewImage> findByModerationStatus(
+                ModerationStatus moderationStatus);
+
+        List<ReviewImage> findByReviewReviewIdIn(
+                List<Long> reviewIds
+        );
 }

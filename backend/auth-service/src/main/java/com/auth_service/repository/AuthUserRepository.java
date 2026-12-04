@@ -137,14 +137,12 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
     Optional<String> findEmailOnly(
             @Param("email") String email);
 
-
     /** Tìm ID tài khoản theo họ tên, cho API nội bộ. */
     @Query("""
             SELECT u.authId FROM AuthUser u
             WHERE LOWER(u.fullName) LIKE LOWER(CONCAT('%', :keyword, '%'))
             """)
     List<Long> findIdsByFullName(@Param("keyword") String keyword);
-
 
     /** Danh sách admin phân trang theo vai trò, trạng thái và từ khóa. */
     @Query(value = """
@@ -162,8 +160,7 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
                    OR LOWER(CONCAT('ncc', CAST(u.authId AS string))) LIKE LOWER(CONCAT('%', :keyword, '%'))
                    OR (u.authId < 10
                        AND CONCAT('ncc0', CAST(u.authId AS string)) LIKE LOWER(CONCAT('%', :keyword, '%'))))
-            """,
-            countQuery = """
+            """, countQuery = """
             SELECT COUNT(u) FROM AuthUser u JOIN u.role r
             WHERE r.name IN :roles
               AND (:status IS NULL
@@ -194,4 +191,5 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
             GROUP BY u.role.name, u.status
             """)
     List<Object[]> countByRolesGrouped(@Param("roles") List<String> roles);
+
 }

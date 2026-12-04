@@ -6,13 +6,14 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.Lock;
-import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.provider_service.dto.ProviderMapInfoDTO;
 import com.provider_service.entity.ProviderProfile;
+
+import jakarta.persistence.LockModeType;
 
 public interface ProviderProfileRepository
         extends JpaRepository<ProviderProfile, Long> {
@@ -115,8 +116,7 @@ public interface ProviderProfileRepository
             WHERE p.profileId = :profileId
             """)
     Optional<ProviderProfile> findByIdForUpdate(
-            @Param("profileId") Long profileId);    
-
+            @Param("profileId") Long profileId);
 
     @Query("""
             SELECT p
@@ -140,7 +140,6 @@ public interface ProviderProfileRepository
             @Param("keyword") String keyword,
             @Param("ownerIds") Collection<Long> ownerIds,
             Pageable pageable);
-
 
     /** Tìm chủ nhà cung cấp theo tên hoặc số điện thoại cửa hàng. */
     @Query("""

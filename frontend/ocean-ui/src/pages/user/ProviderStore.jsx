@@ -44,10 +44,9 @@ import {
     getFavoriteServices,
     removeFavoriteService,
 } from "../../api/favoriteApi";
-
+import defaultCover from "../../assets/images/ocean-background-default.png";
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
-
 // ======================================================
 // COMMON
 // ======================================================
@@ -1860,7 +1859,7 @@ export default function ProviderStore() {
                     {/* ẢNH BÌA */}
                     <div className="h-[140px] overflow-hidden bg-[#CBD9E6] sm:h-[190px]">
                         <img
-                            src={imageUrl(store?.coverUrl)}
+                            src={imageUrl(store?.coverUrl, defaultCover)}
                             alt="Ảnh bìa cửa hàng"
                             className="
                                 h-full w-full object-cover
@@ -2902,8 +2901,8 @@ export default function ProviderStore() {
                 return (
                     <div
                         className={`fixed inset-0 z-[9999] flex items-stretch justify-end ${providerInfoOpen
-                                ? "animate-[oceanOverlayIn_220ms_ease-out_both]"
-                                : "animate-[oceanOverlayOut_220ms_ease-in_both]"
+                            ? "animate-[oceanOverlayIn_220ms_ease-out_both]"
+                            : "animate-[oceanOverlayOut_220ms_ease-in_both]"
                             }`}
                         onMouseDown={(event) => {
                             if (event.target === event.currentTarget) {
@@ -2938,8 +2937,8 @@ export default function ProviderStore() {
                             aria-modal="true"
                             aria-label="Thông tin nhà cung cấp"
                             className={`ocean-provider-modal flex h-full min-h-0 w-full max-w-[440px] flex-col overflow-hidden rounded-none border-l border-[#E1E8F0] bg-white shadow-[-18px_0_55px_rgba(20,33,58,0.24)] sm:rounded-l-[20px] ${providerInfoOpen
-                                    ? "animate-[oceanModalIn_260ms_cubic-bezier(0.2,0.8,0.2,1)_both]"
-                                    : "animate-[oceanModalOut_200ms_ease-in_both]"
+                                ? "animate-[oceanModalIn_260ms_cubic-bezier(0.2,0.8,0.2,1)_both]"
+                                : "animate-[oceanModalOut_200ms_ease-in_both]"
                                 }`}
                         >
                             {/* TIÊU ĐỀ NGĂN THÔNG TIN */}
@@ -2978,14 +2977,14 @@ export default function ProviderStore() {
                                                     : "Nhà cung cấp dịch vụ"}
                                         </p>
                                         <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${!statusKnown
-                                                ? "bg-[#F1F4F8] text-[#71839A]"
-                                                : inactive
-                                                    ? "bg-amber-50 text-amber-700"
-                                                    : "bg-[#E7F8ED] text-[#15803D]"
+                                            ? "bg-[#F1F4F8] text-[#71839A]"
+                                            : inactive
+                                                ? "bg-amber-50 text-amber-700"
+                                                : "bg-[#E7F8ED] text-[#15803D]"
                                             }`}>
                                             <span className={`h-1.5 w-1.5 rounded-full ${!statusKnown
-                                                    ? "bg-[#9CA9B9]"
-                                                    : inactive ? "bg-amber-500" : "bg-[#22C55E]"
+                                                ? "bg-[#9CA9B9]"
+                                                : inactive ? "bg-amber-500" : "bg-[#22C55E]"
                                                 }`} />
                                             {statusLabel}
                                         </span>

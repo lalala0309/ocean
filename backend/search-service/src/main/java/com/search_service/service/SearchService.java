@@ -7,6 +7,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -15,6 +16,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -57,6 +59,10 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class SearchService {
+
+    private static final Pattern DIACRITICS_PATTERN = Pattern.compile("\\p{M}+");
+
+    private static final Pattern WHITESPACE_PATTERN = Pattern.compile("\\s+");
 
     private final ServiceClient serviceClient;
     private final ProviderClient providerClient;
@@ -263,18 +269,14 @@ public class SearchService {
         }
 
         services = services.stream()
-                .filter(service -> Boolean.TRUE.equals(
-                        service.getIsActive()))
+                .filter(Objects::nonNull)
+                .filter(service -> Boolean.TRUE.equals(service.getIsActive()))
+                .filter(service -> service.getProviderId() != null)
                 .collect(Collectors.toList());
 
         // =====================================================
         // 5. LẤY THÔNG TIN PROVIDER PHỤC VỤ TÌM KIẾM
         // =====================================================
-
-        services = services.stream()
-                .filter(Objects::nonNull)
-                .filter(service -> service.getProviderId() != null)
-                .collect(Collectors.toList());
 
         List<Long> providerIdsNeeded = services.stream()
                 .map(ServiceResponseDTO::getProviderId)
@@ -305,39 +307,55 @@ public class SearchService {
 
         if (hasKeyword) {
 
-            String normalizedKeyword = normalizeSearchText(
-                    request.getKeyword());
+            String normalizedKeyword = normalizeSearchText(request.getKeyword());
+
+            String[] keywordTokens = normalizedKeyword.isEmpty()
+                    ? new String[0]
+                    : normalizedKeyword.split(" ");
 
             final Map<Long, ProviderProfileResponseDTO> keywordProviderMap = providerMap;
+
+            Map<Long, String> normalizedProviderNames = new HashMap<>();
+
+            Map<String, String> normalizedTextCache = new HashMap<>();
 
             services = services.stream()
                     .filter(service -> {
 
-                        ProviderProfileResponseDTO provider = keywordProviderMap.get(
-                                service.getProviderId());
+                        String serviceName = normalizeSearchText(service.getName());
 
-                        String serviceName = normalizeSearchText(
-                                service.getName());
+                        if (matchesSearchTokens(
+                                serviceName,
+                                keywordTokens)) {
+                            return true;
+                        }
 
-                        String categoryName = normalizeSearchText(
-                                service.getCategoryName());
+                        String categoryName = normalizedTextCache.computeIfAbsent(
+                                service.getCategoryName(),
+                                this::normalizeSearchText);
 
-                        String providerName = normalizeSearchText(
-                                provider != null
-                                        ? provider.getShopName()
-                                        : null);
+                        if (matchesSearchTokens(
+                                categoryName,
+                                keywordTokens)) {
+                            return true;
+                        }
+
+                        String providerName = normalizedProviderNames.computeIfAbsent(
+                                service.getProviderId(),
+                                providerId -> {
+
+                                    ProviderProfileResponseDTO provider = keywordProviderMap.get(
+                                            providerId);
+
+                                    return normalizeSearchText(
+                                            provider != null
+                                                    ? provider.getShopName()
+                                                    : null);
+                                });
 
                         return matchesSearchTokens(
-                                serviceName,
-                                normalizedKeyword)
-
-                                || matchesSearchTokens(
-                                        categoryName,
-                                        normalizedKeyword)
-
-                                || matchesSearchTokens(
-                                        providerName,
-                                        normalizedKeyword);
+                                providerName,
+                                keywordTokens);
                     })
                     .collect(Collectors.toList());
         }
@@ -526,10 +544,10 @@ public class SearchService {
                         || StringUtils.hasText(request.getCommuneCode())
                         || StringUtils.hasText(request.getPriceRange()));
 
-        log.info(
-                "CHECK SAVE HISTORY: userId={}, page={}, keyword={}, categoryId={}, province={}, commune={}, shouldSave={}",
-                userId, request.getPage(), request.getKeyword(), request.getAdminCategoryId(),
-                request.getProvinceCode(), request.getCommuneCode(), shouldSaveHistory);
+        log.debug(
+                "Search history check: page={}, shouldSave={}",
+                request.getPage(),
+                shouldSaveHistory);
         if (shouldSaveHistory) {
             saveSearchHistory(
                     request,
@@ -622,15 +640,15 @@ public class SearchService {
     /**
      * Lấy lịch sử tìm kiếm phục vụ Personalized Recommendation.
      */
-    public List<SearchRecommendationDTO> getSearchHistoryForRecommendation(
-            Long userId) {
+    @Transactional(readOnly = true)
+    public List<SearchRecommendationDTO> getSearchHistoryForRecommendation(Long userId) {
 
         return searchHistoryRepository
-                .findByUserIdOrderBySearchedAtDesc(userId)
+                .findKeywordsByUserId(userId)
                 .stream()
-                .filter(history -> StringUtils.hasText(history.getKeyword()))
-                .map(history -> SearchRecommendationDTO.builder()
-                        .keyword(history.getKeyword())
+                .filter(StringUtils::hasText)
+                .map(keyword -> SearchRecommendationDTO.builder()
+                        .keyword(keyword)
                         .build())
                 .toList();
     }
@@ -847,7 +865,7 @@ public class SearchService {
             history.setResultCount(resultCount);
             history.setSearchedAt(LocalDateTime.now());
 
-            history = searchHistoryRepository.saveAndFlush(history);
+            history = searchHistoryRepository.save(history);
 
             List<SearchHistoryFilter> filters = new ArrayList<>();
 
@@ -916,13 +934,9 @@ public class SearchService {
         LocalDateTime cutoff = LocalDateTime.now().minusSeconds(20);
 
         List<SearchHistory> histories = searchHistoryRepository
-                .findTop20ByUserIdOrderBySearchedAtDesc(
-                        userId)
-                .stream()
-                .filter(history -> history.getSearchedAt() != null)
-                .filter(history -> !history.getSearchedAt()
-                        .isBefore(cutoff))
-                .toList();
+                .findTop20ByUserIdAndSearchedAtGreaterThanEqualOrderBySearchedAtDesc(
+                        userId,
+                        cutoff);
 
         if (histories.isEmpty()) {
             return false;
@@ -1145,6 +1159,8 @@ public class SearchService {
             return Collections.emptyList();
         }
 
+        String[] keywordTokens = normalized.split(" ");
+
         Map<String, SearchSuggestionItem> suggestions = new LinkedHashMap<>();
 
         List<SearchSuggestionCache.SuggestionSource> sources = searchSuggestionCache.getSources();
@@ -1154,17 +1170,17 @@ public class SearchService {
             addSearchSuggestion(
                     suggestions,
                     source.name(),
+                    source.normalizedName(),
                     normalized,
+                    keywordTokens,
                     source.priority());
         }
 
         return suggestions.values()
                 .stream()
                 .sorted(
-                        Comparator
-                                .comparingInt(
-                                        SearchSuggestionItem::score)
-                                .thenComparing(
+                        Comparator.comparingInt(
+                                SearchSuggestionItem::score).thenComparing(
                                         SearchSuggestionItem::name,
                                         String.CASE_INSENSITIVE_ORDER))
                 .limit(8)
@@ -1180,26 +1196,33 @@ public class SearchService {
     private void addSearchSuggestion(
             Map<String, SearchSuggestionItem> suggestions,
             String value,
+            String normalizedValue,
             String keyword,
+            String[] keywordTokens,
             int sourcePriority) {
 
         if (!StringUtils.hasText(value)) {
             return;
         }
 
-        String normalizedValue = normalizeSearchText(value);
-
-        if (!matchesSearchTokens(normalizedValue, keyword)) {
+        if (!matchesSearchTokens(
+                normalizedValue,
+                keywordTokens)) {
             return;
         }
 
         int matchPriority;
 
         if (normalizedValue.equals(keyword)) {
+
             matchPriority = 0;
+
         } else if (normalizedValue.startsWith(keyword)) {
+
             matchPriority = 1;
+
         } else {
+
             matchPriority = 2;
         }
 
@@ -1208,6 +1231,7 @@ public class SearchService {
         SearchSuggestionItem existing = suggestions.get(normalizedValue);
 
         if (existing == null || score < existing.score()) {
+
             suggestions.put(
                     normalizedValue,
                     new SearchSuggestionItem(
@@ -1226,28 +1250,16 @@ public class SearchService {
                 text.trim().toLowerCase(Locale.ROOT),
                 Normalizer.Form.NFD);
 
-        return normalized
-                .replaceAll("\\p{M}+", "")
-                .replace('đ', 'd')
-                .replaceAll("\\s+", " ")
+        normalized = DIACRITICS_PATTERN
+                .matcher(normalized)
+                .replaceAll("");
+
+        normalized = normalized.replace('đ', 'd');
+
+        return WHITESPACE_PATTERN
+                .matcher(normalized)
+                .replaceAll(" ")
                 .trim();
-    }
-
-    private boolean matchesSearchTokens(
-            String normalizedText,
-            String normalizedKeyword) {
-
-        if (normalizedKeyword.isEmpty()) {
-            return true;
-        }
-
-        for (String token : normalizedKeyword.split(" ")) {
-            if (!normalizedText.contains(token)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 
     private boolean matchesFullSearch(
@@ -1376,51 +1388,53 @@ public class SearchService {
         // 3. LỌC THEO TỪ KHÓA
         // =====================================================
 
-        List<Long> matchedServiceIds = candidates.stream()
+        String[] keywordTokens = normalizedKeyword.isEmpty()
+                ? new String[0]
+                : normalizedKeyword.split(" ");
 
+        Map<Long, String> normalizedProviderNames = new HashMap<>();
+
+        Map<String, String> normalizedCategoryNames = new HashMap<>();
+
+        List<Long> matchedServiceIds = candidates.stream()
                 .filter(candidate -> {
 
-                    String serviceName = normalizeSearchText(
-                            candidate.name());
+                    String serviceName = normalizeSearchText(candidate.name());
 
-                    String categoryName = normalizeSearchText(
-                            candidate.categoryName());
+                    if (matchesSearchTokens(
+                            serviceName,
+                            keywordTokens)) {
+                        return true;
+                    }
 
-                    ProviderSearchSuggestionDTO provider = providerMap.get(
-                            candidate.providerId());
+                    String categoryName = normalizedCategoryNames.computeIfAbsent(
+                            candidate.categoryName(),
+                            this::normalizeSearchText);
 
-                    String providerName = normalizeSearchText(
+                    if (matchesSearchTokens(
+                            categoryName,
+                            keywordTokens)) {
+                        return true;
+                    }
 
-                            provider != null
+                    String providerName = normalizedProviderNames.computeIfAbsent(
+                            candidate.providerId(),
+                            providerId -> {
 
-                                    ? provider.shopName()
+                                ProviderSearchSuggestionDTO provider = providerMap.get(providerId);
 
-                                    : null);
+                                return normalizeSearchText(
+                                        provider != null
+                                                ? provider.shopName()
+                                                : null);
+                            });
 
                     return matchesSearchTokens(
-
-                            serviceName,
-
-                            normalizedKeyword
-
-                ) || matchesSearchTokens(
-
-                        categoryName,
-
-                        normalizedKeyword
-
-                ) || matchesSearchTokens(
-
-                        providerName,
-
-                        normalizedKeyword);
+                            providerName,
+                            keywordTokens);
                 })
-
-                .map(
-                        ServiceSearchSuggestionDTO::serviceId)
-
+                .map(ServiceSearchSuggestionDTO::serviceId)
                 .distinct()
-
                 .toList();
 
         // =====================================================
@@ -1497,6 +1511,33 @@ public class SearchService {
                         service.getIsActive()))
 
                 .collect(Collectors.toList());
+    }
+
+    private boolean matchesSearchTokens(
+            String normalizedText,
+            String normalizedKeyword) {
+
+        if (normalizedKeyword.isEmpty()) {
+            return true;
+        }
+
+        return matchesSearchTokens(
+                normalizedText,
+                normalizedKeyword.split(" "));
+    }
+
+    private boolean matchesSearchTokens(
+            String normalizedText,
+            String[] keywordTokens) {
+
+        for (String token : keywordTokens) {
+
+            if (!normalizedText.contains(token)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
 }

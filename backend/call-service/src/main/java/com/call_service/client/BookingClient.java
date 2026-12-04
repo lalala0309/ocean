@@ -5,8 +5,6 @@ import com.call_service.exception.CallConflictException;
 import com.call_service.exception.CallForbiddenException;
 import com.call_service.exception.ResourceNotFoundException;
 
-import lombok.RequiredArgsConstructor;
-
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
@@ -15,20 +13,34 @@ import org.springframework.web.reactive.function.client.WebClient;
 import java.time.Duration;
 
 @Component
-@RequiredArgsConstructor
 public class BookingClient {
 
-    private final WebClient.Builder
-            webClientBuilder;
+    private static final Duration REQUEST_TIMEOUT =
+            Duration.ofSeconds(10);
 
-    @Value("${services.booking-service-url}")
-    private String bookingServiceUrl;
+    private final WebClient webClient;
 
-    public BookingCallAccessResponseDTO
-    getCallAccess(
+    private final String bookingServiceUrl;
+
+    public BookingClient(
+            WebClient.Builder webClientBuilder,
+
+            @Value("${services.booking-service-url}")
+            String bookingServiceUrl
+    ) {
+
+        this.webClient =
+                webClientBuilder.build();
+
+        this.bookingServiceUrl =
+                bookingServiceUrl;
+    }
+
+    public BookingCallAccessResponseDTO getCallAccess(
             Long bookingId,
             String authorizationHeader
     ) {
+
         if (authorizationHeader == null
                 || !authorizationHeader.startsWith(
                         "Bearer "
@@ -39,18 +51,20 @@ public class BookingClient {
             );
         }
 
-        return webClientBuilder
-                .build()
+        return webClient
                 .get()
+
                 .uri(
                         bookingServiceUrl
                                 + "/api/bookings/{bookingId}/call-access",
                         bookingId
                 )
+
                 .header(
                         HttpHeaders.AUTHORIZATION,
                         authorizationHeader
                 )
+
                 .retrieve()
 
                 .onStatus(
@@ -119,7 +133,7 @@ public class BookingClient {
                 )
 
                 .timeout(
-                        Duration.ofSeconds(10)
+                        REQUEST_TIMEOUT
                 )
 
                 .block();

@@ -319,6 +319,76 @@ export default function Topbar() {
                 room?.avatarUrl,
     }));
 
+
+    // =====================================================
+    // CHAT NOTIFICATION TOAST
+    // =====================================================
+
+    const [chatToast, setChatToast] =
+        useState(null);
+
+    const chatToastTimerRef =
+        useRef(null);
+
+    // Đóng thông báo tin nhắn.
+    const closeChatToast = useCallback(() => {
+        window.clearTimeout(
+            chatToastTimerRef.current
+        );
+
+        setChatToast(null);
+    }, []);
+
+    // Lắng nghe sự kiện tin nhắn mới.
+    useEffect(() => {
+        const handleChatToast = (event) => {
+            const detail = event.detail;
+
+            if (
+                !detail?.roomId ||
+                isChatPage
+            ) {
+                return;
+            }
+
+            window.clearTimeout(
+                chatToastTimerRef.current
+            );
+
+            setChatToast(detail);
+
+            // Tự động đóng sau 4 giây.
+            chatToastTimerRef.current =
+                window.setTimeout(
+                    () => setChatToast(null),
+                    4000
+                );
+        };
+
+        if (isChatPage) {
+            closeChatToast();
+        }
+
+        window.addEventListener(
+            "ocean-chat-toast",
+            handleChatToast
+        );
+
+        return () => {
+            window.removeEventListener(
+                "ocean-chat-toast",
+                handleChatToast
+            );
+
+            window.clearTimeout(
+                chatToastTimerRef.current
+            );
+        };
+    }, [
+        isChatPage,
+        closeChatToast,
+    ]);
+
     useEffect(() => {
         // Chỉ đồng bộ khi đang ở trang kết quả.
         // Không xóa lựa chọn khi khách chuyển sang trang khác.
@@ -2550,6 +2620,144 @@ export default function Topbar() {
                         </div>
                     </div>
                 </SearchPlacement>
+            )}
+
+
+            {/* =================================================
+                CHAT NOTIFICATION TOAST
+            ================================================= */}
+
+            {chatToast && createPortal(
+                <aside
+                    role="status"
+                    className="
+                        fixed right-4 top-20
+                        z-[2100]
+                        w-[340px]
+                        max-w-[calc(100vw-2rem)]
+                        rounded-xl
+                        border border-slate-200
+                        bg-white p-3
+                        shadow-xl
+                    "
+                >
+                    {/* Tiêu đề thông báo */}
+
+                    <div className="
+                        mb-2 flex items-center
+                        justify-between
+                        text-xs text-teal
+                    ">
+                        <span className="
+                            flex items-center gap-1.5
+                        ">
+                            <MessageCircleMore
+                                size={14}
+                            />
+
+                            Tin nhắn mới
+                        </span>
+
+                        <button
+                            type="button"
+                            onClick={closeChatToast}
+                            aria-label="Đóng thông báo tin nhắn"
+                            className="
+                                rounded p-1
+                                hover:bg-slate-100
+                            "
+                        >
+                            <X size={15} />
+                        </button>
+                    </div>
+
+                    {/* Nội dung tin nhắn */}
+
+                    <button
+                        type="button"
+                        className="
+                            flex w-full
+                            items-center gap-3
+                            text-left
+                        "
+                        onClick={() => {
+                            const roomId =
+                                chatToast.roomId;
+
+                            closeChatToast();
+
+                            navigate(
+                                "/user/chat",
+                                {
+                                    state: {
+                                        openedRoomId: roomId,
+                                    },
+                                }
+                            );
+                        }}
+                    >
+                        {/* Ảnh đại diện */}
+
+                        <div className="
+                            flex h-10 w-10 shrink-0
+                            items-center justify-center
+                            overflow-hidden
+                            rounded-full
+                            bg-[#CBD9E6]
+                        ">
+                            {chatToast.senderAvatar ? (
+                                <img
+                                    src={resolveApiUrl(
+                                        chatToast.senderAvatar
+                                    )}
+                                    alt=""
+                                    className="
+                                        h-full w-full
+                                        object-cover
+                                    "
+                                    onError={(event) => {
+                                        event.currentTarget.style.display =
+                                            "none";
+                                    }}
+                                />
+                            ) : (
+                                <UserRound
+                                    size={20}
+                                    className="text-teal"
+                                />
+                            )}
+                        </div>
+
+                        {/* Tên và nội dung */}
+
+                        <div className="min-w-0 flex-1">
+                            <p className="
+                                truncate text-sm
+                                font-semibold text-navy
+                            ">
+                                {chatToast.senderName ||
+                                    "Tin nhắn mới"}
+                            </p>
+
+                            <p className="
+                                line-clamp-2
+                                text-xs text-slate-600
+                            ">
+                                {chatToast.lastMessage ||
+                                    "Bạn có tin nhắn mới."}
+                            </p>
+
+                            <p className="
+                                mt-1 text-xs
+                                font-medium text-teal
+                            ">
+                                Xem tin nhắn
+                            </p>
+                        </div>
+                    </button>
+                </aside>,
+
+                document.body
             )}
             {/* =================================================
                 LOCAL SCROLLBAR STYLE

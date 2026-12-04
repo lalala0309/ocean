@@ -1,10 +1,9 @@
-
 package com.search_service.service;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -22,26 +21,23 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class MapRouteDistanceEnricher {
 
+    private static final int MAX_PROVIDERS_PER_REQUEST = 50;
+
     private final MapRouteClient mapRouteClient;
 
     @Value("${internal.service-key}")
     private String internalServiceKey;
 
-    /**
-     * Chỉ bổ sung khoảng cách đường đi.
-     *
-     * Không thay đổi:
-     * - distanceKm (Haversine);
-     * - danh sách Provider;
-     * - thứ tự sắp xếp;
-     * - danh sách packages;
-     * - bộ lọc bán kính.
-     */
+    // =====================================================
+    // ENRICH ROUTE DISTANCE
+    // =====================================================
+
     public void enrich(
             List<MapProviderSearchResponseDTO> providers,
             Double customerLatitude,
             Double customerLongitude
     ) {
+
         if (providers == null || providers.isEmpty()) {
             return;
         }
@@ -53,10 +49,11 @@ public class MapRouteDistanceEnricher {
             return;
         }
 
-        // Không giữ giá trị route của lần quét cũ.
-        providers.forEach(
-                provider -> provider.setRouteDistanceKm(null)
-        );
+        providers.stream()
+                .filter(Objects::nonNull)
+                .forEach(provider ->
+                        provider.setRouteDistanceKm(null)
+                );
 
         List<RouteDistanceRequestDTO.OriginDTO> origins =
                 providers.stream()
@@ -64,10 +61,12 @@ public class MapRouteDistanceEnricher {
                         .filter(provider ->
                                 provider.getProviderId() != null
                         )
-                        .filter(provider -> validCoordinates(
-                                provider.getLatitude(),
-                                provider.getLongitude()
-                        ))
+                        .filter(provider ->
+                                validCoordinates(
+                                        provider.getLatitude(),
+                                        provider.getLongitude()
+                                )
+                        )
                         .map(provider ->
                                 new RouteDistanceRequestDTO.OriginDTO(
                                         provider.getProviderId(),
@@ -81,91 +80,46 @@ public class MapRouteDistanceEnricher {
             return;
         }
 
-
         try {
 
-                List<RouteDistanceResponseDTO> routes =
-                        new java.util.ArrayList<>();
-
-                final int maxProvidersPerRequest = 50;
-
-                for (int start = 0;
-                    start < origins.size();
-                    start += maxProvidersPerRequest) {
-
-                    int end = Math.min(
-                            start + maxProvidersPerRequest,
-                            origins.size()
+            Map<Long, Long> distanceByProviderId =
+                    loadRouteDistances(
+                            origins,
+                            customerLatitude,
+                            customerLongitude
                     );
 
-                    RouteDistanceRequestDTO batchRequest =
-                            new RouteDistanceRequestDTO(
-                                    customerLatitude,
-                                    customerLongitude,
-                                    origins.subList(start, end)
-                            );
+            if (distanceByProviderId.isEmpty()) {
+                return;
+            }
 
-                    try {
-                        List<RouteDistanceResponseDTO> batchRoutes =
-                                mapRouteClient.calculateDistances(
-                                        internalServiceKey,
-                                        batchRequest
-                                );
+            for (MapProviderSearchResponseDTO provider
+                    : providers) {
 
-                        if (batchRoutes != null) {
-                            routes.addAll(batchRoutes);
-                        }
-
-                    } catch (Exception exception) {
-                        log.error(
-                            "MAP ROUTE REQUEST FAILED - batch {}-{}",
-                            start,
-                            end,
-                            exception
-                        );
-                    }
-                }
-
-                if (routes.isEmpty()) {
-                    return;
-                }
-
-
-            Map<Long, Long> distanceByProviderId =
-                    routes.stream()
-                            .filter(Objects::nonNull)
-                            .filter(route ->
-                                    route.providerId() != null &&
-                                    route.distanceMeters() != null &&
-                                    route.distanceMeters() >= 0
-                            )
-                            .collect(Collectors.toMap(
-                                    RouteDistanceResponseDTO::providerId,
-                                    RouteDistanceResponseDTO::distanceMeters,
-                                    (first, ignored) -> first
-                            ));
-
-            for (MapProviderSearchResponseDTO provider : providers) {
                 if (provider == null) {
                     continue;
                 }
 
-                Long meters = distanceByProviderId.get(
-                        provider.getProviderId()
-                );
+                Long meters =
+                        distanceByProviderId.get(
+                                provider.getProviderId()
+                        );
 
                 if (meters != null) {
-                    double kilometers = meters / 1000.0;
+
+                    double kilometers =
+                            meters / 1000.0;
 
                     provider.setRouteDistanceKm(
-                            Math.round(kilometers * 100.0) / 100.0
+                            Math.round(
+                                    kilometers * 100.0
+                            ) / 100.0
                     );
                 }
             }
 
         } catch (Exception exception) {
-            // Goong/MAP-SERVICE lỗi:
-            // vẫn trả kết quả quét cũ, chỉ thiếu routeDistanceKm.
+
             log.warn(
                     "Không bổ sung được khoảng cách đường đi: {}",
                     exception.getMessage()
@@ -173,17 +127,96 @@ public class MapRouteDistanceEnricher {
         }
     }
 
+    // =====================================================
+    // LOAD ROUTE DISTANCES BY BATCH
+    // =====================================================
+
+    private Map<Long, Long> loadRouteDistances(
+            List<RouteDistanceRequestDTO.OriginDTO> origins,
+            Double customerLatitude,
+            Double customerLongitude
+    ) {
+
+        Map<Long, Long> distanceByProviderId =
+                new HashMap<>();
+
+        for (int start = 0;
+                start < origins.size();
+                start += MAX_PROVIDERS_PER_REQUEST) {
+
+            int end = Math.min(
+                    start + MAX_PROVIDERS_PER_REQUEST,
+                    origins.size()
+            );
+
+            RouteDistanceRequestDTO batchRequest =
+                    new RouteDistanceRequestDTO(
+                            customerLatitude,
+                            customerLongitude,
+                            origins.subList(start, end)
+                    );
+
+            try {
+
+                List<RouteDistanceResponseDTO> batchRoutes =
+                        mapRouteClient.calculateDistances(
+                                internalServiceKey,
+                                batchRequest
+                        );
+
+                if (batchRoutes == null
+                        || batchRoutes.isEmpty()) {
+
+                    continue;
+                }
+
+                for (RouteDistanceResponseDTO route
+                        : batchRoutes) {
+
+                    if (route == null
+                            || route.providerId() == null
+                            || route.distanceMeters() == null
+                            || route.distanceMeters() < 0) {
+
+                        continue;
+                    }
+
+                    distanceByProviderId.putIfAbsent(
+                            route.providerId(),
+                            route.distanceMeters()
+                    );
+                }
+
+            } catch (Exception exception) {
+
+                log.error(
+                        "MAP ROUTE REQUEST FAILED - batch {}-{}",
+                        start,
+                        end,
+                        exception
+                );
+            }
+        }
+
+        return distanceByProviderId;
+    }
+
+    // =====================================================
+    // VALIDATE COORDINATES
+    // =====================================================
+
     private boolean validCoordinates(
             Double latitude,
             Double longitude
     ) {
-        return latitude != null &&
-                longitude != null &&
-                Double.isFinite(latitude) &&
-                Double.isFinite(longitude) &&
-                latitude >= -90 &&
-                latitude <= 90 &&
-                longitude >= -180 &&
-                longitude <= 180;
+
+        return latitude != null
+                && longitude != null
+                && Double.isFinite(latitude)
+                && Double.isFinite(longitude)
+                && latitude >= -90
+                && latitude <= 90
+                && longitude >= -180
+                && longitude <= 180;
     }
 }

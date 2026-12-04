@@ -22,74 +22,86 @@ public class GuestSearchService {
     private final ProviderClient providerClient;
     private final ServiceClient serviceClient;
 
-    public GuestSearchResponseDTO search(String keyword, Long categoryId) {
-        String searchKeyword = keyword == null ? "" : keyword.trim();
+    // =====================================================
+    // SEARCH
+    // =====================================================
 
-        if (searchKeyword.isBlank() && categoryId == null) {
+    public GuestSearchResponseDTO search(
+            String keyword,
+            Long categoryId
+    ) {
+
+        String searchKeyword =
+                keyword == null ? "" : keyword.trim();
+
+        if (searchKeyword.isBlank()
+                && categoryId == null) {
+
             return emptyResponse();
         }
 
-        /*
-         * CASE 1:
-         * Có categoryId:
-         * - Không lọc theo keyword nữa.
-         * - Lấy tất cả dịch vụ/gói thuộc loại dịch vụ đó.
-         * - Lấy cửa hàng từ providerId của các gói đó.
-         */
         if (categoryId != null) {
             return searchByCategory(categoryId);
         }
 
-        /*
-         * CASE 2:
-         * Không có categoryId:
-         * - Tìm theo keyword.
-         * - Backend service-service tìm theo loại dịch vụ, dịch vụ, gói.
-         * - Provider-service tìm theo tên cửa hàng.
-         * - Trả về packages + providers liên quan.
-         */
         return searchByKeyword(searchKeyword);
     }
 
-    private GuestSearchResponseDTO searchByKeyword(String keyword) {
+    // =====================================================
+    // SEARCH BY KEYWORD
+    // =====================================================
+
+    private GuestSearchResponseDTO searchByKeyword(
+            String keyword
+    ) {
+
         List<PublicPackageSearchDTO> packages =
-                serviceClient.searchPackages(keyword, null);
+                serviceClient.searchPackages(
+                        keyword,
+                        null
+                );
 
         List<ProviderSearchItemDTO> providersByName =
                 keyword.isBlank()
                         ? List.of()
-                        : providerClient.searchProviders(keyword);
+                        : providerClient.searchProviders(
+                                keyword
+                        );
 
-        List<Long> providerIdsFromPackages = packages.stream()
-                .map(this::resolveProviderId)
-                .filter(id -> id != null)
-                .distinct()
-                .toList();
+        List<Long> providerIdsFromPackages =
+                extractProviderIds(packages);
 
         List<ProviderSearchItemDTO> providersByPackages =
                 providerIdsFromPackages.isEmpty()
                         ? List.of()
-                        : providerClient.getProviderSearchItemsByIds(providerIdsFromPackages);
+                        : providerClient
+                                .getProviderSearchItemsByIds(
+                                        providerIdsFromPackages
+                                );
 
-        Map<Long, ProviderSearchItemDTO> providerMap = new LinkedHashMap<>();
+        Map<Long, ProviderSearchItemDTO> providerMap =
+                new LinkedHashMap<>();
 
-        for (ProviderSearchItemDTO provider : providersByName) {
-            if (provider.getProfileId() != null) {
-                providerMap.put(provider.getProfileId(), provider);
-            }
-        }
+        addProviders(
+                providerMap,
+                providersByName
+        );
 
-        for (ProviderSearchItemDTO provider : providersByPackages) {
-            if (provider.getProfileId() != null) {
-                providerMap.put(provider.getProfileId(), provider);
-            }
-        }
+        addProviders(
+                providerMap,
+                providersByPackages
+        );
 
         List<ProviderSearchItemDTO> providers =
-                new ArrayList<>(providerMap.values());
+                new ArrayList<>(
+                        providerMap.values()
+                );
 
         List<PublicPackageSearchDTO> enrichedPackages =
-                enrichPackagesWithProviderInfo(packages, providers);
+                enrichPackagesWithProviderInfo(
+                        packages,
+                        providerMap
+                );
 
         return GuestSearchResponseDTO.builder()
                 .providers(providers)
@@ -99,59 +111,117 @@ public class GuestSearchService {
                 .build();
     }
 
-    private GuestSearchResponseDTO searchByCategory(Long categoryId) {
-        /*
-         * Gửi keyword rỗng + categoryId xuống service-service.
-         * ServicePackageRepository.searchPublicPackages đang hỗ trợ:
-         * - categoryId != null
-         * - keyword rỗng
-         * => lấy tất cả package thuộc loại dịch vụ đó.
-         */
-        List<PublicPackageSearchDTO> packages =
-                serviceClient.searchPackages("", categoryId);
+    // =====================================================
+    // SEARCH BY CATEGORY
+    // =====================================================
 
-        List<Long> providerIdsFromPackages = packages.stream()
+    private GuestSearchResponseDTO searchByCategory(
+            Long categoryId
+    ) {
+
+        List<PublicPackageSearchDTO> packages =
+                serviceClient.searchPackages(
+                        "",
+                        categoryId
+                );
+
+        List<Long> providerIds =
+                extractProviderIds(packages);
+
+        List<ProviderSearchItemDTO> providers =
+                providerIds.isEmpty()
+                        ? List.of()
+                        : providerClient
+                                .getProviderSearchItemsByIds(
+                                        providerIds
+                                );
+
+        Map<Long, ProviderSearchItemDTO> providerMap =
+                new LinkedHashMap<>();
+
+        addProviders(
+                providerMap,
+                providers
+        );
+
+        List<PublicPackageSearchDTO> enrichedPackages =
+                enrichPackagesWithProviderInfo(
+                        packages,
+                        providerMap
+                );
+
+        return GuestSearchResponseDTO.builder()
+                .providers(providers)
+                .packages(enrichedPackages)
+                .totalProviders(providers.size())
+                .totalPackages(enrichedPackages.size())
+                .build();
+    }
+
+    // =====================================================
+    // EXTRACT PROVIDER IDS
+    // =====================================================
+
+    private List<Long> extractProviderIds(
+            List<PublicPackageSearchDTO> packages
+    ) {
+
+        return packages.stream()
                 .map(this::resolveProviderId)
                 .filter(id -> id != null)
                 .distinct()
                 .toList();
-
-        List<ProviderSearchItemDTO> providers =
-                providerIdsFromPackages.isEmpty()
-                        ? List.of()
-                        : providerClient.getProviderSearchItemsByIds(providerIdsFromPackages);
-
-        List<PublicPackageSearchDTO> enrichedPackages =
-                enrichPackagesWithProviderInfo(packages, providers);
-
-        return GuestSearchResponseDTO.builder()
-                .providers(providers)
-                .packages(enrichedPackages)
-                .totalProviders(providers.size())
-                .totalPackages(enrichedPackages.size())
-                .build();
     }
 
-    private List<PublicPackageSearchDTO> enrichPackagesWithProviderInfo(
-            List<PublicPackageSearchDTO> packages,
-            List<ProviderSearchItemDTO> providers) {
+    // =====================================================
+    // BUILD PROVIDER LOOKUP
+    // =====================================================
 
-        Map<Long, ProviderSearchItemDTO> providerLookup = new LinkedHashMap<>();
+    private void addProviders(
+            Map<Long, ProviderSearchItemDTO> providerMap,
+            List<ProviderSearchItemDTO> providers
+    ) {
 
         for (ProviderSearchItemDTO provider : providers) {
+
             if (provider.getProfileId() != null) {
-                providerLookup.put(provider.getProfileId(), provider);
+
+                providerMap.put(
+                        provider.getProfileId(),
+                        provider
+                );
             }
         }
+    }
+
+    // =====================================================
+    // ENRICH PACKAGES
+    // =====================================================
+
+    private List<PublicPackageSearchDTO>
+    enrichPackagesWithProviderInfo(
+            List<PublicPackageSearchDTO> packages,
+            Map<Long, ProviderSearchItemDTO> providerMap
+    ) {
 
         return packages.stream()
                 .map(pkg -> {
-                    Long providerId = resolveProviderId(pkg);
-                    ProviderSearchItemDTO provider = providerLookup.get(providerId);
+
+                    Long providerId =
+                            resolveProviderId(pkg);
+
+                    ProviderSearchItemDTO provider =
+                            providerMap.get(providerId);
 
                     if (provider != null) {
-                        pkg.setProviderName(provider.getShopName());
-                        pkg.setProviderAvatar(provider.getAvatarUrl());
+
+                        pkg.setProviderName(
+                                provider.getShopName()
+                        );
+
+                        pkg.setProviderAvatar(
+                                provider.getAvatarUrl()
+                        );
                     }
 
                     return pkg;
@@ -159,7 +229,32 @@ public class GuestSearchService {
                 .toList();
     }
 
+    // =====================================================
+    // RESOLVE PROVIDER ID
+    // =====================================================
+
+    private Long resolveProviderId(
+            PublicPackageSearchDTO pkg
+    ) {
+
+        if (pkg == null) {
+            return null;
+        }
+
+        if (pkg.getCategoryProviderId() != null) {
+
+            return pkg.getCategoryProviderId();
+        }
+
+        return pkg.getProviderId();
+    }
+
+    // =====================================================
+    // EMPTY RESPONSE
+    // =====================================================
+
     private GuestSearchResponseDTO emptyResponse() {
+
         return GuestSearchResponseDTO.builder()
                 .providers(List.of())
                 .packages(List.of())
@@ -167,17 +262,4 @@ public class GuestSearchService {
                 .totalPackages(0)
                 .build();
     }
-
-    private Long resolveProviderId(PublicPackageSearchDTO pkg) {
-        if (pkg == null) {
-            return null;
-        }
-
-        if (pkg.getCategoryProviderId() != null) {
-            return pkg.getCategoryProviderId();
-        }
-
-        return pkg.getProviderId();
-    }
 }
-

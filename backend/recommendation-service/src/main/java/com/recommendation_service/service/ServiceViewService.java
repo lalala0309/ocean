@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.recommendation_service.dto.RecordViewResponseDTO;
 import com.recommendation_service.entity.ServiceView;
@@ -21,11 +23,24 @@ public class ServiceViewService {
 
     private final RetrainManager retrainManager;
 
+    /*
+     * =====================================================
+     * RECORD SERVICE VIEW
+     * =====================================================
+     */
+
     @Transactional
     public RecordViewResponseDTO recordView(
             Long userId,
             Long serviceId
     ) {
+
+        /*
+         * =================================================
+         * VALIDATE REQUEST
+         * =================================================
+         */
+
         if (
             userId == null ||
             serviceId == null
@@ -35,6 +50,12 @@ public class ServiceViewService {
                     "Thiếu userId hoặc serviceId"
             );
         }
+
+        /*
+         * =================================================
+         * CHECK VIEW COOLDOWN
+         * =================================================
+         */
 
         LocalDateTime now =
                 LocalDateTime.now();
@@ -59,6 +80,12 @@ public class ServiceViewService {
             );
         }
 
+        /*
+         * =================================================
+         * SAVE SERVICE VIEW
+         * =================================================
+         */
+
         ServiceView serviceView =
                 ServiceView.builder()
                         .userId(userId)
@@ -71,14 +98,43 @@ public class ServiceViewService {
         );
 
         /*
-         * Chỉ tăng pendingInteractions
-         * khi View thực sự được lưu.
+         * =================================================
+         * REGISTER INTERACTION AFTER COMMIT
+         * =================================================
          */
-        retrainManager.markInteraction();
+
+        registerInteractionAfterCommit();
 
         return new RecordViewResponseDTO(
                 true,
                 "Đã ghi nhận lượt xem"
         );
+    }
+
+    /*
+     * =====================================================
+     * AFTER COMMIT INTERACTION
+     * =====================================================
+     *
+     * Chỉ tăng pendingInteractions khi Transaction
+     * lưu lịch sử xem đã commit thành công.
+     *
+     * Nếu Transaction rollback, không tăng bộ đếm.
+     */
+
+    private void registerInteractionAfterCommit() {
+
+        TransactionSynchronizationManager
+                .registerSynchronization(
+                        new TransactionSynchronization() {
+
+                            @Override
+                            public void afterCommit() {
+
+                                retrainManager
+                                        .markInteraction();
+                            }
+                        }
+                );
     }
 }

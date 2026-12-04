@@ -10,6 +10,7 @@ docker run --name ocean-redis -p 6379:6379 -d redis:7
 Chạy dự án mobile
 npx expo start --port 9999
 npx expo start --lan --port 9999 --clear
+npx expo start --go --lan --port 9999 --clear
 
 Tắt các rule Block TCP
 Disable-NetFirewallRule -Name "TCP Query User{8CB243E9-F4E7-4BB9-A10C-DC70A1714D49}C:\program files\java\jdk-21\bin\java.exe"
@@ -18,6 +19,11 @@ Tắt các rule Block UDP
 Disable-NetFirewallRule -Name "UDP Query User{DAEA4CB6-BB42-4EB1-B9FF-393C6842C467}C:\program files\java\jdk-21\bin\java.exe"
 
 chạy ai-moderation-service tại cổng 9000
+python run.py
+
+cd D:\ai-moderation-service
+.\.venv\Scripts\Activate.ps1
+$env:PYTHONPATH = "$PWD\src"
 python run.py
 
 Thư viện map frontend

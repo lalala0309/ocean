@@ -1,7 +1,7 @@
 package com.booking_service.entity;
 
 import java.time.LocalDateTime;
-
+import jakarta.persistence.Index;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,7 +19,19 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "booking_assignments")
+@Table(
+        name = "booking_assignments",
+        indexes = {
+                @Index(
+                        name = "idx_assignments_employee_status",
+                        columnList = "employee_id, status"
+                ),
+                @Index(
+                        name = "idx_assignments_staff_status_assigned",
+                        columnList = "staff_user_id, status, assigned_at"
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

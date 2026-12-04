@@ -5,7 +5,7 @@ import java.util.List;
 
 import com.review_service.enums.ModerationStatus;
 import com.review_service.enums.ReviewStatus;
-
+import jakarta.persistence.Index;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -24,7 +24,23 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "reviews")
+@Table(
+        name = "reviews",
+        indexes = {
+                @Index(
+                        name = "idx_reviews_service_status_created",
+                        columnList = "service_id, status, created_at"
+                ),
+                @Index(
+                        name = "idx_reviews_provider_status",
+                        columnList = "provider_id, status"
+                ),
+                @Index(
+                        name = "idx_reviews_user_status_moderation",
+                        columnList = "user_id, status, moderation_status"
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

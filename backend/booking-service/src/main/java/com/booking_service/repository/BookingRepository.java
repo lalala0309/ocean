@@ -7,13 +7,19 @@ import java.util.Optional;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
-import com.booking_service.dto.BookingCountRow;
+import com.booking_service.dto.AdminBookingCountRowDTO;
+import com.booking_service.dto.AdminBookingListItemDTO;
+import com.booking_service.dto.BookingChartRowDTO;
+import com.booking_service.dto.BookingCountRowDTO;
+import com.booking_service.dto.BookingValueSummaryDTO;
+import com.booking_service.dto.ServiceBookingCountDTO;
 import com.booking_service.entity.Booking;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.entity.BookingType;
@@ -51,7 +57,7 @@ public interface BookingRepository
     // =====================================================
     // DANH SÁCH ĐƠN KHÁCH HÀNG - CẬP NHẬT MỚI NHẤT
     // =====================================================
-
+    @EntityGraph(attributePaths = "cancellation")
     @Query("""
             SELECT b
             FROM Booking b
@@ -66,6 +72,7 @@ public interface BookingRepository
     List<Booking> findByProviderIdOrderByCreatedAtDesc(
             Long providerId);
 
+    @EntityGraph(attributePaths = "cancellation")
     @Query("""
             SELECT booking
             FROM Booking booking
@@ -293,14 +300,16 @@ public interface BookingRepository
             @Param("keyword") String keyword,
             Pageable pageable);
 
-    // Lấy ngày tạo + trạng thái trong một khoảng, để đếm thống kê.
     @Query("""
-            SELECT new com.booking_service.dto.BookingCountRow(b.createdAt, b.status)
+            SELECT new com.booking_service.dto.BookingCountRowDTO(
+            b.createdAt,
+            b.status
+            )
             FROM Booking b
             WHERE b.createdAt >= :from
-              AND b.createdAt < :to
+            AND b.createdAt < :to
             """)
-    List<BookingCountRow> findCountRows(
+    List<BookingCountRowDTO> findCountRows(
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
@@ -348,6 +357,7 @@ public interface BookingRepository
 
             @Param("paymentStatus") PaymentStatus paymentStatus);
 
+    @EntityGraph(attributePaths = "cancellation")
     @Query("""
             SELECT b
             FROM Booking b
@@ -363,4 +373,220 @@ public interface BookingRepository
     Page<Booking> findCustomerBookingsPage(
             @Param("customerId") Long customerId,
             Pageable pageable);
+
+    @Query("""
+            SELECT new com.booking_service.dto.BookingValueSummaryDTO(
+            COUNT(b),
+            SUM(b.totalPrice)
+            )
+            FROM Booking b
+            WHERE b.providerId = :providerId
+            AND b.status = :status
+            AND b.completedAt >= :from
+            AND b.completedAt < :to
+            """)
+    BookingValueSummaryDTO findCompletedBookingSummary(
+            @Param("providerId") Long providerId,
+            @Param("status") BookingStatus status,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    @Query(value = """
+            SELECT
+            DATE_FORMAT(
+                    completed_at,
+                    '%Y-%m-%d'
+            ) AS period,
+            COUNT(*) AS bookingCount,
+            COALESCE(
+                    SUM(total_price),
+                    0
+            ) AS bookingValue
+            FROM bookings
+            WHERE provider_id = :providerId
+            AND status = 'COMPLETED'
+            AND completed_at >= :from
+            AND completed_at < :to
+            GROUP BY DATE_FORMAT(
+            completed_at,
+            '%Y-%m-%d'
+            )
+            """, nativeQuery = true)
+    List<BookingChartRowDTO> findProviderDailyRevenue(
+            @Param("providerId") Long providerId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    @Query(value = """
+            SELECT
+            DATE_FORMAT(
+                    completed_at,
+                    '%Y-%m'
+            ) AS period,
+            COUNT(*) AS bookingCount,
+            COALESCE(
+                    SUM(total_price),
+                    0
+            ) AS bookingValue
+            FROM bookings
+            WHERE provider_id = :providerId
+            AND status = 'COMPLETED'
+            AND completed_at >= :from
+            AND completed_at < :to
+            GROUP BY DATE_FORMAT(
+            completed_at,
+            '%Y-%m'
+            )
+            """, nativeQuery = true)
+    List<BookingChartRowDTO> findProviderMonthlyRevenue(
+            @Param("providerId") Long providerId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    @Query(value = """
+            SELECT
+            DATEDIFF(
+                    created_at,
+                    :from
+            ) AS bucketIndex,
+            COUNT(*) AS totalCount,
+            COUNT(
+                    CASE
+                    WHEN status = 'COMPLETED'
+                    THEN 1
+                    END
+            ) AS completedCount,
+            COUNT(
+                    CASE
+                    WHEN status = 'CANCELLED'
+                    THEN 1
+                    END
+            ) AS cancelledCount
+            FROM bookings
+            WHERE created_at >= :from
+            AND created_at < :to
+            GROUP BY DATEDIFF(
+            created_at,
+            :from
+            )
+            """, nativeQuery = true)
+    List<AdminBookingCountRowDTO> summarizeAdminBookingsByDay(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    @Query(value = """
+            SELECT
+            MONTH(created_at) - 1 AS bucketIndex,
+            COUNT(*) AS totalCount,
+            COUNT(
+                    CASE
+                    WHEN status = 'COMPLETED'
+                    THEN 1
+                    END
+            ) AS completedCount,
+            COUNT(
+                    CASE
+                    WHEN status = 'CANCELLED'
+                    THEN 1
+                    END
+            ) AS cancelledCount
+            FROM bookings
+            WHERE created_at >= :from
+            AND created_at < :to
+            GROUP BY MONTH(created_at) - 1
+            """, nativeQuery = true)
+    List<AdminBookingCountRowDTO> summarizeAdminBookingsByMonth(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    @Query(value = """
+            SELECT new com.booking_service.dto.AdminBookingListItemDTO(
+            b.bookingId,
+            b.customerName,
+            b.customerPhone,
+            b.providerId,
+            NULL,
+            b.serviceName,
+            b.packageName,
+            b.scheduledTime,
+            b.bookingType,
+            b.paymentMethod,
+            b.paymentStatus,
+            b.status,
+            b.totalPrice,
+            b.createdAt
+            )
+            FROM Booking b
+            WHERE (:status IS NULL OR b.status = :status)
+            AND (:bookingType IS NULL OR b.bookingType = :bookingType)
+            AND (:paymentStatus IS NULL OR b.paymentStatus = :paymentStatus)
+            AND (:from IS NULL OR b.createdAt >= :from)
+            AND (:to IS NULL OR b.createdAt < :to)
+            AND (
+            :keyword IS NULL
+            OR LOWER(b.customerName)
+                    LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR b.customerPhone
+                    LIKE CONCAT('%', :keyword, '%')
+            OR CAST(b.bookingId AS string) = :keyword
+            )
+            """, countQuery = """
+            SELECT COUNT(b)
+            FROM Booking b
+            WHERE (:status IS NULL OR b.status = :status)
+            AND (:bookingType IS NULL OR b.bookingType = :bookingType)
+            AND (:paymentStatus IS NULL OR b.paymentStatus = :paymentStatus)
+            AND (:from IS NULL OR b.createdAt >= :from)
+            AND (:to IS NULL OR b.createdAt < :to)
+            AND (
+            :keyword IS NULL
+            OR LOWER(b.customerName)
+                    LIKE LOWER(CONCAT('%', :keyword, '%'))
+            OR b.customerPhone
+                    LIKE CONCAT('%', :keyword, '%')
+            OR CAST(b.bookingId AS string) = :keyword
+            )
+            """)
+    Page<AdminBookingListItemDTO> searchAdminBookingItems(
+            @Param("status") BookingStatus status,
+            @Param("bookingType") BookingType bookingType,
+            @Param("paymentStatus") PaymentStatus paymentStatus,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("keyword") String keyword,
+            Pageable pageable);
+
+    @Query("""
+            SELECT new com.booking_service.dto.ServiceBookingCountDTO(
+            b.serviceId,
+            COUNT(b)
+            )
+            FROM Booking b
+            WHERE b.customerId = :customerId
+            AND b.status = :status
+            GROUP BY b.serviceId
+            """)
+    List<ServiceBookingCountDTO> countCustomerBookingsByService(
+            @Param("customerId") Long customerId,
+            @Param("status") BookingStatus status);
+
+    @Query("""
+            SELECT new com.booking_service.dto.BookingValueSummaryDTO(
+            COUNT(b),
+            SUM(
+                    CASE
+                    WHEN b.paymentStatus = :paymentStatus
+                    THEN b.totalPrice
+                    ELSE 0
+                    END
+            )
+            )
+            FROM Booking b
+            WHERE b.customerId = :customerId
+            AND b.status = :status
+            """)
+    BookingValueSummaryDTO summarizeCustomerActivity(
+            @Param("customerId") Long customerId,
+            @Param("status") BookingStatus status,
+            @Param("paymentStatus") PaymentStatus paymentStatus);
 }

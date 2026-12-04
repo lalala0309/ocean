@@ -11,5 +11,5 @@ public interface ComplaintClient {
 
     @GetMapping("/api/complaints/internal/booking/{bookingId}")
     ComplaintBookingResponse getComplaintByBooking(
-            @PathVariable Long bookingId);
+            @PathVariable("bookingId") Long bookingId);
 }

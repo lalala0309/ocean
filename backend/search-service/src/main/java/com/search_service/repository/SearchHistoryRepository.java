@@ -2,7 +2,7 @@ package com.search_service.repository;
 
 import java.util.List;
 import java.util.Optional;
-
+import java.time.LocalDateTime;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -54,4 +54,31 @@ public interface SearchHistoryRepository extends JpaRepository<SearchHistory, Lo
                 @Param("userId") Long userId
         );
 
+
+        @Modifying
+        @Query("""
+                DELETE FROM SearchHistory h
+                WHERE h.historyId = :historyId
+                AND h.userId = :userId
+                """)
+        int deleteOwnedHistory(
+                @Param("historyId") Long historyId,
+                @Param("userId") Long userId
+        );
+
+        List<SearchHistory>
+        findTop20ByUserIdAndSearchedAtGreaterThanEqualOrderBySearchedAtDesc(
+                Long userId,
+                LocalDateTime cutoff
+        );
+
+        @Query("""
+                SELECT h.keyword
+                FROM SearchHistory h
+                WHERE h.userId = :userId
+                ORDER BY h.searchedAt DESC
+                """)
+        List<String> findKeywordsByUserId(
+                @Param("userId") Long userId
+        );
 }

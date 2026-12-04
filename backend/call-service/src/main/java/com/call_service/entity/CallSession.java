@@ -31,6 +31,14 @@ import java.time.LocalDateTime;
                 @Index(
                         name = "idx_call_ring_expires",
                         columnList = "ring_expires_at"
+                ),
+                @Index(
+                        name = "idx_call_booking_created",
+                        columnList = "booking_id, created_at"
+                ),
+                @Index(
+                        name = "idx_call_arrival_evidence",
+                        columnList = "booking_id, caller_id, receiver_id, started_at"
                 )
         }
 )

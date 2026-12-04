@@ -10,7 +10,12 @@ import {
     Store,
     X
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 import {
     useLocation,
     useNavigate,
@@ -59,11 +64,31 @@ export default function SearchResult() {
     const [services, setServices] = useState([]);
     const [totalElements, setTotalElements] = useState(0);
     const [categories, setCategories] = useState([]);
-    const [categoryProviders, setCategoryProviders] = useState([]);
+        const [
+        categoryProviderState,
+        setCategoryProviderState,
+    ] = useState({
+        categoryId: null,
+        providers: [],
+    });
+
+    const categoryProviders = useMemo(() => {
+
+        if (
+            !categoryId ||
+            categoryProviderState.categoryId !== categoryId
+        ) {
+            return [];
+        }
+
+        return categoryProviderState.providers;
+
+    }, [
+        categoryId,
+        categoryProviderState,
+    ]);
     const [provinceNames, setProvinceNames] = useState({});
     const [communeNames, setCommuneNames] = useState({});
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState(null);
 
     const [filterOpen, setFilterOpen] = useState(false);
     const [showAllProviders, setShowAllProviders] = useState(false);
@@ -74,6 +99,12 @@ export default function SearchResult() {
         maxPrice: "",
         hasDiscount: false,
     });
+
+    const {
+        minPrice,
+        maxPrice,
+        hasDiscount,
+    } = priceFilter;
 
     // Bộ lọc đang chỉnh trong bảng
     const [draftFilter, setDraftFilter] = useState({
@@ -87,6 +118,53 @@ export default function SearchResult() {
     const [sortOpen, setSortOpen] = useState(false);
     const [filterError, setFilterError] = useState("");
     const [page, setPage] = useState(0);
+    const [retryVersion, setRetryVersion] = useState(0);
+    // ========================================================
+    // SEARCH REQUEST STATE
+    // ========================================================
+    const searchKey = JSON.stringify([
+        keyword,
+        categoryId,
+        provinceCode,
+        communeCode,
+        minPrice,
+        maxPrice,
+        hasDiscount,
+        sortBy,
+        page,
+        searchRequestId,
+        retryVersion,
+    ]);
+
+    const [
+        searchState,
+        setSearchState,
+    ] = useState(() => ({
+
+        key: searchKey,
+
+        loading: true,
+
+        error: null,
+    }));
+
+    if (searchState.key !== searchKey) {
+
+        setSearchState({
+
+            key: searchKey,
+
+            loading: true,
+
+            error: null,
+        });
+    }
+
+    const loading =
+        searchState.loading;
+
+    const error =
+        searchState.error;
 
     const requestIdRef = useRef(0);
     const searchAbortRef = useRef(null);
@@ -228,33 +306,68 @@ export default function SearchResult() {
     }, []);
 
     useEffect(() => {
-        let active = true;
+
         if (!categoryId) {
-            setCategoryProviders([]);
-            return () => { active = false; };
+            return;
         }
+
+        let active = true;
+
         getProvidersByAdminCategory(categoryId)
+
             .then((data) => {
-                if (active) setCategoryProviders(Array.isArray(data) ? data : []);
+
+                if (!active) {
+                    return;
+                }
+
+                setCategoryProviderState({
+
+                    categoryId,
+
+                    providers:
+                        Array.isArray(data)
+                            ? data
+                            : [],
+                });
             })
-            .catch((err) => {
-                console.error("LOAD CATEGORY PROVIDERS ERROR:", err);
-                if (active) setCategoryProviders([]);
+
+            .catch((error) => {
+
+                if (!active) {
+                    return;
+                }
+
+                console.error(
+                    "LOAD CATEGORY PROVIDERS ERROR:",
+                    error
+                );
+
+                setCategoryProviderState({
+
+                    categoryId,
+
+                    providers: [],
+                });
             });
-        return () => { active = false; };
+
+        return () => {
+
+            active = false;
+        };
+
     }, [categoryId]);
 
     // ========================================================
     // LOAD SEARCH RESULTS
     // ========================================================
 
-    const fetchServices = useCallback(async () => {
-        // Hủy việc chờ request tìm kiếm trước đó.
-
-        searchAbortRef.current?.abort();
+    useEffect(() => {
 
         const controller =
             new AbortController();
+
+        searchAbortRef.current?.abort();
 
         searchAbortRef.current =
             controller;
@@ -262,182 +375,281 @@ export default function SearchResult() {
         const requestId =
             ++requestIdRef.current;
 
-        setLoading(true);
 
-        setError(null);
+        searchServicesFull(
+            {
+                keyword:
+                    keyword.trim(),
 
-        try {
-            const data =
-                await searchServicesFull(
-                    {
-                        keyword:
-                            keyword.trim(),
+                adminCategoryId:
+                    categoryId || null,
 
-                        adminCategoryId:
-                            categoryId || null,
+                providerIds: [],
 
-                        providerIds: [],
+                provinceCode:
+                    provinceCode || null,
 
-                        provinceCode:
-                            provinceCode || null,
+                communeCode:
+                    communeCode || null,
 
-                        communeCode:
-                            communeCode || null,
+                minPrice:
+                    minPrice === ""
+                        ? null
+                        : Number(minPrice),
 
-                        minPrice:
-                            priceFilter.minPrice === ""
-                                ? null
-                                : Number(
-                                    priceFilter.minPrice
-                                ),
+                maxPrice:
+                    maxPrice === ""
+                        ? null
+                        : Number(maxPrice),
 
-                        maxPrice:
-                            priceFilter.maxPrice === ""
-                                ? null
-                                : Number(
-                                    priceFilter.maxPrice
-                                ),
+                hasDiscount,
 
-                        hasDiscount:
-                            priceFilter.hasDiscount,
+                sortBy,
 
-                        sortBy,
+                page,
 
-                        page,
-
-                        size: PAGE_SIZE,
-                    },
-                    {
-                        signal:
-                            controller.signal,
-                    }
-                );
-
-            // Không cho response cũ ghi đè
-            // kết quả tìm kiếm mới.
-
-            if (
-                controller.signal.aborted ||
-                requestId !== requestIdRef.current
-            ) {
-                return;
+                size: PAGE_SIZE,
+            },
+            {
+                signal:
+                    controller.signal,
             }
+        )
 
-            const content =
-                Array.isArray(data)
-                    ? data
-                    : Array.isArray(data?.content)
-                        ? data.content
-                        : [];
+            .then((data) => {
 
-            setServices(content);
+                // Bỏ qua response đã hết hiệu lực.
 
-            setTotalElements(
-                Number(
-                    data?.totalElements ??
-                    content.length
-                )
-            );
+                if (
+                    controller.signal.aborted ||
+                    requestId !== requestIdRef.current
+                ) {
+                    return;
+                }
 
-            // Giữ nguyên sự kiện cập nhật lịch sử.
 
-            if (
-                keyword.trim() &&
-                page === 0
-            ) {
-                window.dispatchEvent(
-                    new CustomEvent(
-                        "search-history-updated"
+                const content =
+                    Array.isArray(data)
+
+                        ? data
+
+                        : Array.isArray(data?.content)
+
+                            ? data.content
+
+                            : [];
+
+
+                setServices(content);
+
+                setTotalElements(
+                    Number(
+                        data?.totalElements ??
+                        content.length
                     )
                 );
-            }
-        } catch (error) {
-            if (
-                controller.signal.aborted ||
-                requestId !== requestIdRef.current ||
-                error?.code === "ERR_CANCELED"
-            ) {
-                return;
-            }
 
-            console.error(
-                "SEARCH ERROR:",
-                error
-            );
+                setSearchState({
 
-            setError(
-                error?.response?.data?.message ||
-                error?.message ||
-                "Không thể tải kết quả tìm kiếm"
-            );
+                    key: searchKey,
 
-            setServices([]);
+                    loading: false,
 
-            setTotalElements(0);
-        } finally {
-            if (
-                !controller.signal.aborted &&
-                requestId === requestIdRef.current
-            ) {
-                setLoading(false);
-            }
+                    error: null,
+                });
+
+
+                // Giữ nguyên sự kiện cập nhật
+                // lịch sử tìm kiếm.
+
+                if (
+                    keyword.trim() &&
+                    page === 0
+                ) {
+
+                    window.dispatchEvent(
+                        new CustomEvent(
+                            "search-history-updated"
+                        )
+                    );
+                }
+            })
+
+            .catch((error) => {
+
+                if (
+                    controller.signal.aborted ||
+                    requestId !== requestIdRef.current ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "SEARCH ERROR:",
+                    error
+                );
+
+                setServices([]);
+
+                setTotalElements(0);
+
+                setSearchState({
+
+                    key: searchKey,
+
+                    loading: false,
+
+                    error:
+                        error?.response?.data?.message ||
+                        error?.message ||
+                        "Không thể tải kết quả tìm kiếm",
+                });
+            })
+
+            .finally(() => {
+
+                if (
+                    searchAbortRef.current === controller
+                ) {
+
+                    searchAbortRef.current =
+                        null;
+                }
+            });
+
+
+        // ====================================================
+        // CLEANUP
+        // ====================================================
+
+        return () => {
+
+            requestIdRef.current += 1;
+
+            controller.abort();
 
             if (
                 searchAbortRef.current === controller
             ) {
-                searchAbortRef.current = null;
+
+                searchAbortRef.current =
+                    null;
             }
-        }
+        };
+
     }, [
         keyword,
-
         categoryId,
-
         provinceCode,
-
         communeCode,
-
-        priceFilter,
-
+        minPrice,
+        maxPrice,
+        hasDiscount,
         sortBy,
-
         page,
+        searchKey,
     ]);
 
+
+    // ========================================================
+    // RETRY SEARCH
+    // ========================================================
+
+    const handleRetrySearch = () => {
+
+        setRetryVersion(
+            (previous) => previous + 1
+        );
+    };
+    // ========================================================
+    // NORMALIZE PROVINCE CODES
+    // ========================================================
+
+    const provinceCodesKey = useMemo(() => {
+
+        const codes = [
+            ...new Set([
+
+                provinceCode,
+
+                ...services.map(
+                    (service) =>
+                        service.provinceCode ||
+                        service.province
+                ),
+
+            ]
+                .filter(Boolean)
+                .map(String)
+            ),
+        ];
+
+        return JSON.stringify(
+            codes.sort()
+        );
+
+    }, [
+        provinceCode,
+        services,
+    ]);
+
+
+    // ========================================================
+    // LOAD COMMUNE NAMES
+    // ========================================================
+
     useEffect(() => {
-        void fetchServices();
+
+        const codes =
+            JSON.parse(provinceCodesKey);
+
+        if (codes.length === 0) {
+            return;
+        }
+
+        let active = true;
+
+        Promise.all(
+
+            codes.map(
+                (code) =>
+                    getCommunesByProvince(code)
+                        .catch(() => [])
+            )
+
+        )
+            .then((groups) => {
+
+                if (!active) {
+                    return;
+                }
+
+                const all =
+                    groups
+                        .flat()
+                        .filter(Boolean);
+
+                const names =
+                    Object.fromEntries(
+
+                        all.map(
+                            (item) => [
+                                String(item.code),
+                                item.name,
+                            ]
+                        )
+                    );
+
+                setCommuneNames(names);
+            });
 
         return () => {
-            requestIdRef.current += 1;
 
-            searchAbortRef.current?.abort();
-
-            searchAbortRef.current = null;
+            active = false;
         };
-    }, [
-        fetchServices,
 
-        searchRequestId,
-    ]);
-
-    useEffect(() => {
-        let active = true;
-        const codes = [...new Set([
-            provinceCode,
-            ...services.map((service) => service.provinceCode || service.province),
-        ].filter(Boolean).map(String))];
-        if (codes.length === 0) {
-            setCommuneNames({});
-            return () => { active = false; };
-        }
-        Promise.all(codes.map((code) => getCommunesByProvince(code).catch(() => [])))
-            .then((groups) => {
-                if (!active) return;
-                const all = groups.flat().filter(Boolean);
-                setCommuneNames(Object.fromEntries(all.map((item) => [String(item.code), item.name])));
-            });
-        return () => { active = false; };
-    }, [provinceCode, services]);
+    }, [provinceCodesKey]);
 
     const cardItems = useMemo(() => {
         const result = services.map((service) => ({
@@ -506,9 +718,30 @@ export default function SearchResult() {
     );
     const selectedCategory = categories.find((category) => String(category.categoryId) === String(categoryId));
     const locationLabel = [
-        communeCode ? communeNames[String(communeCode)] || communeCode : "",
-        provinceCode ? provinceNames[String(provinceCode)] || provinceCode : "",
-    ].filter(Boolean).join(", ");
+
+        communeCode
+
+            ? (
+                provinceCodesKey !== "[]"
+
+                    ? communeNames[String(communeCode)] ||
+                      communeCode
+
+                    : communeCode
+            )
+
+            : "",
+
+        provinceCode
+
+            ? provinceNames[String(provinceCode)] ||
+              provinceCode
+
+            : "",
+
+    ]
+        .filter(Boolean)
+        .join(", ");
     const totalPages = Math.ceil(totalElements / PAGE_SIZE);
     const visibleProviders = showAllProviders ? relatedProviders : relatedProviders.slice(0, 6);
 
@@ -952,7 +1185,7 @@ export default function SearchResult() {
                             ))}
                         </div>
                     ) : error ? (
-                        <div className="rounded-xl border border-red-100 bg-white p-8 text-center"><p className="text-sm text-red-500">{error}</p><button type="button" onClick={fetchServices} className="mt-3 rounded-lg bg-[#587C8D] px-4 py-2 text-xs font-semibold text-white">Thử lại</button></div>
+                        <div className="rounded-xl border border-red-100 bg-white p-8 text-center"><p className="text-sm text-red-500">{error}</p><button type="button" onClick={handleRetrySearch} className="mt-3 rounded-lg bg-[#587C8D] px-4 py-2 text-xs font-semibold text-white">Thử lại</button></div>
                     ) : cardItems.length > 0 ? (
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                             {cardItems.map((service) => <ServiceCard key={service.serviceId} item={service} />)}

@@ -1020,706 +1020,706 @@ export default function MessagesIndividual() {
 
     return (
         <div className="h-full min-h-0 min-w-0 box-border flex flex-col pb-3">
-        <div className="flex-1 min-h-0 min-w-0 flex bg-white shadow-sm border border-sky/30 rounded-xl overflow-hidden">
-            {/* DANH SÁCH CUỘC TRÒ CHUYỆN */}
-            <div className={`w-full lg:w-72 xl:w-85 min-h-0 shrink-0 flex-col border-r border-sky/40 bg-white ${mobileView === "list" ? "flex" : "hidden lg:flex"}`}>
-                <div className="shrink-0 px-4 py-3 border-b border-sky/20">
-                    <div className="relative">
-                        <Search
-                            size={16}
-                            className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
-                        />
+            <div className="flex-1 min-h-0 min-w-0 flex bg-white shadow-sm border border-sky/30 rounded-xl overflow-hidden">
+                {/* DANH SÁCH CUỘC TRÒ CHUYỆN */}
+                <div className={`w-full lg:w-72 xl:w-85 min-h-0 shrink-0 flex-col border-r border-sky/40 bg-white ${mobileView === "list" ? "flex" : "hidden lg:flex"}`}>
+                    <div className="shrink-0 px-4 py-3 border-b border-sky/20">
+                        <div className="relative">
+                            <Search
+                                size={16}
+                                className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
+                            />
 
-                        <input
-                            type="text"
-                            placeholder="Tìm kiếm khách hàng..."
-                            value={searchQuery}
-                            onChange={(e) =>
-                                setSearchQuery(e.target.value)
-                            }
-                            className="w-full pl-9 pr-4 py-2.5 bg-beige/40 border border-transparent rounded-full text-sm focus:outline-none focus:bg-white focus:border-sky transition-all text-navy placeholder:text-teal/50"
-                        />
+                            <input
+                                type="text"
+                                placeholder="Tìm kiếm khách hàng..."
+                                value={searchQuery}
+                                onChange={(e) =>
+                                    setSearchQuery(e.target.value)
+                                }
+                                className="w-full pl-9 pr-4 py-2.5 bg-beige/40 border border-transparent rounded-full text-sm focus:outline-none focus:bg-white focus:border-sky transition-all text-navy placeholder:text-teal/50"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="px-4 pb-2 pt-4 border-b border-sky/20 flex gap-4 text-xs font-semibold text-teal/80 bg-beige/20">
+                        {["all", "unread", "read"].map((filter) => (
+                            <button
+                                key={filter}
+                                onClick={() => setSubFilter(filter)}
+                                className={`pb-1.5 border-b-2 transition-all cursor-pointer ${subFilter === filter
+                                    ? "border-navy text-navy font-bold"
+                                    : "border-transparent hover:text-navy"
+                                    }`}
+                            >
+                                {filter === "all"
+                                    ? "Tất cả"
+                                    : filter === "unread"
+                                        ? "Chưa đọc"
+                                        : "Đã đọc"}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="min-h-0 overscroll-contain flex-1 overflow-y-auto divide-y divide-sky/10">
+                        {roomLoadError && <div className="p-3 text-xs text-red-600">{roomLoadError} <button type="button" className="underline" onClick={() => loadRooms({ force: true })}>Thử lại</button></div>}
+                        {filteredChats.length > 0 ? (
+                            filteredChats.map((chat) => (
+                                <div
+                                    key={chat.roomId}
+                                    onClick={() =>
+                                        handleSelectChat(chat)
+                                    }
+                                    className={`p-4 flex items-center gap-3 cursor-pointer transition-all ${selectedChat?.roomId ===
+                                        chat.roomId
+                                        ? "bg-sky/20 text-navy"
+                                        : "hover:bg-beige/30"
+                                        }`}
+                                >
+                                    {getImageUrl(
+                                        chat.targetAvatarUrl ||
+                                        chat.avatarUrl
+                                    ) ? (
+                                        <ChatSafeAvatar loading="lazy"
+                                            src={getImageUrl(
+                                                chat.targetAvatarUrl ||
+                                                chat.avatarUrl
+                                            )}
+                                            alt={getRoomName(chat)}
+                                            className="w-10 h-10 shrink-0 rounded-full object-cover border border-sky"
+                                        />
+                                    ) : (
+                                        <div className="w-10 h-10 shrink-0 rounded-full bg-teal text-white flex items-center justify-center text-sm font-bold">
+                                            {getRoomName(chat).charAt(0)}
+                                        </div>
+                                    )}
+
+                                    <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <h4
+                                                className={`text-sm truncate ${chat.unreadCount > 0
+                                                    ? "font-bold text-navy"
+                                                    : "font-medium text-navy/80"
+                                                    }`}
+                                            >
+                                                {getRoomName(chat)}
+                                            </h4>
+
+                                            <span className="text-xs shrink-0 ml-2 text-teal/60">
+                                                {formatRoomTime(
+                                                    chat.lastMessageAt
+                                                )}
+                                            </span>
+                                        </div>
+
+                                        <div className="mt-1 flex items-center gap-2">
+                                            <p
+                                                className={`min-w-0 flex-1 truncate text-xs ${chat.unreadCount > 0
+                                                    ? "text-navy font-semibold"
+                                                    : "text-teal/80"
+                                                    }`}
+                                            >
+                                                {getRoomPreview(chat)}
+                                            </p>
+                                        </div>
+                                    </div>
+
+                                    <ChatUnreadBadge count={chat.unreadCount} />
+                                </div>
+                            ))
+                        ) : (
+                            <div className="p-6 text-center text-sm text-teal/50 flex flex-col items-center gap-2">
+                                <MessageSquare
+                                    size={24}
+                                    className="text-sky"
+                                />
+
+                                <p className="text-sm text-teal/50">
+                                    Chưa có cuộc trò chuyện với khách hàng.
+                                </p>
+                            </div>
+                        )}
                     </div>
                 </div>
 
-                <div className="px-4 pb-2 pt-4 border-b border-sky/20 flex gap-4 text-xs font-semibold text-teal/80 bg-beige/20">
-                    {["all", "unread", "read"].map((filter) => (
-                        <button
-                            key={filter}
-                            onClick={() => setSubFilter(filter)}
-                            className={`pb-1.5 border-b-2 transition-all cursor-pointer ${subFilter === filter
-                                ? "border-navy text-navy font-bold"
-                                : "border-transparent hover:text-navy"
-                                }`}
-                        >
-                            {filter === "all"
-                                ? "Tất cả"
-                                : filter === "unread"
-                                    ? "Chưa đọc"
-                                    : "Đã đọc"}
-                        </button>
-                    ))}
-                </div>
-
-                <div className="min-h-0 overscroll-contain flex-1 overflow-y-auto divide-y divide-sky/10">
-                    {roomLoadError && <div className="p-3 text-xs text-red-600">{roomLoadError} <button type="button" className="underline" onClick={() => loadRooms({ force: true })}>Thử lại</button></div>}
-                    {filteredChats.length > 0 ? (
-                        filteredChats.map((chat) => (
-                            <div
-                                key={chat.roomId}
-                                onClick={() =>
-                                    handleSelectChat(chat)
-                                }
-                                className={`p-4 flex items-center gap-3 cursor-pointer transition-all ${selectedChat?.roomId ===
-                                    chat.roomId
-                                    ? "bg-sky/20 text-navy"
-                                    : "hover:bg-beige/30"
-                                    }`}
-                            >
-                                {getImageUrl(
-                                    chat.targetAvatarUrl ||
-                                    chat.avatarUrl
-                                ) ? (
-                                    <ChatSafeAvatar loading="lazy"
-                                        src={getImageUrl(
-                                            chat.targetAvatarUrl ||
-                                            chat.avatarUrl
-                                        )}
-                                        alt={getRoomName(chat)}
-                                        className="w-10 h-10 shrink-0 rounded-full object-cover border border-sky"
-                                    />
-                                ) : (
-                                    <div className="w-10 h-10 shrink-0 rounded-full bg-teal text-white flex items-center justify-center text-sm font-bold">
-                                        {getRoomName(chat).charAt(0)}
-                                    </div>
-                                )}
-
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center justify-between gap-2">
-                                        <h4
-                                            className={`text-sm truncate ${chat.unreadCount > 0
-                                                ? "font-bold text-navy"
-                                                : "font-medium text-navy/80"
-                                                }`}
-                                        >
-                                            {getRoomName(chat)}
-                                        </h4>
-
-                                        <span className="text-xs shrink-0 ml-2 text-teal/60">
-                                            {formatRoomTime(
-                                                chat.lastMessageAt
+                {/* KHU VỰC NHẮN TIN */}
+                <div className={`min-h-0 min-w-0 flex-1 flex-col bg-beige/10 ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}>
+                    {selectedChat ? (
+                        <>
+                            {/* HEADER CUỘC TRÒ CHUYỆN */}
+                            <div className="shrink-0 p-4 border-b border-sky/30 bg-white flex items-center justify-between shadow-xs">
+                                <div className="flex min-w-0 items-center gap-3">
+                                    <button type="button" onClick={() => setMobileView("list")} className="lg:hidden shrink-0 rounded-lg p-2 text-teal hover:bg-beige" aria-label="Quay lại danh sách"><ArrowLeft size={18} /></button>
+                                    {getImageUrl(
+                                        selectedChat.targetAvatarUrl ||
+                                        selectedChat.avatarUrl
+                                    ) ? (
+                                        <ChatSafeAvatar
+                                            src={getImageUrl(
+                                                selectedChat.targetAvatarUrl ||
+                                                selectedChat.avatarUrl
                                             )}
-                                        </span>
-                                    </div>
+                                            alt={getRoomName(selectedChat)}
+                                            className="w-10 h-10 shrink-0 rounded-full object-cover border-2 border-sky shadow-sm"
+                                        />
+                                    ) : (
+                                        <div className="w-10 h-10 shrink-0 rounded-full bg-navy text-white flex items-center justify-center font-bold shadow-inner">
+                                            {getRoomName(selectedChat).charAt(0)}
+                                        </div>
+                                    )}
 
-                                    <div className="mt-1 flex items-center gap-2">
-                                        <p
-                                            className={`min-w-0 flex-1 truncate text-xs ${chat.unreadCount > 0
-                                                ? "text-navy font-semibold"
-                                                : "text-teal/80"
-                                                }`}
-                                        >
-                                            {getRoomPreview(chat)}
+                                    <div className="min-w-0">
+                                        <h3 className="text-sm md:text-base font-bold text-navy truncate">
+                                            {getRoomName(selectedChat)}
+                                        </h3>
+
+                                        <p className="text-xs text-teal font-medium">
+                                            {getRoomTypeLabel(selectedChat)}
                                         </p>
                                     </div>
                                 </div>
 
-                                <ChatUnreadBadge count={chat.unreadCount} />
+                                <button
+                                    type="button"
+                                    title="Tìm trong cuộc trò chuyện"
+                                    onClick={() => {
+                                        setShowMessageSearch(!showMessageSearch);
+                                        setMessageSearchKeyword("");
+                                    }}
+                                    className="p-2 text-teal hover:bg-beige rounded-full transition-colors"
+                                >
+                                    <Search size={20} />
+                                </button>
                             </div>
-                        ))
-                    ) : (
-                        <div className="p-6 text-center text-sm text-teal/50 flex flex-col items-center gap-2">
-                            <MessageSquare
-                                size={24}
-                                className="text-sky"
-                            />
 
-                            <p className="text-sm text-teal/50">
-                                Chưa có cuộc trò chuyện với khách hàng.
+                            {/* TÌM KIẾM TIN NHẮN */}
+                            {showMessageSearch && (
+                                <div className="shrink-0 space-y-3 border-b border-sky bg-white p-3">
+                                    <div className="flex items-center gap-2">
+                                        <div className="relative min-w-0 flex-1">
+                                            <Search
+                                                size={16}
+                                                className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
+                                            />
+
+                                            <input
+                                                type="text"
+                                                value={messageSearchKeyword}
+                                                onChange={(e) =>
+                                                    setMessageSearchKeyword(
+                                                        e.target.value
+                                                    )
+                                                }
+                                                onKeyDown={(e) => {
+                                                    if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
+                                                        handleSearchMessages();
+                                                    }
+                                                }}
+                                                placeholder="Tìm tin nhắn..."
+                                                className="w-full pl-9 pr-3 py-2 bg-beige/40 border border-sky rounded-xl text-sm focus:outline-none focus:border-teal text-navy"
+                                            />
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={handleSearchMessages}
+                                            className="px-3 py-2 bg-teal text-white rounded-xl text-sm hover:bg-navy"
+                                        >
+                                            Tìm
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setShowMessageSearch(false);
+                                                setMessageSearchKeyword("");
+                                                setMessageSearchResults([]);
+                                                setHasSearchedMessages(false);
+                                            }}
+                                            className="p-2 text-teal hover:text-red-500"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+
+                                    {searchingMessages ? (
+                                        <p className="text-xs text-teal">
+                                            Đang tìm...
+                                        </p>
+                                    ) : hasSearchedMessages &&
+                                        messageSearchResults.length === 0 ? (
+                                        <p className="text-[10px] text-slate-500">
+                                            Không có kết quả phù hợp.
+                                        </p>
+                                    ) : (
+                                        messageSearchResults.length > 0 && (
+                                            <div className="max-h-48 space-y-1 overflow-y-auto">
+                                                {messageSearchResults.map(
+                                                    (msg) => (
+                                                        <button
+                                                            key={msg.messageId}
+                                                            type="button"
+                                                            onClick={() => {
+                                                                scrollToSearchResult(
+                                                                    msg.messageId
+                                                                );
+                                                                setMessageSearchKeyword(
+                                                                    ""
+                                                                );
+                                                                setMessageSearchResults(
+                                                                    []
+                                                                );
+                                                                setShowMessageSearch(
+                                                                    false
+                                                                );
+                                                            }}
+                                                            className="w-full text-left p-2 rounded-xl hover:bg-beige/50 transition"
+                                                        >
+                                                            <div className="flex items-center justify-between gap-2">
+                                                                <span className="text-xs font-semibold text-teal truncate">
+                                                                    {msg.senderName ||
+                                                                        "Người dùng"}
+                                                                </span>
+
+                                                                <span className="text-[10px] text-slate-500 shrink-0">
+                                                                    {formatTimeSection(
+                                                                        msg.createdAt
+                                                                    )}
+                                                                </span>
+                                                            </div>
+
+                                                            <p className="text-sm text-navy truncate">
+                                                                {msg.messageType ===
+                                                                    "IMAGE"
+                                                                    ? "Hình ảnh"
+                                                                    : msg.content}
+                                                            </p>
+                                                        </button>
+                                                    )
+                                                )}
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+                            )}
+
+                            {/* DANH SÁCH TIN NHẮN */}
+                            <div
+                                ref={messageListRef}
+                                onScroll={(e) => {
+                                    const el = e.currentTarget;
+
+                                    const distanceFromBottom =
+                                        el.scrollHeight -
+                                        el.scrollTop -
+                                        el.clientHeight;
+
+                                    isNearBottomRef.current =
+                                        distanceFromBottom < 120;
+
+                                    if (el.scrollTop <= 80) {
+                                        loadOlderMessages();
+                                    }
+                                }}
+                                className="flex-1 min-h-0 min-w-0 overscroll-contain p-4 overflow-y-auto flex flex-col gap-1"
+                            >
+                                {messageLoadError && <div className="p-2 text-xs text-red-600">{messageLoadError} <button type="button" className="underline" onClick={() => loadMessages(selectedChat?.roomId, true)}>Thử lại</button></div>}
+                                {loadingOlderMessages && (
+                                    <div className="space-y-2 py-2">
+                                        <div className="flex justify-start">
+                                            <div className="h-8 w-40 animate-pulse rounded-xl bg-slate-200" />
+                                        </div>
+
+                                        <div className="flex justify-end">
+                                            <div className="h-9 w-48 animate-pulse rounded-xl bg-slate-200" />
+                                        </div>
+                                    </div>
+                                )}
+
+                                {messages.length > 0 ? (
+                                    messages.map((msg, index) => {
+                                        const previousMsg =
+                                            messages[index - 1];
+
+                                        const showTimeSection =
+                                            shouldShowTimeSection(
+                                                msg,
+                                                previousMsg
+                                            );
+
+                                        const showInlineTime =
+                                            shouldShowInlineTime(msg, index);
+
+                                        const isMine =
+                                            msg.senderId === user?.authId;
+
+                                        const isRevoked =
+                                            isMessageRevoked(msg);
+
+                                        const groupPosition =
+                                            getMessageGroupPosition(
+                                                msg,
+                                                index
+                                            );
+
+                                        const showAvatar =
+                                            shouldShowAvatar(msg, index);
+
+                                        const senderAvatar =
+                                            msg.senderAvatar ||
+                                            selectedChat.targetAvatarUrl;
+
+                                        const isLastMessage =
+                                            index === messages.length - 1;
+
+                                        const showSeen =
+                                            isMine &&
+                                            isLastMessage &&
+                                            lastReadByOtherAt &&
+                                            new Date(lastReadByOtherAt) >=
+                                            new Date(msg.createdAt) &&
+                                            !isRevoked;
+
+                                        return (
+                                            <div
+                                                key={msg.messageId}
+                                                ref={(el) => {
+                                                    if (el) messageRefs.current[msg.messageId] = el;
+                                                    else delete messageRefs.current[msg.messageId];
+                                                }}
+                                                className="w-full"
+                                            >
+                                                {showTimeSection && (
+                                                    <div className="flex justify-center my-2">
+                                                        <span className="px-3 py-1 rounded-full bg-slate-200 text-slate-600 text-[11px] font-medium">
+                                                            {formatTimeSection(
+                                                                msg.createdAt
+                                                            )}
+                                                        </span>
+                                                    </div>
+                                                )}
+
+                                                <div
+                                                    className={`group flex gap-2 max-w-[75%] ${isMine
+                                                        ? "ml-auto justify-end"
+                                                        : ""
+                                                        }`}
+                                                >
+                                                    {!isMine &&
+                                                        (showAvatar ? (
+                                                            getImageUrl(
+                                                                senderAvatar
+                                                            ) ? (
+                                                                <ChatSafeAvatar
+                                                                    src={getImageUrl(
+                                                                        senderAvatar
+                                                                    )}
+                                                                    alt={
+                                                                        msg.senderName
+                                                                    }
+                                                                    className="w-8 h-8 rounded-full object-cover border border-sky shrink-0 self-end"
+                                                                />
+                                                            ) : (
+                                                                <div className="w-8 h-8 rounded-full bg-sky text-navy flex items-center justify-center text-xs font-bold shrink-0 self-end">
+                                                                    {(
+                                                                        msg.senderName ||
+                                                                        getRoomName(
+                                                                            selectedChat
+                                                                        )
+                                                                    ).charAt(0)}
+                                                                </div>
+                                                            )
+                                                        ) : (
+                                                            <div className="w-8 h-8 shrink-0" />
+                                                        ))}
+
+                                                    {isMine && !isRevoked && (
+                                                        <MessageMenu
+                                                            msg={msg}
+                                                            isMine={isMine}
+                                                            menuMessageId={
+                                                                menuMessageId
+                                                            }
+                                                            setMenuMessageId={
+                                                                setMenuMessageId
+                                                            }
+                                                            handleCopyMessage={
+                                                                handleCopyMessage
+                                                            }
+                                                            handleDownloadImage={
+                                                                handleDownloadImage
+                                                            }
+                                                            handleRevokeMessage={
+                                                                handleRevokeMessage
+                                                            }
+                                                            setReplyingTo={
+                                                                setReplyingTo
+                                                            }
+                                                        />
+                                                    )}
+
+                                                    <MessageBubble
+                                                        msg={msg}
+                                                        isMine={isMine}
+                                                        isRevoked={isRevoked}
+                                                        highlightMessageId={
+                                                            highlightMessageId
+                                                        }
+                                                        showInlineTime={
+                                                            showInlineTime
+                                                        }
+                                                        showSeen={showSeen}
+                                                        formatMessageTime={
+                                                            formatMessageTime
+                                                        }
+                                                        getImageUrl={getImageUrl}
+                                                        scrollToSearchResult={
+                                                            scrollToSearchResult
+                                                        }
+                                                        groupPosition={
+                                                            groupPosition
+                                                        }
+                                                    />
+
+                                                    {!isMine && !isRevoked && (
+                                                        <MessageMenu
+                                                            msg={msg}
+                                                            isMine={isMine}
+                                                            menuMessageId={
+                                                                menuMessageId
+                                                            }
+                                                            setMenuMessageId={
+                                                                setMenuMessageId
+                                                            }
+                                                            handleCopyMessage={
+                                                                handleCopyMessage
+                                                            }
+                                                            handleDownloadImage={
+                                                                handleDownloadImage
+                                                            }
+                                                            handleRevokeMessage={
+                                                                handleRevokeMessage
+                                                            }
+                                                            setReplyingTo={
+                                                                setReplyingTo
+                                                            }
+                                                        />
+                                                    )}
+                                                </div>
+                                            </div>
+                                        );
+                                    })
+                                ) : (
+                                    <div className="flex-1 flex items-center justify-center text-sm text-teal/50">
+                                        Chưa có tin nhắn trong đoạn chat này.
+                                    </div>
+                                )}
+
+                                <div ref={bottomRef} />
+                            </div>
+
+                            {/* TRẠNG THÁI ĐANG NHẬP */}
+                            {typingUser && (
+                                <div className="px-4 py-1 text-xs text-slate-500 italic animate-pulse">
+                                    {typingUser} đang nhập...
+                                </div>
+                            )}
+
+                            {/* TRẢ LỜI TIN NHẮN */}
+                            {replyingTo && (
+                                <div className="shrink-0 px-3 pt-2 bg-white border-t border-sky">
+                                    <div className="rounded-xl border border-sky bg-beige/30 px-3 py-2 flex items-start justify-between gap-3">
+                                        <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-teal">
+                                                Đang trả lời{" "}
+                                                {getDisplaySenderName(replyingTo)}
+                                            </p>
+
+                                            <p className="truncate text-sm text-navy/70">
+                                                {isMessageRevoked(replyingTo)
+                                                    ? "Tin nhắn đã được thu hồi"
+                                                    : replyingTo.messageType ===
+                                                        "IMAGE"
+                                                        ? "Hình ảnh"
+                                                        : replyingTo.content ||
+                                                        "Tin nhắn"}
+                                            </p>
+                                        </div>
+
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                setReplyingTo(null)
+                                            }
+                                            className="text-teal hover:text-red-500"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* XEM TRƯỚC ẢNH */}
+                            {selectedImages.length > 0 && (
+                                <div className="shrink-0 px-3 py-2 bg-white border-t border-sky flex gap-2 overflow-x-auto">
+                                    {selectedImages.map((file, index) => (
+                                        <div
+                                            key={index}
+                                            className="relative shrink-0"
+                                        >
+                                            <ChatFilePreview
+                                                file={file}
+                                                alt="preview"
+                                                className="w-16 h-16 rounded-xl object-cover border border-sky"
+                                            />
+
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setSelectedImages((prev) =>
+                                                        prev.filter(
+                                                            (_, i) => i !== index
+                                                        )
+                                                    )
+                                                }
+                                                className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-navy text-white flex items-center justify-center"
+                                            >
+                                                <X size={11} />
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
+                            {/* THÔNG BÁO KIỂM DUYỆT */}
+                            {moderationNotice && (
+                                <div
+                                    className={`mx-4 mb-2 rounded-xl border px-4 py-2 text-xs font-semibold ${moderationNotice.type === "BLOCKED"
+                                        ? "border-red-200 bg-red-50 text-red-600"
+                                        : "border-amber-200 bg-amber-50 text-amber-700"
+                                        }`}
+                                >
+                                    {moderationNotice.message}
+                                </div>
+                            )}
+
+                            {/* THANH NHẬP TIN NHẮN */}
+                            <div className="shrink-0 p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
+                                <label
+                                    htmlFor="message-image-upload"
+                                    className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"
+                                >
+                                    <Image size={20} />
+                                </label>
+
+                                <div
+                                    ref={pickerRef}
+                                    className="relative"
+                                >
+                                    <button
+                                        type="button"
+                                        disabled={!selectedChat}
+                                        onClick={() =>
+                                            setShowEmoji((prev) => !prev)
+                                        }
+                                        className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl disabled:opacity-50"
+                                    >
+                                        <Smile size={20} />
+                                    </button>
+
+                                    {showEmoji && (
+                                        <div className="absolute bottom-12 left-0 z-50 shadow-2xl">
+                                            <ChatEmojiPicker
+                                                onEmojiClick={handleEmojiClick}
+
+                                                width={300}
+                                                height={370}
+                                                previewConfig={{
+                                                    showPreview: false,
+                                                }}
+                                                skinTonesDisabled
+                                                lazyLoadEmojis
+                                            />
+                                        </div>
+                                    )}
+                                </div>
+
+                                <input
+                                    id="message-image-upload"
+                                    type="file"
+                                    multiple
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={(e) => {
+                                        const files = Array.from(
+                                            e.target.files || []
+                                        );
+
+                                        setSelectedImages((prev) => [
+                                            ...prev,
+                                            ...files,
+                                        ]);
+
+                                        e.target.value = "";
+                                    }}
+                                />
+
+                                <input
+                                    ref={inputRef}
+                                    type="text"
+                                    placeholder="Nhập tin nhắn cho khách hàng..."
+                                    value={messageInput}
+                                    onChange={(e) => {
+                                        setMessageInput(e.target.value);
+
+                                        if (!isTypingRef.current) {
+                                            isTypingRef.current = true;
+                                            sendTypingStatus(true);
+                                        }
+
+                                        clearTimeout(
+                                            outgoingTypingTimeoutRef.current
+                                        );
+
+                                        outgoingTypingTimeoutRef.current =
+                                            setTimeout(() => {
+                                                isTypingRef.current = false;
+                                                sendTypingStatus(false);
+                                            }, 1500);
+                                    }}
+                                    onKeyDown={(e) => {
+                                        if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
+                                            handleSendMessage();
+                                        }
+                                    }}
+                                    className="flex-1 min-w-0 px-4 py-3 bg-beige/30 border border-sky/30 rounded-xl text-sm text-navy placeholder:text-teal/40 focus:outline-none focus:border-teal focus:ring-1 focus:ring-teal transition-all"
+                                />
+
+                                <button
+                                    type="button"
+                                    onClick={handleSendMessage}
+                                    className="shrink-0 p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
+                                >
+                                    <Send size={16} />
+                                </button>
+                            </div>
+                        </>
+                    ) : (
+                        <div className="flex-1 flex flex-col items-center justify-center text-teal/50 gap-2">
+                            <div>
+                                <MessageSquare
+                                    size={40}
+                                    className="text-sky animate-pulse"
+                                />
+                            </div>
+
+                            <p className="text-sm font-medium">
+                                Chọn khách hàng để bắt đầu nhắn tin
                             </p>
                         </div>
                     )}
                 </div>
             </div>
-
-            {/* KHU VỰC NHẮN TIN */}
-            <div className={`min-h-0 min-w-0 flex-1 flex-col bg-beige/10 ${mobileView === "chat" ? "flex" : "hidden lg:flex"}`}>
-                {selectedChat ? (
-                    <>
-                        {/* HEADER CUỘC TRÒ CHUYỆN */}
-                        <div className="shrink-0 p-4 border-b border-sky/30 bg-white flex items-center justify-between shadow-xs">
-                            <div className="flex min-w-0 items-center gap-3">
-                                <button type="button" onClick={() => setMobileView("list")} className="lg:hidden shrink-0 rounded-lg p-2 text-teal hover:bg-beige" aria-label="Quay lại danh sách"><ArrowLeft size={18} /></button>
-                                {getImageUrl(
-                                    selectedChat.targetAvatarUrl ||
-                                    selectedChat.avatarUrl
-                                ) ? (
-                                    <ChatSafeAvatar
-                                        src={getImageUrl(
-                                            selectedChat.targetAvatarUrl ||
-                                            selectedChat.avatarUrl
-                                        )}
-                                        alt={getRoomName(selectedChat)}
-                                        className="w-10 h-10 shrink-0 rounded-full object-cover border-2 border-sky shadow-sm"
-                                    />
-                                ) : (
-                                    <div className="w-10 h-10 shrink-0 rounded-full bg-navy text-white flex items-center justify-center font-bold shadow-inner">
-                                        {getRoomName(selectedChat).charAt(0)}
-                                    </div>
-                                )}
-
-                                <div className="min-w-0">
-                                    <h3 className="text-sm md:text-base font-bold text-navy truncate">
-                                        {getRoomName(selectedChat)}
-                                    </h3>
-
-                                    <p className="text-xs text-teal font-medium">
-                                        {getRoomTypeLabel(selectedChat)}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <button
-                                type="button"
-                                title="Tìm trong cuộc trò chuyện"
-                                onClick={() => {
-                                    setShowMessageSearch(!showMessageSearch);
-                                    setMessageSearchKeyword("");
-                                }}
-                                className="p-2 text-teal hover:bg-beige rounded-full transition-colors"
-                            >
-                                <Search size={20} />
-                            </button>
-                        </div>
-
-                        {/* TÌM KIẾM TIN NHẮN */}
-                        {showMessageSearch && (
-                            <div className="shrink-0 space-y-3 border-b border-sky bg-white p-3">
-                                <div className="flex items-center gap-2">
-                                    <div className="relative min-w-0 flex-1">
-                                        <Search
-                                            size={16}
-                                            className="absolute left-3 top-1/2 -translate-y-1/2 text-teal/60"
-                                        />
-
-                                        <input
-                                            type="text"
-                                            value={messageSearchKeyword}
-                                            onChange={(e) =>
-                                                setMessageSearchKeyword(
-                                                    e.target.value
-                                                )
-                                            }
-                                            onKeyDown={(e) => {
-                                                if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
-                                                    handleSearchMessages();
-                                                }
-                                            }}
-                                            placeholder="Tìm tin nhắn..."
-                                            className="w-full pl-9 pr-3 py-2 bg-beige/40 border border-sky rounded-xl text-sm focus:outline-none focus:border-teal text-navy"
-                                        />
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        onClick={handleSearchMessages}
-                                        className="px-3 py-2 bg-teal text-white rounded-xl text-sm hover:bg-navy"
-                                    >
-                                        Tìm
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowMessageSearch(false);
-                                            setMessageSearchKeyword("");
-                                            setMessageSearchResults([]);
-                                            setHasSearchedMessages(false);
-                                        }}
-                                        className="p-2 text-teal hover:text-red-500"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                </div>
-
-                                {searchingMessages ? (
-                                    <p className="text-xs text-teal">
-                                        Đang tìm...
-                                    </p>
-                                ) : hasSearchedMessages &&
-                                    messageSearchResults.length === 0 ? (
-                                    <p className="text-[10px] text-slate-500">
-                                        Không có kết quả phù hợp.
-                                    </p>
-                                ) : (
-                                    messageSearchResults.length > 0 && (
-                                        <div className="max-h-48 space-y-1 overflow-y-auto">
-                                            {messageSearchResults.map(
-                                                (msg) => (
-                                                    <button
-                                                        key={msg.messageId}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            scrollToSearchResult(
-                                                                msg.messageId
-                                                            );
-                                                            setMessageSearchKeyword(
-                                                                ""
-                                                            );
-                                                            setMessageSearchResults(
-                                                                []
-                                                            );
-                                                            setShowMessageSearch(
-                                                                false
-                                                            );
-                                                        }}
-                                                        className="w-full text-left p-2 rounded-xl hover:bg-beige/50 transition"
-                                                    >
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="text-xs font-semibold text-teal truncate">
-                                                                {msg.senderName ||
-                                                                    "Người dùng"}
-                                                            </span>
-
-                                                            <span className="text-[10px] text-slate-500 shrink-0">
-                                                                {formatTimeSection(
-                                                                    msg.createdAt
-                                                                )}
-                                                            </span>
-                                                        </div>
-
-                                                        <p className="text-sm text-navy truncate">
-                                                            {msg.messageType ===
-                                                                "IMAGE"
-                                                                ? "Hình ảnh"
-                                                                : msg.content}
-                                                        </p>
-                                                    </button>
-                                                )
-                                            )}
-                                        </div>
-                                    )
-                                )}
-                            </div>
-                        )}
-
-                        {/* DANH SÁCH TIN NHẮN */}
-                        <div
-                            ref={messageListRef}
-                            onScroll={(e) => {
-                                const el = e.currentTarget;
-
-                                const distanceFromBottom =
-                                    el.scrollHeight -
-                                    el.scrollTop -
-                                    el.clientHeight;
-
-                                isNearBottomRef.current =
-                                    distanceFromBottom < 120;
-
-                                if (el.scrollTop <= 80) {
-                                    loadOlderMessages();
-                                }
-                            }}
-                            className="flex-1 min-h-0 min-w-0 overscroll-contain p-4 overflow-y-auto flex flex-col gap-1"
-                        >
-                            {messageLoadError && <div className="p-2 text-xs text-red-600">{messageLoadError} <button type="button" className="underline" onClick={() => loadMessages(selectedChat?.roomId, true)}>Thử lại</button></div>}
-                            {loadingOlderMessages && (
-                                <div className="space-y-2 py-2">
-                                    <div className="flex justify-start">
-                                        <div className="h-8 w-40 animate-pulse rounded-xl bg-slate-200" />
-                                    </div>
-
-                                    <div className="flex justify-end">
-                                        <div className="h-9 w-48 animate-pulse rounded-xl bg-slate-200" />
-                                    </div>
-                                </div>
-                            )}
-
-                            {messages.length > 0 ? (
-                                messages.map((msg, index) => {
-                                    const previousMsg =
-                                        messages[index - 1];
-
-                                    const showTimeSection =
-                                        shouldShowTimeSection(
-                                            msg,
-                                            previousMsg
-                                        );
-
-                                    const showInlineTime =
-                                        shouldShowInlineTime(msg, index);
-
-                                    const isMine =
-                                        msg.senderId === user?.authId;
-
-                                    const isRevoked =
-                                        isMessageRevoked(msg);
-
-                                    const groupPosition =
-                                        getMessageGroupPosition(
-                                            msg,
-                                            index
-                                        );
-
-                                    const showAvatar =
-                                        shouldShowAvatar(msg, index);
-
-                                    const senderAvatar =
-                                        msg.senderAvatar ||
-                                        selectedChat.targetAvatarUrl;
-
-                                    const isLastMessage =
-                                        index === messages.length - 1;
-
-                                    const showSeen =
-                                        isMine &&
-                                        isLastMessage &&
-                                        lastReadByOtherAt &&
-                                        new Date(lastReadByOtherAt) >=
-                                        new Date(msg.createdAt) &&
-                                        !isRevoked;
-
-                                    return (
-                                        <div
-                                            key={msg.messageId}
-                                            ref={(el) => {
-                                                if (el) messageRefs.current[msg.messageId] = el;
-                                                else delete messageRefs.current[msg.messageId];
-                                            }}
-                                            className="w-full"
-                                        >
-                                            {showTimeSection && (
-                                                <div className="flex justify-center my-2">
-                                                    <span className="px-3 py-1 rounded-full bg-slate-200 text-slate-600 text-[11px] font-medium">
-                                                        {formatTimeSection(
-                                                            msg.createdAt
-                                                        )}
-                                                    </span>
-                                                </div>
-                                            )}
-
-                                            <div
-                                                className={`group flex gap-2 max-w-[75%] ${isMine
-                                                    ? "ml-auto justify-end"
-                                                    : ""
-                                                    }`}
-                                            >
-                                                {!isMine &&
-                                                    (showAvatar ? (
-                                                        getImageUrl(
-                                                            senderAvatar
-                                                        ) ? (
-                                                            <ChatSafeAvatar
-                                                                src={getImageUrl(
-                                                                    senderAvatar
-                                                                )}
-                                                                alt={
-                                                                    msg.senderName
-                                                                }
-                                                                className="w-8 h-8 rounded-full object-cover border border-sky shrink-0 self-end"
-                                                            />
-                                                        ) : (
-                                                            <div className="w-8 h-8 rounded-full bg-sky text-navy flex items-center justify-center text-xs font-bold shrink-0 self-end">
-                                                                {(
-                                                                    msg.senderName ||
-                                                                    getRoomName(
-                                                                        selectedChat
-                                                                    )
-                                                                ).charAt(0)}
-                                                            </div>
-                                                        )
-                                                    ) : (
-                                                        <div className="w-8 h-8 shrink-0" />
-                                                    ))}
-
-                                                {isMine && !isRevoked && (
-                                                    <MessageMenu
-                                                        msg={msg}
-                                                        isMine={isMine}
-                                                        menuMessageId={
-                                                            menuMessageId
-                                                        }
-                                                        setMenuMessageId={
-                                                            setMenuMessageId
-                                                        }
-                                                        handleCopyMessage={
-                                                            handleCopyMessage
-                                                        }
-                                                        handleDownloadImage={
-                                                            handleDownloadImage
-                                                        }
-                                                        handleRevokeMessage={
-                                                            handleRevokeMessage
-                                                        }
-                                                        setReplyingTo={
-                                                            setReplyingTo
-                                                        }
-                                                    />
-                                                )}
-
-                                                <MessageBubble
-                                                    msg={msg}
-                                                    isMine={isMine}
-                                                    isRevoked={isRevoked}
-                                                    highlightMessageId={
-                                                        highlightMessageId
-                                                    }
-                                                    showInlineTime={
-                                                        showInlineTime
-                                                    }
-                                                    showSeen={showSeen}
-                                                    formatMessageTime={
-                                                        formatMessageTime
-                                                    }
-                                                    getImageUrl={getImageUrl}
-                                                    scrollToSearchResult={
-                                                        scrollToSearchResult
-                                                    }
-                                                    groupPosition={
-                                                        groupPosition
-                                                    }
-                                                />
-
-                                                {!isMine && !isRevoked && (
-                                                    <MessageMenu
-                                                        msg={msg}
-                                                        isMine={isMine}
-                                                        menuMessageId={
-                                                            menuMessageId
-                                                        }
-                                                        setMenuMessageId={
-                                                            setMenuMessageId
-                                                        }
-                                                        handleCopyMessage={
-                                                            handleCopyMessage
-                                                        }
-                                                        handleDownloadImage={
-                                                            handleDownloadImage
-                                                        }
-                                                        handleRevokeMessage={
-                                                            handleRevokeMessage
-                                                        }
-                                                        setReplyingTo={
-                                                            setReplyingTo
-                                                        }
-                                                    />
-                                                )}
-                                            </div>
-                                        </div>
-                                    );
-                                })
-                            ) : (
-                                <div className="flex-1 flex items-center justify-center text-sm text-teal/50">
-                                    Chưa có tin nhắn trong đoạn chat này.
-                                </div>
-                            )}
-
-                            <div ref={bottomRef} />
-                        </div>
-
-                        {/* TRẠNG THÁI ĐANG NHẬP */}
-                        {typingUser && (
-                            <div className="px-4 py-1 text-xs text-slate-500 italic animate-pulse">
-                                {typingUser} đang nhập...
-                            </div>
-                        )}
-
-                        {/* TRẢ LỜI TIN NHẮN */}
-                        {replyingTo && (
-                            <div className="shrink-0 px-3 pt-2 bg-white border-t border-sky">
-                                <div className="rounded-xl border border-sky bg-beige/30 px-3 py-2 flex items-start justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <p className="text-xs font-semibold text-teal">
-                                            Đang trả lời{" "}
-                                            {getDisplaySenderName(replyingTo)}
-                                        </p>
-
-                                        <p className="truncate text-sm text-navy/70">
-                                            {isMessageRevoked(replyingTo)
-                                                ? "Tin nhắn đã được thu hồi"
-                                                : replyingTo.messageType ===
-                                                    "IMAGE"
-                                                    ? "Hình ảnh"
-                                                    : replyingTo.content ||
-                                                    "Tin nhắn"}
-                                        </p>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            setReplyingTo(null)
-                                        }
-                                        className="text-teal hover:text-red-500"
-                                    >
-                                        <X size={14} />
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-
-                        {/* XEM TRƯỚC ẢNH */}
-                        {selectedImages.length > 0 && (
-                            <div className="shrink-0 px-3 py-2 bg-white border-t border-sky flex gap-2 overflow-x-auto">
-                                {selectedImages.map((file, index) => (
-                                    <div
-                                        key={index}
-                                        className="relative shrink-0"
-                                    >
-                                        <ChatFilePreview
-                                            file={file}
-                                            alt="preview"
-                                            className="w-16 h-16 rounded-xl object-cover border border-sky"
-                                        />
-
-                                        <button
-                                            type="button"
-                                            onClick={() =>
-                                                setSelectedImages((prev) =>
-                                                    prev.filter(
-                                                        (_, i) => i !== index
-                                                    )
-                                                )
-                                            }
-                                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-navy text-white flex items-center justify-center"
-                                        >
-                                            <X size={11} />
-                                        </button>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-
-                        {/* THÔNG BÁO KIỂM DUYỆT */}
-                        {moderationNotice && (
-                            <div
-                                className={`mx-4 mb-2 rounded-xl border px-4 py-2 text-xs font-semibold ${moderationNotice.type === "BLOCKED"
-                                    ? "border-red-200 bg-red-50 text-red-600"
-                                    : "border-amber-200 bg-amber-50 text-amber-700"
-                                    }`}
-                            >
-                                {moderationNotice.message}
-                            </div>
-                        )}
-
-                        {/* THANH NHẬP TIN NHẮN */}
-                        <div className="shrink-0 p-4 bg-white border-t border-sky/30 flex gap-3 items-center">
-                            <label
-                                htmlFor="message-image-upload"
-                                className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl cursor-pointer"
-                            >
-                                <Image size={20} />
-                            </label>
-
-                            <div
-                                ref={pickerRef}
-                                className="relative"
-                            >
-                                <button
-                                    type="button"
-                                    disabled={!selectedChat}
-                                    onClick={() =>
-                                        setShowEmoji((prev) => !prev)
-                                    }
-                                    className="p-2 text-teal hover:text-navy hover:bg-beige rounded-xl disabled:opacity-50"
-                                >
-                                    <Smile size={20} />
-                                </button>
-
-                                {showEmoji && (
-                                    <div className="absolute bottom-12 left-0 z-50 shadow-2xl">
-                                        <ChatEmojiPicker
-                                            onEmojiClick={handleEmojiClick}
-
-                                            width={300}
-                                            height={370}
-                                            previewConfig={{
-                                                showPreview: false,
-                                            }}
-                                            skinTonesDisabled
-                                            lazyLoadEmojis
-                                        />
-                                    </div>
-                                )}
-                            </div>
-
-                            <input
-                                id="message-image-upload"
-                                type="file"
-                                multiple
-                                accept="image/*"
-                                className="hidden"
-                                onChange={(e) => {
-                                    const files = Array.from(
-                                        e.target.files || []
-                                    );
-
-                                    setSelectedImages((prev) => [
-                                        ...prev,
-                                        ...files,
-                                    ]);
-
-                                    e.target.value = "";
-                                }}
-                            />
-
-                            <input
-                                ref={inputRef}
-                                type="text"
-                                placeholder="Nhập tin nhắn cho khách hàng..."
-                                value={messageInput}
-                                onChange={(e) => {
-                                    setMessageInput(e.target.value);
-
-                                    if (!isTypingRef.current) {
-                                        isTypingRef.current = true;
-                                        sendTypingStatus(true);
-                                    }
-
-                                    clearTimeout(
-                                        outgoingTypingTimeoutRef.current
-                                    );
-
-                                    outgoingTypingTimeoutRef.current =
-                                        setTimeout(() => {
-                                            isTypingRef.current = false;
-                                            sendTypingStatus(false);
-                                        }, 1500);
-                                }}
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.repeat && !e.nativeEvent.isComposing) {
-                                        handleSendMessage();
-                                    }
-                                }}
-                                className="flex-1 min-w-0 px-4 py-3 bg-beige/30 border border-sky/30 rounded-xl text-sm text-navy placeholder:text-teal/40 focus:outline-none focus:border-teal focus:ring-1 focus:ring-teal transition-all"
-                            />
-
-                            <button
-                                type="button"
-                                onClick={handleSendMessage}
-                                className="shrink-0 p-3 bg-navy text-white rounded-xl hover:bg-navy/90 active:scale-95 transition-all shadow-md flex items-center justify-center cursor-pointer"
-                            >
-                                <Send size={16} />
-                            </button>
-                        </div>
-                    </>
-                ) : (
-                    <div className="flex-1 flex flex-col items-center justify-center text-teal/50 gap-2">
-                        <div>
-                            <MessageSquare
-                                size={40}
-                                className="text-sky animate-pulse"
-                            />
-                        </div>
-
-                        <p className="text-sm font-medium">
-                            Chọn khách hàng để bắt đầu nhắn tin
-                        </p>
-                    </div>
-                )}
-            </div>
-        </div>
         </div>
     );
 }

@@ -1,5 +1,4 @@
 import {
-    Bell,
     ChevronRight,
     Flame,
     Heart,
@@ -36,7 +35,9 @@ import {
 
 import MobileServiceCard from "../../components/user/ServiceCard";
 
-import UserNotificationModal from "../../components/notification/UserNotificationModal";
+import NotificationBellButton from "../../components/user/header/NotificationBellButton";
+import { useUserNotificationContext } from "../../contexts/UserNotificationContext";
+import { API_BASE_URL } from "../../api/apiClient";
 
 import {
     useAuth,
@@ -48,8 +49,7 @@ import UserLayout from "../../layouts/UserLayout";
 // CONFIG
 // =====================================================
 
-const API_URL =
-    process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, "") || "";
+const API_URL = API_BASE_URL.trim().replace(/\/+$/, "");
 
 const DEFAULT_SERVICE_IMAGE =
     "https://images.unsplash.com/photo-1527515637462-cff94eecc1ac?w=600";
@@ -239,14 +239,11 @@ export default function UserServicesScreen({
     // NOTIFICATION
     // =================================================
 
-    const [
-        notificationVisible,
-        setNotificationVisible,
-    ] =
-        useState(false);
+    const { open: openNotifications } = useUserNotificationContext();
 
-    const notificationSections:
-        any[] = [];
+    const handleOpenNotifications = () => {
+        openNotifications(navigation.getParent() ?? navigation);
+    };
 
     // =================================================
     // PERSONALIZED
@@ -341,7 +338,7 @@ export default function UserServicesScreen({
             return url;
         }
 
-        return `${API_URL}${url}`;
+        return `${API_URL}/${url.replace(/^\/+/, "")}`;
     };
 
     // =================================================
@@ -1110,29 +1107,12 @@ export default function UserServicesScreen({
                             {/* NOTIFICATION */}
                             {/* ================================= */}
 
-                            <Pressable
-                                onPress={() =>
-                                    setNotificationVisible(
-                                        true,
-                                    )
-                                }
-                                hitSlop={
-                                    10
-                                }
-                                className="relative ml-5 items-center justify-center active:opacity-60"
-                            >
-                                <Bell
-                                    size={
-                                        24
-                                    }
+                            <View className="ml-1">
+                                <NotificationBellButton
                                     color="#FFFFFF"
-                                    strokeWidth={
-                                        2
-                                    }
+                                    onPress={handleOpenNotifications}
                                 />
-
-                                <View className="absolute -right-1 -top-1 h-[6px] w-[6px] rounded-full border border-[#2F416D] bg-red-500" />
-                            </Pressable>
+                            </View>
                         </View>
                     </View>
 
@@ -1250,19 +1230,6 @@ export default function UserServicesScreen({
                 {/* NOTIFICATION MODAL */}
                 {/* ================================= */}
 
-                <UserNotificationModal
-                    visible={
-                        notificationVisible
-                    }
-                    onClose={() =>
-                        setNotificationVisible(
-                            false,
-                        )
-                    }
-                    sections={
-                        notificationSections
-                    }
-                />
             </View>
         </UserLayout>
     );

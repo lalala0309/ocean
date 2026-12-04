@@ -57,12 +57,20 @@ export default function useChatTopbar(buildToast) {
                 signal
             );
 
-            return response.data || [];
+            return Array.isArray(response.data)
+                ? response.data
+                : [];
         },
 
         enabled: Boolean(token && userId),
 
         staleTime: 20_000,
+
+        refetchInterval: 15000,
+
+        refetchOnWindowFocus: true,
+
+        refetchOnReconnect: true,
 
         retry: false,
     });
@@ -179,7 +187,9 @@ export default function useChatTopbar(buildToast) {
                                         signal
                                     );
 
-                                return response.data || [];
+                                return Array.isArray(response.data)
+                                    ? response.data
+                                    : [];
                             },
 
                             staleTime: 0,
@@ -227,7 +237,9 @@ export default function useChatTopbar(buildToast) {
                                     signal
                                 );
 
-                            return response.data || [];
+                            return Array.isArray(response.data)
+                                ? response.data
+                                : [];
                         },
 
                         staleTime: 0,
@@ -341,8 +353,6 @@ export default function useChatTopbar(buildToast) {
 
         const client = createChatClient(userId);
 
-        let connectedBefore = false;
-
         // =============================================
         // WEBSOCKET CONNECT
         // =============================================
@@ -372,16 +382,12 @@ export default function useChatTopbar(buildToast) {
                          * - Không ở trang Chat.
                          */
                         if (
-                            String(event.senderId) !==
-                            userId &&
+                            event.senderId != null &&
+                            String(event.senderId) !== userId &&
                             !isChatPath(
                                 window.location.pathname
                             )
                         ) {
-                            /*
-                             * Giữ thông báo mới nhất,
-                             * tránh tích lũy hàng đợi toast.
-                             */
                             toastEvents = [event];
                         }
 
@@ -402,14 +408,7 @@ export default function useChatTopbar(buildToast) {
              * Lần kết nối đầu cũng đồng bộ nếu
              * đã có snapshot trước subscription.
              */
-            if (
-                connectedBefore ||
-                queryClient.getQueryData(queryKey)
-            ) {
-                schedule();
-            }
-
-            connectedBefore = true;
+            schedule();
         };
 
         // =============================================
@@ -472,7 +471,10 @@ export default function useChatTopbar(buildToast) {
     return token && userId
         ? (data || []).reduce(
             (sum, room) =>
-                sum + Number(room.unreadCount || 0),
+                sum + Math.max(
+                    0,
+                    Number(room.unreadCount) || 0
+                ),
             0
         )
         : 0;

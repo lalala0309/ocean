@@ -6,7 +6,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.call_service.dto.ArrivalCallEvidenceResponseDTO;
-import com.call_service.entity.CallStatus;
+import com.call_service.dto.ArrivalCallEvidenceSummaryDTO;
 import com.call_service.repository.CallSessionRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -24,14 +24,13 @@ public class CallEvidenceService {
             callSessionRepository;
 
     @Transactional(readOnly = true)
-    public ArrivalCallEvidenceResponseDTO
-            getArrivalEvidence(
-                    Long bookingId,
-                    Long callerId,
-                    Long receiverId,
-                    LocalDateTime from,
-                    LocalDateTime to
-            ) {
+    public ArrivalCallEvidenceResponseDTO getArrivalEvidence(
+            Long bookingId,
+            Long callerId,
+            Long receiverId,
+            LocalDateTime from,
+            LocalDateTime to
+    ) {
 
         validateRequest(
                 bookingId,
@@ -41,91 +40,47 @@ public class CallEvidenceService {
                 to
         );
 
-        /*
-         * Tổng tất cả phiên gọi trong khoảng kiểm tra.
-         */
+        // =====================================================
+        // 1. TỔNG HỢP BẰNG CHỨNG BẰNG MỘT TRUY VẤN
+        // =====================================================
+
+        ArrivalCallEvidenceSummaryDTO summary =
+                callSessionRepository
+                        .summarizeArrivalEvidence(
+                                bookingId,
+                                callerId,
+                                receiverId,
+                                from,
+                                to
+                        );
+
         long totalCallCount =
-                callSessionRepository
-                        .countArrivalEvidenceCalls(
-                                bookingId,
-                                callerId,
-                                receiverId,
-                                from,
-                                to
-                        );
+                summary.getTotalCallCount();
 
-        /*
-         * Khách không nghe và hệ thống đã chờ
-         * đủ thời gian đổ chuông.
-         */
         long missedCount =
-                callSessionRepository
-                        .countValidMissedCalls(
-                                bookingId,
-                                callerId,
-                                receiverId,
-                                from,
-                                to
-                        );
+                summary.getMissedCount();
 
-        /*
-         * Khách chủ động từ chối.
-         */
         long rejectedCount =
-                callSessionRepository
-                        .countCallsByStatus(
-                                bookingId,
-                                callerId,
-                                receiverId,
-                                CallStatus.REJECTED,
-                                from,
-                                to
-                        );
+                summary.getRejectedCount();
 
-        /*
-         * Khách đã nghe.
-         *
-         * acceptedAt khác null chứng minh khách
-         * từng nhận cuộc gọi.
-         */
         long answeredCount =
-                callSessionRepository
-                        .countAcceptedCalls(
-                                bookingId,
-                                callerId,
-                                receiverId,
-                                from,
-                                to
-                        );
+                summary.getAnsweredCount();
 
-        /*
-         * Người gọi tự tắt trước khi khách nhận.
-         *
-         * Đây không phải bằng chứng hợp lệ.
-         */
         long callerCancelledCount =
-                callSessionRepository
-                        .countCallsByStatus(
-                                bookingId,
-                                callerId,
-                                receiverId,
-                                CallStatus.CANCELLED,
-                                from,
-                                to
-                        );
+                summary.getCallerCancelledCount();
 
-        /*
-         * Điều kiện mới:
-         *
-         * - MISSED được tính.
-         * - REJECTED được tính.
-         * - Khách đã nghe được tính.
-         * - CANCELLED không được tính.
-         */
+        // =====================================================
+        // 2. TÍNH SỐ CUỘC GỌI HỢP LỆ
+        // =====================================================
+
         long validCallCount =
                 missedCount
-                + rejectedCount
-                + answeredCount;
+                        + rejectedCount
+                        + answeredCount;
+
+        // =====================================================
+        // 3. GHI NHẬN THÔNG TIN XÁC MINH
+        // =====================================================
 
         log.info(
                 "Arrival call evidence: "
@@ -153,6 +108,10 @@ public class CallEvidenceService {
                 answeredCount,
                 callerCancelledCount
         );
+
+        // =====================================================
+        // 4. TRẢ RESPONSE THEO API HIỆN TẠI
+        // =====================================================
 
         return ArrivalCallEvidenceResponseDTO
                 .builder()
@@ -192,6 +151,10 @@ public class CallEvidenceService {
                 .build();
     }
 
+    // =========================================================
+    // VALIDATION — GIỮ NGUYÊN NGHIỆP VỤ
+    // =========================================================
+
     private void validateRequest(
             Long bookingId,
             Long callerId,
@@ -201,36 +164,42 @@ public class CallEvidenceService {
     ) {
 
         if (bookingId == null) {
+
             throw new IllegalArgumentException(
                     "bookingId không được để trống"
             );
         }
 
         if (callerId == null) {
+
             throw new IllegalArgumentException(
                     "callerId không được để trống"
             );
         }
 
         if (receiverId == null) {
+
             throw new IllegalArgumentException(
                     "receiverId không được để trống"
             );
         }
 
         if (callerId.equals(receiverId)) {
+
             throw new IllegalArgumentException(
                     "callerId và receiverId không được giống nhau"
             );
         }
 
         if (from == null || to == null) {
+
             throw new IllegalArgumentException(
                     "Khoảng thời gian kiểm tra không được để trống"
             );
         }
 
         if (to.isBefore(from)) {
+
             throw new IllegalArgumentException(
                     "Thời gian kết thúc không được trước thời gian bắt đầu"
             );

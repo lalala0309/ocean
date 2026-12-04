@@ -9,7 +9,10 @@ import java.util.stream.Collectors;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Locale;
-
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 
 import com.search_service.client.AuthClient;
@@ -27,6 +30,15 @@ import lombok.RequiredArgsConstructor;
 @Service
 @RequiredArgsConstructor
 public class MapProviderSearchService {
+
+        private static final Pattern DIACRITICS_PATTERN =
+        Pattern.compile("\\p{M}+");
+
+        private static final Pattern NON_ALPHANUMERIC_PATTERN =
+        Pattern.compile("[^\\p{L}\\p{N}]+");
+
+        private static final Pattern WHITESPACE_PATTERN =
+        Pattern.compile("\\s+");
 
         private final ServiceSearchClient serviceSearchClient;
         private final ServiceClient serviceClient;
@@ -60,66 +72,6 @@ public class MapProviderSearchService {
 
         if (packages == null || packages.isEmpty()) {
             return List.of();
-        }
-
-        // =====================================================
-        // BỔ SUNG LƯỢT ĐẶT THẬT THEO SERVICE ID
-        // SỬ DỤNG API NHẸ
-        // =====================================================
-
-        List<Long> serviceIds =
-                packages.stream()
-
-                        .map(MapPackageSearchDTO::getServiceId)
-
-                        .filter(id -> id != null)
-
-                        .distinct()
-
-                        .toList();
-
-        if (!serviceIds.isEmpty()) {
-
-        List<ServiceBookingCountDTO> bookingCounts =
-                serviceClient
-                        .getBookingCountsByServiceIds(
-                                serviceIds
-                        );
-
-        if (bookingCounts != null) {
-
-                Map<Long, Long> bookingCountMap =
-                        bookingCounts.stream()
-
-                                .filter(item -> item != null)
-
-                                .filter(item ->
-                                        item.serviceId() != null
-                                )
-
-                                .filter(item ->
-                                        item.bookingCount() != null
-                                )
-
-                                .collect(Collectors.toMap(
-
-                                        ServiceBookingCountDTO::serviceId,
-
-                                        ServiceBookingCountDTO::bookingCount,
-
-                                        (first, second) -> first
-                                ));
-
-                for (MapPackageSearchDTO pkg : packages) {
-
-                Long bookingCount =
-                        bookingCountMap.get(
-                                pkg.getServiceId()
-                        );
-
-                pkg.setBookingCount(bookingCount);
-                }
-        }
         }
 
         Map<Long, Long> providerMinPriceMap = packages.stream()
@@ -247,6 +199,10 @@ public class MapProviderSearchService {
         // toàn bộ lọc, sắp xếp và giới hạn hiện tại.
         //
         // Không thay đổi distanceKm hoặc thứ tự kết quả.
+        // Chỉ bổ sung lượt đặt cho kết quả cuối cùng.
+        enrichBookingCounts(results);
+
+        // Chỉ tính khoảng cách đường đi cho kết quả cuối cùng.
         mapRouteDistanceEnricher.enrich(
                 results,
                 request.getLatitude(),
@@ -335,6 +291,7 @@ public class MapProviderSearchService {
 
     
         private String normalizeSearchText(String value) {
+
         if (value == null) {
                 return "";
         }
@@ -344,37 +301,50 @@ public class MapProviderSearchService {
                 Normalizer.Form.NFD
         );
 
-        text = text.replaceAll("\\p{M}+", "");
-        text = text.replace('đ', 'd').replace('Đ', 'D');
+        text = DIACRITICS_PATTERN
+                .matcher(text)
+                .replaceAll("");
 
-        return text
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^\\p{L}\\p{N}]+", " ")
-                .trim()
-                .replaceAll("\\s+", " ");
+        text = text
+                .replace('đ', 'd')
+                .replace('Đ', 'D')
+                .toLowerCase(Locale.ROOT);
+
+        text = NON_ALPHANUMERIC_PATTERN
+                .matcher(text)
+                .replaceAll(" ")
+                .trim();
+
+        return WHITESPACE_PATTERN
+                .matcher(text)
+                .replaceAll(" ");
         }
+
+
 
         private boolean containsAllWords(
                 String text,
                 String keyword
         ) {
+
         if (text.isBlank() || keyword.isBlank()) {
                 return false;
         }
 
         List<String> words = Arrays.stream(
-                keyword.split(" ")
-        )
+                        keyword.split(" ")
+                )
                 .filter(word -> !word.isBlank())
                 .distinct()
                 .toList();
 
-        List<String> textWords = Arrays.asList(
-                text.split(" ")
+        Set<String> textWords = new HashSet<>(
+                Arrays.asList(text.split(" "))
         );
 
         return textWords.containsAll(words);
         }
+
 
         private int calculateTextScore(
                 String value,
@@ -498,13 +468,21 @@ public class MapProviderSearchService {
 
         String normalizedKeyword = normalizeSearchText(keyword);
 
+        Map<Long, Integer> relevanceScoreCache =
+                new HashMap<>();
+
         Comparator<MapProviderSearchResponseDTO> bestMatchComparator =
                 Comparator.comparingInt(
                         (MapProviderSearchResponseDTO provider) ->
-                                calculateProviderRelevance(
+
+                                relevanceScoreCache.computeIfAbsent(
                                         provider.getProviderId(),
-                                        normalizedKeyword,
-                                        packageMap
+                                        providerId ->
+                                                calculateProviderRelevance(
+                                                        providerId,
+                                                        normalizedKeyword,
+                                                        packageMap
+                                                )
                                 )
                 )
                 .reversed()
@@ -563,4 +541,71 @@ public class MapProviderSearchService {
     private double round(double value) {
         return Math.round(value * 100.0) / 100.0;
     }
+
+
+        private void enrichBookingCounts(
+                List<MapProviderSearchResponseDTO> providers
+        ) {
+
+        if (providers == null || providers.isEmpty()) {
+                return;
+        }
+
+        List<MapPackageSearchDTO> packages = providers.stream()
+                .flatMap(provider ->
+                        provider.getPackages().stream()
+                )
+                .toList();
+
+        if (packages.isEmpty()) {
+                return;
+        }
+
+        List<Long> serviceIds = packages.stream()
+                .map(MapPackageSearchDTO::getServiceId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+
+        if (serviceIds.isEmpty()) {
+                return;
+        }
+
+        List<ServiceBookingCountDTO> bookingCounts =
+                serviceClient.getBookingCountsByServiceIds(
+                        serviceIds
+                );
+
+        if (bookingCounts == null) {
+                return;
+        }
+
+        Map<Long, Long> bookingCountMap =
+                bookingCounts.stream()
+
+                        .filter(item -> item != null)
+
+                        .filter(item ->
+                                item.serviceId() != null
+                        )
+
+                        .filter(item ->
+                                item.bookingCount() != null
+                        )
+
+                        .collect(Collectors.toMap(
+                                ServiceBookingCountDTO::serviceId,
+                                ServiceBookingCountDTO::bookingCount,
+                                (first, second) -> first
+                        ));
+
+        for (MapPackageSearchDTO pkg : packages) {
+
+                Long bookingCount = bookingCountMap.get(
+                        pkg.getServiceId()
+                );
+
+                pkg.setBookingCount(bookingCount);
+        }
+        }
 }

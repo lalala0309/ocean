@@ -1,8 +1,11 @@
 package com.review_service.service.admin;
 
 import java.util.List;
-import java.util.Objects;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,7 +15,6 @@ import com.review_service.entity.ReviewImage;
 import com.review_service.entity.ReviewReply;
 import com.review_service.enums.ReviewStatus;
 import com.review_service.repository.ReviewImageRepository;
-import com.review_service.repository.ReviewReplyRepository;
 import com.review_service.repository.ReviewRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -25,7 +27,9 @@ public class ReviewAdminInternalService {
 
     private final ReviewImageRepository reviewImageRepository;
 
-    private final ReviewReplyRepository reviewReplyRepository;
+    // =====================================================
+    // DANH SÁCH ĐÁNH GIÁ THEO DỊCH VỤ
+    // =====================================================
 
     @Transactional(readOnly = true)
     public AdminServiceReviewPageDTO getByServiceId(
@@ -34,165 +38,235 @@ public class ReviewAdminInternalService {
             Long packageId,
             Boolean hasImages,
             Integer page,
-            Integer size) {
-        int safePage = page == null
-                ? 0
-                : Math.max(
-                        0,
-                        page);
+            Integer size
+    ) {
 
-        int safeSize = size == null
-                ? 10
-                : Math.max(
-                        1,
-                        Math.min(
-                                size,
-                                100));
+        int safePage =
+                page == null
+                        ? 0
+                        : Math.max(0, page);
 
-        List<Review> reviews = reviewRepository
-                .findByServiceIdAndStatusOrderByCreatedAtDesc(
+        int safeSize =
+                size == null
+                        ? 10
+                        : Math.max(
+                                1,
+                                Math.min(size, 100)
+                        );
+
+        // =================================================
+        // 1. LỌC VÀ PHÂN TRANG TẠI DATABASE
+        // =================================================
+
+        Page<Review> reviewPage =
+                reviewRepository.findAdminServiceReviews(
                         serviceId,
-                        ReviewStatus.VISIBLE);
+                        ReviewStatus.VISIBLE,
+                        rating,
+                        packageId,
+                        Boolean.TRUE.equals(hasImages),
+                        PageRequest.of(
+                                safePage,
+                                safeSize
+                        )
+                );
 
-        List<AdminServiceReviewPageDTO.ReviewInfo> filtered = reviews.stream()
-                .filter(
-                        review -> rating == null
-                                || Objects.equals(
-                                        review.getRating(),
-                                        rating))
-                .filter(
-                        review -> packageId == null
-                                || Objects.equals(
-                                        review.getPackageId(),
-                                        packageId))
-                .map(
-                        this::toReviewInfo)
-                .filter(
-                        review -> !Boolean.TRUE.equals(
-                                hasImages)
-                                || (review.getImages() != null
-                                        && !review
-                                                .getImages()
-                                                .isEmpty()))
-                .toList();
+        List<Review> reviews =
+                reviewPage.getContent();
 
-        long totalElements = filtered.size();
+        // =================================================
+        // 2. XỬ LÝ TRANG KHÔNG CÓ DỮ LIỆU
+        // =================================================
 
-        int totalPages = totalElements == 0
-                ? 0
-                : (int) Math.ceil(
-                        (double) totalElements
-                                / safeSize);
+        if (reviews.isEmpty()) {
 
-        int fromIndex = Math.min(
-                safePage
-                        * safeSize,
-                filtered.size());
+            return AdminServiceReviewPageDTO
+                    .builder()
+                    .content(List.of())
+                    .page(safePage)
+                    .size(safeSize)
+                    .totalElements(
+                            reviewPage.getTotalElements()
+                    )
+                    .totalPages(
+                            reviewPage.getTotalPages()
+                    )
+                    .build();
+        }
 
-        int toIndex = Math.min(
-                fromIndex
-                        + safeSize,
-                filtered.size());
+        // =================================================
+        // 3. LẤY DANH SÁCH REVIEW ID
+        // =================================================
 
-        List<AdminServiceReviewPageDTO.ReviewInfo> content = filtered.subList(
-                fromIndex,
-                toIndex);
+        List<Long> reviewIds =
+                reviews.stream()
+                        .map(Review::getReviewId)
+                        .toList();
+
+        // =================================================
+        // 4. LẤY HÌNH ẢNH THEO NHÓM
+        // =================================================
+
+        Map<Long, List<ReviewImage>> imagesByReviewId =
+                reviewImageRepository
+                        .findByReviewReviewIdIn(reviewIds)
+                        .stream()
+                        .collect(
+                                Collectors.groupingBy(
+                                        image ->
+                                                image.getReview()
+                                                        .getReviewId()
+                                )
+                        );
+
+        // =================================================
+        // 5. CHUYỂN ĐỔI DTO TRANG HIỆN TẠI
+        // =================================================
+
+        List<AdminServiceReviewPageDTO.ReviewInfo> content =
+                reviews.stream()
+                        .map(review ->
+                                toReviewInfo(
+                                        review,
+                                        imagesByReviewId.getOrDefault(
+                                                review.getReviewId(),
+                                                List.of()
+                                        )
+                                )
+                        )
+                        .toList();
+
+        // =================================================
+        // 6. TRẢ RESPONSE
+        // =================================================
 
         return AdminServiceReviewPageDTO
                 .builder()
-                .content(
-                        content)
-                .page(
-                        safePage)
-                .size(
-                        safeSize)
+                .content(content)
+                .page(safePage)
+                .size(safeSize)
                 .totalElements(
-                        totalElements)
+                        reviewPage.getTotalElements()
+                )
                 .totalPages(
-                        totalPages)
+                        reviewPage.getTotalPages()
+                )
                 .build();
     }
 
-    private AdminServiceReviewPageDTO.ReviewInfo toReviewInfo(
-            Review review) {
-        List<AdminServiceReviewPageDTO.ReviewImageInfo> images = reviewImageRepository
-                .findByReviewReviewId(
-                        review.getReviewId())
-                .stream()
-                .map(
-                        this::toImageInfo)
-                .toList();
+    // =====================================================
+    // REVIEW DTO
+    // =====================================================
 
-        ReviewReply reply = reviewReplyRepository
-                .findByReviewReviewId(
-                        review.getReviewId())
-                .orElse(null);
+    private AdminServiceReviewPageDTO.ReviewInfo toReviewInfo(
+            Review review,
+            List<ReviewImage> reviewImages
+    ) {
+
+        List<AdminServiceReviewPageDTO.ReviewImageInfo> images =
+                reviewImages.stream()
+                        .map(this::toImageInfo)
+                        .toList();
+
+        ReviewReply reply =
+                review.getReply();
 
         return AdminServiceReviewPageDTO.ReviewInfo
                 .builder()
                 .reviewId(
-                        review.getReviewId())
+                        review.getReviewId()
+                )
                 .bookingId(
-                        review.getBookingId())
+                        review.getBookingId()
+                )
                 .userId(
-                        review.getUserId())
+                        review.getUserId()
+                )
                 .providerId(
-                        review.getProviderId())
+                        review.getProviderId()
+                )
                 .serviceId(
-                        review.getServiceId())
+                        review.getServiceId()
+                )
                 .packageId(
-                        review.getPackageId())
+                        review.getPackageId()
+                )
                 .rating(
-                        review.getRating())
+                        review.getRating()
+                )
                 .comment(
-                        review.getComment())
+                        review.getComment()
+                )
                 .helpfulCount(
                         review.getHelpfulCount() != null
                                 ? review.getHelpfulCount()
-                                : 0)
+                                : 0
+                )
                 .createdAt(
-                        review.getCreatedAt())
+                        review.getCreatedAt()
+                )
                 .updatedAt(
-                        review.getUpdatedAt())
-                .images(
-                        images)
+                        review.getUpdatedAt()
+                )
+                .images(images)
                 .reply(
                         reply != null
-                                ? toReplyInfo(
-                                        reply)
-                                : null)
+                                ? toReplyInfo(reply)
+                                : null
+                )
                 .build();
     }
 
+    // =====================================================
+    // IMAGE DTO
+    // =====================================================
+
     private AdminServiceReviewPageDTO.ReviewImageInfo toImageInfo(
-            ReviewImage image) {
+            ReviewImage image
+    ) {
+
         return AdminServiceReviewPageDTO.ReviewImageInfo
                 .builder()
                 .imageId(
-                        image.getImageId())
+                        image.getImageId()
+                )
                 .imageUrl(
-                        image.getImageUrl())
+                        image.getImageUrl()
+                )
                 .displayOrder(
-                        image.getDisplayOrder())
+                        image.getDisplayOrder()
+                )
                 .createdAt(
-                        image.getCreatedAt())
+                        image.getCreatedAt()
+                )
                 .build();
     }
 
+    // =====================================================
+    // REPLY DTO
+    // =====================================================
+
     private AdminServiceReviewPageDTO.ReviewReplyInfo toReplyInfo(
-            ReviewReply reply) {
+            ReviewReply reply
+    ) {
+
         return AdminServiceReviewPageDTO.ReviewReplyInfo
                 .builder()
                 .replyId(
-                        reply.getReplyId())
+                        reply.getReplyId()
+                )
                 .providerId(
-                        reply.getProviderId())
+                        reply.getProviderId()
+                )
                 .replyContent(
-                        reply.getReplyContent())
+                        reply.getReplyContent()
+                )
                 .createdAt(
-                        reply.getCreatedAt())
+                        reply.getCreatedAt()
+                )
                 .updatedAt(
-                        reply.getUpdatedAt())
+                        reply.getUpdatedAt()
+                )
                 .build();
     }
 }

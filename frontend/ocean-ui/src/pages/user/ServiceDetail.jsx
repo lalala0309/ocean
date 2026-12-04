@@ -25,6 +25,7 @@ import {
 import {
     useEffect,
     useMemo,
+    useRef,
     useState,
 } from "react";
 
@@ -32,8 +33,6 @@ import {
     useNavigate,
     useParams,
 } from "react-router-dom";
-
-import apiClient from "../../api/apiClient";
 
 import {
     getInstantAvailability,
@@ -214,25 +213,6 @@ const getPackagePriceInfo = (pkg, now) => {
 // ============================================================
 // LOCATION
 // ============================================================
-
-const getAddressByCommuneCode = async (communeCode) => {
-    if (!communeCode) return null;
-
-    const response = await apiClient.get(
-        `/api/areas/address/${communeCode}`
-    );
-
-    return response.data || null;
-};
-
-const buildProviderAreaLocation = (address) => {
-    return [
-        address?.commune?.name?.trim(),
-        address?.province?.name?.trim(),
-    ]
-        .filter(Boolean)
-        .join(", ") || "Đang cập nhật khu vực";
-};
 
 // ============================================================
 // COMPONENT TIÊU ĐỀ CARD
@@ -418,10 +398,29 @@ export default function ServiceDetail() {
     // STATE - REVIEWS
     // ========================================================
 
-    const [reviews, setReviews] = useState([]);
+    const reviewToken = token || localStorage.getItem("token");
+    const reviewUserId = user?.authId || localStorage.getItem("authId");
+    const reviewKey = JSON.stringify([id, reviewToken, reviewUserId]);
+
+    const [reviewState, setReviewState] = useState(() => ({
+        key: reviewKey,
+        items: [],
+        pending: [],
+    }));
     const [activeFilter, setActiveFilter] = useState("all");
     const [currentPage, setCurrentPage] = useState(1);
     const [previewImage, setPreviewImage] = useState(null);
+    const helpfulRequestsRef = useRef(new Map());
+
+    if (reviewState.key !== reviewKey) {
+        setReviewState({ key: reviewKey, items: [], pending: [] });
+        setActiveFilter("all");
+        setCurrentPage(1);
+        setPreviewImage(null);
+    }
+
+    const reviews = reviewState.items;
+    const pendingHelpful = reviewState.pending;
 
     // ========================================================
     // STATE - COMMON
@@ -579,34 +578,29 @@ export default function ServiceDetail() {
     // ========================================================
 
     const serviceProviderId = Number(serviceDetail?.providerId);
+    const hasServiceProvider =
+        Number.isInteger(serviceProviderId) && serviceProviderId > 0;
+    const areaProviderKey = hasServiceProvider ? serviceProviderId : null;
+    const [previousAreaProviderKey, setPreviousAreaProviderKey] =
+        useState(areaProviderKey);
 
-    useEffect(() => {
+    if (previousAreaProviderKey !== areaProviderKey) {
+        setPreviousAreaProviderKey(areaProviderKey);
         setShowAllServiceAreas(false);
-
-        if (
-            !Number.isInteger(serviceProviderId) ||
-            serviceProviderId <= 0
-        ) {
-            setProviderServiceAreas({
-                providerId: null,
-                loading: false,
-                loaded: false,
-                areas: [],
-                error: "",
-            });
-            return;
-        }
-
-        const controller = new AbortController();
-        let disposed = false;
-
         setProviderServiceAreas({
-            providerId: serviceProviderId,
-            loading: true,
+            providerId: areaProviderKey,
+            loading: hasServiceProvider,
             loaded: false,
             areas: [],
             error: "",
         });
+    }
+
+    useEffect(() => {
+        if (!hasServiceProvider) return;
+
+        const controller = new AbortController();
+        let disposed = false;
 
         getProviderServiceAreas(
             serviceProviderId,
@@ -657,7 +651,7 @@ export default function ServiceDetail() {
             disposed = true;
             controller.abort();
         };
-    }, [serviceProviderId]);
+    }, [serviceProviderId, hasServiceProvider]);
 
     // ========================================================
     // CHUẨN HÓA DỮ LIỆU ĐỂ HIỂN THỊ
@@ -733,14 +727,20 @@ export default function ServiceDetail() {
     // PROVIDER CURRENT OPEN
     // ========================================================
 
+    const organizationUserId =
+        provider?.providerType === "ORGANIZATION"
+            ? provider?.userId || null
+            : null;
+    const [previousOrganizationUserId, setPreviousOrganizationUserId] =
+        useState(organizationUserId);
+
+    if (previousOrganizationUserId !== organizationUserId) {
+        setPreviousOrganizationUserId(organizationUserId);
+        setProviderCurrentOpen(null);
+    }
+
     useEffect(() => {
-        if (
-            provider?.providerType !== "ORGANIZATION" ||
-            !provider?.userId
-        ) {
-            setProviderCurrentOpen(null);
-            return;
-        }
+        if (!organizationUserId) return;
 
         let active = true;
 
@@ -748,7 +748,7 @@ export default function ServiceDetail() {
             try {
                 const data =
                     await getProviderCurrentOpenStatus(
-                        provider.userId
+                        organizationUserId
                     );
 
                 if (active) {
@@ -780,10 +780,7 @@ export default function ServiceDetail() {
             active = false;
             window.clearInterval(timer);
         };
-    }, [
-        provider?.providerType,
-        provider?.userId,
-    ]);
+    }, [organizationUserId]);
 
     // ========================================================
     // FAVORITE STATUS
@@ -829,43 +826,34 @@ export default function ServiceDetail() {
 
     useEffect(() => {
         let active = true;
-
-        const loadReviews = async () => {
-            try {
-                const data =
-                    await getReviewsByServiceId(
-                        token ||
-                        localStorage.getItem("token"),
-                        id,
-                        user?.authId ||
-                        localStorage.getItem("authId")
-                    );
-
-                if (!active) return;
-
-                setReviews(
-                    Array.isArray(data) ? data : []
-                );
-            } catch (err) {
-                console.error(
-                    "Load reviews failed:",
-                    err
-                );
-
-                if (active) {
-                    setReviews([]);
-                }
-            }
-        };
+        const requests = helpfulRequestsRef.current;
 
         if (id) {
-            loadReviews();
+            getReviewsByServiceId(reviewToken, id, reviewUserId)
+                .then((data) => {
+                    if (!active) return;
+                    setReviewState((previous) =>
+                        previous.key === reviewKey
+                            ? { ...previous, items: Array.isArray(data) ? data : [] }
+                            : previous
+                    );
+                })
+                .catch((err) => {
+                    if (!active) return;
+                    console.error("Load reviews failed:", err);
+                    setReviewState((previous) =>
+                        previous.key === reviewKey
+                            ? { ...previous, items: [] }
+                            : previous
+                    );
+                });
         }
 
         return () => {
             active = false;
+            requests.clear();
         };
-    }, [id, token, user?.authId]);
+    }, [id, reviewToken, reviewUserId, reviewKey]);
 
     // ========================================================
     // SELECTED PACKAGE
@@ -918,19 +906,26 @@ export default function ServiceDetail() {
             provider?.providerType || ""
         ).toUpperCase() === "INDIVIDUAL";
 
+    const instantProviderId = serviceDetail?.providerId;
+    const canCheckInstantAvailability =
+        Boolean(instantProviderId) &&
+        isIndividualProvider &&
+        Number.isInteger(selectedInstantDuration) &&
+        selectedInstantDuration > 0;
+    const instantAvailabilityKey = canCheckInstantAvailability
+        ? JSON.stringify([instantProviderId, selectedInstantDuration])
+        : null;
+    const [previousInstantAvailabilityKey, setPreviousInstantAvailabilityKey] =
+        useState(instantAvailabilityKey);
+
+    if (previousInstantAvailabilityKey !== instantAvailabilityKey) {
+        setPreviousInstantAvailabilityKey(instantAvailabilityKey);
+        setInstantAvailability(null);
+        setInstantAvailabilityLoading(canCheckInstantAvailability);
+    }
+
     useEffect(() => {
-        if (
-            !serviceDetail?.providerId ||
-            !isIndividualProvider ||
-            !Number.isInteger(
-                selectedInstantDuration
-            ) ||
-            selectedInstantDuration <= 0
-        ) {
-            setInstantAvailability(null);
-            setInstantAvailabilityLoading(false);
-            return;
-        }
+        if (!canCheckInstantAvailability) return;
 
         let active = true;
         let requestVersion = 0;
@@ -941,7 +936,7 @@ export default function ServiceDetail() {
             try {
                 const response =
                     await getInstantAvailability(
-                        serviceDetail.providerId,
+                        instantProviderId,
                         selectedInstantDuration
                     );
 
@@ -991,9 +986,6 @@ export default function ServiceDetail() {
             }
         };
 
-        setInstantAvailability(null);
-        setInstantAvailabilityLoading(true);
-
         refreshAvailability();
 
         const timer = window.setInterval(
@@ -1018,8 +1010,8 @@ export default function ServiceDetail() {
             );
         };
     }, [
-        serviceDetail?.providerId,
-        isIndividualProvider,
+        instantProviderId,
+        canCheckInstantAvailability,
         selectedInstantDuration,
     ]);
 
@@ -1267,50 +1259,43 @@ export default function ServiceDetail() {
     // HANDLE REVIEW HELPFUL
     // ========================================================
 
-    const handleToggleReviewHelpful = async (
-        review
-    ) => {
+    const handleToggleReviewHelpful = async (review) => {
+        const requests = helpfulRequestsRef.current;
+        const requestKey = JSON.stringify([reviewKey, review.reviewId]);
+        if (requests.has(requestKey)) return;
+
+        const request = {};
+        requests.set(requestKey, request);
+        setReviewState((previous) => previous.key === reviewKey
+            ? { ...previous, pending: [...previous.pending, review.reviewId] }
+            : previous);
+
         try {
-            const userId =
-                user?.authId ||
-                localStorage.getItem("authId");
+            const updated = review.helpfulByCurrentUser
+                ? await unmarkReviewHelpful(reviewToken, review.reviewId, reviewUserId)
+                : await markReviewHelpful(reviewToken, review.reviewId, reviewUserId);
 
-            const updated =
-                review.helpfulByCurrentUser
-                    ? await unmarkReviewHelpful(
-                        token ||
-                        localStorage.getItem(
-                            "token"
-                        ),
-                        review.reviewId,
-                        userId
-                    )
-                    : await markReviewHelpful(
-                        token ||
-                        localStorage.getItem(
-                            "token"
-                        ),
-                        review.reviewId,
-                        userId
-                    );
+            if (requests.get(requestKey) !== request) return;
 
-            setReviews((prev) =>
-                prev.map((item) =>
-                    item.reviewId === updated.reviewId
-                        ? updated
-                        : item
-                )
-            );
+            setReviewState((previous) => previous.key === reviewKey
+                ? {
+                    ...previous,
+                    items: previous.items.map((item) =>
+                        item.reviewId === updated.reviewId ? updated : item
+                    ),
+                }
+                : previous);
         } catch (err) {
-            console.error(
-                "Toggle review helpful failed:",
-                err
-            );
-
-            alert(
-                err?.response?.data?.message ||
-                "Không thể thao tác đánh giá này."
-            );
+            if (requests.get(requestKey) !== request) return;
+            console.error("Toggle review helpful failed:", err);
+            alert(err?.response?.data?.message || "Không thể thao tác đánh giá này.");
+        } finally {
+            if (requests.get(requestKey) === request) {
+                requests.delete(requestKey);
+                setReviewState((previous) => previous.key === reviewKey
+                    ? { ...previous, pending: previous.pending.filter((value) => value !== review.reviewId) }
+                    : previous);
+            }
         }
     };
 
@@ -1318,101 +1303,52 @@ export default function ServiceDetail() {
     // REVIEW FILTER
     // ========================================================
 
-    const reviewRatingCounts = useMemo(() => {
-        const counts = {
-            1: 0,
-            2: 0,
-            3: 0,
-            4: 0,
-            5: 0,
+    const {
+        reviewRatingCounts,
+        reviewsWithImageCount,
+        reviewsWithContentCount,
+    } = useMemo(() => {
+        const counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+        let images = 0;
+        let content = 0;
+
+        for (const review of reviews) {
+            const star = Number(review.rating);
+            if (counts[star] !== undefined) counts[star]++;
+            if (Array.isArray(review.imageUrls) && review.imageUrls.length > 0) images++;
+            if (typeof review.comment === "string" && review.comment.trim().length > 0) content++;
+        }
+
+        return {
+            reviewRatingCounts: counts,
+            reviewsWithImageCount: images,
+            reviewsWithContentCount: content,
         };
-
-        reviews.forEach((review) => {
-            const star = Number(
-                review.rating
-            );
-
-            if (
-                counts[star] !== undefined
-            ) {
-                counts[star]++;
-            }
-        });
-
-        return counts;
     }, [reviews]);
 
-    const reviewsWithImageCount =
-        reviews.filter(
-            (review) =>
-                Array.isArray(review.imageUrls) &&
-                review.imageUrls.length > 0
-        ).length;
-
-    const reviewsWithContentCount =
-        reviews.filter(
-            (review) =>
-                typeof review.comment === "string" &&
-                review.comment.trim().length > 0
-        ).length;
-
-    const filteredReviews = reviews.filter(
-        (review) => {
-            if (
-                activeFilter.endsWith("star")
-            ) {
-                const star = Number(
-                    activeFilter.replace(
-                        "star",
-                        ""
-                    )
-                );
-
-                return (
-                    Number(review.rating) === star
-                );
-            }
-
-            if (
-                activeFilter === "hasImage"
-            ) {
-                return (
-                    Array.isArray(
-                        review.imageUrls
-                    ) &&
-                    review.imageUrls.length > 0
-                );
-            }
-
-            if (
-                activeFilter === "hasContent"
-            ) {
-                return Boolean(
-                    review.comment?.trim()
-                );
-            }
-
-            return true;
+    const filteredReviews = useMemo(() => {
+        if (activeFilter.endsWith("star")) {
+            const star = Number(activeFilter.replace("star", ""));
+            return reviews.filter((review) => Number(review.rating) === star);
         }
-    );
+        if (activeFilter === "hasImage") {
+            return reviews.filter((review) => Array.isArray(review.imageUrls) && review.imageUrls.length > 0);
+        }
+        if (activeFilter === "hasContent") {
+            return reviews.filter((review) => Boolean(review.comment?.trim()));
+        }
+        return reviews;
+    }, [reviews, activeFilter]);
 
     const reviewsPerPage = 3;
-
-    const totalPages = Math.max(
-        1,
-        Math.ceil(
-            filteredReviews.length /
-            reviewsPerPage
-        )
+    const totalPages = Math.max(1, Math.ceil(filteredReviews.length / reviewsPerPage));
+    if (currentPage > totalPages) {
+        setCurrentPage(totalPages);
+    }
+    const currentReviews = useMemo(() =>
+        filteredReviews.slice((currentPage - 1) * reviewsPerPage, currentPage * reviewsPerPage),
+        [filteredReviews, currentPage]
     );
-
-    const currentReviews =
-        filteredReviews.slice(
-            (currentPage - 1) *
-            reviewsPerPage,
-            currentPage *
-            reviewsPerPage
-        );
 
     const handleFilterChange = (
         filter
@@ -2606,6 +2542,8 @@ export default function ServiceDetail() {
                                                                                             alt={`Ảnh đánh giá ${index +
                                                                                                 1
                                                                                                 }`}
+                                                                                            loading="lazy"
+                                                                                            decoding="async"
                                                                                             className="h-full w-full object-cover"
                                                                                         />
                                                                                     </button>
@@ -2626,6 +2564,7 @@ export default function ServiceDetail() {
                                                                     )
                                                                 }
                                                                 disabled={
+                                                                    pendingHelpful.includes(review.reviewId) ||
                                                                     Number(
                                                                         review.userId
                                                                     ) ===

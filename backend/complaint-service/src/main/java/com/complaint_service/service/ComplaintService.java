@@ -7,20 +7,20 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 
 import com.common_security.jwt.JwtUser;
 import com.complaint_service.client.AuthClient;
@@ -44,11 +44,11 @@ import com.complaint_service.entity.ComplaintStatusHistory;
 import com.complaint_service.enums.ComplaintStatus;
 import com.complaint_service.enums.EvidenceType;
 import com.complaint_service.repository.ComplaintEvidenceRepository;
+import com.complaint_service.repository.ComplaintPenaltyRepository;
 import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
 import com.complaint_service.repository.ComplaintRepository;
 import com.complaint_service.repository.ComplaintResponseRepository;
 import com.complaint_service.repository.ComplaintStatusHistoryRepository;
-import com.complaint_service.repository.ComplaintPenaltyRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -110,6 +110,8 @@ public class ComplaintService {
                 "COMPLAINT_RECEIVED",
                 "complaint-" + savedComplaint.getComplaintId() + "-received",
                 java.util.Map.of());
+
+        notifyProviderAndStaffNewComplaint(savedComplaint);
 
         notifyProviderAndStaffNewComplaint(savedComplaint);
 
@@ -306,8 +308,7 @@ public class ComplaintService {
 
         JwtUser jwtUser = getCurrentUser();
 
-        ProviderProfileResponse providerProfile =
-                providerClient.getProviderProfileByUserId(jwtUser.authId());
+        ProviderProfileResponse providerProfile = providerClient.getProviderProfileByUserId(jwtUser.authId());
 
         if (providerProfile == null || providerProfile.getProfileId() == null) {
             throw new RuntimeException("Không tìm thấy hồ sơ nhà cung cấp");
@@ -710,15 +711,14 @@ public class ComplaintService {
                 .toList();
 
         // 1 query: bằng chứng của tất cả khiếu nại
-        Map<Long, List<ComplaintEvidenceResponse>> evidencesByComplaint =
-                complaintEvidenceRepository
-                        .findByComplaintIdInOrderByEvidenceIdAsc(complaintIds)
-                        .stream()
-                        .collect(Collectors.groupingBy(
-                                ComplaintEvidence::getComplaintId,
-                                Collectors.mapping(
-                                        this::toEvidenceResponse,
-                                        Collectors.toList())));
+        Map<Long, List<ComplaintEvidenceResponse>> evidencesByComplaint = complaintEvidenceRepository
+                .findByComplaintIdInOrderByEvidenceIdAsc(complaintIds)
+                .stream()
+                .collect(Collectors.groupingBy(
+                        ComplaintEvidence::getComplaintId,
+                        Collectors.mapping(
+                                this::toEvidenceResponse,
+                                Collectors.toList())));
 
         // 1 query: phản hồi của tất cả khiếu nại
         List<ComplaintReply> replies = complaintResponseRepository
@@ -729,34 +729,32 @@ public class ComplaintService {
                 .toList();
 
         // 1 query: bằng chứng của tất cả phản hồi
-        Map<Long, List<ComplaintReplyEvidenceResponse>> evidencesByReply =
-                replyIds.isEmpty()
-                        ? Map.of()
-                        : complaintReplyEvidenceRepository
-                                .findByReplyIdsWithReply(replyIds)
-                                .stream()
-                                .collect(Collectors.groupingBy(
-                                        evidence -> evidence.getComplaintReply().getResponseId(),
-                                        Collectors.mapping(
-                                                this::toReplyEvidenceResponse,
-                                                Collectors.toList())));
-
-        Map<Long, List<ComplaintResponseResponse>> responsesByComplaint =
-                replies.stream()
+        Map<Long, List<ComplaintReplyEvidenceResponse>> evidencesByReply = replyIds.isEmpty()
+                ? Map.of()
+                : complaintReplyEvidenceRepository
+                        .findByReplyIdsWithReply(replyIds)
+                        .stream()
                         .collect(Collectors.groupingBy(
-                                reply -> reply.getComplaint().getComplaintId(),
+                                evidence -> evidence.getComplaintReply().getResponseId(),
                                 Collectors.mapping(
-                                        reply -> ComplaintResponseResponse.builder()
-                                                .responseId(reply.getResponseId())
-                                                .complaintId(reply.getComplaint().getComplaintId())
-                                                .responderId(reply.getResponderId())
-                                                .responderRole(reply.getResponderRole())
-                                                .message(reply.getMessage())
-                                                .createdAt(reply.getCreatedAt())
-                                                .evidences(evidencesByReply.getOrDefault(
-                                                        reply.getResponseId(), List.of()))
-                                                .build(),
+                                        this::toReplyEvidenceResponse,
                                         Collectors.toList())));
+
+        Map<Long, List<ComplaintResponseResponse>> responsesByComplaint = replies.stream()
+                .collect(Collectors.groupingBy(
+                        reply -> reply.getComplaint().getComplaintId(),
+                        Collectors.mapping(
+                                reply -> ComplaintResponseResponse.builder()
+                                        .responseId(reply.getResponseId())
+                                        .complaintId(reply.getComplaint().getComplaintId())
+                                        .responderId(reply.getResponderId())
+                                        .responderRole(reply.getResponderRole())
+                                        .message(reply.getMessage())
+                                        .createdAt(reply.getCreatedAt())
+                                        .evidences(evidencesByReply.getOrDefault(
+                                                reply.getResponseId(), List.of()))
+                                        .build(),
+                                Collectors.toList())));
 
         // Mỗi khách hàng chỉ gọi auth-service 1 lần
         Map<Long, UserInfoResponse> customers = new HashMap<>();
@@ -801,7 +799,7 @@ public class ComplaintService {
                             .build();
                 })
                 .toList();
-    }    
+    }
 
     private EvidenceType detectEvidenceType(String contentType) {
         if (contentType == null) {

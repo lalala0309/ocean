@@ -21,10 +21,12 @@ spring:
   jpa:
     hibernate:
       ddl-auto: update
-    show-sql: true
+
+    show-sql: false
+
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
         dialect: org.hibernate.dialect.MySQLDialect
 
 eureka:
@@ -45,3 +47,17 @@ ai:
 recommendation:
   retrain:
     check-interval-ms: 60000
+
+# ==================================================
+# LOGGING CONFIGURATION
+# ==================================================
+
+logging:
+  level:
+    root: INFO
+
+    com.recommendation_service: INFO
+
+    org.hibernate.SQL: WARN
+
+    org.hibernate.orm.jdbc.bind: WARN

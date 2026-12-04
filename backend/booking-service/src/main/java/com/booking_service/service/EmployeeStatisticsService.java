@@ -13,10 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.booking_service.client.ProviderClient;
+import com.booking_service.dto.EmployeeStatisticsRowDTO;
 import com.booking_service.dto.EmployeeStatisticsDTO;
 import com.booking_service.dto.ProviderProfileResponseDTO;
-import com.booking_service.entity.Booking;
-import com.booking_service.entity.BookingAssignment;
 import com.booking_service.entity.BookingStatus;
 import com.booking_service.repository.BookingAssignmentRepository;
 
@@ -63,58 +62,53 @@ public class EmployeeStatisticsService {
 
         Map<Long, EmployeeStatisticsDTO> result = new HashMap<>();
 
-        // =================================================
-        // 3. ĐƠN ĐƯỢC PHÂN CÔNG TRONG KỲ
-        // =================================================
+        List<EmployeeStatisticsRowDTO> assigned =
+        assignmentRepository.summarizeEmployeeAssignments(
+                providerId,
+                from,
+                to
+        );
 
-        List<BookingAssignment> assigned =
-                assignmentRepository.findAssignmentsForStatistics(
-                        providerId,
-                        from,
-                        to);
+        for (EmployeeStatisticsRowDTO row : assigned) {
 
-        for (BookingAssignment assignment : assigned) {
+                EmployeeStatisticsDTO dto =
+                        result.computeIfAbsent(
+                                row.getEmployeeId(),
+                                this::newStatistics
+                        );
 
-            Long employeeId = assignment.getEmployeeId();
-
-            EmployeeStatisticsDTO dto = result.computeIfAbsent(
-                    employeeId,
-                    this::newStatistics);
-
-            dto.setAssignedBookings(
-                    dto.getAssignedBookings() + 1L);
+                dto.setAssignedBookings(
+                        row.getBookingCount()
+                );
         }
 
-        // =================================================
-        // 4. ĐƠN HOÀN THÀNH TRONG KỲ
-        // =================================================
 
-        List<BookingAssignment> completed =
-                assignmentRepository.findCompletedAssignmentsForStatistics(
-                        providerId,
-                        BookingStatus.COMPLETED,
-                        from,
-                        to);
+        List<EmployeeStatisticsRowDTO> completed =
+                assignmentRepository
+                        .summarizeEmployeeCompletedBookings(
+                                providerId,
+                                BookingStatus.COMPLETED,
+                                from,
+                                to
+                        );
 
-        for (BookingAssignment assignment : completed) {
+        for (EmployeeStatisticsRowDTO row : completed) {
 
-            Long employeeId = assignment.getEmployeeId();
-            Booking booking = assignment.getBooking();
+        EmployeeStatisticsDTO dto =
+                result.computeIfAbsent(
+                        row.getEmployeeId(),
+                        this::newStatistics
+                );
 
-            EmployeeStatisticsDTO dto = result.computeIfAbsent(
-                    employeeId,
-                    this::newStatistics);
+        dto.setCompletedBookings(
+                row.getBookingCount()
+        );
 
-            dto.setCompletedBookings(
-                    dto.getCompletedBookings() + 1L);
-
-            BigDecimal value =
-                    booking.getTotalPrice() != null
-                            ? booking.getTotalPrice()
-                            : BigDecimal.ZERO;
-
-            dto.setCompletedBookingValue(
-                    dto.getCompletedBookingValue().add(value));
+        dto.setCompletedBookingValue(
+                row.getBookingValue() != null
+                        ? row.getBookingValue()
+                        : BigDecimal.ZERO
+        );
         }
 
         // =================================================

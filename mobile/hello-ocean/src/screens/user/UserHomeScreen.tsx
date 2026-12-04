@@ -1,5 +1,4 @@
 import {
-    Bell,
     Check,
     ChevronDown,
     Heart,
@@ -56,7 +55,9 @@ import {
 
 import UserLayout from "../../layouts/UserLayout";
 
-import UserNotificationModal from "../../components/notification/UserNotificationModal";
+import { useUserNotificationContext } from "../../contexts/UserNotificationContext";
+import NotificationBellButton from "../../components/user/header/NotificationBellButton";
+import { API_BASE_URL } from "../../api/apiClient";
 
 import UserRadarMap, {
     type UserRadarMapRef,
@@ -68,7 +69,7 @@ import UserServiceSheet from "../../components/user/map/UserServiceSheet";
 // DEFAULTS
 // =====================================================
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, "") || "";
+const API_URL = API_BASE_URL.replace(/\/+$/, "");
 
 const DEFAULT_AVATAR =
     "https://cdn-icons-png.flaticon.com/512/149/149071.png";
@@ -110,7 +111,7 @@ const buildImageUrl = (
         return url;
     }
 
-    return `${API_URL}${url}`;
+    return `${API_URL}/${url.replace(/^\/+/, "")}`;
 };
 
 // =====================================================
@@ -496,15 +497,13 @@ export default function UserHomeScreen({
     // NOTIFICATION
     // =================================================
 
-    const [
-        notificationVisible,
-        setNotificationVisible,
-    ] =
-        useState(false);
+    const { open: openNotifications } = useUserNotificationContext();
 
-    const notificationSections:
-        any[] =
-        [];
+    const handleOpenNotifications = () => {
+        Keyboard.dismiss();
+        setShowCategorySuggestions(false);
+        openNotifications(navigation.getParent() ?? navigation);
+    };
 
     // =================================================
     // FILTER
@@ -2260,23 +2259,12 @@ export default function UserHomeScreen({
                                 />
                             </Pressable>
 
-                            <Pressable
-                                onPress={() =>
-                                    setNotificationVisible(
-                                        true,
-                                    )
-                                }
-                                hitSlop={8}
-                                className="relative ml-1 h-9 w-9 items-center justify-center rounded-full active:bg-white/10"
-                            >
-                                <Bell
-                                    size={21}
+                            <View className="ml-1">
+                                <NotificationBellButton
                                     color="#FFFFFF"
-                                    strokeWidth={2}
+                                    onPress={handleOpenNotifications}
                                 />
-
-                                <View className="absolute right-[7px] top-[6px] h-[6px] w-[6px] rounded-full border border-[#2F416D] bg-red-500" />
-                            </Pressable>
+                            </View>
                         </View>
                     </View>
 
@@ -2995,19 +2983,6 @@ export default function UserHomeScreen({
                     }
                 />
 
-                <UserNotificationModal
-                    visible={
-                        notificationVisible
-                    }
-                    onClose={() =>
-                        setNotificationVisible(
-                            false,
-                        )
-                    }
-                    sections={
-                        notificationSections
-                    }
-                />
                 </View>
             </TouchableWithoutFeedback>
         </UserLayout>

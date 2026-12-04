@@ -523,14 +523,6 @@ public class BookingNotificationOutboxService {
         }
 
         if (booking.getCancellationReason() != null) {
-                data.put(
-                        "cancellationReason",
-                        String.valueOf(booking.getCancellationReason())
-                );
-        }
-
-        if (booking.getCancellationReason() != null
-                && !booking.getCancellationReason().isBlank()) {
 
         data.put(
                 "cancellationReason",

@@ -1,5 +1,4 @@
 import {
-    ArrowLeft,
     Search,
 } from "lucide-react";
 
@@ -180,176 +179,182 @@ const normalizeRecommendation = (
  * ========================================================= */
 
 export default function ServiceGroupPage() {
-    const navigate =
-        useNavigate();
 
     const {
         categoryKey,
-    } =
-        useParams();
+    } = useParams();
+
+    const authId =
+        categoryKey === "recommended"
+            ? localStorage.getItem("authId")
+            : null;
+
+    return (
+        <ServiceGroupContent
+
+            key={JSON.stringify([
+                categoryKey,
+                authId,
+            ])}
+
+            categoryKey={categoryKey}
+
+            authId={authId}
+        />
+    );
+}
 
 
-    const [
-        services,
-        setServices,
-    ] =
-        useState([]);
+// =====================================================
+// SERVICE GROUP CONTENT
+// =====================================================
 
-    const [
-        loading,
-        setLoading,
-    ] =
-        useState(true);
+function ServiceGroupContent({
+    categoryKey,
+    authId,
+}) {
 
-    const [
-        searchText,
-        setSearchText,
-    ] =
-        useState("");
-
+    const navigate =
+        useNavigate();
 
     const section =
         HOME_SERVICE_SECTIONS[
             categoryKey
         ];
 
-
-    /* =====================================================
-       LOAD SERVICES
-    ===================================================== */
-
-    useEffect(() => {
-        let mounted =
-            true;
+    const isRecommended =
+        categoryKey === "recommended";
 
 
-        const loadServices =
-            async () => {
-                try {
-                    setLoading(
-                        true,
-                    );
+    // =================================================
+    // RECOMMENDATION STATE
+    // =================================================
+
+    const [
+        recommendationState,
+        setRecommendationState,
+    ] = useState(() => ({
+
+        services: [],
+
+        loading:
+            isRecommended &&
+            Boolean(authId),
+    }));
 
 
-                    /* ======================================
-                       RECOMMENDED
-                       DỮ LIỆU THẬT
-                    ====================================== */
-
-                    if (
-                        categoryKey ===
-                        "recommended"
-                    ) {
-                        const authId =
-                            localStorage.getItem(
-                                "authId",
-                            );
+    const [searchText] =
+        useState("");
 
 
-                        if (!authId) {
-                            if (
-                                mounted
-                            ) {
-                                setServices(
-                                    [],
-                                );
-                            }
+    // =================================================
+    // SERVICE DATA
+    // =================================================
 
-                            return;
-                        }
+    const services = useMemo(() => {
 
+        if (isRecommended) {
 
-                        const response =
-                            await getPersonalizedRecommendations(
-                                Number(
-                                    authId,
-                                ),
-                                0,
-                                50,
-                            );
+            return recommendationState.services;
+        }
 
+        return (
+            section?.allServices ??
+            section?.previewServices ??
+            section?.services ??
+            []
+        );
 
-                        const rawServices =
-                            Array.isArray(
-                                response,
-                            )
-                                ? response
-                                : Array.isArray(
-                                        response?.content,
-                                    )
-                                  ? response.content
-                                  : [];
-
-
-                        const normalized =
-                            rawServices.map(
-                                normalizeRecommendation,
-                            );
-
-
-                        if (mounted) {
-                            setServices(
-                                normalized,
-                            );
-                        }
-
-                        return;
-                    }
-
-
-                    /* ======================================
-                       CÁC SECTION CHƯA CÓ API THẬT
-                       DÙNG MOCK
-                    ====================================== */
-
-                    const mockServices =
-                        section?.allServices ??
-                        section?.previewServices ??
-                        section?.services ??
-                        [];
-
-
-                    if (mounted) {
-                        setServices(
-                            mockServices,
-                        );
-                    }
-                } catch (
-                    error
-                ) {
-                    console.error(
-                        "LOAD SERVICE GROUP ERROR:",
-                        error,
-                    );
-
-
-                    if (mounted) {
-                        setServices(
-                            [],
-                        );
-                    }
-                } finally {
-                    if (mounted) {
-                        setLoading(
-                            false,
-                        );
-                    }
-                }
-            };
-
-
-        void loadServices();
-
-
-        return () => {
-            mounted =
-                false;
-        };
     }, [
-        categoryKey,
+        isRecommended,
+        recommendationState.services,
+        section,
     ]);
 
+    const loading =
+        isRecommended &&
+        recommendationState.loading;
 
+
+    // =================================================
+    // LOAD RECOMMENDATION
+    // =================================================
+
+    useEffect(() => {
+
+        if (
+            !isRecommended ||
+            !authId
+        ) {
+            return;
+        }
+
+        let active = true;
+
+        getPersonalizedRecommendations(
+            Number(authId),
+            0,
+            50
+        )
+            .then((response) => {
+
+                if (!active) {
+                    return;
+                }
+
+                const rawServices =
+                    Array.isArray(response)
+
+                        ? response
+
+                        : Array.isArray(
+                            response?.content
+                        )
+
+                            ? response.content
+
+                            : [];
+
+                const normalized =
+                    rawServices.map(
+                        normalizeRecommendation
+                    );
+
+                setRecommendationState({
+
+                    services: normalized,
+
+                    loading: false,
+                });
+            })
+            .catch((error) => {
+
+                if (!active) {
+                    return;
+                }
+
+                console.error(
+                    "LOAD SERVICE GROUP ERROR:",
+                    error
+                );
+
+                setRecommendationState({
+
+                    services: [],
+
+                    loading: false,
+                });
+            });
+
+        return () => {
+
+            active = false;
+        };
+
+    }, [
+        isRecommended,
+        authId,
+    ]);
     /* =====================================================
        FILTER SEARCH
     ===================================================== */

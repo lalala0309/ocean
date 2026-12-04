@@ -38,22 +38,16 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class OceanWalletWithdrawReconcileScheduler {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(
-                    OceanWalletWithdrawReconcileScheduler.class
-            );
+    private static final Logger log = LoggerFactory.getLogger(
+            OceanWalletWithdrawReconcileScheduler.class);
 
-    private final OceanWalletTransactionRepository
-            transactionRepository;
+    private final OceanWalletTransactionRepository transactionRepository;
 
-    private final SePaySandboxTransactionClient
-            sePayClient;
+    private final SePaySandboxTransactionClient sePayClient;
 
-    private final OceanWalletWithdrawTransactionService
-            withdrawTransactionService;
+    private final OceanWalletWithdrawTransactionService withdrawTransactionService;
 
-    private final ObjectMapper objectMapper =
-            new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${payment.withdraw.reconcile.enabled:true}")
     private boolean enabled;
@@ -61,40 +55,30 @@ public class OceanWalletWithdrawReconcileScheduler {
     @Value("${payment.withdraw.reconcile.max-age-minutes:60}")
     private long maxAgeMinutes;
 
-    @Scheduled(
-            fixedDelayString =
-                    "${payment.withdraw.reconcile.interval-ms:5000}"
-    )
+    @Scheduled(fixedDelayString = "${payment.withdraw.reconcile.interval-ms:5000}")
     public void reconcilePendingWithdraws() {
 
         if (!enabled) {
             return;
         }
 
-        LocalDateTime now =
-                LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now();
 
-        List<OceanWalletTransaction> pendingList =
-                transactionRepository
-                        .findByTypeAndStatusAndCreatedAtRange(
-                                WalletTransactionType.WITHDRAW,
-                                WalletTransactionStatus.PENDING,
-                                now.minusMinutes(maxAgeMinutes),
-                                now.minusSeconds(3)
-                        );
+        List<OceanWalletTransaction> pendingList = transactionRepository
+                .findByTypeAndStatusAndCreatedAtRange(
+                        WalletTransactionType.WITHDRAW,
+                        WalletTransactionStatus.PENDING,
+                        now.minusMinutes(maxAgeMinutes),
+                        now.minusSeconds(3));
 
         for (OceanWalletTransaction transaction : pendingList) {
 
-            if (
-                    transaction.getCreatedAt() != null
-                            && transaction
+            if (transaction.getCreatedAt() != null
+                    && transaction
                             .getCreatedAt()
                             .isBefore(
                                     now.minusMinutes(
-                                            maxAgeMinutes
-                                    )
-                            )
-            ) {
+                                            maxAgeMinutes))) {
                 continue;
             }
 
@@ -104,42 +88,33 @@ public class OceanWalletWithdrawReconcileScheduler {
                 log.warn(
                         "Đối soát rút tiền thất bại: ref={}, error={}",
                         transaction.getReferenceCode(),
-                        exception.getMessage()
-                );
+                        exception.getMessage());
             }
         }
     }
 
     private void reconcileOne(
-            OceanWalletTransaction transaction
-    ) throws Exception {
+            OceanWalletTransaction transaction) throws Exception {
 
-        String referenceCode =
-                transaction.getReferenceCode();
+        String referenceCode = transaction.getReferenceCode();
 
-        String bankAccountXid =
-                transaction.getBankAccountXid();
+        String bankAccountXid = transaction.getBankAccountXid();
 
-        if (
-                referenceCode == null
-                        || referenceCode.isBlank()
-                        || bankAccountXid == null
-                        || bankAccountXid.isBlank()
-        ) {
+        if (referenceCode == null
+                || referenceCode.isBlank()
+                || bankAccountXid == null
+                || bankAccountXid.isBlank()) {
             return;
         }
 
-        String body =
-                sePayClient.getTransactions(
-                        bankAccountXid,
-                        "credit",
-                        referenceCode
-                );
+        String body = sePayClient.getTransactions(
+                bankAccountXid,
+                "credit",
+                referenceCode);
 
-        JsonNode data =
-                objectMapper
-                        .readTree(body)
-                        .path("data");
+        JsonNode data = objectMapper
+                .readTree(body)
+                .path("data");
 
         if (!data.isArray()) {
             return;
@@ -147,33 +122,26 @@ public class OceanWalletWithdrawReconcileScheduler {
 
         for (JsonNode item : data) {
 
-            String content =
-                    item.path("transaction_content")
-                            .asText("");
+            String content = item.path("transaction_content")
+                    .asText("");
 
-            if (
-                    !content
-                            .toUpperCase()
-                            .contains(
-                                    referenceCode.toUpperCase()
-                            )
-            ) {
+            if (!content
+                    .toUpperCase()
+                    .contains(
+                            referenceCode.toUpperCase())) {
                 continue;
             }
 
-            String sePayTransactionId =
-                    item.path("transaction_id")
-                            .asText("");
+            String sePayTransactionId = item.path("transaction_id")
+                    .asText("");
 
             if (sePayTransactionId.isBlank()) {
                 continue;
             }
 
-            BigDecimal amount =
-                    new BigDecimal(
-                            item.path("amount")
-                                    .asText("0")
-                    );
+            BigDecimal amount = new BigDecimal(
+                    item.path("amount")
+                            .asText("0"));
 
             withdrawTransactionService
                     .completeWithdraw(
@@ -181,13 +149,11 @@ public class OceanWalletWithdrawReconcileScheduler {
                             "SEPAY_BANKHUB_"
                                     + sePayTransactionId,
                             bankAccountXid,
-                            amount
-                    );
+                            amount);
 
             log.info(
                     "Đối soát rút tiền thành công: ref={}",
-                    referenceCode
-            );
+                    referenceCode);
 
             return;
         }

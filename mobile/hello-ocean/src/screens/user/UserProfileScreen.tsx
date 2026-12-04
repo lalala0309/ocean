@@ -18,11 +18,14 @@ import { getMyReviewCount } from "../../api/ReviewApi";
 import { getFavoriteServices } from "../../api/FavoriteApi";
 import { useAuth } from "../../hooks/useAuth";
 import UserLayout from "../../layouts/UserLayout";
+import NotificationBellButton from "../../components/user/header/NotificationBellButton";
+import { useUserNotificationContext } from "../../contexts/UserNotificationContext";
+import { API_BASE_URL } from "../../api/apiClient";
 
 const NAVY = "#2F416D";
 const TEAL = "#587C8D";
 const CARD = "rounded-lg border border-[#DCE5F1] bg-white";
-const API_URL = (process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.10:8080").replace(/\/+$/, "");
+const API_URL = API_BASE_URL.trim().replace(/\/+$/, "");
 const emptyProfile = {
     fullName: "", email: "", phone: "", gender: "", dateOfBirth: "",
     createdAt: "", avatarUrl: "", coverUrl: "", reputationScore: null as number | null,
@@ -214,12 +217,13 @@ function useProfile(withStats: boolean) {
     return { profile, stats, loading, statsLoading, statsError, error, busy, google, load, pick, save, logout };
 }
 
-function Header({ title, onBack, onRefresh }: any) {
+function Header({ title, onBack, onRefresh, onNotificationPress }: any) {
     return (
         <View className="h-14 flex-row items-center gap-2 border-b border-slate-200 bg-white px-3">
             {onBack && <Pressable onPress={onBack} hitSlop={8}><ArrowLeft size={22} color={NAVY} /></Pressable>}
             <Text className="flex-1 text-[18px] font-semibold text-[#2F416D]">{title}</Text>
             <Pressable onPress={onRefresh} hitSlop={8} accessibilityLabel="Tải lại"><RefreshCw size={19} color={TEAL} /></Pressable>
+            <NotificationBellButton onPress={onNotificationPress} />
         </View>
     );
 }
@@ -273,6 +277,7 @@ function MenuRow({ icon: Icon, title, description, onPress, last }: any) {
 // Register this named export as the UserProfile bottom tab.
 export function UserProfileHomeScreen({ navigation }: any) {
     const p = useProfile(true);
+    const { open: openNotifications } = useUserNotificationContext();
     const go = (screen: string) => navigation.navigate(screen);
     const pending = (title: string) => Alert.alert(title, "Màn hình này chưa được kết nối trong phiên bản hiện tại.");
     const items = [
@@ -283,7 +288,11 @@ export function UserProfileHomeScreen({ navigation }: any) {
     ];
     return (
         <UserLayout backgroundColor="#F2F4F7" keyboardAvoiding={false}>
-            <Header title="Tôi" onRefresh={() => void p.load()} />
+            <Header
+                title="Tôi"
+                onRefresh={() => void p.load()}
+                onNotificationPress={() => openNotifications(navigation.getParent() ?? navigation)}
+            />
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 8, gap: 6, paddingBottom: 24 }} refreshControl={<RefreshControl refreshing={p.loading} onRefresh={() => void p.load()} tintColor={NAVY} />}>
                 {!!p.error && <Text className="p-2 text-[12px] text-red-600">{p.error}</Text>}
                 <View className={CARD}>
@@ -346,12 +355,18 @@ function InfoRow({ icon: Icon, label, value, action }: any) {
 // Keep the existing default export for the UserProfileDetail stack route.
 export default function UserProfileScreen({ navigation }: any) {
     const p = useProfile(false);
+    const { open: openNotifications } = useUserNotificationContext();
     const [editing, setEditing] = useState(false);
     const [showPhone, setShowPhone] = useState(false);
     const [form, setForm] = useState<Profile>(emptyProfile);
     return (
         <UserLayout backgroundColor="#F2F4F7" keyboardAvoiding={false}>
-            <Header title="Hồ sơ cá nhân" onBack={() => navigation.goBack()} onRefresh={() => void p.load()} />
+            <Header
+                title="Hồ sơ cá nhân"
+                onBack={() => navigation.goBack()}
+                onRefresh={() => void p.load()}
+                onNotificationPress={() => openNotifications(navigation)}
+            />
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 8, paddingBottom: 24 }}>
                 <View className={CARD}>
                     <Cover profile={p.profile} busy={p.busy || p.loading} onPick={p.pick} />

@@ -21,8 +21,7 @@ final class ProviderNotificationTemplates {
     static boolean apply(
             Notification.NotificationBuilder builder,
             NotificationEventRequestDTO request,
-            String eventType
-    ) {
+            String eventType) {
 
         boolean scheduled = isScheduled(request);
         String time = scheduled ? scheduledTimeDescription(request) : "";
@@ -185,21 +184,6 @@ final class ProviderNotificationTemplates {
                         .actionType("OPEN_STAFF_COMPLAINT");
             }
 
-            // Gửi cho PROVIDER khi khiếu nại được duyệt và bị xử lý
-            case "PROVIDER_COMPLAINT_PENALTY" -> {
-                String complaintTitle = textOr(request, "complaintTitle", "");
-                String reason = textOr(request, "reason", "");
-                builder
-                        .category("COMPLAINT")
-                        .title("Bạn bị xử lý do khiếu nại")
-                        .content("Khiếu nại"
-                                + (complaintTitle.isBlank() ? "" : " \"" + complaintTitle + "\"")
-                                + " đã được duyệt. Hình thức xử lý: " + penaltyText(request)
-                                + (reason.isBlank() ? "." : ". Lý do: " + reason + "."))
-                        .priority("IMPORTANT")
-                        .actionType("OPEN_PROVIDER_COMPLAINT");
-            }
-
             // ===== ĐÁNH GIÁ MỚI =====
             // Gửi cho PROVIDER
             case "PROVIDER_REVIEW_NEW" -> builder
@@ -290,41 +274,24 @@ final class ProviderNotificationTemplates {
         }
     }
 
-    /** Chữ mô tả hình phạt: ghi nhận vi phạm / khóa tạm thời / khóa vĩnh viễn. */
-    private static String penaltyText(NotificationEventRequestDTO request) {
-        String type = textOr(request, "penaltyType", "");
-        String days = textOr(request, "suspendDays", "");
-
-        return switch (type) {
-            case "TEMPORARY_SUSPENSION" -> days.isBlank()
-                    ? "khóa tài khoản tạm thời"
-                    : "khóa tài khoản tạm thời " + days + " ngày";
-            case "PERMANENT_BAN" -> "khóa tài khoản vĩnh viễn";
-            case "WARNING" -> "ghi nhận vi phạm";
-            case "FINE" -> "phạt tiền";
-            case "LIMIT_SERVICE" -> "hạn chế dịch vụ";
-            default -> "xử lý vi phạm";
-        };
-    }
-
     private static String textOr(
             NotificationEventRequestDTO request,
             String key,
-            String fallback
-    ) {
+            String fallback) {
         Object value = data(request, key);
         return value == null || value.toString().isBlank()
                 ? fallback
                 : value.toString().trim();
     }
 
-    /** " ngày dd/MM/yyyy", " từ ngày A đến ngày B" hoặc " từ HH:mm đến HH:mm ngày ...". */
+    /**
+     * " ngày dd/MM/yyyy", " từ ngày A đến ngày B" hoặc " từ HH:mm đến HH:mm ngày
+     * ...".
+     */
     private static String leavePeriod(NotificationEventRequestDTO request) {
         try {
-            LocalDateTime start =
-                    LocalDateTime.parse(String.valueOf(data(request, "startDateTime")));
-            LocalDateTime end =
-                    LocalDateTime.parse(String.valueOf(data(request, "endDateTime")));
+            LocalDateTime start = LocalDateTime.parse(String.valueOf(data(request, "startDateTime")));
+            LocalDateTime end = LocalDateTime.parse(String.valueOf(data(request, "endDateTime")));
 
             DateTimeFormatter day = DateTimeFormatter.ofPattern("dd/MM/yyyy");
             DateTimeFormatter hm = DateTimeFormatter.ofPattern("HH:mm");

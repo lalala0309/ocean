@@ -1015,6 +1015,11 @@ export default function ServiceBookingMap() {
     const headerRef =
         useRef(null);
 
+    const [
+        headerHeight,
+        setHeaderHeight,
+    ] = useState(72);
+
     const searchInputRef =
         useRef(null);
 
@@ -1040,6 +1045,7 @@ export default function ServiceBookingMap() {
         useRef(null);
 
     const addressAbortRef = useRef(null);
+    const addressAutocompleteTimerRef = useRef(null);
     // Đánh dấu phiên gợi ý địa chỉ hiện tại
     const addressSuggestionRequestIdRef = useRef(0);
     const mapReverseAbortRef =
@@ -1047,18 +1053,6 @@ export default function ServiceBookingMap() {
 
     const skipNextAddressAutocompleteRef =
         useRef(false);
-
-    // =====================================================
-    // LOCATION REF
-    // =====================================================
-
-    // Quan trọng:
-    // ref luôn chứa vị trí tốt mới nhất.
-    // Khi async GPS chạy, không bị lấy state cũ.
-    const userLocationRef =
-        useRef(
-            getSavedUserLocation()
-        );
 
     // =====================================================
     // FILTER
@@ -1261,21 +1255,11 @@ export default function ServiceBookingMap() {
         isLoadingSuggestions,
         setIsLoadingSuggestions,
     ] =
-        useState(false);
-
-    const [
-        categoryOptions,
-        setCategoryOptions,
-    ] =
-        useState([
-            {
-                value:
-                    "",
-
-                label:
-                    "Loại dịch vụ",
-            },
-        ]);
+        useState(
+            () =>
+                !serviceType &&
+                Boolean(serviceKeyword.trim())
+        );
 
     // =====================================================
     // RADIUS
@@ -1345,6 +1329,8 @@ export default function ServiceBookingMap() {
             () =>
                 getSavedUserLocation()
         );
+
+    const userLocationRef = useRef(userLocation);
 
     /*
      * Khi bấm nút "Về vị trí hiện tại", giữ tâm radar tại GPS hiện tại.
@@ -1764,8 +1750,7 @@ export default function ServiceBookingMap() {
             setAddressError("Tọa độ địa chỉ trong lịch sử không hợp lệ.");
             return;
         }
-        addressSuggestionRequestIdRef.current += 1;
-        addressAbortRef.current?.abort();
+        cancelAddressAutocomplete();
         applyDraftSearchLocation({
             latitude,
             longitude,
@@ -1835,13 +1820,42 @@ export default function ServiceBookingMap() {
     };
 
     // =====================================================
+    // CANCEL ADDRESS AUTOCOMPLETE
+    // =====================================================
+
+    const cancelAddressAutocomplete = () => {
+
+        addressSuggestionRequestIdRef.current += 1;
+
+        if (
+            addressAutocompleteTimerRef.current !== null
+        ) {
+
+            clearTimeout(
+                addressAutocompleteTimerRef.current
+            );
+
+            addressAutocompleteTimerRef.current =
+                null;
+        }
+
+        addressAbortRef.current?.abort();
+
+        addressAbortRef.current = null;
+
+        setIsLoadingAddressSuggestions(false);
+    };
+
+    // =====================================================
     // ADDRESS AUTOCOMPLETE
     // =====================================================
 
     useEffect(() => {
+
         if (
             skipNextAddressAutocompleteRef.current
         ) {
+
             skipNextAddressAutocompleteRef.current =
                 false;
 
@@ -1851,199 +1865,163 @@ export default function ServiceBookingMap() {
         const keyword =
             addressKeyword.trim();
 
-        if (
-            keyword.length <
-            3
-        ) {
-            addressAbortRef.current
-                ?.abort();
-
-            setAddressSuggestions(
-                []
-            );
-
-            setIsLoadingAddressSuggestions(
-                false
-            );
-
+        if (keyword.length < 3) {
             return;
         }
 
-        const timer =
-            setTimeout(
-                async () => {
-                    addressAbortRef.current
-                        ?.abort();
+        const controller =
+            new AbortController();
 
-                    const controller = new AbortController();
-                    addressAbortRef.current = controller;
-                    const requestId = ++addressSuggestionRequestIdRef.current;
+        addressAbortRef.current =
+            controller;
 
-                    try {
-                        setIsLoadingAddressSuggestions(
-                            true
-                        );
+        const requestId =
+            ++addressSuggestionRequestIdRef.current;
 
-                        setAddressError(
-                            ""
-                        );
+        const isCurrentRequest = () => {
 
-                        const location =
-                            userLocationRef.current;
-
-                        const latitude =
-                            Array.isArray(
-                                location
-                            )
-                                ? location[
-                                1
-                                ]
-                                : null;
-
-                        const longitude =
-                            Array.isArray(
-                                location
-                            )
-                                ? location[
-                                0
-                                ]
-                                : null;
-                        const data = await autocompleteAddress({
-                            input: keyword,
-                            latitude,
-                            longitude,
-                            signal: controller.signal,
-                        });
-
-                        // Nếu khách đã bấm tìm hoặc có request mới,
-                        // không cho response cũ mở lại dropdown.
-                        if (
-                            controller.signal.aborted ||
-                            requestId !== addressSuggestionRequestIdRef.current
-                        ) {
-                            return;
-                        }
-
-                        setAddressSuggestions(
-                            Array.isArray(data) ? data : []
-                        );
-
-                    } catch (
-                    error
-                    ) {
-                        if (
-                            error
-                                ?.name ===
-                            "CanceledError" ||
-                            error
-                                ?.name ===
-                            "AbortError" ||
-                            error
-                                ?.code ===
-                            "ERR_CANCELED"
-                        ) {
-                            return;
-                        }
-
-                        console.error(
-                            "ADDRESS AUTOCOMPLETE ERROR:",
-                            error
-                        );
-
-                        setAddressSuggestions(
-                            []
-                        );
-
-                        setAddressError(
-                            error
-                                ?.response
-                                ?.data
-                                ?.message ||
-                            "Không lấy được gợi ý địa chỉ."
-                        );
-                    } finally {
-                        if (
-                            addressAbortRef.current ===
-                            controller
-                        ) {
-                            setIsLoadingAddressSuggestions(
-                                false
-                            );
-                        }
-                    }
-                },
-
-                350
-            );
-
-        return () => {
-            clearTimeout(
-                timer
+            return (
+                !controller.signal.aborted &&
+                requestId ===
+                addressSuggestionRequestIdRef.current
             );
         };
-    }, [
-        addressKeyword,
-    ]);
 
-    // =====================================================
-    // INITIAL LOAD
-    // =====================================================
 
-    useEffect(() => {
-        loadCategories();
+        const timer = setTimeout(async () => {
 
-        if (savedMapSearch?.hasSearched) {
-            return;
-        }
+            if (
+                addressAutocompleteTimerRef.current ===
+                timer
+            ) {
 
-        const savedLocation = getSavedUserLocation();
-        if (
-            savedLocation
-        ) {
-            userLocationRef.current =
-                savedLocation;
+                addressAutocompleteTimerRef.current =
+                    null;
+            }
 
-            setUserLocation(
-                savedLocation
-            );
+            if (!isCurrentRequest()) {
+                return;
+            }
 
-            const [
-                longitude,
-                latitude,
-            ] =
-                savedLocation;
+            try {
 
-            loadCurrentAddress(
-                longitude,
-                latitude
-            ).then(
-                (
-                    address
-                ) => {
-                    if (
-                        !address
-                    ) {
-                        return;
-                    }
+                setIsLoadingAddressSuggestions(true);
 
-                    skipNextAddressAutocompleteRef.current =
-                        true;
+                setAddressError("");
 
-                    setAddressKeyword(
-                        address
-                    );
+                const location =
+                    userLocationRef.current;
+
+                const latitude =
+                    Array.isArray(location)
+                        ? location[1]
+                        : null;
+
+                const longitude =
+                    Array.isArray(location)
+                        ? location[0]
+                        : null;
+
+                const data =
+                    await autocompleteAddress({
+
+                        input: keyword,
+
+                        latitude,
+
+                        longitude,
+
+                        signal:
+                            controller.signal,
+                    });
+
+
+                if (!isCurrentRequest()) {
+                    return;
                 }
-            );
 
-            return;
-        }
+                setAddressSuggestions(
 
-        requestCurrentLocation(
-            false
-        );
+                    Array.isArray(data)
 
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []);
+                        ? data
+
+                        : []
+                );
+
+            } catch (error) {
+
+                if (
+                    !isCurrentRequest() ||
+                    error?.name === "CanceledError" ||
+                    error?.name === "AbortError" ||
+                    error?.code === "ERR_CANCELED"
+                ) {
+                    return;
+                }
+
+                console.error(
+                    "ADDRESS AUTOCOMPLETE ERROR:",
+                    error
+                );
+
+                setAddressSuggestions([]);
+
+                setAddressError(
+                    error?.response?.data?.message ||
+                    "Không lấy được gợi ý địa chỉ."
+                );
+
+            } finally {
+
+                if (isCurrentRequest()) {
+
+                    setIsLoadingAddressSuggestions(false);
+                }
+
+                if (
+                    addressAbortRef.current ===
+                    controller
+                ) {
+
+                    addressAbortRef.current =
+                        null;
+                }
+            }
+
+        }, 350);
+
+
+        addressAutocompleteTimerRef.current =
+            timer;
+
+
+        return () => {
+
+            clearTimeout(timer);
+
+            controller.abort();
+
+            if (
+                addressAutocompleteTimerRef.current ===
+                timer
+            ) {
+
+                addressAutocompleteTimerRef.current =
+                    null;
+            }
+
+            if (
+                addressAbortRef.current ===
+                controller
+            ) {
+
+                addressAbortRef.current =
+                    null;
+            }
+        };
+
+    }, [addressKeyword]);
 
     // =====================================================
     // CLOSE SUGGESTIONS
@@ -2134,89 +2112,61 @@ export default function ServiceBookingMap() {
     // LOAD CATEGORIES
     // =====================================================
 
-    const loadCategories =
-        async () => {
-            try {
-                const data =
-                    await getMapSearchCategories();
+    useEffect(() => {
+
+        let active = true;
+
+        getMapSearchCategories()
+
+            .then((data) => {
+
+                if (!active) {
+                    return;
+                }
 
                 const categories =
-                    Array.isArray(
-                        data
-                    )
+                    Array.isArray(data)
                         ? data
                         : [];
 
-                const options =
-                    categories
-                        .filter(
-                            (
-                                item
-                            ) =>
-                                item &&
-                                item.parentId ==
-                                null
-                        )
-                        .map(
-                            (
-                                item
-                            ) => ({
-                                value:
-                                    String(
-                                        item.categoryId
-                                    ),
+                const map = {};
 
-                                label:
-                                    item.name,
-                            })
-                        );
+                categories.forEach((item) => {
 
-                setCategoryOptions([
-                    {
-                        value:
-                            "",
+                    if (
+                        item &&
+                        item.categoryId != null
+                    ) {
 
-                        label:
-                            "Loại dịch vụ",
-                    },
-
-                    ...options,
-                ]);
-
-                const map =
-                    {};
-
-                categories.forEach(
-                    (
-                        item
-                    ) => {
-                        if (
-                            item &&
-                            item.categoryId !=
-                            null
-                        ) {
-                            map[
-                                item.categoryId
-                            ] =
-                                item.name;
-                        }
+                        map[item.categoryId] =
+                            item.name;
                     }
-                );
+                });
 
-                setCategoryMap(
-                    map
-                );
-            } catch (
-            error
-            ) {
+                setCategoryMap(map);
+            })
+
+            .catch((error) => {
+
+                if (!active) {
+                    return;
+                }
+
                 console.error(
                     "Lỗi tải danh mục dịch vụ:",
                     error
                 );
-            }
+            });
+
+        return () => {
+
+            active = false;
         };
 
+    }, []);
+
     const handleCategoryInput = (value) => {
+
         // Hủy lượt tìm kiếm đang sử dụng từ khóa cũ.
 
         cancelCurrentMapSearch();
@@ -2233,19 +2183,30 @@ export default function ServiceBookingMap() {
 
         setCategorySuggestions([]);
 
-        setIsLoadingSuggestions(false);
+        setIsLoadingSuggestions(
+            Boolean(value.trim())
+        );
 
         setShowSuggestions(true);
     };
 
 
+    // =====================================================
+    // LOAD CATEGORY SUGGESTIONS
+    // =====================================================
+
     useEffect(() => {
+
         categoryAbortRef.current?.abort();
 
         categoryAbortRef.current = null;
 
-        if (skipNextCategorySuggestionRef.current) {
-            skipNextCategorySuggestionRef.current = false;
+        if (
+            skipNextCategorySuggestionRef.current
+        ) {
+
+            skipNextCategorySuggestionRef.current =
+                false;
 
             return;
         }
@@ -2253,11 +2214,10 @@ export default function ServiceBookingMap() {
         const keyword =
             serviceKeyword.trim();
 
-        if (serviceType || !keyword) {
-            setCategorySuggestions([]);
-
-            setIsLoadingSuggestions(false);
-
+        if (
+            serviceType ||
+            !keyword
+        ) {
             return;
         }
 
@@ -2272,37 +2232,52 @@ export default function ServiceBookingMap() {
 
         let cancelled = false;
 
-        setIsLoadingSuggestions(true);
+        const isCurrentRequest = () => {
+
+            return (
+                !cancelled &&
+                !controller.signal.aborted &&
+                requestId ===
+                categoryRequestIdRef.current
+            );
+        };
+
 
         const timer = setTimeout(async () => {
+
+            if (!isCurrentRequest()) {
+                return;
+            }
+
             try {
+
                 const data =
                     await searchMapCategories(
                         keyword,
                         {
-                            signal: controller.signal,
+                            signal:
+                                controller.signal,
                         }
                     );
 
-                if (
-                    cancelled ||
-                    controller.signal.aborted ||
-                    requestId !== categoryRequestIdRef.current
-                ) {
+                if (!isCurrentRequest()) {
                     return;
                 }
 
                 setCategorySuggestions(
+
                     Array.isArray(data)
+
                         ? data
+
                         : []
                 );
+
             } catch (error) {
+
                 if (
-                    cancelled ||
-                    controller.signal.aborted ||
-                    error?.code === "ERR_CANCELED" ||
-                    requestId !== categoryRequestIdRef.current
+                    !isCurrentRequest() ||
+                    error?.code === "ERR_CANCELED"
                 ) {
                     return;
                 }
@@ -2313,18 +2288,29 @@ export default function ServiceBookingMap() {
                 );
 
                 setCategorySuggestions([]);
+
             } finally {
-                if (
-                    !cancelled &&
-                    !controller.signal.aborted &&
-                    requestId === categoryRequestIdRef.current
-                ) {
+
+                if (isCurrentRequest()) {
+
                     setIsLoadingSuggestions(false);
                 }
+
+                if (
+                    categoryAbortRef.current ===
+                    controller
+                ) {
+
+                    categoryAbortRef.current =
+                        null;
+                }
             }
+
         }, 300);
 
+
         return () => {
+
             cancelled = true;
 
             clearTimeout(timer);
@@ -2332,14 +2318,19 @@ export default function ServiceBookingMap() {
             controller.abort();
 
             if (
-                categoryAbortRef.current === controller
+                categoryAbortRef.current ===
+                controller
             ) {
-                categoryAbortRef.current = null;
+
+                categoryAbortRef.current =
+                    null;
             }
         };
-    }, [serviceKeyword, serviceType]);
 
-
+    }, [
+        serviceKeyword,
+        serviceType,
+    ]);
 
     // =====================================================
     // SELECT CATEGORY
@@ -2752,6 +2743,83 @@ export default function ServiceBookingMap() {
             }
         };
 
+
+    // =====================================================
+    // INITIAL LOAD
+    // =====================================================
+
+    useEffect(() => {
+
+        if (savedMapSearch?.hasSearched) {
+            return;
+        }
+
+        let active = true;
+
+        const timer = setTimeout(() => {
+
+            if (!active) {
+                return;
+            }
+
+            const savedLocation =
+                getSavedUserLocation();
+
+            if (savedLocation) {
+
+                userLocationRef.current =
+                    savedLocation;
+
+                setUserLocation(
+                    savedLocation
+                );
+
+                const [
+                    longitude,
+                    latitude,
+                ] = savedLocation;
+
+                loadCurrentAddress(
+                    longitude,
+                    latitude
+                )
+                    .then((address) => {
+
+                        if (
+                            !active ||
+                            !address
+                        ) {
+                            return;
+                        }
+
+                        skipNextAddressAutocompleteRef.current =
+                            true;
+
+                        setAddressKeyword(
+                            address
+                        );
+                    });
+
+                return;
+            }
+
+            void requestCurrentLocation(
+                false
+            );
+
+        }, 0);
+
+        return () => {
+
+            active = false;
+
+            clearTimeout(timer);
+        };
+
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+
     // =====================================================
     // ADDRESS INPUT
     // =====================================================
@@ -2759,9 +2827,7 @@ export default function ServiceBookingMap() {
     const handleAddressInputChange = (value) => {
         cancelCurrentMapSearch();
 
-        addressSuggestionRequestIdRef.current += 1;
-
-        addressAbortRef.current?.abort();
+        cancelAddressAutocomplete();
 
         setAddressKeyword(value);
 
@@ -2894,8 +2960,7 @@ export default function ServiceBookingMap() {
                     ""
                 );
 
-                addressAbortRef.current
-                    ?.abort();
+                cancelAddressAutocomplete();
 
                 const location =
                     await getPlaceDetail(
@@ -2974,8 +3039,7 @@ export default function ServiceBookingMap() {
                     false
                 );
 
-                addressAbortRef.current
-                    ?.abort();
+                cancelAddressAutocomplete();
 
                 /*
                  * Nếu autocomplete đã có kết quả,
@@ -3225,8 +3289,7 @@ export default function ServiceBookingMap() {
 
     const handleClearAddress =
         () => {
-            addressAbortRef.current
-                ?.abort();
+            cancelAddressAutocomplete();
 
             mapReverseAbortRef.current
                 ?.abort();
@@ -3491,9 +3554,7 @@ export default function ServiceBookingMap() {
             // ĐÓNG GỢI Ý ĐỊA CHỈ
             // =================================================
 
-            addressSuggestionRequestIdRef.current += 1;
-
-            addressAbortRef.current?.abort();
+            cancelAddressAutocomplete();
 
             setShowAddressSuggestions(false);
 
@@ -3512,7 +3573,7 @@ export default function ServiceBookingMap() {
             // =================================================
             // UPDATE SEARCH STATUS
             // =================================================
-
+            cancelAddressAutocomplete();
             setRadarCenterOverride(null);
 
             setIsSearching(true);
@@ -4064,11 +4125,7 @@ export default function ServiceBookingMap() {
                 return null;
             }
 
-            /*
-             * Hủy toàn bộ vị trí khác đã chọn.
-             */
-            addressAbortRef.current
-                ?.abort();
+            cancelAddressAutocomplete();
 
             mapReverseAbortRef.current
                 ?.abort();
@@ -4171,53 +4228,85 @@ export default function ServiceBookingMap() {
         draftSearchLocation ||
         confirmedSearchLocation;
 
-    const mapSearchCenter =
-        useMemo(
-            () => {
-                if (
-                    Array.isArray(
-                        radarCenterOverride
-                    ) &&
-                    radarCenterOverride.length >=
-                    2
-                ) {
-                    return [
-                        Number(
-                            radarCenterOverride[
-                            0
-                            ]
-                        ),
+    const activeLongitude =
+        activeSearchLocation?.longitude;
 
-                        Number(
-                            radarCenterOverride[
-                            1
-                            ]
-                        ),
-                    ];
-                }
+    const activeLatitude =
+        activeSearchLocation?.latitude;
 
-                return activeSearchLocation
-                    ? [
-                        Number(
-                            activeSearchLocation.longitude
-                        ),
+    const hasActiveSearchLocation =
+        Boolean(activeSearchLocation);
 
-                        Number(
-                            activeSearchLocation.latitude
-                        ),
-                    ]
-                    : null;
-            },
 
-            [
-                radarCenterOverride,
-                activeSearchLocation
-                    ?.longitude,
-                activeSearchLocation
-                    ?.latitude,
-            ]
-        );
+    const mapSearchCenter = useMemo(() => {
 
+        if (
+            Array.isArray(radarCenterOverride) &&
+            radarCenterOverride.length >= 2
+        ) {
+
+            return [
+
+                Number(
+                    radarCenterOverride[0]
+                ),
+
+                Number(
+                    radarCenterOverride[1]
+                ),
+            ];
+        }
+
+        if (!hasActiveSearchLocation) {
+            return null;
+        }
+
+        return [
+
+            Number(activeLongitude),
+
+            Number(activeLatitude),
+        ];
+
+    }, [
+        radarCenterOverride,
+        hasActiveSearchLocation,
+        activeLongitude,
+        activeLatitude,
+    ]);
+
+    // =====================================================
+    // OBSERVE HEADER HEIGHT
+    // =====================================================
+
+    useEffect(() => {
+
+        const header =
+            headerRef.current;
+
+        if (!header) {
+            return;
+        }
+
+        const observer =
+            new ResizeObserver(() => {
+
+                const nextHeight =
+                    header.offsetHeight;
+
+                setHeaderHeight(
+                    nextHeight
+                );
+            });
+
+        observer.observe(header);
+
+        return () => {
+
+            observer.disconnect();
+        };
+
+    }, []);
     // =========================================================
     // RENDER
     // =========================================================
@@ -5552,11 +5641,7 @@ export default function ServiceBookingMap() {
                             null
                         )
                     }
-                    headerHeight={
-                        headerRef.current
-                            ?.offsetHeight ??
-                        72
-                    }
+                    headerHeight={headerHeight}
                 />
             </div>
         </div>

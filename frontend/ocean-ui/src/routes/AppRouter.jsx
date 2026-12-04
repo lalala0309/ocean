@@ -6,7 +6,7 @@ import {
     Routes,
     useLocation,
 } from "react-router-dom";
-
+import { useAuth } from "../context/AuthContext";
 import AdminLayout from "../layouts/AdminLayout";
 import ProviderLayout from "../layouts/ProviderLayout";
 import PublicLayout from "../layouts/PublicLayout";
@@ -110,14 +110,19 @@ const StaffReviews = lazy(() => import("../pages/staff/StaffReviews"));
 // Trang mới từ nhánh HoangTram, vẫn tải theo nhu cầu.
 const StaffPayroll = lazy(() => import("../pages/staff/StaffPayroll"));
 
-// =========================
-// HÀM RENDER TRANG VÀ SUSPENSE
-// =========================
+// =====================================================
+// HELP CENTER LAYOUT
+// =====================================================
 
-// FE12 / FE13: chỉ tải module trang khi route được truy cập.
-// Giữ layout bên ngoài Suspense để không mất thanh điều hướng khi tải trang.
-// LEGACY SUPPORT REDIRECT
-// =========================
+function HelpCenterLayout() {
+    const { token } = useAuth();
+
+    if (token) {
+        return <UserLayout />;
+    }
+
+    return <PublicLayout />;
+}
 
 function LegacySupportRedirect() {
     const location = useLocation();
@@ -199,20 +204,6 @@ const AppRouter = () => {
                     />
 
                     {/* =========================
-                        HELP CENTER
-                    ========================= */}
-
-                    <Route
-                        path="/help"
-                        element={renderPage(HelpCenterPage)}
-                    />
-
-                    <Route
-                        path="/help/:slug"
-                        element={renderPage(HelpCenterPage)}
-                    />
-
-                    {/* =========================
                         LEGACY HELP ROUTES
                     ========================= */}
 
@@ -254,8 +245,26 @@ const AppRouter = () => {
                 </Route>
 
                 {/* =========================
-                    USER
-                ========================= */}
+                        HELP CENTER
+                    ========================= */}
+
+                <Route element={<HelpCenterLayout />}>
+
+                    <Route
+                        path="/help"
+                        element={renderPage(HelpCenterPage)}
+                    />
+
+                    <Route
+                        path="/help/:slug"
+                        element={renderPage(HelpCenterPage)}
+                    />
+
+                </Route>
+
+                {/* =========================
+                        USER
+                    ========================= */}
 
                 <Route
                     path="/user"

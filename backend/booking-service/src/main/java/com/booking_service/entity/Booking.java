@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import jakarta.persistence.Index;
 import org.locationtech.jts.geom.Point;
-
+import org.hibernate.annotations.BatchSize;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -43,6 +43,18 @@ import lombok.Setter;
                 @Index(
                         name = "idx_bookings_customer_type_status",
                         columnList = "customer_id, booking_type, status"
+                ),
+                @Index(
+                        name = "idx_bookings_provider_created",
+                        columnList = "provider_id, created_at"
+                ),
+                @Index(
+                        name = "idx_bookings_provider_status_completed",
+                        columnList = "provider_id, status, completed_at"
+                ),
+                @Index(
+                        name = "idx_bookings_provider_type_status_scheduled",
+                        columnList = "provider_id, booking_type, status, scheduled_time"
                 )
         }
 )
@@ -180,8 +192,9 @@ public class Booking {
         updatedAt = LocalDateTime.now();
     }
 
-    @OneToMany(mappedBy = "booking")
-    private List<BookingAssignment> assignments;
+        @BatchSize(size = 50)
+        @OneToMany(mappedBy = "booking")
+        private List<BookingAssignment> assignments;
     @OneToMany(mappedBy = "booking")
     private List<BookingStatusLog> statusLogs;
     @OneToOne(mappedBy = "booking")

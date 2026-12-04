@@ -48,3 +48,8 @@ app:
 
   review:
     deadline-days: ${REVIEW_DEADLINE_DAYS:7}
+    batch-size: ${REVIEW_BATCH_SIZE:100}
+
+logging:
+  level:
+    com.review_service: ${REVIEW_LOG_LEVEL:INFO}

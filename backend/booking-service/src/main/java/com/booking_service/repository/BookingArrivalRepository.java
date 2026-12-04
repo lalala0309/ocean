@@ -23,4 +23,8 @@ public interface BookingArrivalRepository
     findByWaitingDeadlineLessThanEqualAndNoShowProcessedAtIsNull(
             LocalDateTime currentTime
     );
+
+    List<BookingArrival> findByBooking_BookingIdIn(
+        List<Long> bookingIds
+        );
 }

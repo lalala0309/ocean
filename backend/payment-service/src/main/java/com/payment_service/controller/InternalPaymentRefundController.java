@@ -96,7 +96,7 @@ public class InternalPaymentRefundController {
         // =================================================
         // 1. VERIFY REQUEST FROM BOOKING-SERVICE
         // =================================================
-       
+
         requireInternalKey(providedKey);
 
         // =================================================
