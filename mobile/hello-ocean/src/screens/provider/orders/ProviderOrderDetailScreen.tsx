@@ -51,6 +51,7 @@ import {
     confirmBooking,
     getBookingDetail,
     markArriving,
+    providerCancelBooking,
     rejectBooking,
     requestCompleteBooking,
     startBooking,
@@ -134,6 +135,16 @@ export default function ProviderOrderDetailScreen({
         assignModalVisible,
         setAssignModalVisible,
     ] = useState(false);
+
+    const [
+        cancelModalVisible,
+        setCancelModalVisible,
+    ] = useState(false);
+
+    const [
+        cancelReason,
+        setCancelReason,
+    ] = useState("");
 
     const [
         completionImages,
@@ -367,6 +378,63 @@ export default function ProviderOrderDetailScreen({
                     },
                 ],
             );
+        };
+
+    const handleProviderCancel =
+        async () => {
+            if (!order) {
+                return;
+            }
+
+            const reason =
+                cancelReason.trim();
+
+            if (!reason) {
+                Alert.alert(
+                    "Thiếu lý do",
+                    "Vui lòng nhập lý do hủy.",
+                );
+
+                return;
+            }
+
+            try {
+                setProcessing(true);
+
+                const response =
+                    await providerCancelBooking(
+                        order.bookingId,
+                        reason,
+                    );
+
+                setOrder((previous) =>
+                    previous
+                        ? {
+                            ...previous,
+                            status:
+                                response?.status ??
+                                "CANCELLED",
+                        }
+                        : previous,
+                );
+
+                setCancelModalVisible(false);
+                setCancelReason("");
+
+                await loadBookingDetail();
+
+                Alert.alert(
+                    "Thành công",
+                    "Đã hủy lịch hẹn.",
+                );
+            } catch (err: any) {
+                Alert.alert(
+                    "Không thể hủy lịch hẹn",
+                    getErrorMessage(err),
+                );
+            } finally {
+                setProcessing(false);
+            }
         };
 
     const handleOpenAssignStaff =
@@ -981,7 +1049,8 @@ export default function ProviderOrderDetailScreen({
         !(
             isOrganization &&
             order.status === "CONFIRMED" &&
-            !!order.staffUserId
+            !!order.staffUserId &&
+            order.bookingType !== "SCHEDULED"
         );
 
     const showProofSection =
@@ -1759,6 +1828,36 @@ export default function ProviderOrderDetailScreen({
                                     )}
                                 </Pressable>
                             ) : null}
+                            {order.bookingType === "SCHEDULED" && (
+                                <Pressable
+                                    disabled={processing}
+                                    onPress={() =>
+                                        setCancelModalVisible(true)
+                                    }
+                                    className="
+                                        mt-2
+                                        flex-row
+                                        items-center
+                                        justify-center
+                                        rounded-xl
+                                        border
+                                        border-red-200
+                                        bg-white
+                                        py-3
+                                        active:opacity-80
+                                        disabled:opacity-50
+                                    "
+                                >
+                                    <X
+                                        size={16}
+                                        color="#EF4444"
+                                    />
+
+                                    <Text className="ml-2 text-[12px] font-bold text-red-500">
+                                        Hủy lịch hẹn
+                                    </Text>
+                                </Pressable>
+                            )}                            
                         </>
                     )}
 
@@ -1856,6 +1955,70 @@ export default function ProviderOrderDetailScreen({
                         )}
                 </View>
             )}
+
+            <Modal
+                visible={cancelModalVisible}
+                transparent
+                animationType="fade"
+                onRequestClose={() =>
+                    setCancelModalVisible(false)
+                }
+            >
+                <View className="flex-1 items-center justify-center bg-black/40 px-6">
+                    <View className="w-full rounded-2xl bg-white p-4">
+                        <Text className="text-[14px] font-bold text-slate-900">
+                            Hủy lịch hẹn
+                        </Text>
+
+                        <Text className="mt-1 text-[12px] text-slate-500">
+                            Nhập lý do hủy (khách sẽ nhận được thông báo).
+                        </Text>
+
+                        <TextInput
+                            value={cancelReason}
+                            onChangeText={setCancelReason}
+                            placeholder="Lý do hủy..."
+                            multiline
+                            textAlignVertical="top"
+                            className="mt-3 min-h-[90px] rounded-xl border border-slate-200 px-3 py-2 text-[13px] text-slate-900"
+                        />
+
+                        <View className="mt-4 flex-row">
+                            <Pressable
+                                disabled={processing}
+                                onPress={() => {
+                                    setCancelModalVisible(false);
+                                    setCancelReason("");
+                                }}
+                                className="mr-2 flex-1 items-center rounded-xl border border-slate-200 py-3 active:opacity-80"
+                            >
+                                <Text className="text-[12px] font-bold text-slate-600">
+                                    Đóng
+                                </Text>
+                            </Pressable>
+
+                            <Pressable
+                                disabled={processing}
+                                onPress={() =>
+                                    void handleProviderCancel()
+                                }
+                                className="flex-1 items-center rounded-xl bg-red-500 py-3 active:opacity-80 disabled:opacity-50"
+                            >
+                                {processing ? (
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#FFFFFF"
+                                    />
+                                ) : (
+                                    <Text className="text-[12px] font-bold text-white">
+                                        Xác nhận hủy
+                                    </Text>
+                                )}
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             <AssignStaffModal
                 visible={assignModalVisible}

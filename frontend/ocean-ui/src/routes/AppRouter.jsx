@@ -13,11 +13,6 @@ import PublicLayout from "../layouts/PublicLayout";
 import StaffLayout from "../layouts/StaffLayout";
 import UserLayout from "../layouts/UserLayout";
 
-const ChatReportDetailPage = lazy(() => import("../pages/admin/support/chat/ChatReportDetailPage"));
-const ChatReportsPage = lazy(() => import("../pages/admin/support/chat/ChatReportsPage"));
-const ChatResolutionHistoryPage = lazy(() => import("../pages/admin/support/chat/ChatResolutionHistoryPage"));
-const ChatRoomDetailPage = lazy(() => import("../pages/admin/support/chat/ChatRoomDetailPage"));
-const ChatRoomsPage = lazy(() => import("../pages/admin/support/chat/ChatRoomsPage"));
 // =========================
 // USER
 // =========================
@@ -458,15 +453,6 @@ const AppRouter = () => {
                         path="platform-fee"
                         element={renderPage(PlatformFeeManagement)}
                     />
-
-                    {/* =========================
-                        CHAT
-                    ========================= */}
-                    <Route path="support/chat/rooms" element={renderPage(ChatRoomsPage)} />
-                    <Route path="support/chat/rooms/:roomId" element={renderPage(ChatRoomDetailPage)} />
-                    <Route path="support/chat/reports" element={renderPage(ChatReportsPage)} />
-                    <Route path="support/chat/reports/:reportId" element={renderPage(ChatReportDetailPage)} />
-                    <Route path="support/chat/history" element={renderPage(ChatResolutionHistoryPage)} />
                 </Route>
 
                 {/* =========================

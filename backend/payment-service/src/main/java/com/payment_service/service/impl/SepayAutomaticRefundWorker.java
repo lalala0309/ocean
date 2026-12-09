@@ -762,6 +762,11 @@ public class SepayAutomaticRefundWorker {
         // HTTP 4XX: REQUIRE MANUAL REVIEW
         // -----------------------------------------------------
 
+        if (httpStatus == 408 || httpStatus == 429) {
+            // Retry with the same persisted key; never create a second refund.
+            return;
+        }
+
         if (httpStatus >= 400 && httpStatus < 500) {
 
             String detail = String.format(

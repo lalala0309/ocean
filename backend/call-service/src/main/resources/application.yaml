@@ -25,18 +25,30 @@ spring:
 
     show-sql: false
 
+# eureka:
+#   client:
+#     service-url:
+#       defaultZone: ${EUREKA_URL}
+
+#     register-with-eureka: true
+#     fetch-registry: true
+
+#   instance:
+#     prefer-ip-address: true
+#     instance-id: ${spring.application.name}:${server.port}
+
 eureka:
   client:
-    service-url:
-      defaultZone: ${EUREKA_URL}
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
 
-    register-with-eureka: true
-    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
   instance:
-    prefer-ip-address: true
-    instance-id: ${spring.application.name}:${server.port}
-
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+    ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
 jwt:
   secret: ${JWT_SECRET:ThisIsTheUltimateSecretKeyForJwtAuthentication2026!ThisisaSecurityKeyWith32Characters}
   expiration-ms: 86400000

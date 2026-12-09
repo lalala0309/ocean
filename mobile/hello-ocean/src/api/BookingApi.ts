@@ -258,14 +258,15 @@ export const rejectBooking =
         return response.data;
     };
 
-export const cancelBooking =
+export const providerCancelBooking =
     async (
         bookingId: number,
+        reason: string,
     ): Promise<ProviderBooking> => {
         const response =
             await apiClient.put<ProviderBooking>(
-                `/api/bookings/${bookingId}/cancel`,
-                null,
+                `/api/bookings/${bookingId}/provider-cancel`,
+                { reason },
                 { headers: await getAuthHeaders() },
             );
 

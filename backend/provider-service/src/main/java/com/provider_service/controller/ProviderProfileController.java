@@ -102,6 +102,13 @@ public class ProviderProfileController {
         return ResponseEntity.ok(
                 providerProfileService.countProvidersByServiceCategory(categoryId));
     }
+    
+    @PostMapping("/count-by-service-categories")
+    public ResponseEntity<Map<Long, Long>> countProvidersByServiceCategories(
+            @RequestBody List<Long> categoryIds) {
+        return ResponseEntity.ok(
+                providerProfileService.countProvidersByServiceCategories(categoryIds));
+    }
 
     @PostMapping("/search/by-ids")
     public ResponseEntity<List<ProviderProfileResponseDTO>> getProvidersByIds(

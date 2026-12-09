@@ -34,6 +34,16 @@ public interface ProviderProfileRepository
             Long serviceCategoryId,
             String status);
 
+    @Query("""
+            SELECT p.serviceCategoryId, COUNT(p)
+            FROM ProviderProfile p
+            WHERE p.status = 'ACTIVE'
+              AND p.serviceCategoryId IN :categoryIds
+            GROUP BY p.serviceCategoryId
+            """)
+    List<Object[]> countActiveByServiceCategoryIds(
+            @Param("categoryIds") Collection<Long> categoryIds);
+
     List<ProviderProfile> findByUserIdIn(List<Long> userIds);
 
     List<ProviderProfile> findByProfileIdIn(List<Long> profileIds);

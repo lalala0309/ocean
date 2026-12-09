@@ -1,7 +1,10 @@
 package com.service_service.client;
 
 import java.util.List;
+import java.util.Map;
 
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,6 +22,14 @@ public interface ProviderClient {
     @GetMapping("/api/providers/profile/count-by-service-category/{categoryId}")
     Long countProvidersByServiceCategory(
             @PathVariable("categoryId") Long categoryId);
+
+    /*
+     * Đếm số Provider cho nhiều loại hình dịch vụ trong một lần gọi.
+     * Trả về Map<categoryId, số Provider đang ACTIVE>.
+     */
+    @PostMapping("/api/providers/profile/count-by-service-categories")
+    Map<Long, Long> countProvidersByServiceCategories(
+            @RequestBody List<Long> categoryIds);
 
     /*
      * Lấy thông tin Provider theo profileId.

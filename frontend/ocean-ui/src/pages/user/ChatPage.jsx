@@ -1779,6 +1779,7 @@ export default function ChatPage() {
                                 setReplyingTo={setReplyingTo}
                                 getDisplaySenderName={getDisplaySenderName}
                                 setModerationNotice={setModerationNotice}
+                                isCurrentRoom={chat.isCurrentRoom}
                             />
                         </>
                     )}

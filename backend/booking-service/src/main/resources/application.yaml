@@ -57,16 +57,29 @@ services:
 # ============================================================
 # EUREKA - ĐĂNG KÝ VÀ KHÁM PHÁ SERVICE
 # ============================================================
+# eureka:
+#   client:
+#     register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
+#     fetch-registry: ${EUREKA_FETCH_REGISTRY}
+#     service-url:
+#       defaultZone: ${EUREKA_URL}
+
+#   instance:
+#     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
+#     instance-id: ${EUREKA_INSTANCE_ID}
+
 eureka:
   client:
-    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
-    fetch-registry: ${EUREKA_FETCH_REGISTRY}
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
+
     service-url:
-      defaultZone: ${EUREKA_URL}
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
   instance:
-    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
-    instance-id: ${EUREKA_INSTANCE_ID}
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+    ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
 
 # Khóa xác thực giao tiếp nội bộ, cấp từ Secret/ENV.
 internal:
