@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ocean-area-service-config
+  namespace: ocean-prod
+  labels:
+    app: ocean-area-service
+    project: ocean
+    component: area
+    environment: production
+
+data:
+  # SERVER
+  SERVER_PORT: "8086"
+  SERVER_ADDRESS: "0.0.0.0"
+
+  # SPRING APPLICATION
+  SPRING_APPLICATION_NAME: "AREA-SERVICE"
+
+  # MYSQL DATABASE
+  DB_URL: "jdbc:mysql://ocean-mysql:3306/area_db"
+
+  # JPA / HIBERNATE
+  JPA_DDL_AUTO: "update"
+  JPA_SHOW_SQL: "false"
+
+  # EUREKA INSTANCE
+  EUREKA_INSTANCE_ID: "${HOSTNAME}:${SPRING_APPLICATION_NAME}:${SERVER_PORT}"
+
+  # GEOGRAPHIC BOUNDARIES
+  AREA_BOUNDARIES_DIR: "geographic-data/geojson"

@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ocean-common-config
+  namespace: ocean-prod
+data:
+  EUREKA_URL: "http://ocean-discovery-server:8761/eureka/"
+  EUREKA_REGISTER_WITH_EUREKA: "true"
+  EUREKA_FETCH_REGISTRY: "true"
+  EUREKA_PREFER_IP_ADDRESS: "true"
