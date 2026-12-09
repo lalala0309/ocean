@@ -47,4 +47,10 @@ public class ServiceResponseDTO {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+
+    private Long parentCategoryId;
+
+    private String parentCategoryName;
+
 }

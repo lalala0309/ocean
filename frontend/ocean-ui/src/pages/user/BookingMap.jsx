@@ -23,7 +23,9 @@ import {
     saveMapAddressHistory,
     saveMapServiceHistory,
     searchMapCategories,
-    searchProvidersForMap
+    startPagedMapSearch,
+    getPagedMapResults,
+    getPagedMapProvider
 } from "../../api/SearchApi";
 import RadarMap from "../../components/map/RadarMap";
 import ServiceSheet from "../../components/ServiceSheet";
@@ -982,7 +984,194 @@ const groupServicesByLowestPrice =
 // MAIN COMPONENT
 // =========================================================
 
-const MAP_SEARCH_STORAGE_KEY = "ocean_map_search_session";
+const normalizeMapRows = (resultList, categoryMap) => {
+            const normalizedProviders =
+                resultList.map((provider) => {
+                    const rawProviderServices =
+                        getProviderPackages(provider)
+
+                            .map((pkg) =>
+                                normalizeServicePackage(
+                                    pkg,
+                                    provider,
+                                    categoryMap
+                                )
+                            );
+
+                    const providerServices =
+                        groupServicesByLowestPrice(
+                            rawProviderServices
+                        );
+
+                    return {
+                        provider,
+
+                        rawProviderServices,
+
+                        providerServices,
+                    };
+                });
+
+            // =================================================
+            // GROUP ALL SERVICES
+            // =================================================
+
+            const rawServices =
+                normalizedProviders.flatMap(
+                    (entry) =>
+                        entry.rawProviderServices
+                );
+
+            const groupedServices =
+                groupServicesByLowestPrice(
+                    rawServices
+                );
+
+            // =================================================
+            // NORMALIZE PROVIDERS
+            // =================================================
+
+            const providers =
+                normalizedProviders
+
+                    .filter(({ provider }) =>
+                        provider.longitude != null &&
+                        provider.latitude != null
+                    )
+
+                    .map(({
+                        provider: item,
+                        providerServices,
+                    }) => {
+                        const avatarUrl =
+                            resolveApiUrl(
+                                item.avatarUrl
+                            ) ||
+                            DEFAULT_AVATAR;
+
+                        const minPrice =
+                            Number(
+                                item.minPrice ?? 0
+                            );
+
+                        const rating =
+                            Number(
+                                item.ratingAvg ?? 0
+                            );
+
+                        return {
+                            id:
+                                item.providerId,
+
+                            providerId:
+                                item.providerId,
+
+                            userId:
+                                item.userId,
+
+                            providerType:
+                                item.providerType ?? null,
+
+                            name:
+                                item.shopName ||
+                                "Nhà cung cấp",
+
+                            shopName:
+                                item.shopName ||
+                                "Nhà cung cấp",
+
+                            lon:
+                                Number(
+                                    item.longitude
+                                ),
+
+                            lat:
+                                Number(
+                                    item.latitude
+                                ),
+
+                            longitude:
+                                Number(
+                                    item.longitude
+                                ),
+
+                            latitude:
+                                Number(
+                                    item.latitude
+                                ),
+
+                            // Khoảng cách đường chim bay.
+
+                            distanceKm:
+                                item.distanceKm ?? null,
+
+                            // Khoảng cách đường đi thực tế.
+
+                            routeDistanceKm:
+                                item.routeDistanceKm ?? null,
+
+                            distance:
+                                item.routeDistanceKm ?? null,
+
+                            priceMin:
+                                minPrice,
+
+                            minPrice,
+
+                            rating,
+
+                            ratingAvg:
+                                rating,
+
+                            ratingCount:
+                                Number(
+                                    item.ratingCount ?? 0
+                                ),
+
+                            avatar:
+                                avatarUrl,
+
+                            avatarUrl,
+
+                            isOpen:
+                                Boolean(
+                                    item.isOpen
+                                ),
+
+                            address:
+                                item.address ||
+                                "Nhà cung cấp dịch vụ",
+
+                            services:
+                                providerServices,
+
+                            serviceCount:
+                                item.serviceCount ?? providerServices.length,
+
+                            type:
+                                "provider",
+
+                            verified:
+                                true,
+                        };
+                    });
+
+    return { providers, services: groupedServices };
+};
+
+const MAP_SEARCH_STORAGE_KEY = "ocean_map_search_session_v2";
+
+// Only use browser snapshots for the same account. The server still verifies JWT ownership.
+const getMapSessionOwner = () => {
+    const token = localStorage.getItem("token");
+    if (!token) return "guest";
+    try {
+        const body = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+        const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(body), c => c.charCodeAt(0))));
+        const id = claims.authId ?? claims.sub;
+        return id == null ? null : `auth:${id}`;
+    } catch { return null; }
+};
 
 const getSavedMapSearch = () => {
     try {
@@ -993,6 +1182,8 @@ const getSavedMapSearch = () => {
 
         if (
             !data ||
+            getMapSessionOwner() == null ||
+            data.ownerKey !== getMapSessionOwner() ||
             data.hasSearched !== true ||
             !Array.isArray(data.filteredProviders) ||
             !Array.isArray(data.filteredServices)
@@ -1297,6 +1488,19 @@ export default function ServiceBookingMap() {
     // =====================================================
     // RESULTS
     // =====================================================
+    const [mapMarkers, setMapMarkers] = useState(() => savedMapSearch?.mapMarkers ?? []);
+    const [pageInfo, setPageInfo] = useState(() => savedMapSearch?.pageInfo ?? null);
+    const [pagingPaused, setPagingPaused] = useState(() => savedMapSearch?.pagingPaused ?? false);
+    const pageRequestsRef = useRef({});
+    const [loadingMore, setLoadingMore] = useState({});
+    const [pageErrors, setPageErrors] = useState({});
+    const cancelPages = () => {
+        Object.values(pageRequestsRef.current).forEach(controller => controller.abort());
+        pageRequestsRef.current = {};
+        setLoadingMore({});
+        setPageErrors({});
+    };
+
     const [filteredProviders, setFilteredProviders] = useState(
         () => savedMapSearch?.filteredProviders ?? []
     );
@@ -1422,7 +1626,10 @@ export default function ServiceBookingMap() {
                 return;
             }
 
+            const ownerKey = getMapSessionOwner();
+            if (ownerKey == null) return;
             const snapshot = {
+                ownerKey,
                 hasSearched,
                 serviceType,
                 serviceKeyword,
@@ -1430,6 +1637,9 @@ export default function ServiceBookingMap() {
                 priceRange,
                 filteredProviders,
                 filteredServices,
+                mapMarkers,
+                pageInfo,
+                pagingPaused,
                 currentAddress,
                 addressKeyword,
                 confirmedSearchLocation,
@@ -1451,6 +1661,9 @@ export default function ServiceBookingMap() {
         priceRange,
         filteredProviders,
         filteredServices,
+        mapMarkers,
+        pageInfo,
+        pagingPaused,
         currentAddress,
         addressKeyword,
         confirmedSearchLocation,
@@ -1529,6 +1742,8 @@ export default function ServiceBookingMap() {
     // =========================================================
 
     const cancelCurrentMapSearch = () => {
+        setPagingPaused(true);
+        cancelPages();
         mapSearchRequestIdRef.current += 1;
 
         mapSearchAbortRef.current?.abort();
@@ -1547,6 +1762,8 @@ export default function ServiceBookingMap() {
     const resetSearchResultsForLocationChange = () => {
         cancelCurrentMapSearch();
 
+        setMapMarkers([]);
+        setPageInfo(null);
         setFilteredProviders([]);
 
         setFilteredServices([]);
@@ -2089,6 +2306,10 @@ export default function ServiceBookingMap() {
 
             mapReverseAbortRef.current?.abort();
 
+            // Hủy tải trang tiếp theo khi unmount.
+            Object.values(pageRequestsRef.current).forEach(controller => controller.abort());
+            pageRequestsRef.current = {};
+
             // Hủy tìm kiếm chính thức.
 
             mapSearchRequestIdRef.current += 1;
@@ -2335,39 +2556,22 @@ export default function ServiceBookingMap() {
     // =====================================================
     // SELECT CATEGORY
     // =====================================================
-
-
     const handleSelectCategory = (category) => {
-        if (
-            !category ||
-            category.categoryId == null
-        ) {
-            return;
-        }
+        if (!category?.name) return;
 
         cancelCurrentMapSearch();
 
         categoryRequestIdRef.current += 1;
-
         categoryAbortRef.current?.abort();
 
-        skipNextCategorySuggestionRef.current =
-            true;
+        skipNextCategorySuggestionRef.current = true;
 
-        setServiceType(
-            String(category.categoryId)
-        );
-
-        setServiceKeyword(
-            category.name || ""
-        );
+        setServiceType("");
+        setServiceKeyword(category.name);
 
         setCategorySuggestions([]);
-
         setShowSuggestions(false);
-
         setIsLoadingSuggestions(false);
-
         setErrorMessage("");
     };
 
@@ -3507,6 +3711,8 @@ export default function ServiceBookingMap() {
         // QUẢN LÝ REQUEST
         // =====================================================
 
+        setPagingPaused(true);
+        cancelPages();
         mapSearchAbortRef.current?.abort();
 
         const controller =
@@ -3673,26 +3879,14 @@ export default function ServiceBookingMap() {
 
             const payload = {
                 longitude,
-
                 latitude,
 
-                serviceCategoryId:
-                    serviceType
-                        ? Number(serviceType)
-                        : null,
+                serviceCategoryId: null,
+                keyword: keyword || null,
 
-                keyword:
-                    serviceType
-                        ? null
-                        : keyword || null,
-
-                radiusKm:
-                    Number(radius),
-
+                radiusKm: Number(radius),
                 minPrice,
-
                 maxPrice,
-
                 sort: "BEST_MATCH",
             };
 
@@ -3701,7 +3895,7 @@ export default function ServiceBookingMap() {
             // =================================================
 
             const result =
-                await searchProvidersForMap(
+                await startPagedMapSearch(
                     payload,
                     {
                         signal: controller.signal,
@@ -3712,10 +3906,6 @@ export default function ServiceBookingMap() {
                 return;
             }
 
-            const resultList =
-                Array.isArray(result)
-                    ? result
-                    : [];
 
             // =================================================
             // NORMALIZE SERVICES
@@ -3723,177 +3913,9 @@ export default function ServiceBookingMap() {
             // Mỗi package chỉ được chuẩn hóa một lần.
             // =================================================
 
-            const normalizedProviders =
-                resultList.map((provider) => {
-                    const rawProviderServices =
-                        getProviderPackages(provider)
-
-                            .map((pkg) =>
-                                normalizeServicePackage(
-                                    pkg,
-                                    provider,
-                                    categoryMap
-                                )
-                            );
-
-                    const providerServices =
-                        groupServicesByLowestPrice(
-                            rawProviderServices
-                        );
-
-                    return {
-                        provider,
-
-                        rawProviderServices,
-
-                        providerServices,
-                    };
-                });
-
-            // =================================================
-            // GROUP ALL SERVICES
-            // =================================================
-
-            const rawServices =
-                normalizedProviders.flatMap(
-                    (entry) =>
-                        entry.rawProviderServices
-                );
-
-            const groupedServices =
-                groupServicesByLowestPrice(
-                    rawServices
-                );
-
-            // =================================================
-            // NORMALIZE PROVIDERS
-            // =================================================
-
-            const providers =
-                normalizedProviders
-
-                    .filter(({ provider }) =>
-                        provider.longitude != null &&
-                        provider.latitude != null
-                    )
-
-                    .map(({
-                        provider: item,
-                        providerServices,
-                    }) => {
-                        const avatarUrl =
-                            resolveApiUrl(
-                                item.avatarUrl
-                            ) ||
-                            DEFAULT_AVATAR;
-
-                        const minPrice =
-                            Number(
-                                item.minPrice ?? 0
-                            );
-
-                        const rating =
-                            Number(
-                                item.ratingAvg ?? 0
-                            );
-
-                        return {
-                            id:
-                                item.providerId,
-
-                            providerId:
-                                item.providerId,
-
-                            userId:
-                                item.userId,
-
-                            providerType:
-                                item.providerType ?? null,
-
-                            name:
-                                item.shopName ||
-                                "Nhà cung cấp",
-
-                            shopName:
-                                item.shopName ||
-                                "Nhà cung cấp",
-
-                            lon:
-                                Number(
-                                    item.longitude
-                                ),
-
-                            lat:
-                                Number(
-                                    item.latitude
-                                ),
-
-                            longitude:
-                                Number(
-                                    item.longitude
-                                ),
-
-                            latitude:
-                                Number(
-                                    item.latitude
-                                ),
-
-                            // Khoảng cách đường chim bay.
-
-                            distanceKm:
-                                item.distanceKm ?? null,
-
-                            // Khoảng cách đường đi thực tế.
-
-                            routeDistanceKm:
-                                item.routeDistanceKm ?? null,
-
-                            distance:
-                                item.routeDistanceKm ?? null,
-
-                            priceMin:
-                                minPrice,
-
-                            minPrice,
-
-                            rating,
-
-                            ratingAvg:
-                                rating,
-
-                            ratingCount:
-                                Number(
-                                    item.ratingCount ?? 0
-                                ),
-
-                            avatar:
-                                avatarUrl,
-
-                            avatarUrl,
-
-                            isOpen:
-                                Boolean(
-                                    item.isOpen
-                                ),
-
-                            address:
-                                item.address ||
-                                "Nhà cung cấp dịch vụ",
-
-                            services:
-                                providerServices,
-
-                            serviceCount:
-                                providerServices.length,
-
-                            type:
-                                "provider",
-
-                            verified:
-                                true,
-                        };
-                    });
-
+            const providers = normalizeMapRows(result.providers.content, categoryMap).providers;
+            const groupedServices = normalizeMapRows(result.services.content, categoryMap).services;
+            const markers = normalizeMapRows(result.markers, categoryMap).providers;
             // =================================================
             // CHECK REQUEST BEFORE UPDATE UI
             // =================================================
@@ -3902,9 +3924,13 @@ export default function ServiceBookingMap() {
                 return;
             }
 
-            setFilteredProviders(
-                providers
-            );
+            setMapMarkers(markers);
+            setPagingPaused(false);
+            setPageInfo({ searchId: result.searchId,
+                totalProviders: result.totalProviders, totalServices: result.totalServices,
+                providers: { page: result.providers.page, hasNext: result.providers.hasNext },
+                services: { page: result.services.page, hasNext: result.services.hasNext } });
+            setFilteredProviders(providers);
 
             setFilteredServices(
                 groupedServices
@@ -3957,7 +3983,7 @@ export default function ServiceBookingMap() {
                             : null,
 
                     resultCount:
-                        groupedServices.length,
+                        result.totalServices,
                 })
                     .then(() => {
                         if (
@@ -3993,6 +4019,8 @@ export default function ServiceBookingMap() {
                 error
             );
 
+            setMapMarkers([]);
+            setPageInfo(null);
             setFilteredProviders([]);
 
             setFilteredServices([]);
@@ -4025,6 +4053,71 @@ export default function ServiceBookingMap() {
             }
         }
     };
+    const loadMoreMapResults = async (type) => {
+        if (pagingPaused || mapSearchRunningRef.current || !pageInfo?.searchId || !pageInfo[type]?.hasNext || isSearching ||
+            pageRequestsRef.current[type] || pageErrors[type]) return;
+        const controller = new AbortController();
+        pageRequestsRef.current[type] = controller;
+        const searchId = pageInfo.searchId;
+        const generation = mapSearchRequestIdRef.current;
+        const token = getHistoryToken();
+        const isCurrent = () => !controller.signal.aborted &&
+            generation === mapSearchRequestIdRef.current && token === getHistoryToken() &&
+            pageRequestsRef.current[type] === controller;
+        setLoadingMore(old => ({ ...old, [type]: true }));
+        try {
+            const response = await getPagedMapResults(searchId, type, pageInfo[type].page + 1, { signal: controller.signal });
+            if (!isCurrent()) return;
+            const normalized = normalizeMapRows(response.content, categoryMap);
+            const setItems = type === "providers" ? setFilteredProviders : setFilteredServices;
+            setItems(old => {
+                const key = item => type === "providers" ? String(item.providerId) : `${item.providerId}-${item.serviceId ?? item.serviceName}`;
+                const unique = new Map(old.map(item => [key(item), item]));
+                normalized[type].forEach(item => unique.set(key(item), item));
+                return [...unique.values()];
+            });
+            setPageInfo(old => old?.searchId === searchId ? { ...old, [type]: { page: response.page, hasNext: response.hasNext } } : old);
+        } catch (error) {
+            if (isCurrent()) setPageErrors(old => ({ ...old, [type]: error?.response?.status === 410
+                ? "Phiên tìm kiếm đã hết hạn. Vui lòng tìm lại."
+                : "Không tải được kết quả tiếp theo. Vui lòng tìm lại." }));
+        } finally {
+            if (pageRequestsRef.current[type] === controller) {
+                delete pageRequestsRef.current[type];
+                setLoadingMore(old => ({ ...old, [type]: false }));
+            }
+        }
+    };
+
+    const clearMarkerSelection = () => {
+        pageRequestsRef.current.marker?.abort();
+        delete pageRequestsRef.current.marker;
+        setSelectedItem(null);
+    };
+
+    const enrichSelectedMarker = async (item) => {
+        pageRequestsRef.current.marker?.abort();
+        delete pageRequestsRef.current.marker;
+        const existing = filteredProviders.find(p => p.providerId === item.providerId);
+        if (existing) { setSelectedItem(existing); return; }
+        if (!pageInfo?.searchId) return;
+        const controller = new AbortController();
+        pageRequestsRef.current.marker = controller;
+        const token = getHistoryToken();
+        const generation = mapSearchRequestIdRef.current;
+        try {
+            const row = await getPagedMapProvider(pageInfo.searchId, item.providerId, { signal: controller.signal });
+            if (controller.signal.aborted || pageRequestsRef.current.marker !== controller ||
+                token !== getHistoryToken() || generation !== mapSearchRequestIdRef.current) return;
+            const normalized = normalizeMapRows([row], categoryMap).providers[0];
+            if (normalized) setSelectedItem(old => old?.providerId === item.providerId ? normalized : old);
+        } catch (error) {
+            if (!controller.signal.aborted) console.warn("Không tải được chi tiết marker:", error);
+        } finally {
+            if (pageRequestsRef.current.marker === controller) delete pageRequestsRef.current.marker;
+        }
+    };
+
     // =====================================================
     // SELECT CARD
     // =====================================================
@@ -4039,9 +4132,8 @@ export default function ServiceBookingMap() {
                 return;
             }
 
-            setSelectedItem(
-                item
-            );
+            setSelectedItem(item);
+            if (item.type === "provider") void enrichSelectedMarker(item);
 
             if (
                 item.type ===
@@ -4317,6 +4409,8 @@ export default function ServiceBookingMap() {
                 flex
                 flex-col
                 h-full
+                min-h-0
+                min-w-0
                 bg-[#F5EFEB]
                 font-sans
                 overflow-hidden
@@ -5465,12 +5559,14 @@ export default function ServiceBookingMap() {
             {/* =================================================
                 MAP
             ================================================= */}
-
             <div
                 className="
-                    flex-1
+                    flex-[1_1_80vh]
+                    h-[80vh]
+                    max-h-[80vh]
                     relative
                     min-h-0
+                    min-w-0
                     overflow-hidden
                     lg:flex
                     lg:flex-row
@@ -5479,7 +5575,8 @@ export default function ServiceBookingMap() {
             >
                 <div
                     className="
-                        h-[80vh]
+                        h-full
+                        min-h-0
                         flex-1
                         min-w-0
                         relative
@@ -5514,7 +5611,7 @@ export default function ServiceBookingMap() {
                                 handleRecenterToCurrentLocation
                             }
                             markers={
-                                filteredProviders
+                                mapMarkers
                             }
                             onLocationPicked={
                                 handleMapLocationPicked
@@ -5529,9 +5626,7 @@ export default function ServiceBookingMap() {
                                         item
                                     );
                                 } else {
-                                    setSelectedItem(
-                                        null
-                                    );
+                                    clearMarkerSelection();
                                 }
                             }}
                             onMapReady={(
@@ -5612,6 +5707,12 @@ export default function ServiceBookingMap() {
                 ================================================= */}
 
                 <ServiceSheet
+                    totalProviders={pageInfo?.totalProviders ?? filteredProviders.length}
+                    totalServices={pageInfo?.totalServices ?? filteredServices.length}
+                    hasNext={pagingPaused ? null : pageInfo}
+                    loadingMore={loadingMore}
+                    pageErrors={pageErrors}
+                    onLoadMore={loadMoreMapResults}
                     hasSearched={
                         hasSearched
                     }
@@ -5636,11 +5737,7 @@ export default function ServiceBookingMap() {
                     onSelectCard={
                         handleSelectCard
                     }
-                    onClearSelection={() =>
-                        setSelectedItem(
-                            null
-                        )
-                    }
+                    onClearSelection={clearMarkerSelection}
                     headerHeight={headerHeight}
                 />
             </div>

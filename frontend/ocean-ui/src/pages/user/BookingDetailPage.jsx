@@ -59,6 +59,7 @@ import {
     customerConfirmComplete,
     customerConfirmMet,
     getBookingDetail,
+    getStaffBookings,
 } from "../../api/BookingApi";
 
 import {
@@ -72,6 +73,7 @@ import {
     getMyReviewByBookingId,
     getReviewEligibility,
     getReviewRemainingMs,
+    getStaffReviews,
 } from "../../api/ReviewApi";
 
 import {
@@ -558,105 +560,196 @@ const getStepTime = (sortedHistory, stepKey) => {
 function getBookingWorkerInfo(booking, staffProfile) {
     const providerType = String(
         booking?.providerType || ""
-    ).toUpperCase();
+    ).trim().toUpperCase();
 
-    const isIndividual = providerType === "INDIVIDUAL";
-    const isOrganization = providerType === "ORGANIZATION";
+    const currentStatus = String(
+        booking?.status || ""
+    ).trim().toUpperCase();
 
-    const hasAssignedStaff = Boolean(
-        booking?.staffUserId &&
-        String(booking?.staffName || "").trim()
-    );
+    const isIndividual =
+        providerType === "INDIVIDUAL";
 
-    // Individual provider:
-    // Display the real owner, not the shop's brand name.
+    const isOrganization =
+        providerType === "ORGANIZATION";
+
+    const confirmedStatuses = [
+        "CONFIRMED",
+        "ASSIGNED",
+        "ON_THE_WAY",
+        "ARRIVAL_CONFIRMING",
+        "ARRIVED",
+        "START_WORK_CONFIRMING",
+        "IN_PROGRESS",
+        "COMPLETION_CONFIRMING",
+        "COMPLETED",
+        "BOOM",
+    ];
+
+    // ==================================================
+    // 1. NHÀ CUNG CẤP CÁ NHÂN
+    // ==================================================
+
     if (isIndividual) {
-        const ownerName =
-            booking?.ownerName ||
-            booking?.providerOwnerName ||
-            null;
-
-        const ownerAvatar =
-            booking?.ownerAvatar ||
-            booking?.providerOwnerAvatar ||
-            null;
+        const hasPerformer =
+            Boolean(booking?.providerUserId) &&
+            confirmedStatuses.includes(currentStatus);
 
         return {
             type: "INDIVIDUAL",
-            status: ownerName ? "OWNER" : "UNKNOWN",
-            name:
-                ownerName ||
-                "Chưa có thông tin chủ nhà cung cấp",
-            avatar: ownerAvatar,
-            role: "Chủ nhà cung cấp trực tiếp thực hiện",
-            rating: booking?.ownerRating ?? null,
-            reviewCount: booking?.ownerReviewCount ?? null,
-            // Optional public DTO fields; do not infer verification from CCCD.
-            completedCount: booking?.ownerCompletedBookings ?? null,
-            identityVerified: booking?.ownerIdentityVerified === true,
-            hasPerformer: Boolean(ownerName),
-            canContactStaff: Boolean(booking?.staffUserId),
+
+            status: hasPerformer
+                ? "OWNER"
+                : "WAITING",
+
+            name: hasPerformer
+                ? (
+                    staffProfile?.fullName ||
+                    booking?.ownerName ||
+                    booking?.providerOwnerName ||
+                    booking?.providerName ||
+                    "Nhà cung cấp cá nhân"
+                )
+                : "Chưa xác nhận",
+
+            avatar:
+                staffProfile?.avatarUrl ||
+                staffProfile?.avatar ||
+                booking?.ownerAvatar ||
+                booking?.providerOwnerAvatar ||
+                booking?.providerAvatar ||
+                null,
+
+            role: hasPerformer
+                ? "Chủ nhà cung cấp trực tiếp thực hiện"
+                : "Đang chờ nhà cung cấp xác nhận",
+
+            rating:
+                booking?.ownerRating ??
+                null,
+
+            reviewCount:
+                booking?.ownerReviewCount ??
+                null,
+
+            completedCount:
+                booking?.ownerCompletedBookings ??
+                null,
+
+            identityVerified:
+                booking?.ownerIdentityVerified === true,
+
+            hasPerformer,
+
+            canContactStaff: hasPerformer,
         };
     }
 
-    // Organization with an assigned staff member.
-    // Also works when staff exists but providerType is missing.
-    if (hasAssignedStaff) {
+    // ==================================================
+    // 2. NHÀ CUNG CẤP ĐÃ PHÂN CÔNG NHÂN VIÊN
+    // ==================================================
+
+    if (booking?.staffUserId) {
         return {
-            type: isOrganization
-                ? "ORGANIZATION"
-                : "UNKNOWN",
+            type: "ORGANIZATION",
+
             status: "ASSIGNED",
-            name: booking.staffName,
+
+            name:
+                staffProfile?.fullName ||
+                booking?.staffName ||
+                "Nhân viên được phân công",
+
             avatar:
                 staffProfile?.avatarUrl ||
-                booking.staffAvatar ||
+                staffProfile?.avatar ||
+                booking?.staffAvatar ||
+                booking?.staffAvatarUrl ||
                 null,
+
             role: "Nhân viên được phân công",
+
             rating:
                 staffProfile?.rating ??
-                booking.staffRating ??
+                booking?.staffRating ??
                 null,
+
             reviewCount:
                 staffProfile?.reviewCount ??
-                booking.staffReviewCount ??
+                booking?.staffReviewCount ??
                 null,
+
             completedCount:
                 staffProfile?.completedBookings ??
-                booking?.staffCompletedBookings ?? null,
+                booking?.staffCompletedBookings ??
+                null,
+
             identityVerified:
-                (staffProfile?.identityVerified ?? booking?.staffIdentityVerified) === true,
+                (
+                    staffProfile?.identityVerified ??
+                    booking?.staffIdentityVerified
+                ) === true,
+
             hasPerformer: true,
+
             canContactStaff: true,
         };
     }
 
-    // Organization without staff assignment.
+    // ==================================================
+    // 3. NHÀ CUNG CẤP TỔ CHỨC CHƯA PHÂN CÔNG
+    // ==================================================
+
     if (isOrganization) {
         return {
             type: "ORGANIZATION",
+
             status: "WAITING",
+
             name: "Chưa phân công nhân viên",
+
             avatar: null,
+
             role: "Đang chờ bố trí người thực hiện",
+
             rating: null,
+
             reviewCount: null,
+
+            completedCount: null,
+
+            identityVerified: false,
+
             hasPerformer: false,
+
             canContactStaff: false,
         };
     }
 
-    // Missing provider type:
-    // Never pretend that providerName is the actual person.
+    // ==================================================
+    // 4. CHƯA XÁC ĐỊNH ĐƯỢC NGƯỜI THỰC HIỆN
+    // ==================================================
+
     return {
         type: "UNKNOWN",
+
         status: "UNKNOWN",
+
         name: "Chưa xác định",
+
         avatar: null,
+
         role: "Thông tin người thực hiện đang được cập nhật",
+
         rating: null,
+
         reviewCount: null,
+
+        completedCount: null,
+
+        identityVerified: false,
+
         hasPerformer: false,
+
         canContactStaff: false,
     };
 }
@@ -721,7 +814,6 @@ function OrderInfoRow({
 function BookingProgressTracker({
     booking,
     onConfirmMet,
-    onOpenChat,
     confirmingMet,
     waitingTimeLabel,
     canCancel,
@@ -864,54 +956,82 @@ function BookingProgressTracker({
                             </p>
                         )}
 
-                    <div className="mt-3 grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={onConfirmMet}
-                            disabled={
-                                confirmingMet ||
-                                booking.customerMetConfirmed ||
-                                Boolean(booking.serviceStartedAt) ||
-                                Boolean(booking.noShowProcessedAt)
-                            }
-                            className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#2F416D] px-2 text-center text-[10px] font-bold text-white hover:bg-[#24365C] disabled:cursor-not-allowed disabled:bg-slate-300"
+                        {/* XÁC NHẬN GẶP VÀ HỦY ĐƠN */}
+
+                        <div
+                            className={`
+                                mt-3 grid gap-2
+                                ${booking.customerMetConfirmed
+                                    ? "grid-cols-1"
+                                    : "grid-cols-2"
+                                }
+                            `}
                         >
-                            <Check size={14} />
+                            {/* XÁC NHẬN ĐÃ GẶP */}
 
-                            {confirmingMet
-                                ? "Đang xác nhận..."
-                                : booking.customerMetConfirmed
-                                    ? "Đã xác nhận gặp"
-                                    : "Xác nhận đã gặp nhân viên"}
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={onOpenChat}
-                            disabled={!booking.staffUserId}
-                            className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-[#2F416D] bg-white px-2 text-[10px] font-bold text-[#2F416D] hover:bg-blue-50 disabled:opacity-40"
-                        >
-                            <MessageCircle size={14} />
-                            Liên hệ nhân viên
-                        </button>
-                    </div>
-
-                    {!booking.customerMetConfirmed && (
-                        <div className="mt-3 text-right">
                             <button
                                 type="button"
-                                onClick={onCancel}
-                                disabled={!canCancel || cancelling}
-                                className="text-[10px] font-semibold text-rose-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+                                onClick={onConfirmMet}
+                                disabled={
+                                    confirmingMet ||
+                                    booking.customerMetConfirmed ||
+                                    Boolean(booking.serviceStartedAt) ||
+                                    Boolean(booking.noShowProcessedAt)
+                                }
+                                className="
+                                    flex h-10 w-full min-w-0
+                                    items-center justify-center gap-1.5
+                                    rounded-lg bg-[#2F416D] px-2
+                                    text-center text-[10px]
+                                    font-bold text-white
+                                    transition-colors
+                                    hover:bg-[#24365C]
+                                    disabled:cursor-not-allowed
+                                    disabled:bg-slate-300
+                                "
                             >
-                                {cancelling
-                                    ? "Đang xử lý hủy..."
-                                    : canCancel
-                                        ? "Hủy đơn trong thời gian chờ"
-                                        : "Không còn đủ điều kiện hủy"}
+                                <Check size={14} className="shrink-0" />
+
+                                {confirmingMet
+                                    ? "Đang xác nhận..."
+                                    : booking.customerMetConfirmed
+                                        ? "Đã xác nhận gặp"
+                                        : "Xác nhận đã gặp nhân viên"}
                             </button>
+
+                            {/* HỦY ĐƠN TRONG THỜI GIAN CHỜ */}
+
+                            {!booking.customerMetConfirmed && (
+                                <button
+                                    type="button"
+                                    onClick={onCancel}
+                                    disabled={!canCancel || cancelling}
+                                    className="
+                                        flex h-10 w-full min-w-0
+                                        items-center justify-center gap-1.5
+                                        rounded-lg border border-rose-200
+                                        bg-white px-2
+                                        text-center text-[10px]
+                                        font-bold text-rose-600
+                                        transition-colors
+                                        hover:border-rose-300
+                                        hover:bg-rose-50
+                                        disabled:cursor-not-allowed
+                                        disabled:border-slate-200
+                                        disabled:bg-slate-100
+                                        disabled:text-slate-400
+                                    "
+                                >
+                                    <X size={14} className="shrink-0" />
+
+                                    {cancelling
+                                        ? "Đang xử lý hủy..."
+                                        : canCancel
+                                            ? "Hủy đơn trong thời gian chờ"
+                                            : "Không còn đủ điều kiện hủy"}
+                                </button>
+                            )}
                         </div>
-                    )}
                 </div>
             )}
             {isTerminal && (
@@ -1401,7 +1521,7 @@ function BookingServiceAndPayment({
         booking.providerName?.charAt(0)?.toUpperCase() || "N";
 
     return (
-        <section className={`${CARD_CLASS} lg:flex-1`}>
+        <section className={CARD_CLASS}>
             <div className="p-3.5">
                 <SectionTitle
                     icon={BriefcaseBusiness}
@@ -1725,6 +1845,12 @@ function BookingWorkerCard({
     const isWaitingAssignment =
         workerInfo.status === "WAITING";
 
+    const isIndividual =
+        workerInfo.type === "INDIVIDUAL";
+
+    const isIndividualConfirmed =
+        isIndividual && workerInfo.hasPerformer;
+
     return (
         <section className={`${CARD_CLASS} p-3.5`}>
             {/* TIÊU ĐỀ - KHÔNG CÓ TAG BÊN PHẢI */}
@@ -1732,6 +1858,29 @@ function BookingWorkerCard({
             <SectionTitle
                 icon={UserRound}
                 title="Người thực hiện"
+                right={
+                    isIndividual && !isTerminal ? (
+                        <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                                isIndividualConfirmed
+                                    ? "bg-emerald-50 text-emerald-700"
+                                    : "bg-amber-50 text-amber-700"
+                            }`}
+                        >
+                            {isIndividualConfirmed ? (
+                                <>
+                                    <Check size={12} />
+                                    Đã xác nhận
+                                </>
+                            ) : (
+                                <>
+                                    <Clock size={12} />
+                                    Chưa xác nhận
+                                </>
+                            )}
+                        </span>
+                    ) : null
+                }
             />
 
             {/* THÔNG TIN NGƯỜI THỰC HIỆN */}
@@ -1829,41 +1978,86 @@ function BookingWorkerCard({
                 </div>
             )}
 
-            {/* NÚT GỌI ĐIỆN VÀ NHẮN TIN */}
+            {/* GỌI ĐIỆN - NHẮN TIN - LỊCH SỬ */}
 
-            {workerInfo.hasPerformer &&
-                workerInfo.canContactStaff &&
-                !isTerminal && (
-                    <div className="mt-4 grid grid-cols-2 gap-2">
-                        {/* Giữ nút gọi nhưng vô hiệu hóa hoàn toàn sau khi hoàn thành. */}
-                        <div
-                            aria-disabled={currentStatus === "COMPLETED"}
-                            inert={currentStatus === "COMPLETED" ? true : undefined}
-                            title={currentStatus === "COMPLETED" ? "Đơn đã hoàn thành, không thể gọi điện." : undefined}
-                            className={`flex min-w-0 items-center justify-center rounded-lg border border-emerald-200 bg-white ${currentStatus === "COMPLETED"
-                                ? "cursor-not-allowed opacity-45 [&_*]:pointer-events-none"
+            {workerInfo.hasPerformer && (
+                <div className="mt-3 grid grid-cols-3 items-start gap-2">
+
+                    {/* GỌI ĐIỆN */}
+
+                    <div
+                        className={`
+                            min-w-0
+                            ${currentStatus === "COMPLETED" ||
+                            isTerminal ||
+                            !workerInfo.canContactStaff
+                                ? "cursor-not-allowed opacity-45"
                                 : ""
-                                }`}
-                        >
-                            <BookingCallButton
-                                bookingId={booking.bookingId}
-                                bookingStatus={booking.status}
-                                compact
-                            />
-                        </div>
-
-                        <button
-                            type="button"
-                            onClick={onOpenChat}
-                            disabled={currentStatus === "COMPLETED" || !booking.staffUserId}
-                            title={currentStatus === "COMPLETED" ? "Đơn đã hoàn thành, không thể nhắn tin." : undefined}
-                            className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-blue-200 bg-white px-3 text-[11px] font-bold text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-45"
-                        >
-                            <MessageCircle size={15} />
-                            Nhắn tin
-                        </button>
+                            }
+                        `}
+                        inert={
+                            currentStatus === "COMPLETED" ||
+                            isTerminal ||
+                            !workerInfo.canContactStaff
+                                ? true
+                                : undefined
+                        }
+                        aria-disabled={
+                            currentStatus === "COMPLETED" ||
+                            isTerminal ||
+                            !workerInfo.canContactStaff
+                        }
+                    >
+                        <BookingCallButton
+                            bookingId={booking.bookingId}
+                            bookingStatus={booking.status}
+                            fullWidth
+                        />
                     </div>
-                )}
+
+                    {/* NHẮN TIN */}
+
+                    <button
+                        type="button"
+                        onClick={onOpenChat}
+                        disabled={
+                            currentStatus === "COMPLETED" ||
+                            isTerminal ||
+                            !workerInfo.canContactStaff
+                        }
+                        className="
+                            flex h-10 min-h-10 max-h-10
+                            w-full min-w-0
+                            items-center justify-center gap-1.5
+                            rounded-lg border border-blue-200
+                            bg-white px-2
+                            text-[11px] font-bold text-blue-600
+                            transition-colors hover:bg-blue-50
+                            disabled:cursor-not-allowed
+                            disabled:opacity-45
+                        "
+                    >
+                        <MessageCircle
+                            size={15}
+                            className="shrink-0"
+                        />
+
+                        <span className="whitespace-nowrap">
+                            Nhắn tin
+                        </span>
+                    </button>
+
+                    {/* LỊCH SỬ CUỘC GỌI */}
+
+                    <BookingCallHistory
+                        key={booking.bookingId}
+                        bookingId={booking.bookingId}
+                        viewerId={booking.customerId}
+                        compact
+                    />
+
+                </div>
+            )}
         </section>
     );
 }
@@ -1875,8 +2069,15 @@ function BookingWorkerModal({ booking, workerInfo, currentStatus, onClose, onOpe
     const dialogRef = useRef(null);
     const closeRef = useRef(null);
     const [avatarFailed, setAvatarFailed] = useState(false);
-    const canContact = workerInfo.canContactStaff && Boolean(booking.staffUserId)
-        && currentStatus !== "COMPLETED" && !TERMINAL_STATUSES.includes(currentStatus);
+    useEffect(() => {
+        setAvatarFailed(false);
+    }, [workerInfo.avatar]);
+
+    const canContact =
+        workerInfo.hasPerformer &&
+        workerInfo.canContactStaff &&
+        currentStatus !== "COMPLETED" &&
+        !TERMINAL_STATUSES.includes(currentStatus);
 
     useEffect(() => {
         const previous = document.activeElement;
@@ -2002,13 +2203,11 @@ function BookingWorkerModal({ booking, workerInfo, currentStatus, onClose, onOpe
                 <div className="p-4">
                     {canContact ? (
                         <div className="grid grid-cols-2 gap-2">
-                            <div className="flex min-h-10 min-w-0 items-center justify-center rounded-lg border border-emerald-200 bg-white">
-                                <BookingCallButton
-                                    bookingId={booking.bookingId}
-                                    bookingStatus={booking.status}
-                                    compact
-                                />
-                            </div>
+                            <BookingCallButton
+                                bookingId={booking.bookingId}
+                                bookingStatus={booking.status}
+                                fullWidth
+                            />
                             <button
                                 type="button"
                                 onClick={onOpenChat}
@@ -2361,7 +2560,35 @@ function BookingDetailContent({ bookingId }) {
     const [openingProviderChat, setOpeningProviderChat] = useState(false);
     const providerChatLock = useRef(false);
 
-    const staffId = booking?.staffUserId;
+    const isIndividualProvider =
+        String(booking?.providerType || "")
+            .trim()
+            .toUpperCase() === "INDIVIDUAL";
+
+    const hasConfirmedIndividualProvider =
+        isIndividualProvider &&
+        [
+            "CONFIRMED",
+            "ASSIGNED",
+            "ON_THE_WAY",
+            "ARRIVAL_CONFIRMING",
+            "ARRIVED",
+            "START_WORK_CONFIRMING",
+            "IN_PROGRESS",
+            "COMPLETION_CONFIRMING",
+            "COMPLETED",
+            "BOOM",
+        ].includes(
+            String(booking?.status || "").toUpperCase()
+        );
+
+    const staffId = isIndividualProvider
+        ? (
+            hasConfirmedIndividualProvider
+                ? booking?.providerUserId
+                : null
+        )
+        : booking?.staffUserId;
     const [previousStaffId, setPreviousStaffId] = useState(staffId);
     if (previousStaffId !== staffId) {
         setPreviousStaffId(staffId);
@@ -2955,42 +3182,194 @@ function BookingDetailContent({ bookingId }) {
     }, []);
 
     // ========================================================
-    // LOAD STAFF PROFILE
+    // LOAD STAFF PROFILE AND STATISTICS
     // ========================================================
 
     useEffect(() => {
+        if (!staffId || !token) return;
+
         let active = true;
 
-        const loadStaff = async () => {
-            if (!staffId) return;
+        const controller = new AbortController();
 
-            try {
-                const profile =
-                    await getUserInfoById(
-                        staffId
+        const loadStaff = async () => {
+            const [
+                profileResult,
+                reviewResult,
+                bookingResult,
+            ] = await Promise.allSettled([
+                getUserInfoById(staffId, {
+                    signal: controller.signal,
+                }),
+
+                isIndividualProvider
+                    ? Promise.resolve(null)
+                    : getStaffReviews(token, staffId),
+
+                isIndividualProvider
+                    ? Promise.resolve(null)
+                    : getStaffBookings(staffId),
+            ]);
+
+            if (!active) return;
+
+            let profile = {};
+            let rating = null;
+            let reviewCount = null;
+            let completedBookings = null;
+
+            // =============================================
+            // 1. THÔNG TIN CÁ NHÂN
+            // =============================================
+
+            if (profileResult.status === "fulfilled") {
+                profile =
+                    profileResult.value?.data ??
+                    profileResult.value ??
+                    {};
+            } else {
+                console.error(
+                    "LOAD STAFF PROFILE ERROR:",
+                    profileResult.reason
+                );
+            }
+
+            // =============================================
+            // 2. THỐNG KÊ ĐÁNH GIÁ NHÂN VIÊN
+            // =============================================
+
+            if (reviewResult.status === "fulfilled") {
+                const data =
+                    reviewResult.value?.data ??
+                    reviewResult.value;
+
+                const reviews = Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.content)
+                        ? data.content
+                        : null;
+
+                if (reviews !== null) {
+                    const validRatings = reviews
+                        .filter(
+                            (item) =>
+                                item?.rating != null &&
+                                item.rating !== ""
+                        )
+                        .map((item) => Number(item.rating))
+                        .filter(
+                            (value) =>
+                                Number.isFinite(value) &&
+                                value >= 1 &&
+                                value <= 5
+                        );
+
+                    const totalReviews = Number(
+                        data?.totalElements ?? reviews.length
                     );
 
-                if (active) {
-                    setStaffProfile(profile);
-                }
-            } catch (err) {
-                console.error(
-                    "LOAD STAFF PROFILE ERROR",
-                    err
-                );
+                    reviewCount = totalReviews;
 
-                if (active) {
-                    setStaffProfile(null);
+                    // Chỉ tính trung bình khi có đầy đủ đánh giá.
+                    if (
+                        totalReviews === reviews.length &&
+                        validRatings.length === reviews.length
+                    ) {
+                        rating = validRatings.length > 0
+                            ? validRatings.reduce(
+                                (sum, value) => sum + value,
+                                0
+                            ) / validRatings.length
+                            : null;
+                    }
                 }
+
+                // Ưu tiên thống kê tổng hợp nếu API cung cấp.
+                rating =
+                    data?.ratingAvg ??
+                    data?.averageRating ??
+                    rating;
+
+                reviewCount =
+                    data?.ratingCount ??
+                    data?.reviewCount ??
+                    reviewCount;
+
+            } else {
+                console.error(
+                    "LOAD STAFF REVIEWS ERROR:",
+                    reviewResult.reason
+                );
             }
+
+            // =============================================
+            // 3. THỐNG KÊ ĐƠN ĐÃ HOÀN THÀNH
+            // =============================================
+
+            if (bookingResult.status === "fulfilled") {
+                const data =
+                    bookingResult.value?.data ??
+                    bookingResult.value;
+
+                const bookings = Array.isArray(data)
+                    ? data
+                    : Array.isArray(data?.content)
+                        ? data.content
+                        : null;
+
+                if (
+                    bookings !== null &&
+                    Number(
+                        data?.totalElements ?? bookings.length
+                    ) === bookings.length
+                ) {
+                    completedBookings = bookings.filter(
+                        (item) =>
+                            String(item?.status || "")
+                                .toUpperCase() === "COMPLETED"
+                    ).length;
+                }
+
+            } else {
+                console.error(
+                    "LOAD STAFF BOOKINGS ERROR:",
+                    bookingResult.reason
+                );
+            }
+
+            // =============================================
+            // 4. TỔNG HỢP THÔNG TIN HIỂN THỊ
+            // =============================================
+
+            setStaffProfile({
+                ...profile,
+
+                avatarUrl:
+                    profile.avatarUrl ||
+                    profile.avatar ||
+                    null,
+
+                rating,
+
+                reviewCount,
+
+                completedBookings,
+            });
         };
 
-        loadStaff();
+        void loadStaff();
 
         return () => {
             active = false;
+            controller.abort();
         };
-    }, [staffId]);
+
+    }, [
+        staffId,
+        token,
+        booking?.status,
+        reviewLookupVersion,
+    ]);
 
     // ========================================================
     // LOAD MY REVIEW
@@ -3343,8 +3722,52 @@ function BookingDetailContent({ bookingId }) {
     // ========================================================
 
     const handleOpenBookingChat = async () => {
+
+        if (!token || !booking?.bookingId) {
+            return;
+        }
+
+        const status = String(
+            booking?.status || ""
+        ).trim().toUpperCase();
+
+        // Không cho liên hệ khi đơn đã kết thúc
+        if (
+            [
+                "COMPLETED",
+                "CANCELLED",
+                "REJECTED",
+                "BOOM",
+            ].includes(status)
+        ) {
+            return;
+        }
+
+        // ==================================================
+        // NHÀ CUNG CẤP CÁ NHÂN
+        // ==================================================
+
+        if (isIndividualProvider) {
+
+            if (!hasConfirmedIndividualProvider) {
+                return;
+            }
+
+            await handleOpenProviderChat();
+
+            return;
+        }
+
+        // ==================================================
+        // NHÀ CUNG CẤP TẬP THỂ
+        // ==================================================
+
+        if (!booking.staffUserId) {
+            alert("Đơn chưa được phân công người thực hiện.");
+            return;
+        }
+
         try {
-            if (!booking?.bookingId) return;
 
             const response =
                 await createBookingStaffCustomerRoom(
@@ -3354,14 +3777,23 @@ function BookingDetailContent({ bookingId }) {
                     }
                 );
 
-            const room = response?.data || response;
+            const room =
+                response?.data || response;
+
+            if (!room?.roomId) {
+                throw new Error(
+                    "Không nhận được mã phòng chat."
+                );
+            }
 
             navigate("/user/chat", {
                 state: {
                     openedRoomId: room.roomId,
                 },
             });
+
         } catch (err) {
+
             console.error(
                 "OPEN BOOKING CHAT ERROR",
                 err
@@ -3369,6 +3801,7 @@ function BookingDetailContent({ bookingId }) {
 
             alert(
                 err?.response?.data?.message ||
+                err?.message ||
                 "Không thể mở cuộc trò chuyện."
             );
         }
@@ -4046,10 +4479,6 @@ function BookingDetailContent({ bookingId }) {
             currentStatus === "CANCELLED" &&
             !workerInfo.hasPerformer
         );
-
-    // Chỉ cân chiều cao khi đã có người thực hiện thực tế.
-    const alignBookingColumns = !hideWorkerSection && workerInfo.hasPerformer;
-
     const createdAt = getBookingCreatedAt(booking);
 
     // ========================================================
@@ -4080,8 +4509,11 @@ function BookingDetailContent({ bookingId }) {
 
                 {/* TWO COLUMNS */}
 
-                <div className={`grid grid-cols-1 gap-1 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] ${alignBookingColumns ? "items-stretch" : "items-start"
-                    }`}>
+                <div className="
+                    grid grid-cols-1
+                    items-start gap-1
+                    lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]
+                ">
                     {/* LEFT COLUMN */}
 
                     <div className="flex min-w-0 flex-col gap-1">
@@ -4089,7 +4521,6 @@ function BookingDetailContent({ bookingId }) {
                             <BookingProgressTracker
                                 booking={booking}
                                 onConfirmMet={handleConfirmMet}
-                                onOpenChat={handleOpenBookingChat}
                                 confirmingMet={confirmingMet}
                                 waitingTimeLabel={waitingTimeLabel}
                                 canCancel={
@@ -4181,7 +4612,7 @@ function BookingDetailContent({ bookingId }) {
 
                         {/* SERVICE + PAYMENT */}
 
-                        <div className={`flex min-w-0 flex-col ${alignBookingColumns ? "lg:flex-1" : ""}`}>
+                        <div className="flex min-w-0 flex-col">
                             <BookingServiceAndPayment
                                 booking={{ ...booking, paymentStatus: effectivePaymentStatus || booking.paymentStatus }}
                                 onOpenProviderChat={handleOpenProviderChat}
@@ -4287,10 +4718,16 @@ function BookingDetailContent({ bookingId }) {
 
                     {/* RIGHT COLUMN */}
 
-                    <div className={`flex min-w-0 flex-col gap-1 ${alignBookingColumns ? "" : "lg:sticky lg:top-24 lg:self-start"
-                        }`}>
+                    <div className="
+                        flex min-w-0 flex-col gap-1
+                        lg:sticky lg:top-24 lg:self-start
+                    ">
                         {/* MOVEMENT HISTORY + MAP */}
-                        <section ref={timelineSectionRef} id="booking-order-timeline" className={`${CARD_CLASS} scroll-mt-24 p-3.5 ${alignBookingColumns ? "lg:flex-1" : ""}`}>
+                        <section
+                            ref={timelineSectionRef}
+                            id="booking-order-timeline"
+                            className={`${CARD_CLASS} scroll-mt-24 p-3.5`}
+                        >
                             <BookingMovementHistory
                                 history={booking.statusHistory || []}
                                 bookingStatus={currentStatus}
@@ -4332,15 +4769,6 @@ function BookingDetailContent({ bookingId }) {
                                 onOpenProfile={() => setWorkerModalOpen(true)}
                                 onOpenChat={handleOpenBookingChat}
                             />
-                        )}
-
-                        {currentStatus === "ARRIVAL_CONFIRMING" && (
-                            <section className={`${CARD_CLASS} p-3`}>
-                                <BookingCallHistory
-                                    bookingId={booking.bookingId}
-                                    className="h-[250px]"
-                                />
-                            </section>
                         )}
                     </div>
                 </div>

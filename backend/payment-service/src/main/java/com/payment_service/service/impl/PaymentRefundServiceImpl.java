@@ -148,9 +148,7 @@ public class PaymentRefundServiceImpl
         // =====================================================
 
         String idempotencyKey =
-                "OCEAN-REFUND-"
-                        + savedRefund.getRefundId()
-                        + "-01";
+                "OCEAN-REFUND-" + java.util.UUID.randomUUID();
 
         savedRefund.setIdempotencyKey(idempotencyKey);
 

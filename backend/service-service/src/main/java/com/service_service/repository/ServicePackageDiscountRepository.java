@@ -66,4 +66,46 @@ public interface ServicePackageDiscountRepository
 
     List<ServicePackageDiscount> findByService_ServiceIdOrderByCreatedAtDesc(
             Long serviceId);
+
+            // =====================================================
+        // LẤY KHUYẾN MÃI CẤP SERVICE THEO LÔ
+        // =====================================================
+
+        @Query("""
+                SELECT d
+                FROM ServicePackageDiscount d
+                JOIN FETCH d.service s
+                WHERE d.scope = :scope
+                AND s.serviceId IN :serviceIds
+                AND d.isActive = true
+                AND d.startAt <= :now
+                AND d.endAt >= :now
+                ORDER BY d.createdAt DESC
+                """)
+        List<ServicePackageDiscount> findActiveServiceDiscountsByIds(
+                @Param("serviceIds") List<Long> serviceIds,
+                @Param("now") LocalDateTime now,
+                @Param("scope") DiscountScope scope
+        );
+
+        // =====================================================
+        // LẤY KHUYẾN MÃI CẤP PACKAGE THEO LÔ
+        // =====================================================
+
+        @Query("""
+                SELECT d
+                FROM ServicePackageDiscount d
+                JOIN FETCH d.servicePackage p
+                WHERE d.scope = :scope
+                AND p.packageId IN :packageIds
+                AND d.isActive = true
+                AND d.startAt <= :now
+                AND d.endAt >= :now
+                ORDER BY d.createdAt DESC
+                """)
+        List<ServicePackageDiscount> findActivePackageDiscountsByIds(
+                @Param("packageIds") List<Long> packageIds,
+                @Param("now") LocalDateTime now,
+                @Param("scope") DiscountScope scope
+        );
 }

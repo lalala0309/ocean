@@ -32,7 +32,7 @@ import { getAdminCategories, getProvidersByAdminCategory, searchServicesFull } f
 import { resolveApiUrl } from "../../utils/apiUrl";
 import ProviderServiceCard from "../../components/card/ProviderServiceCard";
 import ServiceCard from "../../components/card/ServiceCard";
-
+import { getPublicProviderProfile } from "../../api/ProviderApi";
 const PAGE_SIZE = 20;
 
 function formatCurrency(value) {
@@ -62,6 +62,7 @@ export default function SearchResult() {
     const communeCode = searchParams.get("ward") || "";
 
     const [services, setServices] = useState([]);
+    const [providerProfiles, setProviderProfiles] = useState({});
     const [totalElements, setTotalElements] = useState(0);
     const [categories, setCategories] = useState([]);
         const [
@@ -679,33 +680,180 @@ export default function SearchResult() {
         return result;
     }, [services]);
 
+    // ========================================================
+    // LOAD THÔNG TIN NHÀ CUNG CẤP
+    // Đồng bộ dữ liệu với ProviderStore.jsx
+    // ========================================================
+
+    const providerIdsKey = useMemo(() => {
+        const ids = [
+            ...new Set(
+                services
+                    .map((service) => service.providerId)
+                    .filter((id) => id != null)
+                    .map(String)
+            ),
+        ];
+
+        return JSON.stringify(ids.sort());
+    }, [services]);
+
+    useEffect(() => {
+        let active = true;
+
+        const providerIds = JSON.parse(providerIdsKey);
+
+        setProviderProfiles({});
+
+        if (providerIds.length === 0) {
+            return;
+        }
+
+        const loadProviderProfiles = async () => {
+            const results = await Promise.allSettled(
+                providerIds.map(async (id) => {
+                    const profile =
+                        await getPublicProviderProfile(id);
+
+                    return [id, profile];
+                })
+            );
+
+            if (!active) return;
+
+            const profiles = {};
+
+            results.forEach((result) => {
+                if (result.status === "fulfilled") {
+                    const [id, profile] = result.value;
+
+                    profiles[id] = profile;
+                } else {
+                    console.error(
+                        "LOAD PROVIDER PROFILE ERROR:",
+                        result.reason
+                    );
+                }
+            });
+
+            setProviderProfiles(profiles);
+        };
+
+        void loadProviderProfiles();
+
+        return () => {
+            active = false;
+        };
+    }, [providerIdsKey]);
+
     const relatedProviders = useMemo(() => {
         const byId = new Map();
-        // Chỉ hiển thị provider có dịch vụ nằm trong kết quả hiện tại.
-        const eligibleIds = new Set(services.map((service) => String(service.providerId)).filter((id) => id !== "null"));
+
+        const eligibleIds = new Set(
+            services
+                .filter((service) => service.providerId != null)
+                .map((service) => String(service.providerId))
+        );
+
+        // Nhà cung cấp thuộc danh mục.
         for (const provider of categoryProviders) {
-            if (!eligibleIds.has(String(provider.profileId))) continue;
-            byId.set(String(provider.profileId), {
+            const providerId =
+                provider.profileId ??
+                provider.providerId;
+
+            if (providerId == null) continue;
+
+            const key = String(providerId);
+
+            if (!eligibleIds.has(key)) continue;
+
+            byId.set(key, {
                 ...provider,
-                avatarUrl: resolveApiUrl(provider.avatarUrl) || "",
+
+                profileId: providerId,
+
+                avatarUrl:
+                    resolveApiUrl(
+                        provider.avatarUrl ??
+                        provider.avatar
+                    ) || "",
             });
         }
+
+        // Nhà cung cấp thuộc kết quả tìm kiếm.
         for (const service of services) {
             if (service.providerId == null) continue;
+
             const key = String(service.providerId);
+
             const existing = byId.get(key) || {};
+
+            // Dữ liệu thật từ ProviderApi.
+            const profile = providerProfiles[key] || {};
+
             byId.set(key, {
                 ...existing,
+                ...profile,
+
                 profileId: service.providerId,
-                shopName: existing.shopName || service.providerName || "Nhà cung cấp",
-                avatarUrl: existing.avatarUrl || resolveApiUrl(service.providerAvatar) || "",
-                currentOpen: existing.currentOpen ?? service.currentOpen,
-                providerAccountStatus: existing.accountStatus || service.providerAccountStatus,
-                // Không dùng điểm đánh giá của dịch vụ làm điểm nhà cung cấp.
+
+                shopName:
+                    profile.shopName ||
+                    existing.shopName ||
+                    existing.name ||
+                    service.providerName ||
+                    "Nhà cung cấp",
+
+                avatarUrl:
+                    resolveApiUrl(profile.avatarUrl) ||
+                    existing.avatarUrl ||
+                    resolveApiUrl(service.providerAvatar) ||
+                    "",
+
+                // Điểm đánh giá thực tế của nhà cung cấp.
+                ratingAvg:
+                    profile.ratingAvg ??
+                    existing.ratingAvg ??
+                    null,
+
+                // Tổng số lượt đánh giá.
+                ratingCount:
+                    profile.ratingCount ??
+                    existing.ratingCount ??
+                    null,
+
+                // Tổng số lượt đặt của nhà cung cấp.
+                bookingCount:
+                    profile.bookingCount ??
+                    existing.bookingCount ??
+                    null,
+
+                // Trạng thái mở cửa thực tế.
+                currentOpen:
+                    profile.isOpen ??
+                    profile.currentOpen ??
+                    existing.currentOpen ??
+                    existing.isOpen ??
+                    service.currentOpen ??
+                    null,
+
+                providerAccountStatus:
+                    profile.status ??
+                    profile.accountStatus ??
+                    existing.providerAccountStatus ??
+                    existing.accountStatus ??
+                    service.providerAccountStatus ??
+                    null,
             });
         }
+
         return [...byId.values()];
-    }, [categoryProviders, services]);
+
+    }, [
+        categoryProviders,
+        services,
+        providerProfiles,
+    ]);
 
     const hasFilters = Boolean(
         keyword ||
@@ -743,7 +891,11 @@ export default function SearchResult() {
         .filter(Boolean)
         .join(", ");
     const totalPages = Math.ceil(totalElements / PAGE_SIZE);
-    const visibleProviders = showAllProviders ? relatedProviders : relatedProviders.slice(0, 6);
+    const PROVIDER_PREVIEW_COUNT = 10;
+
+    const visibleProviders = showAllProviders
+        ? relatedProviders
+        : relatedProviders.slice(0, PROVIDER_PREVIEW_COUNT);
 
     return (
         <div className="min-h-screen bg-[#F8FAFB] pb-12 text-[#2F416D]">
@@ -1159,14 +1311,22 @@ export default function SearchResult() {
                     <section className="mb-7">
                         <div className="mb-3 flex items-center justify-between gap-3">
                             <h2 className="flex items-center gap-2 text-[15px] font-bold"><Store size={17} className="text-[#587C8D]" /> Nhà cung cấp <span className="text-sm font-medium text-gray-400">({relatedProviders.length})</span></h2>
-                            {relatedProviders.length > 6 && <button type="button" onClick={() => setShowAllProviders((value) => !value)} className="text-xs font-semibold text-[#587C8D] hover:underline">{showAllProviders ? "Thu gọn" : "Xem tất cả"}</button>}
+                            {relatedProviders.length > PROVIDER_PREVIEW_COUNT && (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowAllProviders((value) => !value)}
+                                    className="text-xs font-semibold text-[#587C8D] hover:underline"
+                                >
+                                    {showAllProviders ? "Thu gọn" : "Xem tất cả"}
+                                </button>
+                            )}
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                             {visibleProviders.map((provider) => (
                                 <div
                                     key={provider.profileId}
-                                    className="w-full xl:max-w-[290px]"
+                                    className="w-full min-w-0"
                                 >
                                     <ProviderServiceCard provider={provider} />
                                 </div>
@@ -1181,7 +1341,17 @@ export default function SearchResult() {
                     {loading ? (
                         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                             {Array.from({ length: 10 }, (_, index) => (
-                                <div key={index} className="h-72 animate-pulse rounded-xl border border-[#DDE5EC] bg-white"><div className="h-36 rounded-t-xl bg-[#EAF1F5]" /><div className="space-y-3 p-3"><div className="h-3 w-4/5 rounded bg-[#EAF1F5]" /><div className="h-3 w-1/2 rounded bg-[#EAF1F5]" /></div></div>
+                                <div
+                                    key={index}
+                                    className="h-72 animate-pulse rounded-xl border border-[#DDE5EC] bg-white"
+                                >
+                                    <div className="h-36 rounded-t-xl bg-[#EAF1F5]" />
+
+                                    <div className="space-y-3 p-3">
+                                        <div className="h-3 w-4/5 rounded bg-[#EAF1F5]" />
+                                        <div className="h-3 w-1/2 rounded bg-[#EAF1F5]" />
+                                    </div>
+                                </div>
                             ))}
                         </div>
                     ) : error ? (

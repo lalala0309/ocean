@@ -44,9 +44,14 @@ ai:
   recommendation:
     base-url: ${AI_RECOMMENDATION_URL:http://ai-recommendation:8001}
 
+# ==================================================
+# AI RECOMMENDATION - AUTOMATIC SYNCHRONIZATION
+# ==================================================
 recommendation:
-  retrain:
-    check-interval-ms: 60000
+  bootstrap:
+    initial-delay-ms: ${RECOMMENDATION_INITIAL_DELAY_MS:10000}
+
+    check-interval-ms: ${RECOMMENDATION_CHECK_INTERVAL_MS:300000}
 
 # ==================================================
 # LOGGING CONFIGURATION

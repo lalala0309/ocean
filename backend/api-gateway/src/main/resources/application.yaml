@@ -277,8 +277,8 @@ eureka:
 
   instance:
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
-    instance-id: ${spring.application.name}:${server.port}
-
+    ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
 
 # =========================================================
 # LOGGING

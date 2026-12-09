@@ -118,6 +118,109 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
                 @Param("keyword") String keyword
         );
 
+    // AND giữa các từ, OR giữa các trường; cùng điều kiện như truy vấn cũ.
+        @Query("""
+                SELECT new com.service_service.dto.MapPackageSearchDTO(
+                p.packageId,
+                s.serviceId,
+                c.provider,
+                p.name,
+                s.name,
+                s.imageUrl,
+                p.basePrice,
+                c.categoryId
+                )
+                FROM ServicePackage p
+                JOIN p.service s
+                JOIN s.category c
+                LEFT JOIN c.parent parent
+
+                WHERE p.isActive = true
+                AND s.isActive = true
+                AND c.isActive = true
+
+                AND (
+                :serviceCategoryId IS NULL
+                OR c.categoryId = :serviceCategoryId
+                OR parent.categoryId = :serviceCategoryId
+                )
+
+                AND (
+                :term1 IS NULL
+                OR :term1 = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term1, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term1, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :term1, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :term1, '%'))
+                )
+
+                AND (
+                :term2 IS NULL
+                OR :term2 = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term2, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term2, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :term2, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :term2, '%'))
+                )
+
+                AND (
+                :term3 IS NULL
+                OR :term3 = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term3, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term3, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :term3, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :term3, '%'))
+                )
+
+                AND (
+                :term4 IS NULL
+                OR :term4 = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term4, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term4, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :term4, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :term4, '%'))
+                )
+
+                AND (
+                :term5 IS NULL
+                OR :term5 = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term5, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term5, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :term5, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :term5, '%'))
+                )
+
+                AND (
+                :term6 IS NULL
+                OR :term6 = ''
+                OR LOWER(s.name) LIKE LOWER(CONCAT('%', :term6, '%'))
+                OR LOWER(p.name) LIKE LOWER(CONCAT('%', :term6, '%'))
+                OR LOWER(c.name) LIKE LOWER(CONCAT('%', :term6, '%'))
+                OR LOWER(parent.name) LIKE LOWER(CONCAT('%', :term6, '%'))
+                )
+
+                AND (
+                :minPrice IS NULL
+                OR p.basePrice >= :minPrice
+                )
+
+                AND (
+                :maxPrice IS NULL
+                OR p.basePrice <= :maxPrice
+                )
+                """)
+        List<MapPackageSearchDTO> findPackagesForMapSearchByTerms(
+                @Param("serviceCategoryId") Long serviceCategoryId,
+                @Param("minPrice") BigDecimal minPrice,
+                @Param("maxPrice") BigDecimal maxPrice,
+                @Param("term1") String term1,
+                @Param("term2") String term2,
+                @Param("term3") String term3,
+                @Param("term4") String term4,
+                @Param("term5") String term5,
+                @Param("term6") String term6
+        );
+
 
 
     @Query("""
@@ -187,6 +290,22 @@ public interface ServicePackageRepository extends JpaRepository<ServicePackage, 
                 @Param("categoryId") Long categoryId,
                 @Param("providerIds") List<Long> providerIds,
                 Pageable pageable
+        );
+
+        // =========================================================
+        // LẤY GÓI DỊCH VỤ ĐANG HOẠT ĐỘNG THEO DANH SÁCH SERVICE ID
+        // =========================================================
+
+        @Query("""
+                SELECT p
+                FROM ServicePackage p
+                JOIN FETCH p.service s
+                WHERE s.serviceId IN :serviceIds
+                AND p.isActive = true
+                ORDER BY p.createdAt ASC
+                """)
+        List<ServicePackage> findActivePackagesByServiceIds(
+                @Param("serviceIds") List<Long> serviceIds
         );
 
 }

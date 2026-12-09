@@ -45,7 +45,8 @@ public class RecommendationService {
     private final BookingServiceClient bookingServiceClient;
     private final FavoriteServiceClient favoriteServiceClient;
     private final ServiceViewRepository serviceViewRepository;
-         
+         private final RecommendationFallbackService
+        recommendationFallbackService;
     public String trainSample() {
         TrainRequestDTO request = new TrainRequestDTO(
                 List.of(
@@ -85,7 +86,7 @@ public class RecommendationService {
  * =========================================================
  */
 
-public String trainFromOceanData() {
+public List<ServiceDataDTO> loadTrainingData() {
 
     long totalStartedAt =
             System.nanoTime();
@@ -241,49 +242,61 @@ public String trainFromOceanData() {
      * =====================================================
      */
 
+        return serviceData;
+}
+
+
+// =====================================================
+// HUẤN LUYỆN AI TỪ DỮ LIỆU OCEAN
+// =====================================================
+
+public String trainFromOceanData() {
+
+    List<ServiceDataDTO> serviceData =
+            loadTrainingData();
+
+    return trainWithData(serviceData);
+}
+
+
+// =====================================================
+// HUẤN LUYỆN VỚI DỮ LIỆU ĐÃ CHUẨN BỊ
+// =====================================================
+
+public String trainWithData(
+        List<ServiceDataDTO> serviceData
+) {
+
+    if (serviceData == null || serviceData.isEmpty()) {
+
+        throw new IllegalStateException(
+                "Không có dữ liệu dịch vụ để huấn luyện AI"
+        );
+    }
+
+    long startedAt = System.nanoTime();
+
     TrainRequestDTO request =
             new TrainRequestDTO(
                     serviceData,
                     List.of()
             );
 
-    /*
-     * =====================================================
-     * EXECUTE AI TRAINING
-     * =====================================================
-     */
-
-    long trainingStartedAt =
-            System.nanoTime();
-
     String result =
             aiRecommendationClient.train(request);
 
-    long trainingElapsedMs =
-            (System.nanoTime() - trainingStartedAt)
+    long elapsedMs =
+            (System.nanoTime() - startedAt)
                     / 1_000_000;
-
-    long totalElapsedMs =
-            (System.nanoTime() - totalStartedAt)
-                    / 1_000_000;
-
-    /*
-     * =====================================================
-     * TRAINING PERFORMANCE SUMMARY
-     * =====================================================
-     */
 
     log.info(
-            "AI training completed | services={} | providers={} | training={}ms | total={}ms",
+            "AI training completed | services={} | elapsed={}ms",
             serviceData.size(),
-            providerMap.size(),
-            trainingElapsedMs,
-            totalElapsedMs
+            elapsedMs
     );
 
     return result;
 }
-
         /*
         * =========================================================
         * BUILD USER INTERACTIONS
@@ -498,118 +511,196 @@ public String trainFromOceanData() {
         );
     }
 
-    public PersonalizedRecommendationPageDTO recommendForUser(
+
+
+        public PersonalizedRecommendationPageDTO recommendForUser(
                 Long userId,
                 int page,
                 int size
         ) {
+
         if (userId == null || userId <= 0) {
+
                 throw new IllegalArgumentException(
                         "userId không hợp lệ"
                 );
         }
 
-        /*
-        * Không cho page âm.
-        */
         int safePage = Math.max(page, 0);
 
-        /*
-        * Mỗi lượt tối thiểu 1 item,
-        * tối đa 20 item để tránh client yêu cầu quá nhiều.
-        */
         int safeSize = Math.min(
                 Math.max(size, 1),
                 20
         );
 
-        /*
-        * Ví dụ:
-        *
-        * page = 0, size = 8
-        * cần lấy 9 kết quả để kiểm tra hasNext.
-        *
-        * page = 1, size = 8
-        * cần lấy 17 kết quả để lấy item 8 -> 15
-        * và kiểm tra còn item thứ 17 hay không.
-        *
-        * Đây là pagination bước đầu.
-        * Phase 7.3 sẽ đưa offset/cursor xuống AI Service.
-        */
-        int requiredLimit =
-                ((safePage + 1) * safeSize) + 1;
+        List<RecommendationResponseDTO> validRecommendations;
 
-        List<InteractionDataDTO> interactions =
-                buildInteractions(userId);
+        String fallbackReason = null;
 
-        PersonalizedRecommendRequestDTO request =
-                new PersonalizedRecommendRequestDTO(
-                        interactions,
-                        requiredLimit
+        try {
+
+                // =================================================
+                // 1. LẤY TƯƠNG TÁC KHÁCH HÀNG
+                // =================================================
+
+                List<InteractionDataDTO> interactions =
+                        buildInteractions(userId);
+
+
+                // =================================================
+                // 2. KHÁCH HÀNG CHƯA CÓ TƯƠNG TÁC
+                // =================================================
+
+                if (interactions == null || interactions.isEmpty()) {
+
+                validRecommendations = List.of();
+
+                fallbackReason = "COLD_START";
+
+                } else {
+
+                // =============================================
+                // 3. ĐỀ XUẤT CÁ NHÂN HÓA BẰNG AI
+                // =============================================
+
+                long requiredItems =
+                        ((long) safePage + 1) * safeSize + 1;
+
+                int requiredLimit = (int) Math.min(
+                        Math.max(requiredItems * 3, 48),
+                        200
                 );
 
-        List<RecommendationItemDTO> recommendations =
-                aiRecommendationClient.recommendForUser(
-                        userId.intValue(),
-                        request
+                PersonalizedRecommendRequestDTO request =
+                        new PersonalizedRecommendRequestDTO(
+                                interactions,
+                                requiredLimit
+                        );
+
+                List<RecommendationItemDTO> recommendations =
+                        aiRecommendationClient.recommendForUser(
+                                userId.intValue(),
+                                request
+                        );
+
+
+                // =============================================
+                // 4. LỌC DỊCH VỤ HỢP LỆ
+                // =============================================
+
+                validRecommendations =
+                        recommendations == null
+                                ? List.of()
+                                : mapRecommendationResponses(
+                                        recommendations
+                                );
+
+                log.info(
+                        "Recommendation | userId={} | interactions={} | aiCandidates={} | validCandidates={}",
+
+                        userId,
+
+                        interactions.size(),
+
+                        recommendations == null
+                                ? 0
+                                : recommendations.size(),
+
+                        validRecommendations.size()
                 );
 
-        if (recommendations == null
-                || recommendations.isEmpty()) {
+                if (validRecommendations.isEmpty()) {
+
+                        fallbackReason = "POPULAR_FALLBACK";
+                }
+                }
+
+        } catch (Exception exception) {
+
+                // Không làm gián đoạn Home khi nguồn đề xuất gặp lỗi.
+
+                log.warn(
+                        "Recommendation unavailable | userId={}",
+                        userId,
+                        exception
+                );
+
+                validRecommendations = List.of();
+
+                fallbackReason = "POPULAR_FALLBACK";
+        }
+
+
+        // =====================================================
+        // 5. COLD START HOẶC FALLBACK
+        // =====================================================
+
+        if (fallbackReason != null) {
+
+                log.info(
+                        "Recommendation fallback | userId={} | reason={}",
+                        userId,
+                        fallbackReason
+                );
+
+                return recommendationFallbackService.recommendForUser(
+                        safePage,
+                        safeSize,
+                        fallbackReason
+                );
+        }
+
+
+        // =====================================================
+        // 6. PHÂN TRANG SAU KHI LỌC
+        // =====================================================
+
+        long offset = (long) safePage * safeSize;
+
+        if (offset >= validRecommendations.size()) {
 
                 return new PersonalizedRecommendationPageDTO(
-                        Collections.emptyList(),
+                        List.of(),
                         safePage,
                         safeSize,
                         false
                 );
         }
 
-        int fromIndex = safePage * safeSize;
-
-        /*
-        * Người dùng yêu cầu page vượt quá
-        * số lượng kết quả hiện có.
-        */
-        if (fromIndex >= recommendations.size()) {
-                return new PersonalizedRecommendationPageDTO(
-                        Collections.emptyList(),
-                        safePage,
-                        safeSize,
-                        false
-                );
-        }
+        int fromIndex = (int) offset;
 
         int toIndex = Math.min(
                 fromIndex + safeSize,
-                recommendations.size()
+                validRecommendations.size()
         );
 
-        boolean hasNext =
-                recommendations.size() > toIndex;
-
-        List<RecommendationItemDTO> currentPage =
-                recommendations.subList(
-                        fromIndex,
-                        toIndex
-                );
-
         List<RecommendationResponseDTO> content =
-                mapRecommendationResponses(currentPage);
+                new ArrayList<>(
+                        validRecommendations.subList(
+                                fromIndex,
+                                toIndex
+                        )
+                );
 
         return new PersonalizedRecommendationPageDTO(
                 content,
                 safePage,
                 safeSize,
-                hasNext
+                validRecommendations.size() > toIndex
         );
-    }
+        }
 
-    public List<RecommendationResponseDTO> recommendSimilarServices(
+
+
+        public List<RecommendationResponseDTO> recommendSimilarServices(
                 Integer serviceId,
                 int page,
                 int size
         ) {
+
+        if (serviceId == null || serviceId <= 0) {
+                return List.of();
+        }
 
         int safePage = Math.max(page, 0);
 
@@ -618,14 +709,14 @@ public String trainFromOceanData() {
                 20
         );
 
-        /*
-        * Chỉ xin AI đúng lượng cần thiết.
-        *
-        * page=0,size=6 -> 7
-        * page=1,size=6 -> 13
-        */
-        int requiredLimit =
-                ((safePage + 1) * safeSize) + 1;
+        // Lấy nhiều ứng viên để tránh thiếu dữ liệu sau khi lọc.
+        long requiredItems =
+                ((long) safePage + 1) * safeSize + 1;
+
+        int requiredLimit = (int) Math.min(
+                Math.max(requiredItems * 3, 48),
+                200
+        );
 
         RecommendRequestDTO request =
                 new RecommendRequestDTO(
@@ -640,28 +731,47 @@ public String trainFromOceanData() {
                 );
 
         if (recommendations == null || recommendations.isEmpty()) {
+
+                log.info(
+                        "Similar recommendation | serviceId={} | aiCandidates=0",
+                        serviceId
+                );
+
                 return List.of();
         }
 
-        int fromIndex = safePage * safeSize;
+        // Lọc dịch vụ hợp lệ trước khi phân trang.
+        List<RecommendationResponseDTO> validRecommendations =
+                mapRecommendationResponses(recommendations);
 
-        if (fromIndex >= recommendations.size()) {
+        log.info(
+                "Similar recommendation | serviceId={} | aiCandidates={} | validCandidates={}",
+                serviceId,
+                recommendations.size(),
+                validRecommendations.size()
+        );
+
+        long offset = (long) safePage * safeSize;
+
+        if (offset >= validRecommendations.size()) {
                 return List.of();
         }
+
+        int fromIndex = (int) offset;
 
         int toIndex = Math.min(
                 fromIndex + safeSize,
-                recommendations.size()
+                validRecommendations.size()
         );
 
-        List<RecommendationItemDTO> currentPage =
-                recommendations.subList(
+        return new ArrayList<>(
+                validRecommendations.subList(
                         fromIndex,
                         toIndex
-                );
+                )
+        );
+        }
 
-        return mapRecommendationResponses(currentPage);
-    }
     
     private List<RecommendationResponseDTO> mapRecommendationResponses(
                 List<RecommendationItemDTO> recommendations
@@ -775,17 +885,18 @@ public String trainFromOceanData() {
                         * - Provider không ACTIVE
                         * - Provider đang đóng cửa
                         */
+                        // Không đề xuất nếu nhà cung cấp không tồn tại.
                         if (provider == null) {
                         return null;
                         }
 
+                        // Không đề xuất nhà cung cấp ngừng hoạt động.
                         if (!"ACTIVE".equalsIgnoreCase(provider.getStatus())) {
                         return null;
                         }
 
-                        if (!Boolean.TRUE.equals(provider.getIsOpen())) {
-                        return null;
-                        }
+                        // Không loại bỏ nhà cung cấp chỉ vì đang đóng cửa.
+                        // Khách hàng vẫn có thể xem và đặt lịch trước.
 
                         RecommendationResponseDTO response =
                                 new RecommendationResponseDTO();

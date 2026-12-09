@@ -25,7 +25,7 @@ const DEFAULT_AVATAR =
 
 const DESKTOP_BREAKPOINT = 1024;
 const DESKTOP_COLLAPSED_WIDTH = 58;
-const DESKTOP_EXPANDED_WIDTH = 390;
+const DESKTOP_EXPANDED_WIDTH = 600;
 const DESKTOP_MIN_WIDTH = 310;
 const DESKTOP_MAP_MIN_WIDTH = 340;
 const MOBILE_COLLAPSED_HEIGHT = 82;
@@ -35,6 +35,12 @@ export default function ServiceSheet({
     isSearching,
     providers = [],
     services = [],
+    totalProviders = providers.length,
+    totalServices = services.length,
+    hasNext,
+    loadingMore = {},
+    pageErrors = {},
+    onLoadMore,
     selectedItem,
     radiusKm,
     priceRange,
@@ -45,6 +51,18 @@ export default function ServiceSheet({
     const panelRef = useRef(null);
     const dragRightRef = useRef(0);
     const [desktopWidth, setDesktopWidth] = useState(DESKTOP_EXPANDED_WIDTH);
+    const [availableWidth, setAvailableWidth] = useState(null);
+    useEffect(() => {
+        const parent = panelRef.current?.parentElement;
+        if (!parent) return;
+        const update = () => setAvailableWidth(parent.clientWidth);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(parent);
+        return () => observer.disconnect();
+    }, []);
+    const maxDesktopWidth = Math.max(DESKTOP_MIN_WIDTH,
+        (availableWidth || (typeof window === "undefined" ? 1024 : window.innerWidth)) - DESKTOP_MAP_MIN_WIDTH);
     const [isDragging, setIsDragging] = useState(false);
 
     const openProviderStore = (provider) => {
@@ -211,10 +229,7 @@ export default function ServiceSheet({
         if (!isDragging) return undefined;
 
         const handleMove = (event) => {
-            const maxWidth = Math.max(
-                DESKTOP_MIN_WIDTH,
-                window.innerWidth - DESKTOP_MAP_MIN_WIDTH
-            );
+            const maxWidth = maxDesktopWidth;
             const nextWidth = Math.max(
                 DESKTOP_MIN_WIDTH,
                 Math.min(maxWidth, dragRightRef.current - event.clientX)
@@ -240,7 +255,7 @@ export default function ServiceSheet({
             document.body.style.cursor = previousCursor;
             document.body.style.userSelect = previousSelection;
         };
-    }, [isDragging]);
+    }, [isDragging, maxDesktopWidth]);
 
     const startResize = (event) => {
         if (!isDesktop || !isOpen) return;
@@ -254,7 +269,7 @@ export default function ServiceSheet({
     const currentSize =
         isDesktop
             ? isOpen
-                ? desktopWidth
+                ? Math.min(desktopWidth, maxDesktopWidth)
                 : DESKTOP_COLLAPSED_WIDTH
             : isOpen
               ? Math.min(
@@ -277,7 +292,7 @@ export default function ServiceSheet({
                     ? {
                           width:
                               currentSize,
-                          maxWidth: isOpen ? `calc(100vw - ${DESKTOP_MAP_MIN_WIDTH}px)` : undefined,
+                          maxWidth: isOpen ? maxDesktopWidth : undefined,
                       }
                     : {
                           height:
@@ -286,6 +301,9 @@ export default function ServiceSheet({
             }
             className={`
                 bg-white
+                min-h-0
+                min-w-0
+                max-h-full
                 overflow-hidden
                 font-sans
                 text-[#2F416D]
@@ -297,7 +315,9 @@ export default function ServiceSheet({
                             z-20
                             shrink-0
                             self-stretch
-                            h-auto
+                            h-full
+                            min-h-0
+                            max-h-full
                             border-l
                             border-[#D8E2E8]
                             shadow-[-12px_0_30px_rgba(47,65,109,0.08)]
@@ -337,6 +357,12 @@ export default function ServiceSheet({
             {isDesktop ? (
                 isOpen ? (
                     <DesktopExpandedPanel
+                totalProviders={totalProviders}
+                totalServices={totalServices}
+                hasNext={hasNext}
+                loadingMore={loadingMore}
+                pageErrors={pageErrors}
+                onLoadMore={onLoadMore}
                         activeTab={
                             activeTab
                         }
@@ -391,10 +417,10 @@ export default function ServiceSheet({
                             hasResults
                         }
                         providersCount={
-                            providers.length
+                            totalProviders
                         }
                         servicesCount={
-                            services.length
+                            totalServices
                         }
                         onOpen={() => {
                             if (
@@ -409,6 +435,12 @@ export default function ServiceSheet({
                 )
             ) : (
                 <MobileDrawer
+                totalProviders={totalProviders}
+                totalServices={totalServices}
+                hasNext={hasNext}
+                loadingMore={loadingMore}
+                pageErrors={pageErrors}
+                onLoadMore={onLoadMore}
                     isOpen={
                         isOpen
                     }
@@ -687,6 +719,7 @@ const DesktopCollapsedRail = ({
 // =========================================================
 
 const DesktopExpandedPanel = ({
+    totalProviders, totalServices, hasNext, loadingMore, pageErrors, onLoadMore,
     activeTab,
     setActiveTab,
     setIsOpen,
@@ -706,9 +739,13 @@ const DesktopExpandedPanel = ({
     <div
         className="
             h-full
+            max-h-full
+            min-h-0
+            min-w-0
             w-full
             flex
             flex-col
+            overflow-hidden
             bg-[#F8FAFB]
         "
     >
@@ -766,9 +803,9 @@ const DesktopExpandedPanel = ({
                             text-[#7B909C]
                         "
                     >
-                        {providers.length} nhà cung cấp
+                        {totalProviders} nhà cung cấp
                         {" · "}
-                        {services.length} dịch vụ
+                        {totalServices} dịch vụ
                     </p>
                 </div>
 
@@ -829,7 +866,7 @@ const DesktopExpandedPanel = ({
                         icon={User}
                         label="Nhà cung cấp"
                         count={
-                            providers.length
+                            totalProviders
                         }
                         onClick={() =>
                             setActiveTab(
@@ -846,7 +883,7 @@ const DesktopExpandedPanel = ({
                         icon={Briefcase}
                         label="Dịch vụ"
                         count={
-                            services.length
+                            totalServices
                         }
                         onClick={() =>
                             setActiveTab(
@@ -886,6 +923,12 @@ const DesktopExpandedPanel = ({
         </div>
 
         <ResultBody
+                totalProviders={totalProviders}
+                totalServices={totalServices}
+                hasNext={hasNext}
+                loadingMore={loadingMore}
+                pageErrors={pageErrors}
+                onLoadMore={onLoadMore}
             onOpenProvider={onOpenProvider}
             onOpenService={onOpenService}
             hasSearched={
@@ -924,6 +967,7 @@ const DesktopExpandedPanel = ({
 // =========================================================
 
 const MobileDrawer = ({
+    totalProviders, totalServices, hasNext, loadingMore, pageErrors, onLoadMore,
     isOpen,
     setIsOpen,
     activeTab,
@@ -1027,7 +1071,7 @@ const MobileDrawer = ({
                             {isSearching
                                 ? "Đang quét khu vực..."
                                 : hasResults
-                                  ? `${providers.length} nhà cung cấp · ${services.length} dịch vụ`
+                                  ? `${totalProviders} nhà cung cấp · ${totalServices} dịch vụ`
                                   : hasSearched
                                     ? "Chưa tìm thấy kết quả"
                                     : "Kết quả tìm kiếm"}
@@ -1063,9 +1107,13 @@ const MobileDrawer = ({
         <div
             className="
                 h-full
+                max-h-full
+                min-h-0
+                min-w-0
                 w-full
                 flex
                 flex-col
+                overflow-hidden
                 bg-[#F8FAFB]
             "
         >
@@ -1112,9 +1160,9 @@ const MobileDrawer = ({
                                 text-[#7B909C]
                             "
                         >
-                            {providers.length} nhà cung cấp
+                            {totalProviders} nhà cung cấp
                             {" · "}
-                            {services.length} dịch vụ
+                            {totalServices} dịch vụ
                         </p>
                     </div>
 
@@ -1160,7 +1208,7 @@ const MobileDrawer = ({
                         icon={User}
                         label="Nhà cung cấp"
                         count={
-                            providers.length
+                            totalProviders
                         }
                         onClick={() =>
                             setActiveTab(
@@ -1177,7 +1225,7 @@ const MobileDrawer = ({
                         icon={Briefcase}
                         label="Dịch vụ"
                         count={
-                            services.length
+                            totalServices
                         }
                         onClick={() =>
                             setActiveTab(
@@ -1189,6 +1237,12 @@ const MobileDrawer = ({
             </div>
 
             <ResultBody
+                totalProviders={totalProviders}
+                totalServices={totalServices}
+                hasNext={hasNext}
+                loadingMore={loadingMore}
+                pageErrors={pageErrors}
+                onLoadMore={onLoadMore}
                 onOpenProvider={onOpenProvider}
                 onOpenService={onOpenService}
                 hasSearched={
@@ -1228,6 +1282,7 @@ const MobileDrawer = ({
 // =========================================================
 
 const ResultBody = ({
+    totalProviders, totalServices, hasNext, loadingMore, pageErrors, onLoadMore,
     hasSearched,
     isSearching,
     activeTab,
@@ -1239,12 +1294,40 @@ const ResultBody = ({
     onOpenService,
     isServiceSectionOpen,
     setIsServiceSectionOpen,
-}) => (
+}) => {
+    const scrollRef = useRef(null);
+    const sentinelRef = useRef(null);
+    const count = activeTab === "providers" ? providers.length : services.length;
+    const canLoad = Boolean(hasNext?.[activeTab]?.hasNext && !loadingMore?.[activeTab] && !pageErrors?.[activeTab]);
+    useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; }, [activeTab, hasNext?.searchId]);
+    useEffect(() => {
+        if (!hasSearched || isSearching || !canLoad || !scrollRef.current || !sentinelRef.current) return;
+        // Reflow khi kéo rộng panel cũng làm sentinel tiến vào vùng quan sát.
+        const observer = new IntersectionObserver(([entry]) => {
+            if (entry.isIntersecting) { observer.disconnect(); onLoadMore?.(activeTab); }
+        }, { root: scrollRef.current, rootMargin: "0px 0px 120px 0px" });
+        observer.observe(sentinelRef.current);
+        return () => observer.disconnect();
+    }, [hasSearched, isSearching, canLoad, activeTab, count, hasNext?.searchId, onLoadMore]);
+    const extraProvider = activeTab === "providers" && selectedItem?.type === "provider" &&
+        !providers.some(p => p.providerId === selectedItem.providerId) ? selectedItem : null;
+    useEffect(() => {
+        if (activeTab !== "providers" || selectedItem?.type !== "provider" || !scrollRef.current) return;
+        const id = String(selectedItem.providerId ?? selectedItem.id);
+        const card = [...scrollRef.current.querySelectorAll("[data-map-provider-id]")]
+            .find(element => element.dataset.mapProviderId === id);
+        if (card) scrollRef.current.scrollTop += card.getBoundingClientRect().top - scrollRef.current.getBoundingClientRect().top - 12;
+    }, [activeTab, selectedItem?.providerId, selectedItem?.id]);
+    return (
     <div
+        ref={scrollRef}
+        style={{ scrollbarGutter: "stable" }}
         className="
             flex-1
             min-h-0
+            min-w-0
             overflow-y-auto
+            overflow-x-hidden
             overscroll-contain
             bg-[#F8FAFB]
             px-3
@@ -1262,9 +1345,19 @@ const ResultBody = ({
                 <EmptyState />
             ) : (
                 <div
-                    className="grid min-w-0 grid-cols-2 gap-2"
+                    className="
+                        grid
+                        min-w-0
+                        items-start
+                        content-start
+                        gap-2
+                    "
+                    style={{
+                        gridTemplateColumns:
+                            "repeat(auto-fill, min(100%, 195px))"
+                    }}
                 >
-                    {providers.map(
+                    {(extraProvider ? [extraProvider, ...providers] : providers).map(
                         (provider) => (
                             <ProviderCard
                                 key={
@@ -1307,8 +1400,16 @@ const ResultBody = ({
                 }
             />
         )}
+        {hasSearched && !isSearching && (
+            <>
+                {loadingMore?.[activeTab] && <p role="status" className="py-3 text-center text-xs text-[#587C8D]">Đang tải thêm kết quả...</p>}
+                {pageErrors?.[activeTab] && <p role="alert" className="py-3 text-center text-xs text-red-500">{pageErrors[activeTab]}</p>}
+                {hasNext?.[activeTab]?.hasNext && <div ref={sentinelRef} className="h-1" aria-hidden="true" />}
+            </>
+        )}
     </div>
-);
+    );
+};
 
 // =========================================================
 // TAB
@@ -1428,9 +1529,10 @@ const ProviderCard = ({
     return (
         <button
             type="button"
+            data-map-provider-id={provider.providerId ?? provider.id}
             onClick={() => onSelect?.(provider)}
             className={`
-                group flex aspect-square w-full min-w-0
+                group flex h-[178px] w-full max-w-[195px] min-w-0
                 flex-col overflow-hidden rounded-[14px]
                 border bg-white p-1.5 text-left
                 transition-all duration-200
@@ -1445,7 +1547,7 @@ const ProviderCard = ({
             `}
         >
             {/* ẢNH ĐẠI DIỆN */}
-            <div className="relative h-[40%] w-full shrink-0 overflow-hidden rounded-[9px] bg-[#F5EFEB]">
+            <div className="relative h-[84px] w-full shrink-0 overflow-hidden rounded-[9px] bg-[#F5EFEB]">
                 <img
                     src={
                         provider.avatar ||
@@ -1453,6 +1555,7 @@ const ProviderCard = ({
                         DEFAULT_AVATAR
                     }
                     alt={providerName}
+                    loading="lazy"
                     className="
                         h-full w-full object-cover
                         transition-transform duration-300
@@ -1620,10 +1723,32 @@ const SearchServiceCard = ({ service, onOpen, onOpenProvider, }) => {
             role="link"
             tabIndex={0}
             aria-label={`Xem chi tiết ${name}`}
-            className="group flex w-full min-w-0 cursor-pointer items-stretch gap-3 rounded-[15px] border border-[#DFE6F0] bg-white p-2.5 text-left shadow-[0_4px_14px_rgba(47,65,109,0.07)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[#AFC2D9] hover:shadow-[0_10px_22px_rgba(47,65,109,0.12)]"
+            className="
+                group
+                flex
+                min-h-[148px]
+                w-full
+                max-w-[270px]
+                min-w-0
+                cursor-pointer
+                items-stretch
+                gap-2.5
+                rounded-[15px]
+                border
+                border-[#DFE6F0]
+                bg-white
+                p-2.5
+                text-left
+                shadow-[0_4px_14px_rgba(47,65,109,0.07)]
+                transition-all
+                duration-200
+                hover:-translate-y-0.5
+                hover:border-[#AFC2D9]
+                hover:shadow-[0_10px_22px_rgba(47,65,109,0.12)]
+            "
         >
             {/* Anh vuong ben trai, giong card uu dai ProviderStore */}
-            <div className="h-[96px] w-[96px] shrink-0 self-start overflow-hidden rounded-[11px] bg-[#F5EFEB] max-[380px]:h-[82px] max-[380px]:w-[82px]">
+            <div className="h-[88px] w-[88px] shrink-0 self-start overflow-hidden rounded-[11px] bg-[#F5EFEB] max-[380px]:h-[82px] max-[380px]:w-[82px]">
                 {img ? (
                     <img
                         src={img}
@@ -1763,12 +1888,24 @@ const SearchServiceCard = ({ service, onOpen, onOpenProvider, }) => {
 // SERVICE SECTION - CÓ NÚT MŨI TÊN THU GỌN
 // =========================================================
 
-const ServiceSection = ({ services, onOpenService, onOpenProvider, }) => (
+
+const ServiceSection = ({
+    services,
+    onOpenService,
+    onOpenProvider,
+}) => (
     <div
-        className="grid min-w-0 gap-2.5"
+        className="
+            grid
+            w-full
+            min-w-0
+            items-start
+            content-start
+            gap-2.5
+        "
         style={{
             gridTemplateColumns:
-                "repeat(auto-fill, minmax(min(100%, 290px), 380px))"
+                "repeat(auto-fill, min(100%, 270px))"
         }}
     >
         {services.map((service, index) => (
@@ -1781,6 +1918,7 @@ const ServiceSection = ({ services, onOpenService, onOpenProvider, }) => (
         ))}
     </div>
 );
+
 
 // =========================================================
 // =========================================================

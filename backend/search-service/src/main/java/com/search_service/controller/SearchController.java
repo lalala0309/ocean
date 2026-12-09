@@ -14,9 +14,10 @@ import com.search_service.dto.SearchRecommendationDTO;
 import com.search_service.dto.SearchRequestDTO;
 import com.search_service.dto.SearchResultDTO;
 import com.search_service.service.SearchService;
-
+import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/search")
 @RequiredArgsConstructor
@@ -28,24 +29,41 @@ public class SearchController {
     // TÌM KIẾM ĐẦY ĐỦ
     // Cho phép cả khách chưa đăng nhập
     // =====================================================
+        @PostMapping("/full")
+        public ResponseEntity<Page<SearchResultDTO>> searchFull(
 
-    @PostMapping("/full")
-    public ResponseEntity<Page<SearchResultDTO>> searchFull(
-            @RequestBody SearchRequestDTO request,
-            @AuthenticationPrincipal JwtUser currentUser
-    ) {
+                @RequestBody SearchRequestDTO request,
+
+                @AuthenticationPrincipal JwtUser currentUser
+
+        ) {
+
+        long startedAt = System.nanoTime();
 
         Long authId = currentUser != null
                 ? currentUser.authId()
                 : null;
 
-        return ResponseEntity.ok(
+        Page<SearchResultDTO> result =
                 searchService.searchFull(
                         request,
                         authId
-                )
+                );
+
+        log.info(
+                "Search completed: page={}, size={}, total={}, elapsedMs={}",
+
+                request.getPage(),
+
+                request.getSize(),
+
+                result.getTotalElements(),
+
+                (System.nanoTime() - startedAt) / 1_000_000
         );
-    }
+
+        return ResponseEntity.ok(result);
+        }
 
     // =====================================================
     // LẤY LỊCH SỬ CỦA TÀI KHOẢN ĐANG ĐĂNG NHẬP

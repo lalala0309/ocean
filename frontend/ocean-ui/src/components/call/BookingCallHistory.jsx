@@ -6,8 +6,10 @@ import {
     PhoneMissed,
     PhoneOff,
     RefreshCcw,
+    History,
+    X,
 } from "lucide-react";
-
+import { createPortal } from "react-dom";
 import {
     useCallback,
     useEffect,
@@ -67,9 +69,14 @@ const STATUS_CONFIG = {
 };
 
 const normalizeId = (value) => {
+    if (value == null || value === "") {
+        return null;
+    }
+
     const numberValue = Number(value);
 
-    return Number.isFinite(numberValue)
+    return Number.isSafeInteger(numberValue) &&
+        numberValue > 0
         ? numberValue
         : null;
 };
@@ -159,7 +166,14 @@ const sortNewestFirst = (data) => {
 export default function BookingCallHistory({
     bookingId,
     className = "",
+    compact = false,
+    viewerId = null,
 }) {
+    const [historyOpen, setHistoryOpen] =
+        useState(false);
+
+    const [hasLoaded, setHasLoaded] =
+        useState(false);
     const [calls, setCalls] =
         useState([]);
 
@@ -179,34 +193,24 @@ export default function BookingCallHistory({
     const requestRunningRef =
         useRef(false);
 
-    const currentUserId =
-        useMemo(() => {
-            const possibleIds = [
-                localStorage.getItem(
-                    "authId"
-                ),
-                localStorage.getItem(
-                    "userId"
-                ),
-                localStorage.getItem(
-                    "staffUserId"
-                ),
-            ];
+    const currentUserId = useMemo(() => {
+        const possibleIds = [
+            viewerId,
+            localStorage.getItem("authId"),
+            localStorage.getItem("userId"),
+            localStorage.getItem("staffUserId"),
+        ];
 
-            for (
-                const value
-                of possibleIds
-            ) {
-                const id =
-                    normalizeId(value);
+        for (const value of possibleIds) {
+            const id = normalizeId(value);
 
-                if (id !== null) {
-                    return id;
-                }
+            if (id !== null) {
+                return id;
             }
+        }
 
-            return null;
-        }, []);
+        return null;
+    }, [viewerId]);
 
     const loadHistory =
         useCallback(
@@ -246,7 +250,7 @@ export default function BookingCallHistory({
                     setCalls(
                         sortNewestFirst(data)
                     );
-
+                    setHasLoaded(true);
                     setError("");
                 } catch (requestError) {
                     console.error(
@@ -426,6 +430,58 @@ export default function BookingCallHistory({
         loadHistory,
     ]);
 
+    const totalCalls = calls.length;
+
+    const missedCalls = useMemo(() => {
+        if (currentUserId === null) {
+            return null;
+        }
+
+        return calls.filter((call) => {
+            const status = String(
+                call?.status || ""
+            ).toUpperCase();
+
+            return (
+                status === "MISSED" &&
+                normalizeId(call?.receiverId) === currentUserId
+            );
+        }).length;
+
+    }, [calls, currentUserId]);
+
+    useEffect(() => {
+    if (!historyOpen) return;
+
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event) => {
+        if (event.key === "Escape") {
+            setHistoryOpen(false);
+        }
+    };
+
+    document.addEventListener(
+        "keydown",
+        handleKeyDown
+    );
+
+    return () => {
+        document.body.style.overflow =
+            previousOverflow;
+
+        document.removeEventListener(
+            "keydown",
+            handleKeyDown
+        );
+
+        previousFocus?.focus?.();
+    };
+}, [historyOpen]);
+
     const getDirection = (call) => {
         const callerId =
             normalizeId(
@@ -463,7 +519,7 @@ export default function BookingCallHistory({
         };
     };
 
-    return (
+    const historyContent = (
         <section
             className={`
                 flex min-w-0
@@ -471,7 +527,7 @@ export default function BookingCallHistory({
                 rounded-lg border
                 border-[#CBD9E6]
                 bg-white shadow-sm
-                ${className}
+                ${compact ? "h-full border-0 shadow-none" : className}
             `}
         >
             <div
@@ -480,7 +536,7 @@ export default function BookingCallHistory({
                     shrink-0 items-center
                     justify-between gap-3
                     border-b border-[#CBD9E6]
-                    bg-[#F5EFEB]
+                    bg-white
                     px-4
                 "
             >
@@ -505,9 +561,8 @@ export default function BookingCallHistory({
                     <div className="min-w-0">
                         <p
                             className="
-                                truncate text-[11px]
-                                font-extrabold uppercase
-                                text-[#2F416D]
+                               truncate text-[13px]
+                                font-bold text-[#2F416D]
                             "
                         >
                             Lịch sử cuộc gọi
@@ -816,5 +871,257 @@ export default function BookingCallHistory({
                     )}
             </div>
         </section>
+    );
+
+        // Các trang khác vẫn sử dụng giao diện cũ.
+    if (!compact) {
+        return historyContent;
+    }
+
+    // Giao diện thu gọn dành cho trang chi tiết đơn.
+    return (
+        <>
+            <button
+                type="button"
+                onClick={() => {
+                    setHistoryOpen(true);
+                    loadHistory();
+                }}
+                aria-haspopup="dialog"
+                aria-expanded={historyOpen}
+                title={
+                    hasLoaded
+                        ? `${totalCalls} cuộc gọi${
+                            missedCalls > 0
+                                ? ` · ${missedCalls} cuộc gọi nhỡ`
+                                : ""
+                        }`
+                        : "Lịch sử cuộc gọi"
+                }
+                className="
+                    flex h-10 min-h-10 max-h-10
+                    w-full min-w-0
+                    items-center justify-center gap-1.5
+                    rounded-lg border border-[#DCE5F1]
+                    bg-white px-2
+                    text-[11px] font-bold text-[#2F416D]
+                    transition-colors
+                    hover:border-[#B8C8DE]
+                    hover:bg-[#F4F7FC]
+                "
+            >
+                <History
+                    size={15}
+                    className="shrink-0"
+                />
+
+                <span className="whitespace-nowrap">
+                    Lịch sử
+                </span>
+
+                {hasLoaded && totalCalls > 0 && (
+                    <span
+                        className={`
+                            inline-flex h-[17px] min-w-[17px]
+                            shrink-0 items-center justify-center
+                            rounded-full px-1
+                            text-[9px] font-bold tabular-nums
+                            ${missedCalls > 0
+                                ? "bg-rose-600 text-white"
+                                : "bg-[#EEF2F7] text-[#2F416D]"
+                            }
+                        `}
+                    >
+                        {missedCalls > 0
+                            ? missedCalls > 99
+                                ? "99+"
+                                : missedCalls
+                            : totalCalls > 99
+                                ? "99+"
+                                : totalCalls}
+                    </span>
+                )}
+            </button>
+
+            {/* MODAL LỊCH SỬ CUỘC GỌI */}
+
+            {historyOpen && createPortal(
+                <div
+                    className="
+                        fixed inset-0 z-[9999]
+                        flex items-center justify-center
+                        bg-black/40 p-4 backdrop-blur-sm
+                    "
+                    onClick={(event) => {
+                        if (
+                            event.target ===
+                            event.currentTarget
+                        ) {
+                            setHistoryOpen(false);
+                        }
+                    }}
+                >
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Lịch sử cuộc gọi"
+                        className="
+                            flex w-full max-w-[480px]
+                            max-h-[calc(100dvh-32px)]
+                            flex-col overflow-hidden
+                            rounded-2xl bg-white
+                            shadow-2xl
+                        "
+                    >
+                        {/* MODAL HEADER */}
+
+                        <div className="
+                            flex shrink-0 items-center
+                            justify-between gap-3
+                            border-b border-[#E8EEF6]
+                            px-4 py-3
+                        ">
+                            <div className="
+                                flex items-center gap-2.5
+                            ">
+                                <div className="
+                                    flex h-9 w-9
+                                    items-center justify-center
+                                    rounded-xl bg-[#EAF0F9]
+                                    text-[#2F416D]
+                                ">
+                                    <History size={19} />
+                                </div>
+
+                                <div>
+                                    <h2 className="
+                                        text-[14px] font-bold
+                                        text-[#2F416D]
+                                    ">
+                                        Lịch sử cuộc gọi
+                                    </h2>
+
+                                    <p className="
+                                        mt-0.5 text-[10px]
+                                        text-[#8292AB]
+                                    ">
+                                        Đơn dịch vụ #{bookingId}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                autoFocus
+                                onClick={() =>
+                                    setHistoryOpen(false)
+                                }
+                                aria-label="Đóng"
+                                className="
+                                    flex h-8 w-8
+                                    items-center justify-center
+                                    rounded-lg text-slate-500
+                                    hover:bg-slate-100
+                                "
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* THỐNG KÊ */}
+
+                        <div className="
+                            grid shrink-0 grid-cols-2
+                            gap-2 px-4 pt-4 pb-2
+                        ">
+                            <div className="
+                                rounded-xl bg-[#F4F7FC]
+                                px-3 py-2.5
+                            ">
+                                <p className="
+                                    text-[10px] text-[#71829E]
+                                ">
+                                    Tổng cuộc gọi
+                                </p>
+
+                                <p className="
+                                    mt-1 text-xl font-bold
+                                    tabular-nums text-[#2F416D]
+                                ">
+                                    {hasLoaded
+                                        ? totalCalls
+                                        : "—"}
+                                </p>
+                            </div>
+
+                            <div className={`
+                                rounded-xl px-3 py-2.5
+                                ${missedCalls > 0
+                                    ? "bg-rose-50"
+                                    : "bg-[#F4F7FC]"}
+                            `}>
+                                <p className={`
+                                    text-[10px]
+                                    ${missedCalls > 0
+                                        ? "text-rose-600"
+                                        : "text-[#71829E]"}
+                                `}>
+                                    Cuộc gọi nhỡ đến bạn
+                                </p>
+
+                                <p className={`
+                                    mt-1 text-xl font-bold
+                                    tabular-nums
+                                    ${missedCalls > 0
+                                        ? "text-rose-600"
+                                        : "text-[#2F416D]"}
+                                `}>
+                                    {hasLoaded &&
+                                    missedCalls !== null
+                                        ? missedCalls
+                                        : "—"}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* DANH SÁCH CUỘC GỌI */}
+
+                        <div className="
+                            min-h-0 h-[300px]
+                            max-h-[45dvh]
+                            overflow-hidden
+                            px-1
+                        ">
+                            {historyContent}
+                        </div>
+
+                        {/* FOOTER */}
+
+                        <div className="
+                            shrink-0 border-t
+                            border-[#E8EEF6] p-3
+                        ">
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setHistoryOpen(false)
+                                }
+                                className="
+                                    flex h-9 w-full
+                                    items-center justify-center
+                                    rounded-lg bg-[#2F416D]
+                                    text-[11px] font-bold
+                                    text-white
+                                    hover:bg-[#24365C]
+                                "
+                            >
+                                Đóng
+                            </button>
+                        </div>
+                    </section>
+                </div>,
+                document.body
+            )}
+        </>
     );
 }

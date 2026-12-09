@@ -23,15 +23,12 @@ import {
     Zap
 } from "lucide-react";
 
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
 import {
     useEffect,
     useMemo,
     useRef,
     useState,
 } from "react";
-import { MapContainer, Marker, TileLayer } from "react-leaflet";
 import { useLocation, useNavigate } from "react-router-dom";
 import apiClient from "../../api/apiClient";
 
@@ -200,12 +197,164 @@ const addMinutesToTime = (time, minutes) => {
 const BOOKING_TIME_SLOTS = Array.from({ length: 31 }, (_, index) =>
     minutesToClock(8 * 60 + index * 30)
 );
-const previewPinIcon = L.divIcon({
-    className: "",
-    html: '<span style="display:block;width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#2563eb;border:3px solid white;box-shadow:0 2px 9px #2563eb55"><span style="display:block;width:7px;height:7px;background:white;border-radius:50%;margin:6px"></span></span>',
-    iconSize: [28, 28],
-    iconAnchor: [13, 24],
-});
+// Cùng phiên bản OpenLayers và nguồn OSM với RadarMap.
+// Preview chỉ hiển thị vị trí, không có radar và không nhận thao tác kéo bản đồ.
+let bookingOlPromise;
+const loadBookingOpenLayers = () => {
+    const cssUrl = "https://cdn.jsdelivr.net/npm/ol@v8.2.0/ol.css";
+    if (!document.querySelector(`link[href="${cssUrl}"]`)) {
+        const css = document.createElement("link");
+        css.rel = "stylesheet";
+        css.href = cssUrl;
+        document.head.appendChild(css);
+    }
+    if (window.ol) return Promise.resolve(window.ol);
+    if (!bookingOlPromise) {
+        bookingOlPromise = new Promise((resolve, reject) => {
+            const url = "https://cdn.jsdelivr.net/npm/ol@v8.2.0/dist/ol.js";
+            const script = document.createElement("script");
+            script.src = url;
+            script.async = true;
+            script.onload = () => window.ol ? resolve(window.ol) : reject(new Error("OpenLayers unavailable"));
+            script.onerror = () => { script.remove(); reject(new Error("OpenLayers load failed")); };
+            document.body.appendChild(script);
+        }).catch(error => { bookingOlPromise = null; throw error; });
+    }
+    return bookingOlPromise;
+};
+
+function BookingOpenLayersPreview({ longitude, latitude, hasPoint }) {
+    const targetRef = useRef(null);
+    const mapRef = useRef(null);
+    const markerRef = useRef(null);
+    const [ready, setReady] = useState(false);
+    const [failed, setFailed] = useState(false);
+
+    useEffect(() => {
+        let active = true;
+        let map;
+        let observer;
+        let pulseOverlay;
+        loadBookingOpenLayers().then(ol => {
+            if (!active || !targetRef.current) return;
+            const marker = new ol.Feature();
+            marker.setStyle(new ol.style.Style({
+                image: new ol.style.Circle({
+                    radius: 10,
+                    fill: new ol.style.Fill({ color: "#2563EB" }),
+                    stroke: new ol.style.Stroke({ color: "#FFFFFF", width: 3 }),
+                }),
+            }));
+            map = new ol.Map({
+                target: targetRef.current,
+                controls: [new ol.control.Attribution({ collapsible: false })],
+                interactions: [],
+                layers: [
+                    new ol.layer.Tile({ source: new ol.source.OSM() }),
+                    new ol.layer.Vector({ source: new ol.source.Vector({ features: [marker] }) }),
+                ],
+                view: new ol.View({ center: ol.proj.fromLonLat([108.20, 16.05]), zoom: 5, minZoom: 5, maxZoom: 19 }),
+            });
+            // CSS pulse follows the map coordinate without re-rendering the map.
+            const pulse = document.createElement("div");
+            pulse.className = "ocean-booking-location-pulse";
+            pulse.setAttribute("aria-hidden", "true");
+            pulseOverlay = new ol.Overlay({
+                element: pulse,
+                positioning: "center-center",
+                stopEvent: false,
+            });
+            map.addOverlay(pulseOverlay);
+            marker.set("pulseOverlay", pulseOverlay);
+            mapRef.current = map;
+            markerRef.current = marker;
+            if (typeof ResizeObserver !== "undefined") {
+                observer = new ResizeObserver(() => map.updateSize());
+                observer.observe(targetRef.current);
+            }
+            setReady(true);
+        }).catch(() => { if (active) setFailed(true); });
+        return () => {
+            active = false;
+            observer?.disconnect();
+            if (pulseOverlay) map?.removeOverlay(pulseOverlay);
+            map?.setTarget(null);
+            map?.dispose();
+            mapRef.current = null;
+            markerRef.current = null;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!ready || !mapRef.current || !markerRef.current) return;
+        const ol = window.ol;
+        const center = ol.proj.fromLonLat(hasPoint ? [longitude, latitude] : [108.20, 16.05]);
+        markerRef.current.setGeometry(hasPoint ? new ol.geom.Point(center) : undefined);
+        markerRef.current.get("pulseOverlay")?.setPosition(hasPoint ? center : undefined);
+        mapRef.current.getView().setCenter(center);
+        mapRef.current.getView().setZoom(hasPoint ? 17 : 5);
+    }, [ready, longitude, latitude, hasPoint]);
+
+    return (
+        <>
+            <style>{`
+                .ocean-booking-location-pulse {
+                    position: relative;
+                    width: 20px;
+                    height: 20px;
+                    pointer-events: none;
+                }
+                .ocean-booking-location-pulse::before,
+                .ocean-booking-location-pulse::after {
+                    content: "";
+                    position: absolute;
+                    inset: 0;
+                    border-radius: 50%;
+                    border: 1.5px solid rgba(37, 99, 235, 0.65);
+                    background: transparent;
+                    animation: ocean-booking-location-wave 2.4s ease-out infinite;
+                }
+                .ocean-booking-location-pulse::after {
+                    animation-delay: 1.2s;
+                }
+                @keyframes ocean-booking-location-wave {
+                    0% { transform: scale(1); opacity: 0.8; }
+                    100% { transform: scale(2.8); opacity: 0; }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .ocean-booking-location-pulse::before,
+                    .ocean-booking-location-pulse::after { animation: none; opacity: 0; }
+                }
+            `}</style>
+            <div ref={targetRef} className="h-full w-full" />
+            {!ready && <div className="absolute inset-0 flex items-center justify-center bg-[#F3F7FB] text-[11px] font-semibold text-[#587C8D]">
+                {failed ? "Không tải được bản đồ. Bạn vẫn có thể chọn địa chỉ." : "Đang tải bản đồ..."}
+            </div>}
+        </>
+    );
+}
+
+// Đồng bộ ngưỡng lọc GPS với ServiceBookingMap.
+const MAX_ACCEPTED_ACCURACY_METERS = 500;
+const SUSPICIOUS_JUMP_METERS = 1000;
+const MAX_ACCURACY_FOR_BIG_JUMP = 100;
+const calculateDistanceMeters = (lon1, lat1, lon2, lat2) => {
+    const rad = value => value * Math.PI / 180;
+    const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+        Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+    return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+};
+let bookingGpsRequest;
+const getBookingBrowserLocation = () => {
+    if (!bookingGpsRequest) {
+        bookingGpsRequest = new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(({ coords }) => resolve({
+                longitude: Number(coords.longitude), latitude: Number(coords.latitude), accuracy: Number(coords.accuracy),
+            }), reject, { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+        }).finally(() => { bookingGpsRequest = null; });
+    }
+    return bookingGpsRequest;
+};
 
 // GPS gan nhat chi dung de xem truoc; chi GPS moi duoc xac minh dia chi moi duoc tu chon.
 const readLastKnownGps = () => {
@@ -307,32 +456,42 @@ function BookingMapPreview({ location, onSelect, onCurrentLocationResolved, disa
             }
         };
 
-        navigator.geolocation.getCurrentPosition(
-            ({ coords }) => {
-                if (!active) return;
-                const point = {
-                    latitude: coords.latitude,
-                    longitude: coords.longitude,
-                };
-                // Luu toa do cho tinh nang dinh vi; booking chi tu nhan
-                // khi reverse geocode tra duoc ten dia chi hop le.
-                try { localStorage.setItem("userLocation", JSON.stringify(point)); } catch { /* optional */ }
-                setGpsMessage("");
-                void resolvePoint(point, true);
-            },
-            () => {
-                if (!active) return;
-                const cached = readLastKnownGps();
-                setGpsLoading(false);
-                if (cached) {
-                    setGpsMessage("Vị trí gần nhất (GPS chưa cập nhật).");
-                    void resolvePoint(cached, false);
-                } else {
-                    setGpsMessage("Chưa có quyền định vị. Nhấn chọn địa chỉ để tiếp tục.");
-                }
-            },
-            { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
-        );
+        const fallback = (message) => {
+            if (!active) return;
+            const cached = readLastKnownGps();
+            setGpsLoading(false);
+            setGpsMessage(cached ? `${message} Đang hiển thị vị trí gần nhất.` : message);
+            if (cached) void resolvePoint(cached, false);
+        };
+
+        getBookingBrowserLocation().then(point => {
+            if (!active) return;
+            const { longitude, latitude, accuracy } = point;
+            const cached = readLastKnownGps();
+            if (!Number.isFinite(longitude) || !Number.isFinite(latitude) ||
+                Math.abs(longitude) > 180 || Math.abs(latitude) > 90 ||
+                (longitude === 0 && latitude === 0)) {
+                fallback("Tọa độ không hợp lệ. Hãy chọn địa chỉ.");
+                return;
+            }
+            if (cached && Number.isFinite(accuracy) && (
+                accuracy > MAX_ACCEPTED_ACCURACY_METERS ||
+                (accuracy > MAX_ACCURACY_FOR_BIG_JUMP && calculateDistanceMeters(
+                    cached.longitude, cached.latitude, longitude, latitude
+                ) > SUSPICIOUS_JUMP_METERS)
+            )) {
+                fallback("Độ chính xác GPS chưa đảm bảo.");
+                return;
+            }
+            try {
+                localStorage.setItem("userLocation", JSON.stringify({ longitude, latitude }));
+                localStorage.setItem("userLocationMeta", JSON.stringify({
+                    accuracy: Number.isFinite(accuracy) ? accuracy : null, savedAt: Date.now(),
+                }));
+            } catch { /* storage optional */ }
+            setGpsMessage("");
+            void resolvePoint(point, true);
+        }).catch(() => fallback("Không cập nhật được GPS. Hãy chọn địa chỉ nếu cần."));
         return () => { active = false; controller?.abort(); };
     }, [
         confirmed,
@@ -344,34 +503,16 @@ function BookingMapPreview({ location, onSelect, onCurrentLocationResolved, disa
     const point = confirmed ? location : gpsPoint;
     const hasPoint = point && Number.isFinite(Number(point.latitude)) &&
         Number.isFinite(Number(point.longitude));
-    const center = hasPoint
-        ? [Number(point.latitude), Number(point.longitude)]
-        : [16.05, 108.20];
     const address = confirmed ? location.serviceAddress : gpsAddress;
 
     return (
         <div className="overflow-hidden rounded-xl border border-[#DCE5F1] bg-white">
             <div className="relative h-[160px] overflow-hidden bg-[#F3F7FB] sm:h-[180px]">
-                <MapContainer
-                    key={hasPoint ? `${center[0]}-${center[1]}` : "overview"}
-                    center={center}
-                    zoom={hasPoint ? 17 : 5}
-                    zoomControl={false}
-                    attributionControl={false}
-                    scrollWheelZoom={false}
-                    dragging={false}
-                    doubleClickZoom={false}
-                    touchZoom={false}
-                    boxZoom={false}
-                    keyboard={false}
-                    style={{ height: "100%", width: "100%", zIndex: 0 }}
-                >
-                    <TileLayer
-                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    />
-                    {hasPoint && <Marker position={center} icon={previewPinIcon} />}
-                </MapContainer>
+                <BookingOpenLayersPreview
+                    longitude={Number(point?.longitude)}
+                    latitude={Number(point?.latitude)}
+                    hasPoint={Boolean(hasPoint)}
+                />
                 {!hasPoint && gpsLoading && (
                     <div className="pointer-events-none absolute inset-0 z-[2] flex items-center justify-center bg-white/40 text-[11px] font-semibold text-[#587C8D]">
                         Đang xác định vị trí của bạn...

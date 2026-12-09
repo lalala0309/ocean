@@ -26,7 +26,9 @@ import com.search_service.dto.ProviderMapInfoDTO;
 import com.search_service.client.ServiceClient;
 import com.search_service.dto.external.ServiceBookingCountDTO;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class MapProviderSearchService {
@@ -47,6 +49,14 @@ public class MapProviderSearchService {
         private final MapRouteDistanceEnricher mapRouteDistanceEnricher;
 
     public List<MapProviderSearchResponseDTO> search(MapProviderSearchRequestDTO request) {
+        List<MapProviderSearchResponseDTO> results = searchCandidates(request);
+        enrichPage(results, request.getLatitude(), request.getLongitude());
+        return results;
+    }
+
+    // Lọc và xếp hạng trước, chưa gọi dịch vụ lượt đặt hoặc khoảng cách.
+    public List<MapProviderSearchResponseDTO> searchCandidates(MapProviderSearchRequestDTO request) {
+        long startedAt = System.nanoTime();
         validateRequest(request);
 
         Double radiusKm = request.getRadiusKm() == null ? 5.0 : request.getRadiusKm();
@@ -70,6 +80,7 @@ public class MapProviderSearchService {
                         keyword
                 );
 
+        long packageDone = System.nanoTime();
         if (packages == null || packages.isEmpty()) {
             return List.of();
         }
@@ -102,6 +113,7 @@ public class MapProviderSearchService {
 
         List<ProviderMapInfoDTO> providers = providerClient.getProviderMapInfo(profileIds);
 
+        long providerDone = System.nanoTime();
         if (providers == null || providers.isEmpty()) {
             return List.of();
         }
@@ -152,6 +164,7 @@ public class MapProviderSearchService {
                 ? List.of()
                 : authClient.getLocationsByAuthIds(authIds);
 
+        long authDone = System.nanoTime();
         Map<Long, AuthLocationDTO> authLocationMap = authLocations == null
                 ? Map.of()
                 : authLocations.stream()
@@ -194,23 +207,26 @@ public class MapProviderSearchService {
                         .limit(resolveLimit(request.getLimit()))
                         .toList();
 
-        // BỔ SUNG MỚI:
-        // Chỉ tính tuyến đường cho Provider đã qua
-        // toàn bộ lọc, sắp xếp và giới hạn hiện tại.
-        //
-        // Không thay đổi distanceKm hoặc thứ tự kết quả.
-        // Chỉ bổ sung lượt đặt cho kết quả cuối cùng.
-        enrichBookingCounts(results);
-
-        // Chỉ tính khoảng cách đường đi cho kết quả cuối cùng.
-        mapRouteDistanceEnricher.enrich(
-                results,
-                request.getLatitude(),
-                request.getLongitude()
-        );
-
+        log.info("Map candidates: packages={}, providers={}, matched={}, packagesMs={}, providersMs={}, authMs={}, filterMs={}",
+                packages.size(), providers.size(), results.size(),
+                (packageDone - startedAt) / 1_000_000,
+                (providerDone - packageDone) / 1_000_000,
+                (authDone - providerDone) / 1_000_000,
+                (System.nanoTime() - authDone) / 1_000_000);
         return results;
+    }
 
+    public void enrichPage(List<MapProviderSearchResponseDTO> results, Double latitude, Double longitude) {
+        enrichBookingCounts(results);
+        mapRouteDistanceEnricher.enrich(results, latitude, longitude);
+    }
+
+    public void enrichPageBookingCounts(List<MapProviderSearchResponseDTO> results) {
+        enrichBookingCounts(results);
+    }
+
+    public void enrichPageDistances(List<MapProviderSearchResponseDTO> results, Double latitude, Double longitude) {
+        mapRouteDistanceEnricher.enrich(results, latitude, longitude);
     }
 
     private MapProviderSearchResponseDTO buildProviderResult(
@@ -268,6 +284,7 @@ public class MapProviderSearchService {
         return MapProviderSearchResponseDTO.builder()
                 .providerId(provider.getProfileId())
                 .userId(provider.getUserId())
+                .providerType(provider.getProviderType())
                 .shopName(provider.getShopName())
                 .avatarUrl(provider.getAvatarUrl())
                 .longitude(providerLongitude)

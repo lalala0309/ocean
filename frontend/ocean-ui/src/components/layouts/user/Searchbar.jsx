@@ -255,7 +255,10 @@ export default function SearchBar({ resultsPath = "/user/search-result",}) {
         <header className="w-full sticky top-0 z-50 select-none">
             <div className="bg-[#587C8D] px-4 py-3 shadow-md sm:px-6 xl:px-20">
                 <form
-                    onSubmit={handleSearch}
+                    onSubmit={(event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                    }}
                     className="
                         mx-auto flex max-w-7xl
                         flex-wrap items-center gap-2
@@ -382,7 +385,8 @@ export default function SearchBar({ resultsPath = "/user/search-result",}) {
 
                     {/* Áp dụng */}
                     <button
-                        type="submit"
+                        type="button"
+                        onClick={handleSearch}
                         disabled={
                             loadingProvinces ||
                             loadingCommunes

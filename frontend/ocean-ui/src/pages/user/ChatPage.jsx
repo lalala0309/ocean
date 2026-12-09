@@ -29,7 +29,7 @@ import ChatUnreadBadge from "../../components/chat/ChatUnreadBadge";
 import useChatPaneVisible from "../../hooks/useChatPaneVisible";
 import useChatRequests, { isChatCanceled, mergeChatMessages, sameChatId } from "../../hooks/useChatRequests";
 import { resolveApiUrl } from "../../utils/apiUrl";
-
+import { getPublicProviderProfile } from "../../api/ProviderApi";
 import { createPortal } from "react-dom";
 import ChatProviderPanel from "./ChatProviderPanel";
 export default function ChatPage() {
@@ -108,17 +108,122 @@ export default function ChatPage() {
         return "Nhà cung cấp dịch vụ";
     };
 
+    // ========================================================
+    // LOAD THÔNG TIN NHÀ CUNG CẤP
+    // ========================================================
+
+    const providerId =
+        selectedRoom?.providerProfileId ??
+        selectedRoom?.providerId;
+
+    const [providerProfile, setProviderProfile] = useState(null);
+
+    useEffect(() => {
+        let active = true;
+
+        setProviderProfile(null);
+
+        console.log("CHAT ROOM PROVIDER:", {
+            providerId: selectedRoom?.providerId,
+            providerProfileId: selectedRoom?.providerProfileId,
+            targetUserId: selectedRoom?.targetUserId,
+        });
+
+        if (!providerId) return;
+
+        const loadProviderProfile = async () => {
+            try {
+                const response =
+                    await getPublicProviderProfile(providerId);
+
+                const profile = response?.data ?? response;
+
+                console.log("CHAT PROVIDER PROFILE:", {
+                    providerId,
+                    profileId: profile?.profileId,
+                    shopName: profile?.shopName,
+                    ratingAvg: profile?.ratingAvg,
+                    ratingCount: profile?.ratingCount,
+                    bookingCount: profile?.bookingCount,
+                });
+
+                if (!active) return;
+
+                setProviderProfile({
+                    providerId,
+                    data: profile,
+                });
+
+            } catch (error) {
+                if (!active) return;
+
+                console.error(
+                    "LOAD CHAT PROVIDER PROFILE ERROR:",
+                    error
+                );
+            }
+        };
+
+        void loadProviderProfile();
+
+        return () => {
+            active = false;
+        };
+
+    }, [providerId]);
+
+    const currentProviderProfile =
+        providerProfile?.providerId === providerId
+            ? providerProfile?.data
+            : null;
+
     const providerInfo = {
-        name: selectedRoom?.providerName || selectedRoom?.roomName || "Đối tác",
-        avatar: selectedRoom?.providerAvatarUrl || selectedRoom?.roomAvatar,
+        name:
+            currentProviderProfile?.shopName ||
+            selectedRoom?.providerName ||
+            selectedRoom?.roomName ||
+            "Đối tác",
 
-        businessType: formatProviderType(selectedRoom?.providerType),
-        serviceCategory: selectedRoom?.providerServiceCategoryName || "",
-        description: selectedRoom?.providerDescription || "",
+        avatar: resolveApiUrl(
+            currentProviderProfile?.avatarUrl ||
+            selectedRoom?.providerAvatarUrl ||
+            selectedRoom?.roomAvatar
+        ),
 
-        address: selectedRoom?.providerAddress || "Chưa cập nhật",
-        rating: selectedRoom?.providerRatingAvg ?? 0,
-        reviews: selectedRoom?.providerRatingCount ?? 0,
+        businessType:
+            formatProviderType(
+                currentProviderProfile?.providerType ??
+                selectedRoom?.providerType
+            ),
+
+        serviceCategory:
+            selectedRoom?.providerServiceCategoryName || "",
+
+        description:
+            currentProviderProfile?.description ||
+            selectedRoom?.providerDescription ||
+            "",
+
+        address:
+            selectedRoom?.providerAddress ||
+            "Chưa cập nhật",
+
+        // Điểm đánh giá thực tế của nhà cung cấp.
+        rating:
+            currentProviderProfile?.ratingAvg ??
+            selectedRoom?.providerRatingAvg ??
+            null,
+
+        // Tổng số lượt đánh giá.
+        reviews:
+            currentProviderProfile?.ratingCount ??
+            selectedRoom?.providerRatingCount ??
+            null,
+
+        // Tổng số lượt đặt.
+        bookingCount:
+            currentProviderProfile?.bookingCount ??
+            null,
     };
 
     const getImageUrl = (url) => {
@@ -1078,8 +1183,8 @@ export default function ChatPage() {
     };
 
     return (
-        <div className="h-[calc(100dvh-5rem)] min-h-0 min-w-0 w-full box-border md:p-3 bg-beige/50 text-navy font-sans">
-            <div className="h-full min-h-0 min-w-0 w-full flex bg-white md:shadow-sm md:border md:border-sky/30 md:rounded-xl overflow-hidden relative">
+        <div className="h-[calc(100dvh-5rem)] min-h-0 min-w-0 w-full box-border bg-white text-navy font-sans">
+            <div className="h-full min-h-0 min-w-0 w-full flex bg-white overflow-hidden relative">
 
                 {/* CỘT TRÁI: DANH SÁCH CHAT */}
                 <div className={`w-full md:w-72 xl:w-85 bg-white border-r border-sky/40 min-h-0 flex-col h-full shrink-0
@@ -1779,6 +1884,7 @@ export default function ChatPage() {
                                 setReplyingTo={setReplyingTo}
                                 getDisplaySenderName={getDisplaySenderName}
                                 setModerationNotice={setModerationNotice}
+                                isCurrentRoom={chat.isCurrentRoom}
                             />
                         </>
                     )}

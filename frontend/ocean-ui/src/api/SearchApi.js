@@ -63,10 +63,9 @@ const executeSharedSearchGet = (
 // =========================================================
 // SEARCH SUGGESTION CACHE
 // =========================================================
+const SEARCH_SUGGESTION_CACHE_TTL = 5 * 60 * 1000;
 
-const SEARCH_SUGGESTION_CACHE_TTL = 15 * 1000;
-
-const SEARCH_SUGGESTION_CACHE_MAX_SIZE = 100;
+const SEARCH_SUGGESTION_CACHE_MAX_SIZE = 300;
 
 const searchSuggestionCache = new Map();
 
@@ -640,4 +639,127 @@ export const getServiceSearchSuggestions = async (
     );
 
     return data;
+};
+
+// Map search pagination; legacy API remains available for other clients.
+export const startPagedMapSearch = async (payload, { signal } = {}) => {
+    const response = await apiClient.post("/api/search/map-providers/paged", payload, {
+        headers: getSearchAuthHeaders(), signal,
+    });
+    return response.data;
+};
+export const getPagedMapResults = async (searchId, type, page, { signal } = {}) => {
+    const response = await apiClient.get(`/api/search/map-providers/paged/${encodeURIComponent(searchId)}`, {
+        params: { type, page }, headers: getSearchAuthHeaders(), signal,
+    });
+    return response.data;
+};
+
+export const getPagedMapProvider = async (searchId, providerId, { signal } = {}) => {
+    const response = await apiClient.get(`/api/search/map-providers/paged/${encodeURIComponent(searchId)}/provider/${encodeURIComponent(providerId)}`, {
+        headers: getSearchAuthHeaders(), signal,
+    });
+    return response.data;
+};
+
+// =========================================================
+// HOME - KHÁM PHÁ DỊCH VỤ VÀ NHÀ CUNG CẤP
+// =========================================================
+
+export const getHomeDiscovery = async (
+    { signal } = {}
+) => {
+    const response = await apiClient.get(
+        "/api/search/home/discovery",
+        {
+            headers: getSearchAuthHeaders(),
+            signal,
+        }
+    );
+
+    return response.data;
+};
+
+// =========================================================
+// HOME - DỊCH VỤ ĐANG GIẢM GIÁ
+// =========================================================
+
+export const getHomePromotions = async (
+    { signal } = {}
+) => {
+    const response = await apiClient.get(
+        "/api/search/home/promotions",
+        {
+            headers: getSearchAuthHeaders(),
+            signal,
+        }
+    );
+
+    return response.data;
+};
+
+// =====================================================
+// HOME - DANH MỤC DỊCH VỤ
+// =====================================================
+
+export const getHomeCategories = async (
+    { signal } = {}
+) => {
+
+    const response = await apiClient.get(
+
+        "/api/service-categories/home",
+
+        {
+            headers: getSearchAuthHeaders(),
+
+            signal,
+
+            timeout: 10000,
+        }
+    );
+
+    return response.data;
+};
+
+
+
+// =========================================================
+// HOME - XEM TẤT CẢ DỊCH VỤ THEO NHÓM
+// =========================================================
+
+export const getHomeServicePage = async (
+
+    {
+        group = "discovery",
+
+        cursor = null,
+
+        size = 20,
+    } = {},
+
+    { signal } = {}
+
+) => {
+
+    const response = await apiClient.get(
+
+        "/api/search/home/services",
+
+        {
+            params: {
+                group,
+                cursor,
+                size,
+            },
+
+            headers: getSearchAuthHeaders(),
+
+            signal,
+
+            timeout: 15000,
+        }
+    );
+
+    return response.data;
 };

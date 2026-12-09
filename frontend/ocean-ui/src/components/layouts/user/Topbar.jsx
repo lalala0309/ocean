@@ -7,7 +7,7 @@ import {
     Heart,
     House,
     LogOut,
-    Map,
+    Map as MapIcon,
     MapPin,
     MessageCircleMore,
     Search,
@@ -20,6 +20,7 @@ import {
     useCallback,
     useEffect,
     useMemo,
+    useLayoutEffect,
     useRef,
     useState,
 } from "react";
@@ -69,41 +70,85 @@ const SEARCH_HISTORY_PAGE_SIZE = 10;
 function SearchPlacement({ inBanner, children }) {
     const [target, setTarget] = useState(null);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!inBanner) {
             setTarget(null);
             return;
         }
 
-        const element = document.getElementById(
-            "ocean-banner-search-slot"
-        );
-
-        setTarget(element);
+        // Outlet có thể mount sau Topbar (ví dụ lazy/Suspense).
+        // Theo dõi DOM để tự gắn lại khi banner xuất hiện hoặc remount.
+        const syncTarget = () => {
+            const next = document.getElementById("ocean-banner-search-slot");
+            setTarget(previous => previous === next ? previous : next);
+        };
+        const observer = new MutationObserver(syncTarget);
+        observer.observe(document.body, { childList: true, subtree: true });
+        syncTarget();
+        return () => observer.disconnect();
     }, [inBanner]);
 
-    if (inBanner && target) {
-        return createPortal(children, target);
-    }
+    // Trang kết quả giữ thanh tìm kiếm ngay dưới thanh điều hướng.
+    if (!inBanner) return children;
 
-    return children;
+    // Không render nhầm lên Topbar trong lúc chờ banner mount.
+    return target?.isConnected ? createPortal(children, target) : null;
 }
 
+function buildHistoryKey(item) {
+    const keyword = String(item?.keyword ?? "")
+        .normalize("NFC")
+        .trim()
+        .toLocaleLowerCase("vi-VN")
+        .replace(/\s+/g, " ");
 
+    // Nếu có từ khóa, chỉ lọc trùng theo tên tìm kiếm.
+    if (keyword) {
+        return `keyword:${keyword}`;
+    }
+
+    // Nếu không có từ khóa, phân biệt theo bộ lọc.
+    return [
+        "filter",
+        item?.adminCategoryId ?? "",
+        item?.provinceCode ?? "",
+        item?.communeCode ?? "",
+    ].join("|");
+}
+
+// Giữ mục đầu tiên (mới nhất). Gom các historyId trùng
+// vào duplicateIds để xóa được hết một lần.
 function dedupeHistoryItems(items = []) {
-    const seen = new Set();
+    const byKey = new Map();
 
-    return items.filter((item) => {
+    for (const item of items) {
         const id =
             item?.historyId != null
                 ? String(item.historyId)
                 : null;
 
-        if (!id || seen.has(id)) return false;
+        if (!id) continue;
 
-        seen.add(id);
-        return true;
-    });
+        const ids = [id, ...(item.duplicateIds ?? [])];
+        const key = buildHistoryKey(item);
+        const existing = byKey.get(key);
+
+        if (existing) {
+            ids.forEach((value) => {
+                if (!existing.duplicateIds.includes(value)) {
+                    existing.duplicateIds.push(value);
+                }
+            });
+            continue;
+        }
+
+        byKey.set(key, {
+            ...item,
+            duplicateIds: [...new Set(ids)],
+        });
+    }
+
+    return [...byKey.values()];
 }
 
 export default function Topbar() {
@@ -135,8 +180,9 @@ export default function Topbar() {
     // =====================================================
 
     const [searchQuery, setSearchQuery] = useState("");
-
-    // Goi y tim kiem: ten dich vu, danh muc va nha cung cap.
+    const selectedSuggestionRef = useRef(null);
+    const selectedCategoryRef = useRef(""); // danh mục lấy từ lịch sử
+    // Gợi ý tìm kiếm: tên dịch vụ, danh mục và nhà cung cấp.
     const [searchSuggestions, setSearchSuggestions] = useState([]);
     const [loadingSuggestions, setLoadingSuggestions] = useState(false);
     const [suggestionsError, setSuggestionsError] = useState(false);
@@ -197,12 +243,6 @@ export default function Topbar() {
     const mobileFilterBtnRef = useRef(null);
 
     // =====================================================
-    // CHAT
-    // =====================================================
-
-
-
-    // =====================================================
     // FAVORITES
     // =====================================================
 
@@ -246,18 +286,6 @@ export default function Topbar() {
     // ROUTE
     // =====================================================
 
-    // const isChatPage =
-    //     location.pathname === "/user/chat";
-
-    // const hideSearchBar =
-    //     location.pathname === "/user/booking-map" ||
-    //     location.pathname === "/user/profile" ||
-    //     isChatPage;
-
-    // const isServiceHome =
-    // location.pathname === "/user" ||
-    // location.pathname === "/user/";
-
     const isChatPage =
         location.pathname === "/user/chat";
 
@@ -280,10 +308,6 @@ export default function Topbar() {
         setActiveSuggestionIndex(-1);
         setActiveDropdown("");
     }, [hideSearchBar]);
-
-    // =====================================================
-    // ĐỒNG BỘ SEARCH BAR VỚI URL TRANG KẾT QUẢ
-    // =====================================================
 
     // Cache và đồng bộ badge Chat dùng chung.
     const unreadChatCount = useChatTopbar((room, event) => ({
@@ -389,6 +413,10 @@ export default function Topbar() {
         closeChatToast,
     ]);
 
+    // =====================================================
+    // ĐỒNG BỘ SEARCH BAR VỚI URL TRANG KẾT QUẢ
+    // =====================================================
+
     useEffect(() => {
         // Chỉ đồng bộ khi đang ở trang kết quả.
         // Không xóa lựa chọn khi khách chuyển sang trang khác.
@@ -403,6 +431,8 @@ export default function Topbar() {
         const communeCode = provinceCode
             ? params.get("ward") || ""
             : "";
+
+        selectedCategoryRef.current = params.get("cat") || "";
 
         setSearchQuery(keyword);
         setSelectedProvince(provinceCode);
@@ -421,16 +451,24 @@ export default function Topbar() {
     }, [location.pathname, location.search]);
 
     // =====================================================
-    // LOAD CHAT UNREAD COUNT
+    // LOAD SEARCH SUGGESTIONS
     // =====================================================
 
-    // Goi API sau 300ms; bo qua ket qua cu khi nguoi dung go tiep.
+    // Gọi API sau 300ms; bỏ qua kết quả cũ khi người dùng gõ tiếp.
     useEffect(() => {
-        const keyword =
-            searchQuery.trim();
+        const keyword = searchQuery.trim();
 
-        const controller =
-            new AbortController();
+        // Nếu vừa chọn một gợi ý thì không cần gọi lại API.
+        if (
+            selectedSuggestionRef.current !== null &&
+            selectedSuggestionRef.current === keyword
+        ) {
+            setLoadingSuggestions(false);
+            setSuggestionsError(false);
+            return;
+        }
+
+        const controller = new AbortController();
 
         let active = true;
 
@@ -699,22 +737,46 @@ export default function Topbar() {
             });
         };
 
-
-
         window.addEventListener(
             "search-history-updated",
             handleSearchHistoryUpdated
         );
 
         return () => {
-
-
             window.removeEventListener(
                 "search-history-updated",
                 handleSearchHistoryUpdated
             );
         };
     }, [loadSearchHistory]);
+
+    // Sau khi gộp trùng, danh sách có thể quá ngắn để có thanh cuộn.
+    // Khi đó tự tải trang kế tiếp cho đến khi đủ mục hoặc hết dữ liệu.
+    useEffect(() => {
+        if (
+            !showSearchHistory ||
+            searchQuery.trim() ||
+            loadingSearchHistory ||
+            !hasMoreSearchHistory ||
+            searchHistory.length === 0 ||
+            searchHistory.length >= SEARCH_HISTORY_PAGE_SIZE
+        ) {
+            return;
+        }
+
+        void loadSearchHistory({
+            page: searchHistoryPage + 1,
+            reset: false,
+        });
+    }, [
+        showSearchHistory,
+        searchQuery,
+        loadingSearchHistory,
+        hasMoreSearchHistory,
+        searchHistory.length,
+        searchHistoryPage,
+        loadSearchHistory,
+    ]);
 
     const handleSearchHistoryScroll = (event) => {
         const element = event.currentTarget;
@@ -782,45 +844,53 @@ export default function Topbar() {
     // DELETE ONE SEARCH HISTORY
     // =====================================================
 
-    const handleDeleteSearchHistory = async (
-        historyId
-    ) => {
-        const token =
-            localStorage.getItem("token");
+    const handleDeleteSearchHistory = async (item) => {
+        const token = localStorage.getItem("token");
 
-        if (!token) {
+        if (!token || !item) {
             return;
         }
 
-        try {
-            await deleteSearchHistory(historyId);
+        // Xóa mục này cùng tất cả bản trùng đã gộp.
+        const ids = item.duplicateIds?.length
+            ? item.duplicateIds
+            : [item.historyId];
 
-            if (
-                localStorage.getItem("token") !== token
-            ) {
+        try {
+            const results = await Promise.allSettled(
+                ids.map((id) => deleteSearchHistory(id))
+            );
+
+            const allFailed = results.every(
+                (result) => result.status === "rejected"
+            );
+
+            if (allFailed) {
+                console.error(
+                    "DELETE SEARCH HISTORY ERROR:",
+                    results
+                );
+                return;
+            }
+
+            if (localStorage.getItem("token") !== token) {
                 return;
             }
 
             invalidateSearchHistoryCache();
 
             searchHistoryRequestIdRef.current += 1;
-
             loadingSearchHistoryRef.current = false;
-
             setLoadingSearchHistory(false);
 
-            // Cập nhật giao diện ngay sau khi xóa thành công.
+            const removed = new Set(ids.map(String));
 
             setSearchHistory((previous) =>
                 previous.filter(
-                    (item) =>
-                        String(item.historyId) !==
-                        String(historyId)
+                    (entry) =>
+                        !removed.has(String(entry.historyId))
                 )
             );
-
-            // Tải lại trang đầu để tránh lệch phân trang
-            // khi một bản ghi đã bị xóa khỏi database.
 
             await loadSearchHistory({
                 page: 0,
@@ -834,31 +904,36 @@ export default function Topbar() {
         }
     };
 
+    // =====================================================
+    // SELECT SEARCH HISTORY (chỉ điền lại bộ lọc, không tìm)
+    // =====================================================
+
     const handleSelectSearchHistory = (item) => {
-        const params = new URLSearchParams();
+        const keyword = String(item.keyword || "");
 
-        if (item.keyword) {
-            params.set("q", item.keyword);
-        }
+        // Không gọi lại API gợi ý cho từ khóa vừa chọn.
+        selectedSuggestionRef.current = keyword.trim();
+        selectedCategoryRef.current = item.adminCategoryId
+            ? String(item.adminCategoryId)
+            : "";
 
-        if (item.adminCategoryId) {
-            params.set("cat", item.adminCategoryId);
-        }
+        setSearchQuery(keyword);
 
+        // Chỉ ghi đè khu vực khi mục lịch sử có lưu tỉnh.
         if (item.provinceCode) {
-            params.set("province", item.provinceCode);
+            setSelectedProvince(String(item.provinceCode));
+            setSelectedWard(
+                item.communeCode ? String(item.communeCode) : ""
+            );
         }
 
-        if (item.communeCode) {
-            params.set("ward", item.communeCode);
-        }
-
-        setSearchQuery(item.keyword || "");
+        setSearchSuggestions([]);
+        setLoadingSuggestions(false);
+        setSuggestionsError(false);
+        setActiveSuggestionIndex(-1);
         setShowSearchHistory(false);
 
-        navigate(
-            `/user/search-result?${params.toString()}`
-        );
+        // Không navigate: chỉ tìm khi bấm nút Tìm kiếm.
     };
 
     // =====================================================
@@ -1019,22 +1094,22 @@ export default function Topbar() {
     // =====================================================
 
     const filteredProvinces = useMemo(() => {
+        const keyword = searchProvinceKeyword.toLowerCase();
+
         return provinces.filter((province) =>
-            province.name
+            String(province?.name || "")
                 .toLowerCase()
-                .includes(
-                    searchProvinceKeyword.toLowerCase()
-                )
+                .includes(keyword)
         );
     }, [provinces, searchProvinceKeyword]);
 
     const availableWards = useMemo(() => {
+        const keyword = searchWardKeyword.toLowerCase();
+
         return communes.filter((commune) =>
-            commune.name
+            String(commune?.name || "")
                 .toLowerCase()
-                .includes(
-                    searchWardKeyword.toLowerCase()
-                )
+                .includes(keyword)
         );
     }, [communes, searchWardKeyword]);
 
@@ -1175,6 +1250,7 @@ export default function Topbar() {
     // =====================================================
     // EXECUTE SEARCH
     // =====================================================
+
     const executeSearch = (keywordOverride = null) => {
         // Không gửi tìm kiếm khi dữ liệu khu vực
         // đang tải hoặc gặp lỗi.
@@ -1189,15 +1265,22 @@ export default function Topbar() {
                 ? keywordOverride.trim()
                 : searchQuery.trim();
 
+        // 1. Từ khóa (không bắt buộc)
         if (keyword) {
             params.set("q", keyword);
         }
 
+        // 2. Danh mục lấy từ lịch sử (không bắt buộc)
+        if (selectedCategoryRef.current) {
+            params.set("cat", selectedCategoryRef.current);
+        }
+
+        // 3. Tỉnh/thành (không bắt buộc, chỉ gửi khi có chọn)
         if (selectedProvince) {
             params.set("province", selectedProvince);
         }
 
-        // Chỉ gửi phường/xã khi có tỉnh.
+        // 4. Phường/xã (chỉ gửi khi đã có tỉnh)
         if (selectedProvince && selectedWard) {
             params.set("ward", selectedWard);
         }
@@ -1220,34 +1303,78 @@ export default function Topbar() {
 
 
     const handleSelectSuggestion = (suggestion) => {
-        setSearchQuery(suggestion);
+        const keyword = String(suggestion || "").trim();
+
+        if (!keyword) return;
+
+        // Đánh dấu từ khóa được chọn từ danh sách gợi ý.
+        selectedSuggestionRef.current = keyword;
+
+        // Chỉ cập nhật nội dung ô tìm kiếm.
+        setSearchQuery(keyword);
+
+        // Đóng danh sách gợi ý.
         setShowSearchHistory(false);
-        executeSearch(suggestion);
+        setActiveSuggestionIndex(-1);
+
+        // Reset trạng thái gợi ý.
+        setSearchSuggestions([]);
+        setLoadingSuggestions(false);
+        setSuggestionsError(false);
     };
 
     const handleSearch = (event) => {
         if (event.key === "Escape") {
             setShowSearchHistory(false);
+            setActiveSuggestionIndex(-1);
             return;
         }
-        if (event.key === "ArrowDown" && searchQuery.trim().length >= 2 && searchSuggestions.length) {
-            event.preventDefault();
-            setShowSearchHistory(true);
-            setActiveSuggestionIndex((index) => Math.min(index + 1, searchSuggestions.length - 1));
-            return;
-        }
-        if (event.key === "ArrowUp" && searchQuery.trim().length >= 2 && searchSuggestions.length) {
-            event.preventDefault();
-            setActiveSuggestionIndex((index) => Math.max(index - 1, -1));
-            return;
-        }
+
         if (event.key === "Enter") {
             event.preventDefault();
-            const selected = showSearchHistory && activeSuggestionIndex >= 0
-                ? searchSuggestions[activeSuggestionIndex]
-                : null;
-            if (selected) handleSelectSuggestion(selected);
-            else executeSearch();
+            event.stopPropagation();
+
+            const selected =
+                showSearchHistory && activeSuggestionIndex >= 0
+                    ? searchSuggestions[activeSuggestionIndex]
+                    : null;
+
+            if (selected) {
+                handleSelectSuggestion(selected);
+            }
+
+            // Không tự động tìm kiếm khi nhấn Enter.
+            return;
+        }
+
+        if (
+            event.key === "ArrowDown" &&
+            searchQuery.trim().length >= 2 &&
+            searchSuggestions.length
+        ) {
+            event.preventDefault();
+            setShowSearchHistory(true);
+
+            setActiveSuggestionIndex((index) =>
+                Math.min(
+                    index + 1,
+                    searchSuggestions.length - 1
+                )
+            );
+
+            return;
+        }
+
+        if (
+            event.key === "ArrowUp" &&
+            searchQuery.trim().length >= 2 &&
+            searchSuggestions.length
+        ) {
+            event.preventDefault();
+
+            setActiveSuggestionIndex((index) =>
+                Math.max(index - 1, -1)
+            );
         }
     };
 
@@ -1255,7 +1382,6 @@ export default function Topbar() {
     // =====================================================
     // CUSTOMER NOTIFICATION - ACTIONS
     // =====================================================
-
 
     const handleCustomerNotificationClick = (notification) => {
         if (!notification) return;
@@ -1453,188 +1579,6 @@ export default function Topbar() {
         };
     }, []);
 
-    // =====================================================
-    // CUSTOMER NOTIFICATION - FORMATTERS
-    // =====================================================
-
-    const formatNotificationSectionTitle = (dateValue) => {
-        if (!dateValue) {
-            return "Thông báo gần đây";
-        }
-
-        const date = new Date(dateValue);
-
-        if (Number.isNaN(date.getTime())) {
-            return "Thông báo gần đây";
-        }
-
-        return date.toLocaleDateString("vi-VN", {
-            weekday: "long",
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-        });
-    };
-
-    const formatNotificationTime = (dateValue) => {
-        if (!dateValue) {
-            return "";
-        }
-
-        const date = new Date(dateValue);
-
-        if (Number.isNaN(date.getTime())) {
-            return "";
-        }
-
-        return date.toLocaleString("vi-VN", {
-            hour: "2-digit",
-            minute: "2-digit",
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-        });
-    };
-
-    const getNotificationTitle = (notification) => {
-        switch (notification?.type) {
-            case "BOOKING_ON_THE_WAY":
-                return "Nhân viên đang di chuyển";
-
-            case "BOOKING_STAFF_NEARBY":
-                return "Nhân viên sắp đến";
-
-            case "BOOKING_ARRIVAL_CONFIRMING":
-                return "Xác nhận nhân viên đã đến";
-
-            case "BOOKING_COMPLETION_CONFIRMING":
-                return "Xác nhận hoàn thành dịch vụ";
-
-            case "BOOKING_COMPLETED":
-                return "Đơn đặt dịch vụ đã hoàn thành";
-
-            case "BOOKING_REJECTED":
-                return "Đơn đặt dịch vụ bị từ chối";
-
-            case "BOOKING_CANCELLED":
-                return "Đơn đặt dịch vụ đã bị hủy";
-
-            case "BOOKING_CONFIRMED":
-                return "Đơn đặt dịch vụ đã được xác nhận";
-
-            default:
-                return notification?.title || "Thông báo mới";
-        }
-    };
-
-    const getNotificationContent = (notification) => {
-        const data = notification?.data || {};
-
-        switch (notification?.type) {
-            case "BOOKING_ON_THE_WAY":
-                return "Nhân viên đang trên đường đến vị trí của bạn.";
-
-            case "BOOKING_STAFF_NEARBY":
-                return "Nhân viên đang ở gần và sắp đến vị trí của bạn.";
-
-            case "BOOKING_ARRIVAL_CONFIRMING":
-                return "Vui lòng xác nhận khi nhân viên đã đến nơi để bắt đầu dịch vụ.";
-
-            case "BOOKING_COMPLETION_CONFIRMING":
-                return "Vui lòng xác nhận hoàn thành để kết thúc đơn và tiếp tục thanh toán/đánh giá nếu có.";
-
-            case "BOOKING_COMPLETED":
-                return "Dịch vụ đã hoàn tất. Bạn có thể kiểm tra lại chi tiết đơn hàng.";
-
-            case "BOOKING_REJECTED":
-                return "Nhà cung cấp đã từ chối đơn đặt dịch vụ của bạn.";
-
-            case "BOOKING_CANCELLED":
-                return "Đơn đặt dịch vụ của bạn đã bị hủy.";
-
-            case "BOOKING_CONFIRMED":
-                return "Nhà cung cấp đã xác nhận đơn đặt dịch vụ của bạn.";
-
-            default:
-                return (
-                    notification?.message ||
-                    data?.message ||
-                    "Bạn có một thông báo mới."
-                );
-        }
-    };
-
-    const getNotificationStatusLabel = (notification) => {
-        switch (notification?.type) {
-            case "BOOKING_ON_THE_WAY":
-                return "Đang di chuyển";
-
-            case "BOOKING_STAFF_NEARBY":
-                return "Sắp đến";
-
-            case "BOOKING_ARRIVAL_CONFIRMING":
-                return "Chờ xác nhận đến nơi";
-
-            case "BOOKING_COMPLETION_CONFIRMING":
-                return "Chờ xác nhận hoàn thành";
-
-            case "BOOKING_COMPLETED":
-                return "Hoàn thành";
-
-            case "BOOKING_REJECTED":
-                return "Bị từ chối";
-
-            case "BOOKING_CANCELLED":
-                return "Đã hủy";
-
-            case "BOOKING_CONFIRMED":
-                return "Đã xác nhận";
-
-            default:
-                return "Cập nhật mới";
-        }
-    };
-
-    const getNotificationServiceImage = (notification) => {
-        const data = notification?.data || {};
-
-        return (
-            data?.serviceImageUrl ||
-            data?.serviceImage ||
-            data?.packageImageUrl ||
-            data?.packageImage ||
-            data?.providerImageUrl ||
-            data?.providerImage ||
-            notification?.image ||
-            notification?.avatar ||
-            ""
-        );
-    };
-
-    const getNotificationServiceName = (notification) => {
-        const data = notification?.data || {};
-
-        return (
-            data?.serviceName ||
-            data?.packageName ||
-            data?.providerName ||
-            "Dịch vụ đã đặt"
-        );
-    };
-
-    const getNotificationBookingCode = (notification) => {
-        const data = notification?.data || {};
-
-        if (data?.bookingCode) {
-            return data.bookingCode;
-        }
-
-        if (notification?.referenceId != null) {
-            return `#${notification.referenceId}`;
-        }
-
-        return "#---";
-    };
     // =====================================================
     // LOGOUT
     // =====================================================
@@ -1869,10 +1813,6 @@ export default function Topbar() {
                         setActiveDropdown("");
                         setIsOpenLocationPopup(false);
                         setIsMobileFilterOpen(false);
-
-                        if (mobile) {
-                            executeSearch();
-                        }
                     }}
                     className="
                         flex-1 rounded-lg bg-teal
@@ -1933,7 +1873,7 @@ export default function Topbar() {
                             end
                             className={navClass}
                         >
-                            <Map size={16} />
+                            <MapIcon size={16} />
                             Dịch vụ
                         </NavLink>
 
@@ -1963,7 +1903,7 @@ export default function Topbar() {
                             className={mobileNavClass}
                             title="Dịch vụ"
                         >
-                            <Map size={18} />
+                            <MapIcon size={18} />
                         </NavLink>
 
                         <NavLink
@@ -2029,7 +1969,6 @@ export default function Topbar() {
                             <button
                                 type="button"
                                 onClick={() => {
-
                                     navigate("/user/chat");
                                 }}
                                 className={`
@@ -2190,7 +2129,7 @@ export default function Topbar() {
                         className={
                             isServiceHome
                                 ? "relative z-40 w-full bg-transparent py-0"
-                                : "relative z-10 w-full border-t border-white/10 bg-teal py-2"
+                                : "relative z-10 w-full border-t border-[#DDE5EC] bg-white py-2"
                         }
                     >
                         <div className="mx-auto max-w-8xl px-4 sm:px-6 xl:px-20">
@@ -2203,10 +2142,7 @@ export default function Topbar() {
                                 border p-1.5 md:flex
                                 transition-shadow duration-200
 
-                                ${isServiceHome
-                                        ? "rounded-full border-[#DDE5EC] bg-white shadow-[0_8px_30px_rgba(47,65,109,0.15)]"
-                                        : "rounded-xl border-white/20 bg-navy/25"
-                                    }
+                                rounded-full border-[#DDE5EC] bg-white shadow-[0_8px_30px_rgba(47,65,109,0.15)]
                             `}
                             >
 
@@ -2218,10 +2154,11 @@ export default function Topbar() {
                                         placeholder="Tìm dịch vụ bạn cần..."
                                         value={searchQuery}
                                         onChange={(event) => {
-                                            setSearchQuery(
-                                                event.target.value
-                                            );
+                                            // Người dùng nhập từ khóa mới.
+                                            selectedSuggestionRef.current = null;
+                                            selectedCategoryRef.current = "";
 
+                                            setSearchQuery(event.target.value);
                                             setActiveSuggestionIndex(-1);
                                             setShowSearchHistory(true);
                                         }}
@@ -2242,20 +2179,19 @@ export default function Topbar() {
                                         pl-4 pr-8 text-[13px]
                                         outline-none
 
-                                        ${isServiceHome
-                                                ? "text-[#2F416D] placeholder:text-[#94A3B8]"
-                                                : "text-white placeholder:text-white/50"
-                                            }
+                                        text-[#2F416D] placeholder:text-[#94A3B8]
                                     `}
                                     />
 
                                     {searchQuery && (
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                setSearchQuery("")
-                                            }
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-white/50 hover:text-white"
+                                            onClick={() => {
+                                                selectedSuggestionRef.current = null;
+                                                selectedCategoryRef.current = "";
+                                                setSearchQuery("");
+                                            }}
+                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-[#94A3B8] hover:text-[#2F416D]"
                                         >
                                             <X size={14} />
                                         </button>
@@ -2294,9 +2230,21 @@ export default function Topbar() {
                                                                 <button
                                                                     key={`${suggestion}-${index}`}
                                                                     type="button"
-                                                                    onMouseDown={(event) => event.preventDefault()}
-                                                                    onMouseEnter={() => setActiveSuggestionIndex(index)}
-                                                                    onClick={() => handleSelectSuggestion(suggestion)}
+                                                                    onMouseDown={(event) => {
+                                                                        event.preventDefault();
+                                                                        event.stopPropagation();
+                                                                    }}
+
+                                                                    onMouseEnter={() => {
+                                                                        setActiveSuggestionIndex(index);
+                                                                    }}
+
+                                                                    onClick={(event) => {
+                                                                        event.preventDefault();
+                                                                        event.stopPropagation();
+
+                                                                        handleSelectSuggestion(suggestion);
+                                                                    }}
                                                                     className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-xs font-semibold text-navy transition-colors ${activeSuggestionIndex === index ? "bg-teal/10" : "hover:bg-teal/5"}`}
                                                                 >
                                                                     <Search size={14} className="shrink-0 text-teal" />
@@ -2389,7 +2337,7 @@ export default function Topbar() {
                                                                                 event.stopPropagation();
 
                                                                                 void handleDeleteSearchHistory(
-                                                                                    item.historyId
+                                                                                    item
                                                                                 );
                                                                             }}
                                                                             className="rounded-full p-1 text-gray-400 hover:bg-red-50 hover:text-red-500"
@@ -2425,8 +2373,7 @@ export default function Topbar() {
                                     )}
                                 </div>
 
-                                <div className={`h-6 w-px ${isServiceHome ? "bg-[#DDE5EC]" : "bg-white/20"
-                                    }`} />
+                                <div className={`h-6 w-px bg-[#DDE5EC]`} />
 
                                 {/* DESKTOP LOCATION */}
                                 <div className="relative min-w-[130px] flex-[1.2]">
@@ -2444,10 +2391,7 @@ export default function Topbar() {
                                         text-left text-[12px] font-medium
                                         transition-colors
 
-                                        ${isServiceHome
-                                                ? "bg-transparent text-[#2F416D] hover:bg-[#F5EFEB]/60"
-                                                : "border border-white/10 bg-white/10 text-white hover:bg-white/20"
-                                            }
+                                        bg-transparent text-[#2F416D] hover:bg-[#F5EFEB]/60
                                     `}
                                     >
                                         <span className="flex min-w-0 items-center gap-1.5">
@@ -2463,8 +2407,7 @@ export default function Topbar() {
 
                                         <ChevronDown
                                             size={11}
-                                            className={`shrink-0 ${isServiceHome ? "text-[#587C8D]" : "text-white/60"
-                                                }`}
+                                            className={`shrink-0 text-[#587C8D]`}
                                         />
                                     </button>
 
@@ -2496,6 +2439,7 @@ export default function Topbar() {
                                         </div>
                                     )}
                                 </div>
+
                                 {/* SEARCH BUTTON */}
                                 <button
                                     type="button"
@@ -2510,17 +2454,10 @@ export default function Topbar() {
                                     disabled:cursor-not-allowed
                                     disabled:opacity-50
 
-                                    ${isServiceHome
-                                            ? "h-10 w-12 bg-[#587C8D] text-white hover:bg-[#2F416D]"
-                                            : "bg-sky px-4 py-1.5 text-[11px] font-bold text-navy hover:bg-sky/90"
-                                        }
+                                    h-10 w-12 bg-[#587C8D] text-white hover:bg-[#2F416D]
                                 `}
                                 >
                                     <Search size={17} />
-
-                                    {!isServiceHome && (
-                                        <span>Tìm kiếm</span>
-                                    )}
                                 </button>
 
                             </div>
@@ -2528,29 +2465,26 @@ export default function Topbar() {
                             {/* MOBILE */}
                             <div className={`
                             flex items-center gap-2 md:hidden
-                            ${isServiceHome
-                                    ? "rounded-full border border-[#DDE5EC] bg-white p-1.5 shadow-lg"
-                                    : ""
-                                }
+                            rounded-full border border-[#DDE5EC] bg-white p-1.5 shadow-lg
                         `}>
                                 <div className="relative min-w-0 flex-1">
                                     <input
                                         type="text"
                                         placeholder="Tìm kiếm dịch vụ..."
                                         value={searchQuery}
-                                        onChange={(event) =>
-                                            setSearchQuery(
-                                                event.target.value
-                                            )
-                                        }
+                                        onChange={(event) => {
+                                            selectedSuggestionRef.current = null;
+                                            selectedCategoryRef.current = "";
+                                            setSearchQuery(event.target.value);
+                                        }}
                                         onKeyDown={handleSearch}
-                                        className="w-full rounded-xl border border-white/20 bg-navy/25 py-1.5 pl-3.5 pr-9 text-sm text-white outline-none placeholder:text-white/60"
+                                        className="w-full rounded-xl bg-transparent py-1.5 pl-3.5 pr-9 text-sm text-[#2F416D] outline-none placeholder:text-[#94A3B8]"
                                     />
 
                                     <button
                                         type="button"
-                                        onClick={executeSearch}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-white/60"
+                                        onClick={() => executeSearch()}
+                                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#587C8D]"
                                         title="Tìm kiếm"
                                     >
                                         <Search size={14} />
@@ -2573,8 +2507,8 @@ export default function Topbar() {
                                         text-[11px] font-bold
                                         ${isMobileFilterOpen ||
                                                 selectedProvince
-                                                ? "border-white/40 bg-white/20 text-white"
-                                                : "border-white/20 bg-navy/25 text-white/80"
+                                                ? "border-[#587C8D] bg-[#E8F0F5] text-[#2F416D]"
+                                                : "border-[#DDE5EC] bg-white text-[#587C8D]"
                                             }
                                     `}
                                     >
@@ -2759,6 +2693,7 @@ export default function Topbar() {
 
                 document.body
             )}
+
             {/* =================================================
                 LOCAL SCROLLBAR STYLE
             ================================================= */}

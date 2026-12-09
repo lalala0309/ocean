@@ -176,4 +176,8 @@ public class BookingDetailResponse {
     // =========================================
 
     private List<BookingStatusHistoryDTO> statusHistory;
+
+    private String providerType;
+
+    private Long providerUserId;
 }

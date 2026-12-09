@@ -64,6 +64,41 @@ public class ServiceCategoryService {
                 .toList();
         }
 
+        // =====================================================
+        // DANH MỤC GỐC DÀNH CHO TRANG HOME
+        // =====================================================
+
+        public List<ServiceCategoryResponseDTO> getHomeCategories() {
+
+        return serviceCategoryRepository
+
+                .findByParentIsNullAndIsActiveTrue()
+
+                .stream()
+
+                // Chỉ lấy danh mục gốc do Admin quản lý.
+                .filter(category -> category.getProvider() == null)
+
+                .map(category -> ServiceCategoryResponseDTO.builder()
+
+                        .categoryId(category.getCategoryId())
+
+                        .name(category.getName())
+
+                        .description(category.getDescription())
+
+                        .isActive(category.getIsActive())
+
+                        .parentId(null)
+
+                        .parentName(null)
+
+                        .build()
+                )
+
+                .toList();
+        }
+
     public ServiceCategoryResponseDTO getById(Long id) {
         ServiceCategory category = serviceCategoryRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Không tìm thấy loại dịch vụ"));

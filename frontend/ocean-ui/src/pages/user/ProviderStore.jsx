@@ -3,6 +3,8 @@ import {
     ArrowLeft,
     ArrowRight,
     BadgeCheck,
+    Building2,
+    UserRound,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
@@ -52,8 +54,8 @@ import { resolveApiUrl } from "../../utils/apiUrl";
 // ======================================================
 
 const PANEL =
-    "rounded-[16px] border border-[#CBD9E6] bg-white " +
-    "shadow-[0_3px_14px_rgba(47,65,109,0.08)]";
+    "rounded-[14px] border border-[#DCE5EC] bg-white " +
+    "shadow-[0_2px_8px_rgba(47,65,109,0.04)]";
 
 const toArray = (value) =>
     Array.isArray(value) ? value : [];
@@ -176,18 +178,18 @@ function hasMultiplePackages(service) {
 
 function LoadingSkeleton() {
     return (
-        <div className="min-h-screen bg-[#F5EFEB] px-4 py-4">
-            <div className="mx-auto max-w-[1300px] animate-pulse space-y-3">
+        <div className="min-h-screen bg-[#F5EFEB]/50 px-4 py-4">
+            <div className="mx-auto max-w-[1380px] animate-pulse space-y-4">
                 <div
-                    className={`${PANEL} h-56 bg-[#CBD9E6]`}
+                    className={`${PANEL} h-48 bg-[#CBD9E6]`}
                 />
 
-                <div className="grid gap-1 md:grid-cols-[245px_minmax(0,1fr)]">
+                <div className="grid gap-3 md:grid-cols-[245px_minmax(0,1fr)] xl:grid-cols-[275px_minmax(0,1fr)]">
                     <div
                         className={`${PANEL} h-[500px] bg-[#CBD9E6]`}
                     />
 
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                         <div
                             className={`${PANEL} h-44 bg-[#CBD9E6]`}
                         />
@@ -409,7 +411,7 @@ function ShopServiceCard({
                     rounded-[15px]
                     border border-[#F1E1E4]
                     bg-white p-2
-                    shadow-[0_8px_20px_rgba(47,65,109,0.10),0_4px_12px_rgba(225,45,67,0.08)]
+                    shadow-[0_2px_8px_rgba(47,65,109,0.06)]
                     transition-all duration-300 ease-out
                     hover:-translate-y-1
                     hover:border-[#E9BFC8]
@@ -551,7 +553,7 @@ function ShopServiceCard({
                 hover:shadow-[0_8px_20px_rgba(47,65,109,0.12)]
                 ${horizontal
                     ? "flex-col p-2 sm:flex-row sm:gap-3"
-                    : "flex-col"
+                    : "flex-col p-1.5"
                 }
             `}
         >
@@ -562,7 +564,7 @@ function ShopServiceCard({
                     bg-[#F5EFEB]
                     ${horizontal
                         ? "h-[150px] w-full rounded-[10px] sm:w-[150px]"
-                        : "h-[170px] w-full"
+                        : "aspect-[1.65/1] w-full rounded-[9px]"
                     }
                 `}
             >
@@ -602,7 +604,7 @@ function ShopServiceCard({
             <div
                 className={`
                     flex min-w-0 flex-1 flex-col
-                    gap-1 px-3 pb-2.5 pt-2
+                    gap-1 px-2 pb-2 pt-2
                     ${compact ? "min-h-[96px]" : ""}
                 `}
             >
@@ -729,6 +731,7 @@ function ServiceCarousel({
                     flex min-w-0 snap-x snap-mandatory
                     gap-2 overflow-x-auto
                     pb-3 pt-1 scroll-smooth
+                    [justify-content:safe_center]
                     [scrollbar-width:none]
                     [&::-webkit-scrollbar]:hidden
                 "
@@ -738,7 +741,7 @@ function ServiceCarousel({
                     <div
                         key={service.serviceId}
                         className={`
-                            h-auto shrink-0 snap-start
+                            flex h-auto shrink-0 snap-start [&>*]:w-full
                             w-[82%]
                             sm:w-[calc((100%_-_8px)/2)]
                             ${columns === 3
@@ -1442,10 +1445,6 @@ export default function ProviderStore() {
 
         setPage(1);
 
-        window.scrollTo({
-            top: 0,
-            behavior: "smooth",
-        });
     };
 
     const navigateCatalog = (
@@ -1467,10 +1466,6 @@ export default function ProviderStore() {
 
         setPage(1);
 
-        window.scrollTo({
-            top: 0,
-            behavior: "smooth",
-        });
     };
 
     const navigateCategory = (
@@ -1498,10 +1493,6 @@ export default function ProviderStore() {
 
         setPage(1);
 
-        window.scrollTo({
-            top: 0,
-            behavior: "smooth",
-        });
     };
 
     const navigateService = (service) => {
@@ -1710,7 +1701,7 @@ export default function ProviderStore() {
     // ======================================================
 
     const searchBox = (
-        <div className="group flex h-9 w-full items-center gap-2 rounded-xl border border-[#CBD9E6] bg-white pl-2.5 pr-1 shadow-sm transition-all duration-200 hover:border-[#587C8D] focus-within:border-[#587C8D] focus-within:ring-2 focus-within:ring-[#CBD9E6]/70">
+        <div className="group flex h-10 w-full items-center gap-2 rounded-lg border border-[#CBD9E6] bg-white pl-2.5 pr-1 shadow-sm transition-all duration-200 hover:border-[#587C8D] focus-within:border-[#587C8D] focus-within:ring-2 focus-within:ring-[#CBD9E6]/70">
             <Search
                 size={16}
                 className="shrink-0 text-[#587C8D]"
@@ -1729,7 +1720,7 @@ export default function ProviderStore() {
                     }`}
                 className="
                     min-w-0 flex-1 bg-transparent
-                    text-[11px] text-[#2F416D]
+                    text-[12px] text-[#2F416D]
                     outline-none placeholder:text-[#587C8D]
                     [&::-webkit-search-cancel-button]:hidden
                 "
@@ -1811,19 +1802,34 @@ export default function ProviderStore() {
                     : selectedGroup.name
                 : "Danh sách dịch vụ";
 
+    // Loại nhà cung cấp lấy từ hồ sơ công khai hiện có.
+    const providerType = String(
+        store?.providerType ?? store?.type ?? ""
+    ).trim().toUpperCase();
+
+    const providerTypeLabel = providerType === "ORGANIZATION"
+        ? "Nhà cung cấp tổ chức"
+        : providerType === "INDIVIDUAL"
+            ? "Nhà cung cấp cá nhân"
+            : "Chưa cập nhật loại nhà cung cấp";
+
+    const ProviderTypeIcon = providerType === "ORGANIZATION"
+        ? Building2
+        : providerType === "INDIVIDUAL" ? UserRound : null;
+
     // ==================================================
     // MAIN UI
     // ==================================================
 
     return (
-        <div className="min-h-screen bg-[#F5EFEB] pb-10 font-sans text-[#2F416D] antialiased">
-            <main className="mx-auto max-w-[1300px] space-y-1 px-3 py-3 sm:px-4">
+        <div className="min-h-screen bg-[#F5EFEB]/50 pb-10 font-sans text-[#2F416D] antialiased">
+            <main className="mx-auto max-w-[1380px] space-y-4 px-4 py-4 sm:px-6 xl:px-8">
 
                 {/* ==========================================
                     NÚT QUAY LẠI
                 ========================================== */}
 
-                <div className="mb-3 flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
@@ -1857,7 +1863,7 @@ export default function ProviderStore() {
                 <header className={`${PANEL} overflow-hidden`}>
 
                     {/* ẢNH BÌA */}
-                    <div className="h-[140px] overflow-hidden bg-[#CBD9E6] sm:h-[190px]">
+                    <div className="h-[110px] overflow-hidden bg-[#CBD9E6] sm:h-[155px]">
                         <img
                             src={imageUrl(store?.coverUrl, defaultCover)}
                             alt="Ảnh bìa cửa hàng"
@@ -1870,8 +1876,8 @@ export default function ProviderStore() {
                     </div>
 
                     {/* THÔNG TIN CỬA HÀNG */}
-                    <div className="flex flex-col gap-3 px-4 pb-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-                        <div className="flex min-w-0 items-center gap-4">
+                    <div className="relative flex flex-col gap-3 px-4 pb-4 pt-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                        <div className="flex min-w-0 items-start gap-3 sm:gap-5">
 
                             {/* AVATAR */}
                             <button
@@ -1881,12 +1887,12 @@ export default function ProviderStore() {
                                 }
                                 title="Xem thông tin nhà cung cấp"
                                 className="
-                                    -mt-9 h-[86px] w-[86px]
+                                    relative z-10 -mt-9 h-[86px] w-[86px]
                                     shrink-0 overflow-hidden
                                     rounded-full border-4 border-white
                                     bg-white shadow-md
                                     transition-transform hover:scale-105
-                                    sm:h-[92px] sm:w-[92px]
+                                    sm:h-[108px] sm:w-[108px]
                                 "
                             >
                                 <img
@@ -1919,11 +1925,17 @@ export default function ProviderStore() {
                                         {store?.shopName || "Cửa hàng"}
                                     </span>
 
-                                    <ChevronRight size={18} />
+                                    <ChevronRight size={18} className="shrink-0 text-[#587C8D]" />
                                 </button>
 
+                                {/* Loại nhà cung cấp từ hồ sơ công khai */}
+                                <div className="mt-1 flex items-center gap-1.5 text-[12px] font-medium text-[#587C8D]">
+                                    {ProviderTypeIcon && <ProviderTypeIcon size={14} aria-hidden="true" />}
+                                    <span>{providerTypeLabel}</span>
+                                </div>
 
-                                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[#2F416D]">
+
+                                <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[12px] text-[#2F416D]">
                                     <span className="inline-flex items-center gap-1">
                                         <Star
                                             size={13}
@@ -2036,16 +2048,18 @@ export default function ProviderStore() {
                     SIDEBAR + MAIN CONTENT
                 ========================================== */}
 
-                <div className="grid items-start gap-1 md:grid-cols-[240px_minmax(0,1fr)] xl:grid-cols-[260px_minmax(0,1fr)]">
+                <div className="grid items-start gap-3 md:grid-cols-[245px_minmax(0,1fr)] xl:grid-cols-[275px_minmax(0,1fr)]">
 
                     {/* ======================================
                         SIDEBAR
                     ====================================== */}
 
                     <aside
-                        className={`${PANEL} min-w-0 p-2.5 md:sticky md:top-3`}
+                        className={`${PANEL} min-w-0 p-3 md:sticky md:top-3`}
                         aria-label="Điều hướng cửa hàng"
                     >
+                        <p className="mb-2 px-3 pt-1 text-[13px] font-semibold uppercase tracking-wide text-[#587C8D]">Cửa hàng</p>
+
                         {/* TRANG CHỦ */}
                         <button
                             type="button"
@@ -2059,7 +2073,7 @@ export default function ProviderStore() {
                                 group flex w-full items-center
                                 gap-2.5 rounded-xl
                                 px-3 py-2.5 text-left
-                                text-[12px] font-bold
+                                text-[14px] font-bold
                                 transition-all duration-200 ease-out
                                 hover:translate-x-0.5
                                 active:scale-[0.99]
@@ -2070,7 +2084,7 @@ export default function ProviderStore() {
                             `}
                         >
                             <House
-                                size={16}
+                                size={18}
                                 strokeWidth={1.9}
                             />
 
@@ -2092,7 +2106,7 @@ export default function ProviderStore() {
                                 items-center justify-between
                                 gap-2 rounded-xl
                                 px-3 py-2.5 text-left
-                                text-[12px] font-bold text-[#2F416D]
+                                text-[14px] font-bold text-[#2F416D]
                                 transition-all duration-200 ease-out
                                 hover:translate-x-0.5
                                 hover:bg-[#CBD9E6]
@@ -2105,17 +2119,17 @@ export default function ProviderStore() {
                         >
                             <span className="flex min-w-0 items-center gap-2.5">
                                 <LayoutGrid
-                                    size={16}
+                                    size={18}
                                     strokeWidth={1.9}
                                 />
 
-                                <span className="truncate">
+                                <span className="break-words">
                                     Danh mục dịch vụ
                                 </span>
                             </span>
 
                             <ChevronDown
-                                size={15}
+                                size={16}
                                 strokeWidth={1.9}
                                 className={`
                                     shrink-0 transition-transform
@@ -2158,10 +2172,10 @@ export default function ProviderStore() {
                                                 : undefined
                                         }
                                         className={`
-                                            flex min-h-[34px] w-full
+                                            flex min-h-[38px] w-full
                                             items-center rounded-lg
                                             px-3 py-2 text-left
-                                            text-[11px] font-semibold
+                                            text-[13px] font-semibold
                                             transition-all duration-200
                                             hover:translate-x-0.5
                                             ${view === "catalog" &&
@@ -2203,11 +2217,11 @@ export default function ProviderStore() {
                                                         showChildren
                                                     }
                                                     className={`
-                                                        group/item flex min-h-[35px]
+                                                        group/item flex min-h-[39px]
                                                         w-full items-center
                                                         justify-between gap-2
                                                         rounded-lg px-3 py-2
-                                                        text-left text-[11px]
+                                                        text-left text-[13px]
                                                         transition-all duration-200
                                                         hover:translate-x-0.5
                                                         ${active
@@ -2216,13 +2230,13 @@ export default function ProviderStore() {
                                                         }
                                                     `}
                                                 >
-                                                    <span className="min-w-0 truncate">
+                                                    <span className="min-w-0 break-words">
                                                         {group.name}
                                                     </span>
 
                                                     {group.categories.length > 1 && (
                                                         <ChevronRight
-                                                            size={13}
+                                                            size={15}
                                                             className={`
                                                                 shrink-0 text-[#587C8D]
                                                                 transition-transform duration-200
@@ -2260,10 +2274,10 @@ export default function ProviderStore() {
                                                                                 : undefined
                                                                         }
                                                                         className={`
-                                                                            flex min-h-[31px]
+                                                                            flex min-h-[35px]
                                                                             w-full items-center
                                                                             rounded-md px-2.5 py-1.5
-                                                                            text-left text-[10px]
+                                                                            text-left text-[12px]
                                                                             transition-all duration-200
                                                                             hover:translate-x-0.5
                                                                             ${childActive
@@ -2272,7 +2286,7 @@ export default function ProviderStore() {
                                                                             }
                                                                         `}
                                                                     >
-                                                                        <span className="truncate">
+                                                                        <span className="break-words">
                                                                             {child.name}
                                                                         </span>
                                                                     </button>
@@ -2286,7 +2300,7 @@ export default function ProviderStore() {
                                     })}
 
                                     {groups.length === 0 && (
-                                        <p className="px-3 py-3 text-[11px] text-[#587C8D]">
+                                        <p className="px-3 py-3 text-[13px] text-[#587C8D]">
                                             Chưa có danh mục dịch vụ.
                                         </p>
                                     )}
@@ -2299,10 +2313,10 @@ export default function ProviderStore() {
                         MAIN CONTENT
                     ====================================== */}
 
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-3">
 
                         {/* TÌM KIẾM */}
-                        <div className={`${PANEL} flex items-center px-2 py-1.5`}>
+                        <div className={`${PANEL} flex items-center px-3 py-2.5`}>
                             {searchBox}
                         </div>
 
@@ -2340,7 +2354,7 @@ export default function ProviderStore() {
                                 >
                                     {/* ƯU ĐÃI NỔI BẬT */}
                                     {saleServices.length > 0 && (
-                                        <div className="min-w-0 bg-white px-3 pb-2 pt-3 sm:px-4 sm:pt-4">
+                                        <div className="min-w-0 rounded-t-[14px] bg-[#FFF3EF] px-4 pb-3 pt-4 sm:px-5">
 
                                             {/* HEADER */}
                                             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -2408,12 +2422,12 @@ export default function ProviderStore() {
                                     )}
 
                                     {/* TẤT CẢ DỊCH VỤ */}
-                                    <div className="min-w-0 bg-white px-2.5 pb-3 pt-2 sm:px-3">
-                                        <h2 className="mb-2 text-[14px] font-bold leading-5 text-[#2F416D]">
+                                    <div className="min-w-0 rounded-b-[14px] bg-white px-3 pb-4 pt-4 sm:px-4">
+                                        <h2 className="mb-4 text-[17px] font-bold leading-6 text-[#2F416D]">
                                             Tất cả dịch vụ
                                         </h2>
 
-                                        <div className="space-y-3">
+                                        <div className="space-y-4">
                                             {groups
                                                 .filter(
                                                     (group) =>
@@ -2438,8 +2452,8 @@ export default function ProviderStore() {
                                                             className="min-w-0"
                                                         >
                                                             {/* HEADER NHÓM */}
-                                                            <div className="mb-2 flex min-h-8 items-center justify-between gap-2 rounded-lg bg-[#CBD9E6]/35 px-2.5">
-                                                                <h3 className="border-l-[3px] border-[#587C8D] pl-2.5 text-[13px] font-semibold leading-5 text-[#2F416D]">
+                                                            <div className="mb-2 flex min-h-9 items-center justify-between gap-2 border-b border-[#DCE5EC] pb-2">
+                                                                <h3 className="text-[14px] font-bold leading-5 text-[#2F416D]">
                                                                     {group.name}
                                                                 </h3>
 
@@ -2459,7 +2473,7 @@ export default function ProviderStore() {
                                                                         hover:text-[#587C8D]
                                                                     "
                                                                 >
-                                                                    Tìm hiểu ngay
+                                                                    Xem tất cả
 
                                                                     <ArrowRight
                                                                         size={13}
@@ -2836,9 +2850,8 @@ export default function ProviderStore() {
                 // Dùng dữ liệu thực tế của provider; không gán mặc định chứng nhận.
                 const providerType = String(
                     store?.providerType ?? store?.type ?? ""
-                ).toUpperCase();
+                ).trim().toUpperCase();
                 const isOrganization = providerType === "ORGANIZATION";
-                const isIndividual = providerType === "INDIVIDUAL";
 
                 const completedRaw = completedBookingCount;
                 const completedCount =
@@ -2858,25 +2871,6 @@ export default function ProviderStore() {
                         Number.isFinite(Number(store.ratingCount))
                         ? formatNumber(store.ratingCount)
                         : null;
-
-                const approvalValues = [
-                    store?.approvalStatus,
-                    store?.verificationStatus,
-                ].filter((value) => value != null);
-                const approved =
-                    store?.isApproved === true ||
-                    store?.approved === true ||
-                    approvalValues.some(
-                        (value) => String(value).toUpperCase() === "APPROVED"
-                    );
-                const knownUnapproved =
-                    store?.isApproved === false ||
-                    store?.approved === false ||
-                    approvalValues.some((value) =>
-                        ["PENDING", "REJECTED", "SUSPENDED"].includes(
-                            String(value).toUpperCase()
-                        )
-                    );
 
                 const address = getStorePublicAddress(store);
 
@@ -2970,11 +2964,7 @@ export default function ProviderStore() {
                                             {store?.shopName || "Nhà cung cấp"}
                                         </p>
                                         <p className="mt-0.5 text-[11px] text-[#71839A]">
-                                            {isOrganization
-                                                ? "Nhà cung cấp tổ chức"
-                                                : isIndividual
-                                                    ? "Nhà cung cấp cá nhân"
-                                                    : "Nhà cung cấp dịch vụ"}
+                                            {providerTypeLabel}
                                         </p>
                                         <span className={`mt-2 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold ${!statusKnown
                                             ? "bg-[#F1F4F8] text-[#71839A]"
@@ -3047,21 +3037,60 @@ export default function ProviderStore() {
                                     />
                                 )}
 
-                                {/* 4. TRẠNG THÁI PHÊ DUYỆT: LUÔN HIỂN THỊ MỤC NÀY */}
-                                <div className="flex items-start gap-2.5 rounded-xl border border-[#DBE6F2] bg-[#F4F8FD] p-3">
-                                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E3EDF9] text-[#2F416D]">
-                                        <BadgeCheck size={17} strokeWidth={2} />
+                                {/* XÁC THỰC NHÀ CUNG CẤP BỞI OCEAN */}
+                                <section className="space-y-2">
+
+                                    <h3 className="
+                                        text-[11px] font-semibold
+                                        uppercase tracking-[0.06em]
+                                        text-[#587C8D]
+                                    ">
+                                        Xác thực nhà cung cấp
+                                    </h3>
+
+                                    <div className="
+                                        flex items-center gap-3
+                                        rounded-xl
+                                        border border-[#CDE5D7]
+                                        bg-[#F0F7F3]
+                                        px-3.5 py-3
+                                    ">
+                                        {/* Biểu tượng xác nhận phê duyệt */}
+                                        <div className="
+                                            flex h-11 w-11 shrink-0
+                                            items-center justify-center
+                                            rounded-full
+                                            bg-[#DCEFE4]
+                                            text-[#25865B]
+                                        ">
+                                            <BadgeCheck
+                                                size={25}
+                                                strokeWidth={1.9}
+                                            />
+                                        </div>
+
+                                        {/* Thông tin xác nhận hồ sơ */}
+                                        <div className="min-w-0 flex-1">
+                                            <p className="
+                                                text-[13px] font-bold
+                                                leading-5 text-[#236C4B]
+                                            ">
+                                                Đã được Ocean phê duyệt
+                                            </p>
+
+                                            <p className="
+                                                mt-0.5 text-[11px]
+                                                leading-[17px]
+                                                text-[#527665]
+                                            ">
+                                                Hồ sơ nhà cung cấp đã được Ocean
+                                                kiểm tra và xét duyệt.
+                                            </p>
+                                        </div>
                                     </div>
-                                    <div className="min-w-0">
-                                        <p className="text-[11px] font-semibold text-[#2F416D]">
-                                            {approved
-                                                ? "Đã được Ocean phê duyệt"
-                                                : knownUnapproved
-                                                    ? "Hồ sơ chưa được phê duyệt"
-                                                    : "Thông tin phê duyệt Ocean"}
-                                        </p>
-                                    </div>
-                                </div>
+
+                                </section>
+
                             </div>
 
                             {/* 5. NHẮN TIN */}

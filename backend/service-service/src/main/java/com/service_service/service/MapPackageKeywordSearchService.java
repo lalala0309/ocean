@@ -4,10 +4,8 @@ package com.service_service.service;
 import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -72,53 +70,19 @@ public class MapPackageKeywordSearchService {
             );
         }
 
-        List<MapPackageSearchDTO> matchedPackages = null;
-
-        // AND giữa các từ: mỗi gói phải khớp tất cả từ
-        for (String term : terms) {
-
-            List<MapPackageSearchDTO> currentMatches =
-                    packageRepository.findPackagesForMapSearch(
-                            serviceCategoryId,
-                            minPrice,
-                            maxPrice,
-                            term
-                    );
-
-            if (currentMatches == null || currentMatches.isEmpty()) {
-                return List.of();
-            }
-
-            if (matchedPackages == null) {
-                matchedPackages = currentMatches;
-                continue;
-            }
-
-            Set<Long> currentPackageIds = new HashSet<>();
-
-            for (MapPackageSearchDTO pkg : currentMatches) {
-                if (pkg.getPackageId() != null) {
-                    currentPackageIds.add(pkg.getPackageId());
-                }
-            }
-
-            matchedPackages = matchedPackages.stream()
-                    .filter(pkg ->
-                            pkg.getPackageId() != null
-                            && currentPackageIds.contains(
-                                    pkg.getPackageId()
-                            )
-                    )
-                    .toList();
-
-            if (matchedPackages.isEmpty()) {
-                return List.of();
-            }
+        // Một truy vấn duy nhất: mỗi từ phải khớp ít nhất một trường.
+        // Giữ nguyên LIKE/collation, bộ lọc danh mục, giá và trạng thái.
+        List<MapPackageSearchDTO> matchedPackages;
+        if (terms.size() == 1) {
+            matchedPackages = packageRepository.findPackagesForMapSearch(
+                    serviceCategoryId, minPrice, maxPrice, terms.getFirst());
+        } else {
+            String[] term = Arrays.copyOf(terms.toArray(String[]::new), MAX_SEARCH_TERMS);
+            matchedPackages = packageRepository.findPackagesForMapSearchByTerms(
+                    serviceCategoryId, minPrice, maxPrice,
+                    term[0], term[1], term[2], term[3], term[4], term[5]);
         }
-
-        if (matchedPackages == null) {
-            return List.of();
-        }
+        if (matchedPackages == null || matchedPackages.isEmpty()) return List.of();
 
         // Ưu tiên tên dịch vụ/gói khớp nguyên cụm
         final String phrase = normalizedKeyword.toLowerCase(

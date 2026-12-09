@@ -1,4 +1,4 @@
-import {
+                                                               import {
     ArrowRight,
     ChevronLeft,
     ChevronRight,
@@ -17,13 +17,13 @@ import {
 } from "react";
 
 import { useNavigate } from "react-router-dom";
-
+import { useQuery } from "@tanstack/react-query";
 import ServiceCard from "../../components/card/ServiceCard";
-import AiChatWidget from "../../components/ai/AiChatWidget";
 import FeaturedProviderCard from "../../components/card/FeaturedProviderCard";
 import {
-    getAdminCategories,
-    searchServicesFull,
+    getHomeCategories,
+    getHomeDiscovery,
+    getHomePromotions,
 } from "../../api/SearchApi";
 
 import {
@@ -33,9 +33,6 @@ import {
 import {
     getCustomerBookings,
 } from "../../api/BookingApi";
-import {
-    getPublicProviderProfile,
-} from "../../api/ProviderApi";
 
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
@@ -79,7 +76,7 @@ const MAP_BANNER_IMAGE =
           ] ?? null
         : null;
 
-const PREVIEW_SIZE = 12;
+const PREVIEW_SIZE = 8;
 
 // Thay nếu route BookingMap trong AppRoutes của bạn khác.
 const MAP_ROUTE = "/user/booking-map";
@@ -87,10 +84,17 @@ const MAP_ROUTE = "/user/booking-map";
 // HELPERS
 // =====================================================
 
-const toArray = (data) => {
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data?.content)) return data.content;
-    if (Array.isArray(data?.data)) return data.data;
+// Hỗ trợ response trực tiếp, Page và Axios/envelope lồng nhau.
+const toArray = (value) => {
+    if (Array.isArray(value)) return value;
+    if (!value || typeof value !== 'object') return [];
+    for (const key of ['content', 'data', 'items', 'services', 'results']) {
+        if (Array.isArray(value[key])) return value[key];
+        if (value[key] && typeof value[key] === 'object') {
+            const nested = toArray(value[key]);
+            if (nested.length) return nested;
+        }
+    }
     return [];
 };
 
@@ -376,270 +380,6 @@ const normalizeCompletedBookings = (response) => {
     return recentServices;
 };
 
-// =====================================================
-// DANH SÁCH CARD CUỘN NGANG
-// =====================================================
-
-function HorizontalServices({
-    services = [],
-    loading = false,
-}) {
-    const scrollRef = useRef(null);
-
-    const scroll = (direction) => {
-        const element = scrollRef.current;
-
-        if (!element) return;
-
-        element.scrollBy({
-            left: direction * element.clientWidth * 0.8,
-            behavior: "smooth",
-        });
-    };
-
-    if (loading) {
-        return (
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-                {[1, 2, 3, 4, 5].map((item) => (
-                    <div
-                        key={item}
-                        className="h-[280px] animate-pulse rounded-xl bg-[#E8EFF4]"
-                    />
-                ))}
-            </div>
-        );
-    }
-
-    if (services.length === 0) {
-        return null;
-    }
-
-    return (
-        <div className="group relative">
-            <button
-                type="button"
-                aria-label="Cuộn dịch vụ sang trái"
-                onClick={() => scroll(-1)}
-                className="absolute -left-3 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDE5EC] bg-white text-[#2F416D] shadow-md transition hover:bg-[#F5EFEB] md:flex"
-            >
-                <ChevronLeft size={19} />
-            </button>
-
-            <div
-                ref={scrollRef}
-                className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-            >
-                {services.map((service) => (
-                    <div
-                        key={service.serviceId}
-                        className="w-[185px] shrink-0 snap-start sm:w-[205px] lg:w-[220px]"
-                    >
-                        <ServiceCard item={service} />
-                    </div>
-                ))}
-            </div>
-
-            <button
-                type="button"
-                aria-label="Cuộn dịch vụ sang phải"
-                onClick={() => scroll(1)}
-                className="absolute -right-3 top-[42%] z-10 hidden h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-[#DDE5EC] bg-white text-[#2F416D] shadow-md transition hover:bg-[#F5EFEB] md:flex"
-            >
-                <ChevronRight size={19} />
-            </button>
-        </div>
-    );
-}
-
-function OceanBanner() {
-    if (!BANNER_IMAGE) {
-        return (
-            <div className="bg-[#CBD9E6] px-4 py-10 text-center text-[#2F416D]">
-                Không tìm thấy ảnh banner Ocean.
-            </div>
-        );
-    }
-
-    return (
-        <section
-            aria-label="Banner dịch vụ Ocean"
-            className="relative w-full"
-        >
-            {/* Ảnh banner */}
-            <div className="h-[220px] w-full overflow-hidden sm:h-[300px] lg:h-[400px]">
-                <img
-                    src={BANNER_IMAGE}
-                    alt="Ocean - Dịch vụ tại nhà"
-                    className="block h-full w-full object-cover object-[center_60%]"
-                    loading="eager"
-                    fetchPriority="high"
-                />
-            </div>
-
-            {/* Thanh tìm kiếm chồng lên banner */}
-            <div
-                id="ocean-banner-search-slot"
-                className="
-                    absolute inset-x-0 -bottom-5 z-[60]
-                    px-4 sm:px-6
-                "
-            />
-        </section>
-    );
-}
-
-/* =====================================================
-   BANNER KHÁM PHÁ DỊCH VỤ QUANH BẠN
-===================================================== */
-
-function MapDiscoveryBanner({ onOpenMap }) {
-    return (
-        <section
-            aria-label="Khám phá dịch vụ quanh bạn"
-            className="
-                group relative left-1/2
-                w-screen -translate-x-1/2
-                overflow-hidden
-                bg-[#2F416D]
-            "
-        >
-            {/* ẢNH NỀN TỪ BIẾN MÔI TRƯỜNG */}
-            {MAP_BANNER_IMAGE && (
-                <img
-                    src={MAP_BANNER_IMAGE}
-                    alt=""
-                    aria-hidden="true"
-                    loading="lazy"
-                    className="
-                        absolute inset-0
-                        h-full w-full
-                        object-cover object-center
-                    "
-                />
-            )}
-
-            {/* LỚP PHỦ NHẸ ĐỂ CHỮ TRẮNG NỔI BẬT */}
-            <div
-                className="
-                    pointer-events-none
-                    absolute inset-0
-                    bg-gradient-to-r
-                    from-[#172B45]/55
-                    via-[#172B45]/15
-                    to-[#172B45]/10
-                "
-            />
-            {/* NỘI DUNG CĂN THEO TRANG CHỦ */}
-            <div
-                className="
-                    relative z-10
-                    mx-auto flex w-full
-                    max-w-[1500px]
-
-                    min-h-[155px]
-                    flex-col justify-center
-                    gap-4 px-4 py-5
-
-                    sm:min-h-[175px]
-                    sm:flex-row
-                    sm:items-center
-                    sm:justify-between
-                    sm:px-6
-
-                    lg:min-h-[190px]
-                    xl:px-16
-                "
-            >
-                {/* CHỮ BÊN TRÁI */}
-                <div className="min-w-0">
-                    <h2
-                        className="
-                            text-[24px] font-bold
-                            leading-[1.15]
-                            tracking-[-0.02em]
-                            text-white
-
-                            sm:text-[30px]
-                            lg:text-[35px]
-
-                            drop-shadow-[0_2px_8px_rgba(0,0,0,0.15)]
-                        "
-                    >
-                        Khám phá dịch vụ
-                        <span className="block">
-                            quanh bạn
-                        </span>
-                    </h2>
-
-                    {/* GẠCH MÀU SAN HÔ */}
-                    <div
-                        className="
-                            mt-3 h-[3px] w-[65px]
-                            rounded-sm bg-[#FF9379]
-                            sm:w-[75px]
-                        "
-                    />
-                </div>
-   
-                {/* NÚT XEM BẢN ĐỒ */}
-                <button
-                    type="button"
-                    onClick={onOpenMap}
-                    className="
-                        group/map
-                        inline-flex h-[42px]
-                        w-fit shrink-0
-                        items-center justify-center gap-2.5
-                        rounded-full
-
-                        border-2 border-white/85
-                        bg-white px-4
-                        text-[#2F416D]
-
-                        shadow-[0_5px_16px_rgba(18,38,60,0.20)]
-                        transition-all duration-300
-
-                        hover:-translate-y-0.5
-                        hover:shadow-[0_8px_20px_rgba(18,38,60,0.28)]
-                        active:scale-[0.98]
-
-                        sm:h-[48px]
-                        sm:px-5
-                    "
-                >
-                    <MapPinned
-                        size={19}
-                        strokeWidth={1.9}
-                        className="shrink-0 text-[#587C8D]"
-                    />
-
-                    <span className="h-[21px] w-px bg-[#8FC6CF]" />
-
-                    <span className="whitespace-nowrap text-[13px] font-bold tracking-tight sm:text-[15px]">
-                        Xem bản đồ
-                    </span>
-
-                    <ChevronRight
-                        size={19}
-                        strokeWidth={2.3}
-                        className="
-                            shrink-0
-                            transition-transform duration-300
-                            group-hover/map:translate-x-1
-                        "
-                    />
-                </button>
-
-            </div>
-        </section>
-    );
-}
-
-
-// =====================================================
-// DANH MỤC HỆ THỐNG
-// =====================================================
-
 function CategorySection({
     categories = [],
     onSelect,
@@ -821,7 +561,7 @@ function CategorySection({
     if (count === 0) return null;
 
     return (
-        <section className="w-full py-4">
+        <section className="w-full border-b border-[#CBD9E6] py-2">
             <div className="flex w-full items-center gap-3 sm:gap-4">
 
                 {/* MŨI TÊN TRÁI */}
@@ -858,8 +598,8 @@ function CategorySection({
                         ref={trackRef}
                         className="
                             flex w-max items-center
-                            gap-5 sm:gap-8 lg:gap-10
-                            border-b border-[#DDE5EC]/60
+                            gap-2 sm:gap-4 lg:gap-6
+                            
                         "
                     >
                         {repeatedCategories.map((category, index) => {
@@ -878,7 +618,7 @@ function CategorySection({
                                     className={`
                                         group relative shrink-0
                                         min-w-[135px]
-                                        px-5 pb-4 pt-3
+                                        px-3 pb-3 pt-3
                                         text-center
                                         text-[13px] font-bold
                                         tracking-[0.01em]
@@ -941,424 +681,183 @@ function CategorySection({
     );
 }
 
-// =====================================================
-// ƯU ĐÃI - CARD NGANG GỌN
-// =====================================================
-
-function PromotionSection({
-    services = [],
-    onViewAll,
-}) {
-    // Không có dịch vụ giảm giá thì ẩn mục
-    if (services.length === 0) return null;
-
+function OceanBanner() {
     return (
         <section
-            className="
-                relative left-1/2
-                w-screen -translate-x-1/2
-                bg-[#2F416D]
-                py-8 sm:py-10
-            "
+            aria-label="Banner dịch vụ Ocean"
+            className="relative z-[100] w-full overflow-visible"
         >
-            <div
-                className="
-                    mx-auto w-full max-w-[1500px]
-                    px-4 sm:px-6 xl:px-16
-                "
-            >
-                {/* TIÊU ĐỀ CĂN GIỮA */}
-                <div className="mb-7 flex items-center justify-center gap-4">
-                    <div className="hidden h-px w-16 bg-white/35 sm:block" />
-
-                    <h2 className="text-center text-[22px] font-bold tracking-tight text-white sm:text-[26px]">
-                        Đang giảm giá
-                    </h2>
-
-                    <div className="hidden h-px w-16 bg-white/35 sm:block" />
-                </div>
-
-                {/* DÙNG SERVICE CARD HIỆN TẠI */}
-                <HorizontalServices
-                    services={services}
-                    loading={false}
-                />
-
-                {/* XEM TẤT CẢ */}
-                <div className="mt-5 flex justify-end">
-                    <button
-                        type="button"
-                        onClick={onViewAll}
-                        className="
-                            group inline-flex items-center
-                            gap-2 text-[12px] font-semibold
-                            text-white transition-colors
-                            hover:text-[#CBD9E6]
-                        "
-                    >
-                        Xem tất cả
-
-                        <ArrowRight
-                            size={16}
-                            className="
-                                transition-transform duration-200
-                                group-hover:translate-x-1
-                            "
-                        />
-                    </button>
-                </div>
-            </div>
-        </section>
-    );
-}
-
-
-// =====================================================
-// DỊCH VỤ ĐÃ ĐẶT
-// =====================================================
-
-function BookedServicesSection({
-    bookings = [],
-    loading = false,
-}) {
-    const scrollRef = useRef(null);
-
-    const scroll = (direction) => {
-        const element = scrollRef.current;
-        if (!element) return;
-
-        element.scrollBy({
-            left: direction * 350,
-            behavior: "smooth",
-        });
-    };
-
-    // Không hiển thị khi chưa có dịch vụ đã sử dụng
-    if (!loading && bookings.length === 0) {
-        return null;
-    }
-
-    return (
-        <section
-            className="
-                relative left-1/2
-                w-screen -translate-x-1/2
-                bg-[#E8F0F5]
-                py-8 sm:py-10
-            "
-        >
-            {/* NỘI DUNG CĂN THEO TRANG CHÍNH */}
-            <div
-                className="
-                    mx-auto w-full max-w-[1500px]
-                    px-4 sm:px-6 xl:px-16
-                "
-            >
-                {/* TIÊU ĐỀ ĐỒNG BỘ VỚI CÓ THỂ BẠN SẼ THÍCH */}
-                <div className="mb-7 flex items-center justify-center gap-4">
-                    <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
-
-                    <h2
-                        className="
-                            text-center text-[22px]
-                            font-bold tracking-tight
-                            text-[#2F416D]
-                            sm:text-[26px]
-                        "
-                    >
-                        Dịch vụ đã đặt
-                    </h2>
-
-                    <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
-                </div>
-
-                {/* DANH SÁCH DỊCH VỤ */}
-                {loading ? (
-                    <div className="grid grid-cols-1 gap-4 overflow-hidden sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                        {Array.from({ length: 4 }, (_, index) => (
-                            <div
-                                key={index}
-                                className="
-                                    h-[98px] w-full
-                                    animate-pulse
-                                    rounded-xl bg-white/80
-                                "
-                            />
-                        ))}
-                    </div>
+            {/* Ảnh banner */}
+            <div className="h-[220px] w-full overflow-hidden sm:h-[300px] lg:h-[400px]">
+                {BANNER_IMAGE ? (
+                    <img
+                        src={BANNER_IMAGE}
+                        alt="Ocean - Dịch vụ tại nhà"
+                        className="block h-full w-full object-cover object-[center_60%]"
+                        loading="eager"
+                        fetchPriority="high"
+                    />
                 ) : (
-                    <div className="relative">
-                        {/* CARD NGANG */}
-                        <div
-                            ref={scrollRef}
-                            className="
-                                flex gap-4
-                                overflow-x-auto
-                                scroll-smooth
-                                pb-3
-                                [scrollbar-width:none]
-                                [&::-webkit-scrollbar]:hidden
-                            "
-                        >
-                            {bookings.map((booking) => (
-                                <div
-                                    key={
-                                        booking.serviceId ??
-                                        booking.service?.serviceId
-                                    }
-                                    className="
-                                        w-[300px] shrink-0
-                                        sm:w-[340px]
-                                    "
-                                >
-                                    <BookedServiceCard booking={booking} />
-                                </div>
-                            ))}
-                        </div>
-
-                        {/* MŨI TÊN ĐIỀU HƯỚNG */}
-                        {bookings.length > 1 && (
-                            <div className="mt-2 flex items-center justify-end gap-2">
-                                <button
-                                    type="button"
-                                    onClick={() => scroll(-1)}
-                                    aria-label="Dịch vụ trước"
-                                    className="
-                                        flex h-8 w-8
-                                        items-center justify-center
-                                        rounded-full
-                                        border border-[#CBD9E6]
-                                        bg-white text-[#2F416D]
-                                        transition-all duration-200
-                                        hover:border-[#587C8D]
-                                        hover:bg-[#CBD9E6]
-                                    "
-                                >
-                                    <ChevronLeft size={17} />
-                                </button>
-
-                                <button
-                                    type="button"
-                                    onClick={() => scroll(1)}
-                                    aria-label="Dịch vụ tiếp theo"
-                                    className="
-                                        flex h-8 w-8
-                                        items-center justify-center
-                                        rounded-full
-                                        border border-[#CBD9E6]
-                                        bg-white text-[#2F416D]
-                                        transition-all duration-200
-                                        hover:border-[#587C8D]
-                                        hover:bg-[#CBD9E6]
-                                    "
-                                >
-                                    <ChevronRight size={17} />
-                                </button>
-                            </div>
-                        )}
-                    </div>
+                    <div className="h-full bg-[#CBD9E6]" />
                 )}
             </div>
+
+            {/* Thanh tìm kiếm */}
+            <div
+                id="ocean-banner-search-slot"
+                className="
+                    absolute inset-x-0 bottom-0
+                    z-[200] translate-y-1/2
+                    px-4 sm:px-6
+                    pointer-events-auto
+                "
+            />
         </section>
     );
 }
+/* =====================================================
+   BANNER KHÁM PHÁ DỊCH VỤ QUANH BẠN
+===================================================== */
 
-// =====================================================
-// XẾP HẠNG NHÀ CUNG CẤP
-// Dựa trên thống kê thật của Provider Service
-// =====================================================
-
-const FEATURED_PROVIDER_LIMIT = 8;
-const FEATURED_PROVIDER_CANDIDATES = 24;
-
-const getFeaturedProviderScore = (provider) => {
-    const rating = Math.max(
-        0,
-        Math.min(5, Number(provider.ratingAvg ?? 0))
-    );
-
-    const reviews = Math.max(
-        0,
-        Number(provider.ratingCount ?? 0)
-    );
-
-    const completed = Math.max(
-        0,
-        Number(provider.bookingCount ?? 0)
-    );
-
-    // Điều chỉnh điểm sao theo số lượng đánh giá.
-    // Ít đánh giá sẽ không được ưu tiên quá mức.
-    const priorRating = 4;
-    const priorReviews = 5;
-
-    const adjustedRating =
-        (
-            reviews * rating +
-            priorReviews * priorRating
-        ) / (reviews + priorReviews);
-
-    // Giảm lợi thế quá lớn của provider có nhiều đơn.
-    const experienceScore =
-        Math.min(
-            1,
-            Math.log1p(completed) / Math.log1p(100)
-        );
-
+function MapDiscoveryBanner({ onOpenMap }) {
     return (
-        (adjustedRating / 5) * 0.7 +
-        experienceScore * 0.3
-    );
-};
+        <section
+            aria-label="Khám phá dịch vụ quanh bạn"
+            className="
+                group relative w-full
+                overflow-hidden
+                bg-[#2F416D]
+            "
+        >
+            {/* ẢNH NỀN TỪ BIẾN MÔI TRƯỜNG */}
+            {MAP_BANNER_IMAGE && (
+                <img
+                    src={MAP_BANNER_IMAGE}
+                    alt=""
+                    aria-hidden="true"
+                    loading="lazy"
+                    className="
+                        absolute inset-0
+                        h-full w-full
+                        object-cover object-center
+                    "
+                />
+            )}
 
-const normalizeFeaturedProvider = (provider) => {
-    if (!provider || typeof provider !== "object") {
-        return null;
-    }
-
-    const profileId = Number(provider.profileId);
-
-    if (!Number.isInteger(profileId) || profileId <= 0) {
-        return null;
-    }
-
-    const ratingAvg = Number(provider.ratingAvg);
-    const ratingCount = Number(provider.ratingCount);
-    const bookingCount = Number(provider.bookingCount);
-
-    if (
-        !Number.isFinite(ratingAvg) ||
-        !Number.isFinite(ratingCount) ||
-        !Number.isFinite(bookingCount)
-    ) {
-        return null;
-    }
-
-    const status = String(
-        provider.accountStatus ??
-        provider.status ??
-        ""
-    ).toUpperCase();
-
-    if (
-        status === "SUSPENDED" ||
-        status === "INACTIVE" ||
-        status === "BANNED" ||
-        provider.isActive === false
-    ) {
-        return null;
-    }
-
-    // Ngưỡng khởi đầu vừa phải cho hệ thống có ít dữ liệu.
-    if (
-        ratingAvg < 4 ||
-        ratingCount < 1 ||
-        bookingCount < 1
-    ) {
-        return null;
-    }
-
-    const normalized = {
-        ...provider,
-        profileId,
-        ratingAvg,
-        ratingCount,
-        bookingCount,
-    };
-
-    return {
-        ...normalized,
-        featuredScore: getFeaturedProviderScore(normalized),
-    };
-};
-
-// =====================================================
-// DANH SÁCH NHÀ CUNG CẤP CUỘN NGANG
-// =====================================================
-
-function FeaturedProvidersCarousel({ providers = [] }) {
-    const scrollRef = useRef(null);
-
-    const scroll = (direction) => {
-        const element = scrollRef.current;
-
-        if (!element) return;
-
-        element.scrollBy({
-            left: direction * element.clientWidth * 0.8,
-            behavior: "smooth",
-        });
-    };
-
-    if (providers.length === 0) return null;
-
-    return (
-        <div className="group relative min-w-0">
+            {/* LỚP PHỦ NHẸ ĐỂ CHỮ TRẮNG NỔI BẬT */}
             <div
-                ref={scrollRef}
                 className="
-                    flex snap-x snap-mandatory
-                    items-stretch gap-3
-                    overflow-x-auto scroll-smooth pb-3
-                    [scrollbar-width:none]
-                    [&::-webkit-scrollbar]:hidden
+                    pointer-events-none
+                    absolute inset-0
+                    bg-gradient-to-r
+                    from-[#172B45]/55
+                    via-[#172B45]/15
+                    to-[#172B45]/10
+                "
+            />
+            {/* NỘI DUNG CĂN THEO TRANG CHỦ */}
+            <div
+                className="
+                    relative z-10
+                    mx-auto flex w-full
+                    max-w-[1380px]
+
+                    min-h-[155px]
+                    flex-col justify-center
+                    gap-4 px-4 py-5
+
+                    sm:min-h-[175px]
+                    sm:flex-row
+                    sm:items-center
+                    sm:justify-between
+                    sm:px-6
+
+                    lg:min-h-[190px]
+                    xl:px-12
                 "
             >
-                {providers.map((provider) => (
+                {/* CHỮ BÊN TRÁI */}
+                <div className="min-w-0">
+                    <h2
+                        className="
+                            text-[24px] font-bold
+                            leading-[1.15]
+                            tracking-[-0.02em]
+                            text-white
+
+                            sm:text-[30px]
+                            lg:text-[35px]
+
+                            drop-shadow-[0_2px_8px_rgba(0,0,0,0.15)]
+                        "
+                    >
+                        Khám phá dịch vụ
+                        <span className="block">
+                            quanh bạn
+                        </span>
+                    </h2>
+
+                    {/* GẠCH MÀU SAN HÔ */}
                     <div
-                        key={provider.profileId}
                         className="
-                            w-[170px] shrink-0 snap-start
-                            sm:w-[185px] lg:w-[195px]
+                            mt-3 h-[3px] w-[65px]
+                            rounded-sm bg-[#FF9379]
+                            sm:w-[75px]
                         "
-                    >
-                        <FeaturedProviderCard
-                            provider={provider}
-                        />
-                    </div>
-                ))}
+                    />
+                </div>
+   
+                {/* NÚT XEM BẢN ĐỒ */}
+                <button
+                    type="button"
+                    onClick={onOpenMap}
+                    className="
+                        group/map
+                        inline-flex h-[42px]
+                        w-fit shrink-0
+                        items-center justify-center gap-2.5
+                        rounded-full
+
+                        border-2 border-white/85
+                        bg-white px-4
+                        text-[#2F416D]
+
+                        shadow-[0_5px_16px_rgba(18,38,60,0.20)]
+                        transition-all duration-300
+
+                        hover:-translate-y-0.5
+                        hover:shadow-[0_8px_20px_rgba(18,38,60,0.28)]
+                        active:scale-[0.98]
+
+                        sm:h-[48px]
+                        sm:px-5
+                    "
+                >
+                    <MapPinned
+                        size={19}
+                        strokeWidth={1.9}
+                        className="shrink-0 text-[#587C8D]"
+                    />
+
+                    <span className="h-[21px] w-px bg-[#8FC6CF]" />
+
+                    <span className="whitespace-nowrap text-[13px] font-bold tracking-tight sm:text-[15px]">
+                        Xem bản đồ
+                    </span>
+
+                    <ChevronRight
+                        size={19}
+                        strokeWidth={2.3}
+                        className="
+                            shrink-0
+                            transition-transform duration-300
+                            group-hover/map:translate-x-1
+                        "
+                    />
+                </button>
+
             </div>
-
-            {providers.length > 1 && (
-                <>
-                    <button
-                        type="button"
-                        onClick={() => scroll(-1)}
-                        aria-label="Nhà cung cấp trước"
-                        className="
-                            absolute -left-3 top-1/2 z-10
-                            hidden h-9 w-9 -translate-y-1/2
-                            items-center justify-center
-                            rounded-full border border-[#DDE5EC]
-                            bg-white text-[#2F416D]
-                            shadow-md transition
-                            hover:bg-[#CBD9E6]
-                            md:flex
-                        "
-                    >
-                        <ChevronLeft size={19} />
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => scroll(1)}
-                        aria-label="Nhà cung cấp tiếp theo"
-                        className="
-                            absolute -right-3 top-1/2 z-10
-                            hidden h-9 w-9 -translate-y-1/2
-                            items-center justify-center
-                            rounded-full border border-[#DDE5EC]
-                            bg-white text-[#2F416D]
-                            shadow-md transition
-                            hover:bg-[#CBD9E6]
-                            md:flex
-                        "
-                    >
-                        <ChevronRight size={19} />
-                    </button>
-                </>
-            )}
-        </div>
+        </section>
     );
 }
 
@@ -1464,653 +963,1121 @@ function OceanCommitments() {
 }
 
 // =====================================================
-// HOME - TRANG DỊCH VỤ
+// CACHE VÀ QUẢN LÝ REQUEST TRANG HOME
+// =====================================================
+
+const homeCache = new Map();
+const pendingHome = new Map();
+const CACHE_MS = 15_000;
+const REQUEST_TIMEOUT_MS = 25_000;
+
+function readHome(key) {
+    const entry = homeCache.get(key);
+
+    if (!entry) return undefined;
+
+    if (Date.now() - entry.time >= CACHE_MS) {
+        homeCache.delete(key);
+        return undefined;
+    }
+
+    return entry.value;
+}
+
+function loadHome(key, loader) {
+    const cached = readHome(key);
+
+    if (cached !== undefined) {
+        return Promise.resolve(cached);
+    }
+
+    if (pendingHome.has(key)) {
+        return pendingHome.get(key);
+    }
+
+    const controller = new AbortController();
+    let timer;
+
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            reject(new Error("API phản hồi quá lâu (25 giây)"));
+            controller.abort();
+        }, REQUEST_TIMEOUT_MS);
+    });
+
+    const task = Promise.race([
+        Promise.resolve().then(() => loader(controller.signal)),
+        timeout,
+    ])
+        .then((value) => {
+            if (!controller.signal.aborted && (!Array.isArray(value) || value.length > 0)) {
+                homeCache.set(key, {
+                    value,
+                    time: Date.now(),
+                });
+
+                if (homeCache.size > 80) {
+                    homeCache.delete(homeCache.keys().next().value);
+                }
+            }
+
+            return value;
+        })
+        .finally(() => {
+            clearTimeout(timer);
+
+            if (pendingHome.get(key) === task) {
+                pendingHome.delete(key);
+            }
+        });
+
+    pendingHome.set(key, task);
+
+    return task;
+}
+
+function useHomeData(key, loader, enabled = true) {
+    const [attempt, setAttempt] = useState(0);
+    const [state, setState] = useState({ key: null });
+    const loaderRef = useRef(loader);
+    loaderRef.current = loader;
+
+    useEffect(() => {
+        if (!enabled) return;
+
+        let active = true;
+        const cached = readHome(key);
+
+        setState({
+            key,
+            data: cached ?? [],
+            loading: cached === undefined,
+            error: null,
+        });
+
+        loadHome(key, loaderRef.current)
+            .then((data) => {
+                if (!active) return;
+
+                setState({
+                    key,
+                    data,
+                    loading: false,
+                    error: null,
+                });
+            })
+            .catch((error) => {
+                console.error("[Home]", key, error);
+
+                if (!active) return;
+
+                setState({
+                    key,
+                    data: cached ?? [],
+                    loading: false,
+                    error:
+                        error?.response?.data?.message ||
+                        error?.message ||
+                        "Không tải được dữ liệu",
+                });
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [key, enabled, attempt]);
+
+    const cached = readHome(key);
+    const current = !enabled
+        ? { data: [], loading: false, error: null }
+        : state.key === key
+            ? state
+            : {
+                data: cached ?? [],
+                loading: cached === undefined,
+                error: null,
+            };
+
+    return {
+        ...current,
+        retry: () => {
+            homeCache.delete(key);
+            setAttempt((value) => value + 1);
+        },
+    };
+}
+
+// =====================================================
+// CHUẨN HÓA DỮ LIỆU HOME API
+// =====================================================
+
+async function fetchHomeCards(loader, signal) {
+    const data = await loader({ signal });
+
+    if (
+        !Array.isArray(data?.services) ||
+        !Array.isArray(data?.providers)
+    ) {
+        throw new Error("Dữ liệu Home trả về không đúng định dạng.");
+    }
+
+    return {
+        services: uniqueServices(
+            data.services.filter(Boolean).map(normalizeSearchService)
+        ),
+        providers: data.providers.filter(
+            (provider) => provider?.profileId != null
+        ),
+    };
+}
+
+function diversify(items, limit = PREVIEW_SIZE) {
+    const result = [];
+    const seen = new Set();
+
+    for (const item of items) {
+        const id = String(
+            item.providerId ??
+            item.provider?.profileId ??
+            item.serviceId
+        );
+
+        if (!seen.has(id)) {
+            seen.add(id);
+            result.push(item);
+        }
+
+        if (result.length === limit) return result;
+    }
+
+    return uniqueServices([...result, ...items]).slice(0, limit);
+}
+
+// =====================================================
+// CÁC COMPONENT HIỂN THỊ DANH SÁCH
+// =====================================================
+
+// Hiển thị từng nhóm dịch vụ theo dải nền và tiêu đề căn giữa.
+function Shelf({ title, subtitle, children, onViewAll, tone = "plain" }) {
+    const dark = tone === "promotion";
+    const background = dark ? "bg-[#2F416D]" : tone === "blue" ? "bg-[#E8F0F5]" : "bg-transparent";
+    return (
+        <section className={`w-full min-w-0 py-6 sm:py-8 ${background}`}>
+            <div className="mx-auto w-full max-w-[1380px] px-4 sm:px-6 xl:px-12">
+                {/* Tiêu đề đối xứng theo phong cách Ocean ban đầu */}
+                <header className="mb-5 text-center sm:mb-6">
+                    <div className="flex items-center justify-center gap-3 sm:gap-5">
+                        <span aria-hidden="true" className={`hidden h-px w-12 sm:block ${dark ? "bg-white/40" : "bg-[#AFC4D2]"}`} />
+                        <h2 className={`text-[20px] font-bold leading-tight tracking-tight sm:text-[25px] ${dark ? "text-white" : "text-[#2F416D]"}`}>{title}</h2>
+                        <span aria-hidden="true" className={`hidden h-px w-12 sm:block ${dark ? "bg-white/40" : "bg-[#AFC4D2]"}`} />
+                    </div>
+                    {subtitle && <p className={`mt-1.5 text-xs sm:text-sm ${dark ? "text-[#DDE8F1]" : "text-[#587C8D]"}`}>{subtitle}</p>}
+                </header>
+                {children}
+                {onViewAll && (
+                    <div className="mt-4 flex justify-center">
+                        <button type="button" onClick={onViewAll}
+                            className={`group inline-flex h-9 items-center justify-center gap-2 rounded-full border px-5 text-xs font-semibold transition-colors sm:text-sm ${dark ? "border-white/50 text-white hover:bg-white/10" : "border-[#AFC4D2] text-[#2F416D] hover:bg-[#DCE8EE]"}`}>
+                            Xem tất cả <ArrowRight size={15} className="transition-transform group-hover:translate-x-0.5" />
+                        </button>
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}
+
+
+// =====================================================
+// DANH SÁCH CARD CUỘN VÒNG VÔ HẠN
+// =====================================================
+
+function CardRail({
+    items,
+    render,
+    type = "service",
+}) {
+    const ref = useRef(null);
+    const trackRef = useRef(null);
+    const timerRef = useRef(null);
+    const isAnimatingRef = useRef(false);
+
+    const [canScroll, setCanScroll] = useState(false);
+
+    const count = items.length;
+
+    // Giữ nguyên kích thước của từng loại card.
+    const width =
+        type === "booking"
+            ? "w-[260px] sm:w-[300px]"
+            : type === "provider"
+                ? "w-[160px] sm:w-[180px]"
+                : "w-[165px] sm:w-[185px] lg:w-[200px]";
+
+    // Chỉ nhân bản danh sách khi cần cuộn ngang.
+    const repeatedItems = useMemo(() => {
+        if (!canScroll) return items;
+
+        return [
+            ...items,
+            ...items,
+            ...items,
+        ];
+    }, [items, canScroll]);
+
+    // Đo kích thước một card và khoảng cách giữa các card.
+    const getDimensions = useCallback(() => {
+        const el = ref.current;
+        const track = trackRef.current;
+        const firstCard = track?.firstElementChild;
+
+        if (!el || !track || !firstCard || count === 0) {
+            return null;
+        }
+
+        const cardWidth =
+            firstCard.getBoundingClientRect().width;
+
+        const gap =
+            parseFloat(
+                window.getComputedStyle(track).columnGap
+            ) || 0;
+
+        return {
+            step: cardWidth + gap,
+
+            groupWidth:
+                count * (cardWidth + gap),
+
+            contentWidth:
+                count * cardWidth +
+                Math.max(0, count - 1) * gap,
+        };
+    }, [count]);
+
+    // Kiểm tra danh sách có vượt quá chiều rộng hiển thị không.
+    const measure = useCallback(() => {
+        const el = ref.current;
+        const dimensions = getDimensions();
+
+        if (!el || !dimensions) {
+            setCanScroll(false);
+            return;
+        }
+
+        setCanScroll(
+            count > 1 &&
+            dimensions.contentWidth > el.clientWidth + 2
+        );
+    }, [count, getDimensions]);
+
+    // Cập nhật khi thay đổi kích thước màn hình.
+    useEffect(() => {
+        const el = ref.current;
+
+        if (!el) return;
+
+        measure();
+
+        const observer =
+            typeof ResizeObserver !== "undefined"
+                ? new ResizeObserver(measure)
+                : null;
+
+        observer?.observe(el);
+
+        window.addEventListener("resize", measure);
+
+        return () => {
+            observer?.disconnect();
+
+            window.removeEventListener(
+                "resize",
+                measure
+            );
+        };
+    }, [measure]);
+
+    // Khởi tạo vị trí cuộn tại nhóm card ở giữa.
+    useEffect(() => {
+        const el = ref.current;
+
+        if (!el) return;
+
+        const frame = requestAnimationFrame(() => {
+            const dimensions = getDimensions();
+
+            if (!dimensions) return;
+
+            el.scrollTo({
+                left: canScroll
+                    ? dimensions.groupWidth
+                    : 0,
+
+                behavior: "instant",
+            });
+        });
+
+        return () => {
+            cancelAnimationFrame(frame);
+
+            clearTimeout(timerRef.current);
+
+            isAnimatingRef.current = false;
+        };
+    }, [canScroll, getDimensions]);
+
+    // Đưa vị trí cuộn về nhóm giữa mà người dùng
+    // không nhìn thấy chuyển động ngược.
+    const normalizePosition = useCallback(() => {
+        const el = ref.current;
+        const dimensions = getDimensions();
+
+        if (!el || !dimensions || !canScroll) {
+            return;
+        }
+
+        const { groupWidth } = dimensions;
+
+        const current = el.scrollLeft;
+
+        const normalized =
+            groupWidth +
+            (
+                (
+                    (current - groupWidth) %
+                    groupWidth
+                ) + groupWidth
+            ) % groupWidth;
+
+        if (Math.abs(normalized - current) > 1) {
+            el.scrollTo({
+                left: normalized,
+                behavior: "instant",
+            });
+        }
+    }, [canScroll, getDimensions]);
+
+    // Chờ chuyển động cuộn kết thúc trước khi
+    // điều chỉnh về nhóm card ở giữa.
+    const handleScroll = useCallback(() => {
+        if (!canScroll) return;
+
+        clearTimeout(timerRef.current);
+
+        timerRef.current = setTimeout(() => {
+            normalizePosition();
+
+            isAnimatingRef.current = false;
+        }, 150);
+    }, [canScroll, normalizePosition]);
+
+    // Cuộn đúng một card theo chiều mũi tên.
+    const scroll = (direction) => {
+        const el = ref.current;
+        const dimensions = getDimensions();
+
+        if (
+            !el ||
+            !dimensions ||
+            !canScroll ||
+            isAnimatingRef.current
+        ) {
+            return;
+        }
+
+        // Chuẩn hóa trước khi bắt đầu chuyển động.
+        normalizePosition();
+
+        isAnimatingRef.current = true;
+
+        el.scrollBy({
+            left: direction * dimensions.step,
+            behavior: "smooth",
+        });
+
+        // Dự phòng khi trình duyệt không phát sinh
+        // sự kiện scroll sau khi bấm nút.
+        clearTimeout(timerRef.current);
+
+        timerRef.current = setTimeout(() => {
+            normalizePosition();
+
+            isAnimatingRef.current = false;
+        }, 600);
+    };
+
+    // Dọn dẹp timer khi rời trang.
+    useEffect(() => {
+        return () => {
+            clearTimeout(timerRef.current);
+        };
+    }, []);
+
+    // Giao diện nút điều hướng giữ nguyên phong cách Ocean.
+    const arrowClassName = `
+        absolute top-1/2
+        -translate-y-1/2
+        z-20
+        flex h-9 w-9
+        sm:h-10 sm:w-10
+        items-center justify-center
+        rounded-full
+        border border-[#CBD9E6]
+        bg-white text-[#2F416D]
+        shadow-[0_3px_12px_rgba(47,65,109,0.12)]
+        transition-all duration-200
+        hover:bg-[#2F416D]
+        hover:text-white
+        hover:border-[#2F416D]
+        active:scale-95
+    `;
+
+    if (count === 0) return null;
+
+    return (
+        <div className="relative min-w-0">
+
+            {/* KHUNG CUỘN DANH SÁCH */}
+
+            <div
+                ref={ref}
+                onScroll={handleScroll}
+                className="
+                    w-full
+                    overflow-x-auto
+                    overscroll-x-contain
+                    pb-2
+                    [scrollbar-width:none]
+                    [&::-webkit-scrollbar]:hidden
+                "
+            >
+                {/* DANH SÁCH CARD */}
+
+                <div
+                    ref={trackRef}
+                    className={`
+                        flex w-max
+                        items-stretch gap-3
+
+                        ${canScroll
+                            ? ""
+                            : "mx-auto"
+                        }
+                    `}
+                >
+                    {repeatedItems.map((item, index) => (
+
+                        <div
+                            key={`
+                                ${
+                                    item.serviceId ??
+                                    item.service?.serviceId ??
+                                    item.profileId ??
+                                    item.bookingId
+                                }-${index}
+                            `}
+                            className={`
+                                ${width}
+                                flex shrink-0
+                                [&>*]:w-full
+                            `}
+                        >
+                            {render(item)}
+                        </div>
+
+                    ))}
+                </div>
+            </div>
+
+            {/* NÚT CUỘN TRÁI */}
+
+            {canScroll && (
+                <button
+                    type="button"
+                    aria-label="Xem dịch vụ trước"
+                    onClick={() => scroll(-1)}
+                    className={`
+                        ${arrowClassName}
+                        -left-3
+                    `}
+                >
+                    <ChevronLeft
+                        size={21}
+                        strokeWidth={2}
+                    />
+                </button>
+            )}
+
+            {/* NÚT CUỘN PHẢI */}
+
+            {canScroll && (
+                <button
+                    type="button"
+                    aria-label="Xem dịch vụ tiếp theo"
+                    onClick={() => scroll(1)}
+                    className={`
+                        ${arrowClassName}
+                        -right-3
+                    `}
+                >
+                    <ChevronRight
+                        size={21}
+                        strokeWidth={2}
+                    />
+                </button>
+            )}
+
+        </div>
+    );
+}
+
+
+function EmptyNotice({
+    loading,
+    error,
+    retry,
+    onBrowse,
+}) {
+    if (loading) {
+        return (
+            <div
+                role="status"
+                aria-label="Đang tải dữ liệu"
+                className="
+                    grid grid-cols-2
+                    gap-3
+                    sm:grid-cols-3
+                    lg:grid-cols-5
+                "
+            >
+                {Array.from({ length: 5 }).map((_, index) => (
+
+                    <div
+                        key={index}
+                        className={`
+                            overflow-hidden
+                            rounded-lg
+                            border border-[#DDE5EC]
+                            bg-white
+                            animate-pulse
+                            ${index === 2
+                                ? "hidden sm:block"
+                                : index > 2
+                                    ? "hidden lg:block"
+                                    : ""
+                            }
+                        `}
+                    >
+                        <div className="aspect-[4/3] bg-[#E7EDF2]" />
+
+                        <div className="space-y-3 p-3">
+
+                            <div className="h-4 w-4/5 rounded bg-[#E7EDF2]" />
+
+                            <div className="h-3 w-3/5 rounded bg-[#E7EDF2]" />
+
+                            <div className="h-3 w-2/5 rounded bg-[#E7EDF2]" />
+
+                            <div className="flex items-center justify-between gap-2 pt-3">
+
+                                <div className="h-4 w-2/5 rounded bg-[#E7EDF2]" />
+
+                                <div className="h-8 w-2/5 rounded-md bg-[#E7EDF2]" />
+
+                            </div>
+
+                        </div>
+                    </div>
+
+                ))}
+            </div>
+        );
+    }
+
+    return (
+        <div
+            role="status"
+            className="
+                flex flex-col
+                items-center justify-center
+                rounded-xl
+                border border-dashed border-[#CBD9E6]
+                bg-[#F7F9FB]
+                px-5 py-8
+                text-center
+            "
+        >
+            <p className="text-sm font-semibold text-[#2F416D]">
+                {error
+                    ? "Không thể tải dữ liệu"
+                    : "Hiện chưa có dịch vụ phù hợp"}
+            </p>
+
+            <p className="mt-1.5 text-xs sm:text-sm text-[#587C8D]">
+                {error
+                    ? "Vui lòng thử lại để tiếp tục khám phá."
+                    : "Khám phá thêm những dịch vụ khác trên Ocean."}
+            </p>
+
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+
+                {retry && (
+                    <button
+                        type="button"
+                        onClick={retry}
+                        className="
+                            rounded-lg
+                            border border-[#CBD9E6]
+                            bg-white
+                            px-4 py-2
+                            text-xs font-semibold
+                            text-[#2F416D]
+                            hover:bg-[#EAF1F5]
+                            transition-colors
+                        "
+                    >
+                        Thử lại
+                    </button>
+                )}
+
+                {onBrowse && (
+                    <button
+                        type="button"
+                        onClick={onBrowse}
+                        className="
+                            inline-flex items-center gap-2
+                            rounded-lg bg-[#2F416D]
+                            px-4 py-2
+                            text-xs font-semibold
+                            text-white
+                            hover:bg-[#253654]
+                            transition-colors
+                        "
+                    >
+                        Tìm dịch vụ
+                        <ArrowRight size={14} />
+                    </button>
+                )}
+
+            </div>
+        </div>
+    );
+}
+
+// =====================================================
+// TRANG DỊCH VỤ OCEAN
 // =====================================================
 
 export default function Home() {
     const navigate = useNavigate();
-    const { user } = useAuth();
-    const [categories, setCategories] = useState([]);
-    const [loadingCategories, setLoadingCategories] = useState(true);
+    const { user, token } = useAuth();
 
-    const recommendationCustomerId =
-        user?.authId ??
-        localStorage.getItem("authId");
+    const rawCustomerId = user?.authId ?? (
+        localStorage.getItem("token")
+            ? localStorage.getItem("authId")
+            : null
+    );
 
-    const [recommendationState, setRecommendationState] =
-        useState(() => ({
-            customerId: recommendationCustomerId,
-            services: [],
-            loading: Boolean(recommendationCustomerId),
-        }));
+    const parsedCustomerId = Number(rawCustomerId);
+    const customerId = Number.isSafeInteger(parsedCustomerId) && parsedCustomerId > 0
+        ? parsedCustomerId
+        : null;
 
-    if (
-        recommendationState.customerId !==
-        recommendationCustomerId
-    ) {
-        setRecommendationState({
-            customerId: recommendationCustomerId,
-            services: [],
-            loading: Boolean(recommendationCustomerId),
-        });
-    }
+    const session = String(customerId ?? "guest");
+    const browse = () => navigate("/user/search-result");
 
-    const recommendedServices =
-        recommendationState.services;
-
-    const loadingRecommended =
-        recommendationState.loading;
-
-    const [promotionServices, setPromotionServices] = useState([]);
-
-    const [popularServices, setPopularServices] = useState([]);
-    const [featuredProviders, setFeaturedProviders] = useState([]);
-    const bookedCustomerId = recommendationCustomerId;
-
-    const [bookedState, setBookedState] = useState(() => ({
-        customerId: bookedCustomerId,
-        services: [],
-        loading: Boolean(bookedCustomerId),
-    }));
-
-    if (bookedState.customerId !== bookedCustomerId) {
-        setBookedState({
-            customerId: bookedCustomerId,
-            services: [],
-            loading: Boolean(bookedCustomerId),
-        });
-    }
-
-    const bookedServices = bookedState.services;
-    const loadingBooked = bookedState.loading;
-
-
-    const handleOpenMap = () => {
-        navigate(MAP_ROUTE);
+    const openServiceGroup = (group) => {
+        navigate(`/user/services/group/${group}`);
     };
+    // Các nguồn dữ liệu được tải độc lập.
+    const category = useHomeData(
+        "home:categories:v2",
+        async (signal) => toArray(await getHomeCategories({ signal }))
+    );
 
-    const handleSelectCategory = (categoryId) => {
-        if (categoryId == null) return;
+    const discovery = useHomeData(
+        `${session}:discovery:v5`,
+        (signal) => fetchHomeCards(getHomeDiscovery, signal)
+    );
 
-        navigate(
-            `/user/categories/${encodeURIComponent(categoryId)}`
-        );
-    };
-
-    const handleViewPromotions = () => {
-        navigate("/user/search", {
-            state: {
-                from: "ocean-services",
-                hasDiscount: true,
-            },
-        });
-    };
-
-    // =================================================
-    // LOAD DANH MỤC THẬT
-    // =================================================
-
-    useEffect(() => {
-        let mounted = true;
-
-        const loadCategories = async () => {
-            try {
-                const response = await getAdminCategories();
-
-                if (mounted) {
-                    setCategories(toArray(response));
-                }
-            } catch (error) {
-                console.error("LOAD CATEGORIES ERROR:", error);
-
-                if (mounted) {
-                    setCategories([]);
-                }
-            } finally {
-                if (mounted) {
-                    setLoadingCategories(false);
-                }
-            }
-        };
-
-        void loadCategories();
-
-        return () => {
-            mounted = false;
-        };
-    }, []);
-
-    // =================================================
-    // LOAD RECOMMENDATION THẬT
-    // =================================================
-
-    // =================================================
-    // LOAD RECOMMENDATION
-    // =================================================
-
-    useEffect(() => {
-
-        if (!recommendationCustomerId) {
-            return;
-        }
-
-        let active = true;
-
-        getPersonalizedRecommendations(
-            Number(recommendationCustomerId),
-            0,
-            PREVIEW_SIZE
-        )
-            .then((response) => {
-
-                if (!active) {
-                    return;
-                }
-
-                const normalized = uniqueServices(
-                    toArray(response)
-                        .map(normalizeRecommendation)
-                        .filter(
-                            (item) => item.serviceId != null
-                        )
-                );
-
-                setRecommendationState({
-                    customerId: recommendationCustomerId,
-
-                    services: normalized,
-
-                    loading: false,
-                });
-            })
-            .catch((error) => {
-
-                if (!active) {
-                    return;
-                }
-
-                console.error(
-                    "LOAD RECOMMENDATIONS ERROR:",
-                    error
-                );
-
-                setRecommendationState({
-                    customerId: recommendationCustomerId,
-
-                    services: [],
-
-                    loading: false,
-                });
-            });
-
-        return () => {
-
-            active = false;
-        };
-
-    }, [recommendationCustomerId]);
-
-    // =================================================
-    // LOAD ƯU ĐÃI THẬT
-    // =================================================
-
-    useEffect(() => {
-        let mounted = true;
-        const controller = new AbortController();
-        const loadPromotions = async () => {
-            try {
-                const response = await searchServicesFull({
-                    keyword: "",
-                    adminCategoryId: null,
-                    providerIds: [],
-                    provinceCode: null,
-                    communeCode: null,
-
-                    minPrice: null,
-                    maxPrice: null,
-
-                    hasDiscount: true,
-                    sortBy: "POPULAR",
-
-                    page: 0,
-                    size: PREVIEW_SIZE,
-                }, { signal: controller.signal });
-
-                if (!mounted || controller.signal.aborted) return;
-
-                const services = uniqueServices(
-                    toArray(response)
-                        .filter((item) => item.hasDiscount === true)
-                        .map(normalizeSearchService)
-                        .filter((item) => item.serviceId != null)
-                );
-
-                if (mounted) {
-                    setPromotionServices(services);
-                }
-            } catch (error) {
-                if (!mounted || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
-
-                console.error("LOAD PROMOTIONS ERROR:", error);
-
-                if (mounted) {
-                    setPromotionServices([]);
-                }
-            }
-        };
-        void loadPromotions();
-
-        return () => {
-            mounted = false;
-            controller.abort();
-        };
-    }, []);
-
-    // =================================================
-    // LOAD DỊCH VỤ PHỔ BIẾN THẬT
-    // =================================================
-
-    useEffect(() => {
-        let mounted = true;
-        const controller = new AbortController();
-
-        const loadPopular = async () => {
-            try {
-                const response = await searchServicesFull({
-                    keyword: "",
-                    adminCategoryId: null,
-                    providerIds: [],
-                    provinceCode: null,
-                    communeCode: null,
-
-                    minPrice: null,
-                    maxPrice: null,
-
-                    hasDiscount: false,
-                    sortBy: "POPULAR",
-
-                    page: 0,
-                    size: PREVIEW_SIZE,
-                }, { signal: controller.signal });
-
-                if (!mounted || controller.signal.aborted) return;
-
-                // Backend đã sắp xếp bookingCount DESC
-                // trên toàn bộ kết quả trước khi phân trang.
-                const services = uniqueServices(
-                    toArray(response)
-                        .filter((service) => {
-                            const bookingCount = Number(
-                                service.bookingCount ?? 0
-                            );
-
-                            return (
-                                service.serviceId != null &&
-                                Number.isFinite(bookingCount) &&
-                                bookingCount > 0
-                            );
-                        })
-                        .map(normalizeSearchService)
-                );
-
-                if (mounted) {
-                    setPopularServices(services);
-                }
-            } catch (error) {
-                if (!mounted || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
-
-                console.error(
-                    "LOAD POPULAR SERVICES ERROR:",
-                    error
-                );
-
-                if (mounted) {
-                    setPopularServices([]);
-                }
-            }
-        };
-
-        void loadPopular();
-
-        return () => {
-            mounted = false;
-            controller.abort();
-        };
-    }, []);
+    const promo = useHomeData(
+        `${session}:promo:v5`,
+        (signal) => fetchHomeCards(getHomePromotions, signal)
+    );
 
     // =====================================================
-    // LOAD NHÀ CUNG CẤP NỔI BẬT - DỮ LIỆU THẬT
+    // ĐỀ XUẤT CÁ NHÂN HÓA
     // =====================================================
 
-    useEffect(() => {
-        let mounted = true;
-        const controller = new AbortController();
+    const recommendationQuery = useQuery({
 
-        const loadFeaturedProviders = async () => {
-            try {
-                // Tìm các provider có dịch vụ đang được đặt.
-                // Đây là nguồn ứng viên, chưa phải số liệu provider.
-                const response = await searchServicesFull({
-                    keyword: "",
-                    adminCategoryId: null,
-                    providerIds: [],
-                    provinceCode: null,
-                    communeCode: null,
-                    minPrice: null,
-                    maxPrice: null,
-                    hasDiscount: false,
-                    sortBy: "POPULAR",
-                    page: 0,
-                    size: 80,
-                }, { signal: controller.signal });
+        queryKey: [
+            "personalized-recommendations",
+            customerId,
+        ],
 
-                if (!mounted || controller.signal.aborted) return;
+        queryFn: async () => {
 
-                const seen = new Set();
-                const candidateIds = [];
-
-                for (const service of toArray(response)) {
-                    const count = Number(service.bookingCount ?? 0);
-                    const id = Number(service.providerId);
-
-                    if (
-                        !Number.isInteger(id) ||
-                        id <= 0 ||
-                        !Number.isFinite(count) ||
-                        count <= 0 ||
-                        seen.has(id)
-                    ) {
-                        continue;
-                    }
-
-                    const accountStatus = String(
-                        service.providerAccountStatus ?? ""
-                    ).toUpperCase();
-
-                    if (accountStatus === "SUSPENDED") {
-                        continue;
-                    }
-
-                    seen.add(id);
-                    candidateIds.push(id);
-
-                    if (
-                        candidateIds.length >=
-                        FEATURED_PROVIDER_CANDIDATES
-                    ) {
-                        break;
-                    }
-                }
-
-                if (candidateIds.length === 0) {
-                    if (mounted) setFeaturedProviders([]);
-                    return;
-                }
-
-                // Lấy hồ sơ provider thật.
-                // allSettled để lỗi một provider không làm hỏng cả mục.
-                const results = await Promise.allSettled(
-                    candidateIds.map((id) =>
-                        getPublicProviderProfile(id)
-                    )
+            const response =
+                await getPersonalizedRecommendations(
+                    customerId,
+                    0,
+                    PREVIEW_SIZE
                 );
 
-                if (!mounted || controller.signal.aborted) return;
-
-                const providers = results
-                    .filter(
-                        (result) =>
-                            result.status === "fulfilled"
-                    )
-                    .map((result) =>
-                        normalizeFeaturedProvider(result.value)
-                    )
+            const items = uniqueServices(
+                toArray(response)
                     .filter(Boolean)
-                    .sort(
-                        (a, b) =>
-                            b.featuredScore - a.featuredScore ||
-                            b.bookingCount - a.bookingCount ||
-                            a.profileId - b.profileId
-                    )
-                    .slice(0, FEATURED_PROVIDER_LIMIT);
+                    .map(normalizeRecommendation)
+            );
 
-                if (mounted) {
-                    setFeaturedProviders(providers);
+            console.log(
+                "[Home Recommendation]",
+                {
+                    customerId,
+                    count: items.length,
                 }
-            } catch (error) {
-                if (!mounted || controller.signal.aborted || error?.code === "ERR_CANCELED") return;
+            );
 
-                console.error(
-                    "LOAD FEATURED PROVIDERS ERROR:",
-                    error
-                );
+            return items;
+        },
 
-                if (mounted) {
-                    setFeaturedProviders([]);
-                }
-            }
-        };
+        enabled: Boolean(token && customerId),
 
-        void loadFeaturedProviders();
+        staleTime: 0,
 
-        return () => {
-            mounted = false;
-            controller.abort();
-        };
-    }, []);
+        gcTime: 60_000,
 
-    // =================================================
-    // LOAD DỊCH VỤ ĐÃ ĐẶT THẬT
-    // =================================================
+        retry: 1,
 
-    useEffect(() => {
-        if (!bookedCustomerId) {
-            return;
-        }
+        refetchOnMount: "always",
 
-        const controller = new AbortController();
-        let active = true;
+        refetchOnWindowFocus: false,
+    });
 
-        getCustomerBookings(
-            Number(bookedCustomerId),
-            { signal: controller.signal }
-        )
-            .then((response) => {
-                if (!active || controller.signal.aborted) {
-                    return;
-                }
+    const recommended = {
 
-                setBookedState({
-                    customerId: bookedCustomerId,
-                    services: normalizeCompletedBookings(response),
-                    loading: false,
-                });
-            })
-            .catch((error) => {
-                if (
-                    !active ||
-                    controller.signal.aborted ||
-                    error?.code === "ERR_CANCELED"
-                ) {
-                    return;
-                }
+        data: recommendationQuery.data ?? [],
 
-                console.error("[BOOKED SERVICES] Lỗi tải:", error);
+        loading: recommendationQuery.isLoading,
 
-                setBookedState({
-                    customerId: bookedCustomerId,
-                    services: [],
-                    loading: false,
-                });
-            });
+        error:
+            recommendationQuery.error?.message ?? null,
 
-        return () => {
-            active = false;
-            controller.abort();
-        };
-    }, [bookedCustomerId]);
+        retry: recommendationQuery.refetch,
+    };
 
-    // =================================================
-    // DANH SÁCH ĐỀ XUẤT
-    // =================================================
-    const visibleRecommendations =
-        recommendedServices;
+    const booked = useHomeData(
+        `${session}:booked`,
+        async (signal) => normalizeCompletedBookings(
+            await getCustomerBookings(Number(customerId), { signal })
+        ),
+        Boolean(customerId)
+    );
 
-    const visiblePopular = popularServices;
+    // API Home trả về object chứa services và providers.
+    const discoveryServices = discovery.data?.services ?? [];
+    const promotionServices = promo.data?.services ?? [];
+    const discoveryProviders = discovery.data?.providers ?? [];
 
-    // =================================================
-    // GIAO DIỆN
-    // =================================================
+    const mainItems = diversify(discoveryServices, 12);
 
+    const promotionItems = diversify(
+        promotionServices.filter((item) => item.hasDiscount === true),
+        8
+    );
+
+    const popular = [...discoveryServices]
+        .filter((item) => Number(item.bookingCount ?? 0) > 0)
+        .sort((a, b) => b.bookingCount - a.bookingCount)
+        .slice(0, 6);
+
+    const recItems = recommended.data.slice(0, 8);
+    const isGeneralRecommendation =
+        recItems.length > 0 &&
+        recItems.every(
+            (item) =>
+                item.reasonType === "COLD_START" ||
+                item.reasonType === "POPULAR_FALLBACK"
+        );
+    const bookedItems = booked.data.slice(0, 8);
+    const providers = discoveryProviders.slice(0, 8);
+
+    const renderService = (item) => <ServiceCard item={item} />;
 
     return (
-        <>
-            <div className="min-h-screen bg-[#F5EFEB]/50 pb-14 text-[#2F416D]">
+        <div className="
+            min-h-screen
+            bg-[#F5EFEB]/50
+            pb-10
+            text-[#2F416D]
+        ">
 
-                {/* BANNER OCEAN - FULL CHIỀU NGANG */}
-                <OceanBanner />
+            {/* ============================================= */}
+            {/* BANNER CHÍNH                                  */}
+            {/* ============================================= */}
 
-                {/* NỘI DUNG TRANG DỊCH VỤ */}
-                <main className="mx-auto max-w-[1500px] space-y-8 px-4 pt-12 sm:px-6 xl:px-16">
+            <OceanBanner />
 
-                    {/* DANH MỤC HỆ THỐNG */}
+            <main className="
+                relative z-0
+                mx-auto
+                w-full
+                pt-12 sm:pt-14
+            ">
+
+                {/* ========================================= */}
+                {/* DANH MỤC DỊCH VỤ                          */}
+                {/* ========================================= */}
+
+                <div className="
+                    mx-auto w-full max-w-[1380px]
+                    px-4 sm:px-6 xl:px-12
+                ">
+
                     <CategorySection
-                        categories={categories}
-                        loading={loadingCategories}
-                        onSelect={handleSelectCategory}
+                        categories={category.data}
+                        loading={
+                            category.loading &&
+                            !category.data.length
+                        }
+                        onSelect={(id) =>
+                            navigate(
+                                `/user/categories/${encodeURIComponent(id)}`
+                            )
+                        }
                     />
 
-                    {/* =========================================
-                        CÓ THỂ BẠN SẼ THÍCH
-                    ========================================= */}
+                    {!category.loading &&
+                        !category.data.length &&
+                        category.error && (
 
-                    {(loadingRecommended ||
-                        visibleRecommendations.length > 0) && (
-                        <section className="w-full py-5">
-
-                            {/* Tiêu đề nằm giữa */}
-                            <div className="mb-7 flex items-center justify-center gap-4">
-
-                                <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
-
-                                <h2 className="text-center text-[22px] font-bold tracking-tight text-[#2F416D] sm:text-[26px]">
-                                    Có thể bạn sẽ thích
-                                </h2>
-
-                                <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
-
-                            </div>
-
-                            {/* Card dịch vụ từ Recommendation API */}
-                            <HorizontalServices
-                                services={visibleRecommendations}
-                                loading={loadingRecommended}
+                            <EmptyNotice
+                                {...category}
+                                onBrowse={browse}
                             />
 
-                        </section>
-                    )}
-
-                    <div className="!mt-8">
-                        {/* DỊCH VỤ ĐÃ ĐẶT */}
-                        <BookedServicesSection
-                            bookings={bookedServices}
-                            loading={loadingBooked}
-                        />
-
-                        {/* BANNER KHÁM PHÁ BẢN ĐỒ */}
-                        <MapDiscoveryBanner
-                            onOpenMap={handleOpenMap}
-                        />
-
-                        {/* ĐANG GIẢM GIÁ */}
-                        <PromotionSection
-                            services={promotionServices}
-                            onViewAll={handleViewPromotions}
-                        />
-
-                        {/* DỊCH VỤ ĐƯỢC ĐẶT NHIỀU */}
-                        {visiblePopular.length > 0 && (
-                            <section
-                                className="
-                                    relative left-1/2
-                                    w-screen -translate-x-1/2
-                                    bg-[#F0F5F8]
-                                    py-8 sm:py-10
-                                "
-                            >
-                                <div className="mx-auto w-full max-w-[1500px] px-4 sm:px-6 xl:px-16">
-
-                                    {/* TIÊU ĐỀ */}
-                                    <div className="mb-7 flex items-center justify-center gap-4">
-                                        <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
-
-                                        <h2 className="text-center text-[22px] font-bold tracking-tight text-[#2F416D] sm:text-[26px]">
-                                            Dịch vụ được đặt nhiều
-                                        </h2>
-
-                                        <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
-                                    </div>
-
-                                    {/* DANH SÁCH DỊCH VỤ */}
-                                    <HorizontalServices
-                                        services={visiblePopular}
-                                        loading={false}
-                                    />
-                                </div>
-                            </section>
                         )}
-                    </div>
-                    
-                    {/* =====================================================
-                        NHÀ CUNG CẤP NỔI BẬT - DỮ LIỆU THẬT
-                    ===================================================== */}
 
-                    {featuredProviders.length > 0 && (
-                        <section
-                            className="
-                                relative left-1/2
-                                w-screen -translate-x-1/2
-                                bg-[#F5EFEB]
-                                py-8 sm:py-10
-                            "
-                        >
-                            <div
-                                className="
-                                    mx-auto w-full max-w-[1500px]
-                                    px-4 sm:px-6 xl:px-16
-                                "
-                            >
-                                {/* TIÊU ĐỀ ĐỒNG BỘ */}
-                                <div className="mb-7 flex items-center justify-center gap-4">
-                                    <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
+                </div>
 
-                                    <h2
-                                        className="
-                                            text-center text-[22px]
-                                            font-bold tracking-tight
-                                            text-[#2F416D]
-                                            sm:text-[26px]
-                                        "
-                                    >
-                                        Nhà cung cấp nổi bật
-                                    </h2>
 
-                                    <div className="hidden h-px w-16 bg-[#CBD9E6] sm:block" />
+                {/* ========================================= */}
+                {/* KHÁM PHÁ DỊCH VỤ                          */}
+                {/* ========================================= */}
+
+                <Shelf
+                    title="Khám phá dịch vụ"
+                    subtitle="Tìm dịch vụ phù hợp với nhu cầu của bạn"
+                    onViewAll={() => openServiceGroup("discovery")}
+                >
+                    {mainItems.length > 0 ? (
+
+                        <div className="
+                            grid grid-cols-2
+                            sm:grid-cols-3
+                            lg:grid-cols-4
+                            xl:grid-cols-6
+                            items-stretch
+                            gap-3
+                        ">
+                            {mainItems.map((item) => (
+
+                                <div
+                                    key={item.serviceId}
+                                    className="
+                                        flex min-w-0
+                                        [&>*]:w-full
+                                    "
+                                >
+                                    {renderService(item)}
                                 </div>
 
-                                <FeaturedProvidersCarousel
-                                    providers={featuredProviders}
+                            ))}
+                        </div>
+
+                    ) : (
+
+                        <EmptyNotice
+                            loading={discovery.loading}
+                            error={discovery.error}
+                            retry={discovery.retry}
+                            onBrowse={browse}
+                        />
+
+                    )}
+                </Shelf>
+
+                {/* ========================================= */}
+                {/* ƯU ĐÃI ĐANG DIỄN RA                       */}
+                {/* ========================================= */}
+
+                {(promotionItems.length > 0 ||
+                    promo.loading ||
+                    promo.error) && (
+
+                        <Shelf
+                            title="Ưu đãi đang diễn ra"
+                            subtitle="Trải nghiệm nhiều hơn, tiết kiệm hơn"
+                            tone="promotion"
+                            onViewAll={() => openServiceGroup("promotions")}
+                        >
+                            {promotionItems.length > 0 ? (
+
+                                <CardRail
+                                    items={promotionItems}
+                                    render={renderService}
                                 />
-                            </div>
-                        </section>
+
+                            ) : (
+
+                                <EmptyNotice
+                                    loading={promo.loading}
+                                    error={promo.error}
+                                    retry={promo.retry}
+                                />
+
+                            )}
+                        </Shelf>
+
                     )}
 
-                    {/* CAM KẾT TỪ OCEAN */}
-                    <OceanCommitments />    
-                </main>
-            </div>
 
-            <AiChatWidget mode="customer" />
-        </>
+
+                {/* ========================================= */}
+                {/* GỢI Ý DỊCH VỤ                             */}
+                {/* ========================================= */}
+
+                {customerId && (
+                    <Shelf
+                        title={
+                            isGeneralRecommendation
+                                ? "Dịch vụ gợi ý"
+                                : "Có thể bạn sẽ thích"
+                        }
+                        subtitle={
+                            isGeneralRecommendation
+                                ? "Khám phá những dịch vụ nổi bật trên Ocean"
+                                : "Khám phá dịch vụ phù hợp với sở thích của bạn"
+                        }
+                        onViewAll={() => openServiceGroup("recommended")}
+                    >
+                        {recItems.length > 0 ? (
+
+                            <CardRail
+                                items={recItems}
+                                render={renderService}
+                            />
+
+                        ) : (
+
+                            <EmptyNotice
+                                loading={recommended.loading}
+                                error={recommended.error}
+                                retry={recommended.retry}
+                            />
+
+                        )}
+                    </Shelf>
+
+                )}
+
+
+                {/* ========================================= */}
+                {/* DỊCH VỤ ĐÃ SỬ DỤNG                        */}
+                {/* ========================================= */}
+
+                {bookedItems.length > 0 && (
+
+                    <Shelf
+                        tone="blue"
+                        title="Dịch vụ đã sử dụng"
+                        subtitle="Dễ dàng đặt lại những dịch vụ quen thuộc"
+                    >
+                        <CardRail
+                            type="booking"
+                            items={bookedItems}
+                            render={(booking) => (
+                                <BookedServiceCard booking={booking} />
+                            )}
+                        />
+                    </Shelf>
+
+                )}
+
+
+                {/* ========================================= */}
+                {/* BANNER BẢN ĐỒ                             */}
+                {/* ========================================= */}
+
+                <div className="
+                    w-full overflow-hidden
+                ">
+                    <MapDiscoveryBanner
+                        onOpenMap={() => navigate(MAP_ROUTE)}
+                    />
+                </div>
+
+
+                {/* ========================================= */}
+                {/* DỊCH VỤ PHỔ BIẾN                          */}
+                {/* ========================================= */}
+
+                {popular.length > 0 && (
+
+                    <Shelf
+                        tone="blue"
+                        title="Dịch vụ được đặt nhiều"
+                        subtitle="Những dịch vụ được khách hàng lựa chọn"
+                        onViewAll={() => openServiceGroup("popular")}
+                    >
+                        <CardRail
+                            items={popular}
+                            render={renderService}
+                        />
+                    </Shelf>
+
+                )}
+
+
+                {/* ========================================= */}
+                {/* NHÀ CUNG CẤP                              */}
+                {/* ========================================= */}
+
+                {providers.length > 0 && (
+
+                    <Shelf
+                        title="Khám phá nhà cung cấp"
+                        subtitle="Kết nối với những nhà cung cấp dịch vụ trên Ocean"
+                    >
+                        <CardRail
+                            type="provider"
+                            items={providers}
+                            render={(provider) => (
+
+                                <FeaturedProviderCard
+                                    provider={provider}
+                                />
+
+                            )}
+                        />
+                    </Shelf>
+
+                )}
+
+
+                {/* ========================================= */}
+                {/* CAM KẾT OCEAN                             */}
+                {/* ========================================= */}
+
+                <div className="mx-auto max-w-[1380px] px-4 sm:px-6 xl:px-12">
+                    <OceanCommitments />
+                </div>
+
+            </main>
+
+        </div>
     );
+
 }

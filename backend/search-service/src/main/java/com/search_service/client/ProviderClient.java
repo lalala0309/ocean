@@ -13,6 +13,7 @@ import com.search_service.dto.ProviderMapInfoDTO;
 import com.search_service.dto.ProviderSearchItemDTO;
 import com.search_service.dto.external.ProviderProfileResponseDTO;
 import com.search_service.dto.external.ProviderSearchSuggestionDTO;
+import com.search_service.dto.response.HomeProviderResponse;
 @FeignClient(name = "PROVIDER-SERVICE")
 public interface ProviderClient {
 
@@ -72,6 +73,16 @@ public interface ProviderClient {
 
                 @RequestBody List<Long> providerIds
 
+        );
+
+        // =====================================================
+        // HOME - LẤY THÔNG TIN NHÀ CUNG CẤP
+        // =====================================================
+
+        @PostMapping("/api/providers/internal/home-profiles")
+        List<HomeProviderResponse> getHomeProfiles(
+
+                @RequestBody List<Long> ids
         );
 
 }

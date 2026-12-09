@@ -709,7 +709,7 @@ export default function ServiceCard({ item }) {
         <article
             onClick={openService}
             className="
-                group flex h-full min-h-[290px] w-full max-w-[220px] min-w-0
+               group flex h-full min-h-[290px] w-full min-w-0
                 cursor-pointer flex-col
                 overflow-hidden
                 rounded-[14px]
