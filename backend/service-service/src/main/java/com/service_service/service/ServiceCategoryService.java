@@ -3,6 +3,7 @@ package com.service_service.service;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.Map;
 
 import org.springframework.stereotype.Service;
 
@@ -26,8 +27,26 @@ public class ServiceCategoryService {
     private final ProviderClient providerClient;
 
     public List<ServiceCategoryResponseDTO> getAll() {
-        return serviceCategoryRepository.findAll()
-                .stream()
+        return toResponsesWithPartnerCount(serviceCategoryRepository.findAll());
+    }
+
+    public List<ServiceCategoryResponseDTO> getRegistrationCategories() {
+        return toResponsesWithPartnerCount(
+                serviceCategoryRepository.findByParentIsNullAndIsActiveTrue());
+    }
+
+    // Đếm nhà cung cấp một lần cho cả danh sách, không gọi từng dòng
+    private List<ServiceCategoryResponseDTO> toResponsesWithPartnerCount(
+            List<ServiceCategory> categories) {
+
+        Map<Long, Long> counts = categories.isEmpty()
+                ? Map.of()
+                : providerClient.countProvidersByServiceCategories(
+                        categories.stream()
+                                .map(ServiceCategory::getCategoryId)
+                                .toList());
+
+        return categories.stream()
                 .map(category -> ServiceCategoryResponseDTO.builder()
                         .categoryId(category.getCategoryId())
                         .name(category.getName())
@@ -39,30 +58,10 @@ public class ServiceCategoryService {
                         .parentName(category.getParent() != null
                                 ? category.getParent().getName()
                                 : null)
-                        .partnerCount(
-                                providerClient.countProvidersByServiceCategory(
-                                        category.getCategoryId()))
+                        .partnerCount(counts.getOrDefault(category.getCategoryId(), 0L))
                         .build())
                 .toList();
     }
-
-    public List<ServiceCategoryResponseDTO> getRegistrationCategories() {
-        return serviceCategoryRepository
-                .findByParentIsNullAndIsActiveTrue()
-                .stream()
-                .map(category -> ServiceCategoryResponseDTO.builder()
-                        .categoryId(category.getCategoryId())
-                        .name(category.getName())
-                        .description(category.getDescription())
-                        .isActive(category.getIsActive())
-                        .parentId(null)
-                        .parentName(null)
-                        .partnerCount(
-                                providerClient.countProvidersByServiceCategory(
-                                        category.getCategoryId()))
-                        .build())
-                .toList();
-        }
 
     public ServiceCategoryResponseDTO getById(Long id) {
         ServiceCategory category = serviceCategoryRepository.findById(id)

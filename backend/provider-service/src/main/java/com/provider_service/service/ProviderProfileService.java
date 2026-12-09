@@ -230,6 +230,19 @@ public class ProviderProfileService {
                 "ACTIVE");
     }
 
+    public Map<Long, Long> countProvidersByServiceCategories(List<Long> categoryIds) {
+        if (categoryIds == null || categoryIds.isEmpty()) {
+            return Map.of();
+        }
+
+        return providerProfileRepository
+                .countActiveByServiceCategoryIds(categoryIds)
+                .stream()
+                .collect(Collectors.toMap(
+                        row -> ((Number) row[0]).longValue(),
+                        row -> ((Number) row[1]).longValue()));
+    }
+
     @Transactional
     public void updateProviderStatus(Long userId, String status) {
 

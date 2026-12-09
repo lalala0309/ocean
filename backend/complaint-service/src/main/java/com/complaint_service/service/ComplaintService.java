@@ -37,12 +37,14 @@ import com.complaint_service.dto.CreateComplaintResponseRequest;
 import com.complaint_service.dto.ProviderProfileResponse;
 import com.complaint_service.dto.UserInfoResponse;
 import com.complaint_service.entity.Complaint;
+import com.complaint_service.entity.ComplaintPenalty;  
 import com.complaint_service.entity.ComplaintEvidence;
 import com.complaint_service.entity.ComplaintReply;
 import com.complaint_service.entity.ComplaintReplyEvidence;
 import com.complaint_service.entity.ComplaintStatusHistory;
 import com.complaint_service.enums.ComplaintStatus;
 import com.complaint_service.enums.EvidenceType;
+import com.complaint_service.enums.PenaltyType; 
 import com.complaint_service.repository.ComplaintEvidenceRepository;
 import com.complaint_service.repository.ComplaintPenaltyRepository;
 import com.complaint_service.repository.ComplaintReplyEvidenceRepository;
@@ -110,8 +112,6 @@ public class ComplaintService {
                 "COMPLAINT_RECEIVED",
                 "complaint-" + savedComplaint.getComplaintId() + "-received",
                 java.util.Map.of());
-
-        notifyProviderAndStaffNewComplaint(savedComplaint);
 
         notifyProviderAndStaffNewComplaint(savedComplaint);
 
@@ -756,6 +756,16 @@ public class ComplaintService {
                                         .build(),
                                 Collectors.toList())));
 
+        // 1 query: hình phạt (nếu có) của tất cả khiếu nại
+        Map<Long, PenaltyType> penaltyByComplaint = complaintPenaltyRepository
+                .findByComplaintIdIn(complaintIds)
+                .stream()
+                .filter(penalty -> penalty.getPenaltyType() != null)
+                .collect(Collectors.toMap(
+                        ComplaintPenalty::getComplaintId,
+                        ComplaintPenalty::getPenaltyType,
+                        (first, second) -> second));
+
         // Mỗi khách hàng chỉ gọi auth-service 1 lần
         Map<Long, UserInfoResponse> customers = new HashMap<>();
         for (Long customerId : complaints.stream()
@@ -796,6 +806,8 @@ public class ComplaintService {
                                     complaint.getComplaintId(), List.of()))
                             .responses(responsesByComplaint.getOrDefault(
                                     complaint.getComplaintId(), List.of()))
+                            .penaltyType(penaltyByComplaint.get(
+                                    complaint.getComplaintId()))
                             .build();
                 })
                 .toList();

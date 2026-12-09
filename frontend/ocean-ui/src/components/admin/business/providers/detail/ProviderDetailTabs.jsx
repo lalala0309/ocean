@@ -9,10 +9,6 @@ const ProviderDetailTabs = ({
             label: "Thông tin",
         },
         {
-            key: "categories",
-            label: "Danh mục",
-        },
-        {
             key: "services",
             label: "Dịch vụ",
         },

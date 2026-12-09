@@ -2,7 +2,6 @@ import {
     CalendarCheck2,
     FileCheck2,
     LayoutDashboard,
-    MessageCircleMore,
     MessageSquareWarning,
     Percent,
     ReceiptText,
@@ -783,12 +782,6 @@ const AdminSidebar = ({
                             visualCollapsed
                         }
                     >
-                        <AdminSidebarItem
-                            to="/admin/support/chat/rooms"
-                            label="Chat"
-                            icon={MessageCircleMore}
-                            collapsed={visualCollapsed}
-                        />
 
                         <AdminSidebarItem
                             to="/admin/complaints"

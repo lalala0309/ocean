@@ -10,6 +10,7 @@ import {
     RefreshCcw,
     Search,
     Send,
+    ShieldAlert,
     X,
 } from "lucide-react";
 
@@ -71,6 +72,14 @@ const STATUS_MAP = {
         text: "text-slate-700",
         dot: "bg-slate-400",
     },
+};
+
+const PENALTY_MAP = {
+    WARNING: "Cảnh cáo",
+    TEMPORARY_SUSPENSION: "Tạm khóa tài khoản",
+    PERMANENT_BAN: "Khóa vĩnh viễn",
+    FINE: "Phạt tiền",
+    LIMIT_SERVICE: "Hạn chế dịch vụ",
 };
 
 const PRIORITY_MAP = {
@@ -1049,6 +1058,33 @@ function ComplaintWorkspace({
                                 <p className="whitespace-pre-line break-words text-[11px] leading-5 text-[#2F416D]">
                                     {complaint.adminNote}
                                 </p>
+                            </div>
+                        </section>
+                    )}
+
+                    {(complaint.status === "RESOLVED" ||
+                        complaint.status === "REJECTED") && (
+                        <section className="border-t border-[#EDF2F6] px-4 py-4">
+                            <div className="mb-2.5 flex items-center gap-2">
+                                <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EEF3F8]">
+                                    <ShieldAlert size={14} color="#587C8D" />
+                                </div>
+                                <h3 className="text-[13px] font-bold text-[#2F416D]">
+                                    Kết quả xử lý
+                                </h3>
+                            </div>
+                            <div className="space-y-2 rounded-lg border border-[#D9E6F2] bg-[#F6F9FB] px-3.5 py-3">
+                                <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-[#2F416D]">
+                                    <span className="font-semibold">Kết quả:</span>
+                                    <StatusBadge status={complaint.status} />
+                                </div>
+                                <div className="text-[11.5px] text-[#2F416D]">
+                                    <span className="font-semibold">Hình phạt:</span>{" "}
+                                    {complaint.penaltyType
+                                        ? PENALTY_MAP[complaint.penaltyType] ||
+                                          complaint.penaltyType
+                                        : "Không áp dụng hình phạt"}
+                                </div>
                             </div>
                         </section>
                     )}

@@ -27,7 +27,6 @@ import {
     getStoreServicesByCategory,
 } from "../../../../api/StoreApi";
 
-import ProviderCategorySection from "../../../../components/admin/business/providers/detail/ProviderCategorySection";
 import ProviderDetailHeader from "../../../../components/admin/business/providers/detail/ProviderDetailHeader";
 import ProviderDetailTabs from "../../../../components/admin/business/providers/detail/ProviderDetailTabs";
 import ProviderInformation from "../../../../components/admin/business/providers/detail/ProviderInformation";
@@ -700,32 +699,6 @@ const ProviderDetailPage =
                 navigate(-1);
             };
 
-        const handleOpenCategory =
-            (
-                category
-            ) => {
-                if (
-                    !category
-                        ?.categoryId
-                ) {
-                    return;
-                }
-
-                navigate(
-                    `/admin/business/providers/${id}/categories/${category.categoryId}`,
-                    {
-                        state: {
-                            provider,
-
-                            categoryName:
-                                category.name ||
-                                category.categoryName ||
-                                `Danh mục ${category.categoryId}`,
-                        },
-                    }
-                );
-            };
-
         const handleOpenService =
             (
                 service
@@ -889,22 +862,6 @@ const ProviderDetailPage =
                             <ProviderInformation
                                 provider={
                                     provider
-                                }
-                            />
-                        )}
-
-                    {/* =========================================
-                        CATEGORIES
-                    ========================================== */}
-
-                    {activeTab ===
-                        "categories" && (
-                            <ProviderCategorySection
-                                categories={
-                                    categories
-                                }
-                                onOpenCategory={
-                                    handleOpenCategory
                                 }
                             />
                         )}

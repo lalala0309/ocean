@@ -884,12 +884,14 @@ const ServiceCategoryManagement =
                         <div
                             className="
                                 overflow-x-auto
+                                overflow-y-hidden
                                 overscroll-contain
                                 [scrollbar-width:none]
                                 [-ms-overflow-style:none]
                                 [&::-webkit-scrollbar]:hidden
                             "
                         >
+                            
                             <div
                                 className="
                                     grid
@@ -898,7 +900,8 @@ const ServiceCategoryManagement =
                                     min-w-[1080px]
 
                                     grid-cols-[285px_390px_minmax(405px,1fr)]
-
+                                    grid-rows-[minmax(0,1fr)]
+                                    
                                     divide-x
                                     divide-[#D7E0E8]
                                 "
