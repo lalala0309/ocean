@@ -68,4 +68,6 @@ public class ServicePackageController {
             @RequestBody List<Long> serviceIds) {
         return packageService.getMinPriceByServiceIds(serviceIds);
     }
+
+    
 }

@@ -68,7 +68,7 @@ import {
     getPackagesByService,
     getServiceById,
 } from "../../api/ServiceApi";
-
+import { useQueryClient } from "@tanstack/react-query";
 import SimilarServices from "../../components/service/SimilarServices";
 import { useAuth } from "../../context/AuthContext";
 import { resolveApiUrl } from "../../utils/apiUrl";
@@ -329,7 +329,7 @@ export default function ServiceDetail() {
     const { id } = useParams();
     const navigate = useNavigate();
     const { user, token } = useAuth();
-
+    const queryClient = useQueryClient();
     // ========================================================
     // STATE - SERVICE
     // ========================================================
@@ -503,27 +503,52 @@ export default function ServiceDetail() {
                     );
                 }
 
-                // Ghi nhận lượt xem.
-                // Lỗi Recommendation không ảnh hưởng giao diện.
+            // =====================================================
+            // GHI NHẬN LƯỢT XEM VÀ CẬP NHẬT ĐỀ XUẤT
+            // =====================================================
 
-                const currentUserId =
-                    user?.authId ??
-                    localStorage.getItem("authId");
+            const currentUserId = Number(
+                user?.authId ??
+                localStorage.getItem("authId")
+            );
 
-                if (
-                    currentUserId &&
-                    (data?.serviceId || id)
-                ) {
-                    recordServiceView(
-                        currentUserId,
-                        data?.serviceId || id
-                    ).catch((err) => {
+            const viewedServiceId = Number(
+                data?.serviceId ?? id
+            );
+
+            if (
+                token &&
+                Number.isSafeInteger(currentUserId) &&
+                currentUserId > 0 &&
+                Number.isSafeInteger(viewedServiceId) &&
+                viewedServiceId > 0
+            ) {
+
+                recordServiceView(
+                    currentUserId,
+                    viewedServiceId
+                )
+                    .then((response) => {
+
+                        if (response?.recorded === true) {
+
+                            void queryClient.invalidateQueries({
+
+                                queryKey: [
+                                    "personalized-recommendations",
+                                    currentUserId,
+                                ],
+                            });
+                        }
+                    })
+                    .catch((error) => {
+
                         console.error(
                             "Record service view failed:",
-                            err
+                            error
                         );
                     });
-                }
+            }
 
                 // Load provider.
 
@@ -570,7 +595,8 @@ export default function ServiceDetail() {
         return () => {
             active = false;
         };
-    }, [id, user?.authId]);
+
+    }, [id, user?.authId, token, queryClient]);
 
 
     // ========================================================
@@ -1188,28 +1214,64 @@ export default function ServiceDetail() {
     // HANDLE FAVORITE
     // ========================================================
 
+
     const handleToggleFavorite = async () => {
+
         if (favoriteSubmitting) return;
 
         try {
+
             setFavoriteSubmitting(true);
 
+            // Thêm hoặc bỏ yêu thích dịch vụ.
             if (isLiked) {
+
                 await removeFavoriteService(id);
+
                 setIsLiked(false);
+
             } else {
+
                 await addFavoriteService(id);
+
                 setIsLiked(true);
             }
+
+            // Lấy ID khách hàng hiện tại.
+            const currentUserId = Number(
+                user?.authId ??
+                localStorage.getItem("authId")
+            );
+
+            // Làm mới dữ liệu đề xuất cá nhân hóa.
+            if (
+                token &&
+                Number.isSafeInteger(currentUserId) &&
+                currentUserId > 0
+            ) {
+
+                void queryClient.invalidateQueries({
+
+                    queryKey: [
+                        "personalized-recommendations",
+                        currentUserId,
+                    ],
+                });
+            }
+
         } catch (err) {
+
             console.error(
                 "Toggle favorite failed:",
                 err
             );
+
         } finally {
+
             setFavoriteSubmitting(false);
         }
     };
+
 
     // ========================================================
     // HANDLE CHAT

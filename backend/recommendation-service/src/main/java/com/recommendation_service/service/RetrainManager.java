@@ -2,25 +2,32 @@
 package com.recommendation_service.service;
 
 import com.recommendation_service.client.AIRecommendationClient;
+
 import com.recommendation_service.dto.AIModelStatusDTO;
+import com.recommendation_service.dto.ServiceDataDTO;
+
+import com.recommendation_service.util.TrainingFingerprint;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RetrainManager {
 
-    private static final Logger log =
-            LoggerFactory.getLogger(RetrainManager.class);
-
-    private static final int INTERACTION_THRESHOLD = 20;
-
     private final RecommendationService recommendationService;
+
     private final AIRecommendationClient aiRecommendationClient;
+
+
+    // =====================================================
+    // TRẠNG THÁI HUẤN LUYỆN
+    // =====================================================
 
     private boolean training = false;
 
@@ -28,115 +35,66 @@ public class RetrainManager {
 
     private int pendingInteractions = 0;
 
-    /**
-     * Ghi nhận một tương tác hợp lệ.
-     */
+    private String lastFingerprint = null;
+
+    private Integer lastModelVersion = null;
+
+    private String lastModelTrainedAt = null;
+
+
+    // =====================================================
+    // GHI NHẬN TƯƠNG TÁC
+    // =====================================================
+
     public synchronized void markInteraction() {
+
         pendingInteractions++;
     }
 
-    /**
-     * Ghi nhận nhiều tương tác hợp lệ.
-     */
-    public synchronized void markInteractions(int count) {
-        if (count <= 0) {
-            return;
+
+    public synchronized void markInteractions(
+            int count
+    ) {
+
+        if (count > 0) {
+
+            pendingInteractions += count;
         }
-
-        pendingInteractions += count;
     }
 
-    /**
-     * Kiểm tra điều kiện huấn luyện lại.
-     */
-    public synchronized boolean shouldRetrain() {
-        return !training
-                && pendingInteractions >= INTERACTION_THRESHOLD;
-    }
 
-    /**
-     * Tự khởi tạo mô hình lần đầu.
-     *
-     * Không yêu cầu đủ 20 tương tác.
-     * Nếu mô hình đã tồn tại thì không huấn luyện.
-     *
-     * Sử dụng chung khóa với retrain để ngăn
-     * hai quá trình huấn luyện chạy đồng thời.
-     */
+    // =====================================================
+    // KHỞI TẠO VÀ KIỂM TRA MODEL
+    // =====================================================
+
     public void initializeModelIfMissing() {
 
-        synchronized (this) {
-            if (training) {
-                return;
-            }
-
-            training = true;
-        }
-
-        try {
-            AIModelStatusDTO status =
-                    aiRecommendationClient.getModelStatus();
-
-            if (status != null && status.isTrained()) {
-                return;
-            }
-
-            log.info(
-                    "AI model not found. Starting initial training..."
-            );
-
-            String result =
-                    recommendationService.trainFromOceanData();
-
-            synchronized (this) {
-                lastTrainingTime = System.currentTimeMillis();
-            }
-
-            log.info(
-                    "Initial AI training completed: {}",
-                    result
-            );
-
-        } catch (Exception exception) {
-            log.warn(
-                    "Initial AI training failed. Will retry: {}",
-                    exception.getMessage()
-            );
-
-        } finally {
-            synchronized (this) {
-                training = false;
-            }
-        }
+        synchronizeModel();
     }
 
-    /*
-    * =========================================================
-    * CHECK AND RETRAIN AI MODEL
-    * =========================================================
-    *
-    * Chỉ huấn luyện khi đạt đủ số lượng tương tác.
-    *
-    * Bảo toàn các tương tác mới phát sinh
-    * trong quá trình huấn luyện.
-    */
+
+    // =====================================================
+    // KIỂM TRA VÀ HUẤN LUYỆN LẠI
+    // =====================================================
 
     public void checkAndRetrain() {
 
-        final int interactionsToProcess;
+        synchronizeModel();
+    }
 
-        /*
-        * =====================================================
-        * CHECK RETRAIN CONDITION
-        * =====================================================
-        */
+
+    // =====================================================
+    // ĐỒNG BỘ MODEL VỚI DỮ LIỆU OCEAN
+    // =====================================================
+
+    public void synchronizeModel() {
+
+        final int interactionsToProcess;
 
         synchronized (this) {
 
-            if (
-                training ||
-                pendingInteractions < INTERACTION_THRESHOLD
-            ) {
+            if (training) {
+
                 return;
             }
 
@@ -146,71 +104,203 @@ public class RetrainManager {
                     pendingInteractions;
         }
 
-        /*
-        * =====================================================
-        * EXECUTE TRAINING
-        * =====================================================
-        */
-
         try {
 
+            // =============================================
+            // 1. KIỂM TRA TRẠNG THÁI AI
+            // =============================================
+
+            AIModelStatusDTO status =
+                    aiRecommendationClient.getModelStatus();
+
+            if (status == null) {
+
+                throw new IllegalStateException(
+                        "Không nhận được trạng thái AI"
+                );
+            }
+
+
+            // =============================================
+            // 2. LẤY DỮ LIỆU HIỆN TẠI
+            // =============================================
+
+            List<ServiceDataDTO> services =
+                    recommendationService.loadTrainingData();
+
+            if (services == null || services.isEmpty()) {
+
+                log.warn(
+                        "Ocean training data is empty"
+                );
+
+                return;
+            }
+
+
+            // =============================================
+            // 3. TÍNH FINGERPRINT
+            // =============================================
+
+            String currentFingerprint =
+                    TrainingFingerprint.calculate(
+                            services
+                    );
+
+
+            // =============================================
+            // 4. KIỂM TRA MODEL
+            // =============================================
+
+            boolean modelMissing =
+                    !status.isTrained();
+
+            boolean serviceCountChanged =
+                    status.getTotalServices()
+                            != services.size();
+
+            boolean fingerprintUnknown =
+                    lastFingerprint == null;
+
+            boolean dataChanged =
+                    !currentFingerprint.equals(
+                            lastFingerprint
+                    );
+
+            boolean modelReplaced =
+                    lastModelVersion != null
+                            && (
+                                lastModelVersion
+                                        != status.getModelVersion()
+                                || !java.util.Objects.equals(
+                                        lastModelTrainedAt,
+                                        status.getTrainedAt()
+                                )
+                            );
+
+            boolean needTraining =
+                    modelMissing
+                            || serviceCountChanged
+                            || fingerprintUnknown
+                            || dataChanged
+                            || modelReplaced;
+
+
+            // =============================================
+            // 5. KHÔNG THAY ĐỔI THÌ KHÔNG HUẤN LUYỆN
+            // =============================================
+
+            if (!needTraining) {
+
+                synchronized (this) {
+
+                    pendingInteractions = Math.max(
+                            0,
+                            pendingInteractions
+                                    - interactionsToProcess
+                    );
+                }
+
+                log.debug(
+                        "AI model is up to date | services={}",
+                        services.size()
+                );
+
+                return;
+            }
+
+
+            // =============================================
+            // 6. HUẤN LUYỆN MODEL
+            // =============================================
+
             log.info(
-                    "AI retrain started | interactions={}",
-                    interactionsToProcess
+                    "AI synchronization started | oldServices={} | currentServices={} | modelMissing={} | dataChanged={}",
+
+                    status.getTotalServices(),
+
+                    services.size(),
+
+                    modelMissing,
+
+                    dataChanged
             );
 
             long startedAt =
                     System.nanoTime();
 
             String result =
-                    recommendationService
-                            .trainFromOceanData();
+                    recommendationService.trainWithData(
+                            services
+                    );
 
-            long elapsedMs =
-                    (System.nanoTime() - startedAt)
-                            / 1_000_000;
 
-            final int remainingInteractions;
+            // =============================================
+            // 7. KIỂM TRA KẾT QUẢ HUẤN LUYỆN
+            // =============================================
 
-            /*
-            * =================================================
-            * UPDATE RETRAIN STATE
-            * =================================================
-            */
+            AIModelStatusDTO updatedStatus =
+                    aiRecommendationClient.getModelStatus();
+
+            if (
+                    updatedStatus == null
+                    || !updatedStatus.isTrained()
+                    || updatedStatus.getTotalServices()
+                            != services.size()
+            ) {
+
+                throw new IllegalStateException(
+                        "Model AI chưa đồng bộ thành công"
+                );
+            }
+
+
+            // =============================================
+            // 8. CẬP NHẬT TRẠNG THÁI
+            // =============================================
 
             synchronized (this) {
+
+                lastFingerprint =
+                        currentFingerprint;
+
+                lastModelVersion =
+                        updatedStatus.getModelVersion();
+
+                lastModelTrainedAt =
+                        updatedStatus.getTrainedAt();
+
+                lastTrainingTime =
+                        System.currentTimeMillis();
 
                 pendingInteractions = Math.max(
                         0,
                         pendingInteractions
                                 - interactionsToProcess
                 );
-
-                lastTrainingTime =
-                        System.currentTimeMillis();
-
-                remainingInteractions =
-                        pendingInteractions;
             }
 
-            /*
-            * =================================================
-            * RETRAIN SUMMARY
-            * =================================================
-            */
+            long elapsedMs =
+                    (System.nanoTime() - startedAt)
+                            / 1_000_000;
 
             log.info(
-                    "AI retrain completed | processed={} | pending={} | elapsed={}ms | result={}",
-                    interactionsToProcess,
-                    remainingInteractions,
+                    "AI synchronization completed | services={} | elapsed={}ms | result={}",
+
+                    services.size(),
+
                     elapsedMs,
+
                     result
             );
 
         } catch (Exception exception) {
 
-            log.error(
-                    "AI retrain failed. Pending interactions preserved.",
+            log.warn(
+                    "AI synchronization failed. Will retry: {}",
+
+                    exception.getMessage(),
+
                     exception
             );
 
@@ -223,15 +313,32 @@ public class RetrainManager {
         }
     }
 
+
+    // =====================================================
+    // TRẠNG THÁI PHỤC VỤ API HIỆN TẠI
+    // =====================================================
+
+    public synchronized boolean shouldRetrain() {
+
+        return !training
+                && lastFingerprint == null;
+    }
+
+
     public synchronized boolean isTraining() {
+
         return training;
     }
 
+
     public synchronized int getPendingInteractions() {
+
         return pendingInteractions;
     }
 
+
     public synchronized long getLastTrainingTime() {
+
         return lastTrainingTime;
     }
 }

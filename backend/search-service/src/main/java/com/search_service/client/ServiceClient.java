@@ -82,4 +82,50 @@ public interface ServiceClient {
                 @RequestBody List<Long> serviceIds
 
         );
+
+        // =====================================================
+        // LẤY DỮ LIỆU NHẸ PHỤC VỤ TÌM KIẾM
+        // =====================================================
+
+        @PostMapping("/api/services/search-read/by-ids")
+        List<ServiceResponseDTO> getSearchDetailsByIds(
+                @RequestBody List<Long> serviceIds
+        );
+
+
+        // =====================================================
+        // HOME - LẤY DANH SÁCH DỊCH VỤ
+        // =====================================================
+
+        @GetMapping("/api/services/search-read/home-candidates")
+        List<ServiceResponseDTO> getHomeCandidates(
+
+                @RequestParam("discountOnly")
+                boolean discountOnly
+        );
+
+
+    // =====================================================
+    // HOME - DANH SÁCH DỊCH VỤ PHÂN TRANG
+    // =====================================================
+
+    @GetMapping("/api/services/search-read/home-candidates/paged")
+    List<ServiceResponseDTO> getPagedHomeCandidates(
+
+            @RequestParam("discountOnly")
+            boolean discountOnly,
+
+            @RequestParam("popularOnly")
+            boolean popularOnly,
+
+            @RequestParam(value = "afterCount", required = false)
+            Long afterCount,
+
+            @RequestParam(value = "afterId", required = false)
+            Long afterId,
+
+            @RequestParam("size")
+            int size
+    );
+
 }

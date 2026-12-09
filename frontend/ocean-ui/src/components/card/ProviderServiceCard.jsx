@@ -1,7 +1,22 @@
-
 import { Star, Store } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+
+const getValidNumber = (value) => {
+    if (
+        value === null ||
+        value === undefined ||
+        value === ""
+    ) {
+        return null;
+    }
+
+    const number = Number(value);
+
+    return Number.isFinite(number) && number >= 0
+        ? number
+        : null;
+};
 
 export default function ProviderServiceCard({ provider }) {
     const navigate = useNavigate();
@@ -11,6 +26,7 @@ export default function ProviderServiceCard({ provider }) {
     // ==========================================
     // THÔNG TIN NHÀ CUNG CẤP
     // ==========================================
+
     const profileId =
         provider?.profileId ??
         provider?.providerId;
@@ -25,21 +41,59 @@ export default function ProviderServiceCard({ provider }) {
         provider?.avatar ||
         "";
 
-    const rating = Number(provider?.ratingAvg ?? 0);
+    // ==========================================
+    // ĐÁNH GIÁ VÀ LƯỢT ĐẶT THỰC TẾ
+    // ==========================================
 
-    const ratingCount = Number(
-        provider?.ratingCount ?? 0
+    const rating = getValidNumber(
+        provider?.ratingAvg
     );
+
+    const ratingCount = getValidNumber(
+        provider?.ratingCount
+    );
+
+    const bookingCount = getValidNumber(
+        provider?.bookingCount
+    );
+
+    // ==========================================
+    // TRẠNG THÁI HOẠT ĐỘNG
+    // ==========================================
 
     const currentOpen =
         provider?.currentOpen ??
         provider?.isOpen;
 
     const isSuspended =
+        provider?.status === "SUSPENDED" ||
         provider?.accountStatus === "SUSPENDED" ||
         provider?.providerAccountStatus === "SUSPENDED";
 
-    // Reset avatar khi chuyển provider
+    const status = isSuspended
+        ? {
+            label: "Tạm ngừng",
+            color: "bg-red-50 text-red-600",
+            dot: "bg-red-500",
+        }
+        : currentOpen === true
+            ? {
+                label: "Đang mở cửa",
+                color: "bg-emerald-50 text-emerald-700",
+                dot: "bg-emerald-500",
+            }
+            : currentOpen === false
+                ? {
+                    label: "Đã đóng cửa",
+                    color: "bg-gray-100 text-gray-500",
+                    dot: "bg-gray-400",
+                }
+                : {
+                    label: "Chưa cập nhật",
+                    color: "bg-slate-50 text-slate-400",
+                    dot: "bg-slate-300",
+                };
+
     useEffect(() => {
         setImageFailed(false);
     }, [avatar]);
@@ -47,29 +101,29 @@ export default function ProviderServiceCard({ provider }) {
     // ==========================================
     // ĐIỀU HƯỚNG CỬA HÀNG
     // ==========================================
+
     const handleOpenProvider = () => {
         if (profileId == null) return;
 
-        navigate(
-            `/user/provider-store/${profileId}`
-        );
+        navigate(`/user/provider-store/${profileId}`);
     };
 
     // ==========================================
     // GIAO DIỆN
     // ==========================================
+
     return (
         <button
             type="button"
             onClick={handleOpenProvider}
             disabled={profileId == null}
             className="
-                group flex w-full min-w-0
-                items-center gap-3
+                group flex h-[96px] w-full min-w-0
+                items-center gap-2.5
+                overflow-hidden
                 rounded-xl
                 border border-[#DDE5EC]
-                bg-white
-                px-3.5 py-3
+                bg-white px-3 py-2
                 text-left shadow-sm
                 transition-all duration-300
                 hover:-translate-y-0.5
@@ -78,15 +132,13 @@ export default function ProviderServiceCard({ provider }) {
                 disabled:cursor-default
             "
         >
-            {/* ==================================
-                AVATAR NHÀ CUNG CẤP
-            ================================== */}
+            {/* AVATAR */}
+
             <div
                 className="
-                    flex h-[64px] w-[64px]
+                    flex h-[58px] w-[58px]
                     shrink-0 items-center
-                    justify-center
-                    overflow-hidden
+                    justify-center overflow-hidden
                     rounded-full
                     border border-[#DDE5EC]
                     bg-[#E9F4F3]
@@ -98,35 +150,29 @@ export default function ProviderServiceCard({ provider }) {
                         src={avatar}
                         alt={name}
                         loading="lazy"
-                        className="
-                            h-full w-full
-                            object-cover
-                        "
-                        onError={() => {
-                            setImageFailed(true);
-                        }}
+                        className="h-full w-full object-cover"
+                        onError={() => setImageFailed(true)}
                     />
                 ) : (
-                    <Store
-                        size={27}
-                        strokeWidth={1.7}
-                    />
+                    <Store size={25} strokeWidth={1.7} />
                 )}
             </div>
 
-            {/* ==================================
-                THÔNG TIN
-            ================================== */}
-            <div className="flex min-w-0 flex-1 flex-col items-start">
+            {/* THÔNG TIN NHÀ CUNG CẤP */}
 
-                {/* Tên nhà cung cấp */}
+            <div
+                className="
+                    flex min-w-0 flex-1 flex-col
+                    items-start justify-center
+                "
+            >
+                {/* TÊN CỬA HÀNG */}
+
                 <h3
                     title={name}
                     className="
-                        w-full truncate
-                        text-[13px]
-                        font-bold
-                        leading-5
+                        h-5 w-full truncate
+                        text-[13px] font-bold leading-5
                         text-[#2F416D]
                         transition-colors
                         group-hover:text-[#587C8D]
@@ -135,69 +181,80 @@ export default function ProviderServiceCard({ provider }) {
                     {name}
                 </h3>
 
-                {/* ĐÁNH GIÁ NHÀ CUNG CẤP */}
-                <div className="mt-1 flex items-center gap-1 text-[11px]">
+                {/* ĐÁNH GIÁ VÀ LƯỢT ĐẶT */}
+
+                <div
+                    className="
+                        mt-0.5 flex h-[18px]
+                        w-full min-w-0
+                        items-center gap-1
+                        whitespace-nowrap
+                        text-[10px]
+                        text-[#587C8D]
+                    "
+                >
                     <Star
-                        size={13}
-                        className="shrink-0 fill-amber-400 text-amber-400"
+                        size={12}
+                        className="
+                            shrink-0
+                            fill-amber-400
+                            text-amber-400
+                        "
                     />
 
-                    <span className="font-bold text-[#2F416D]">
-                        {Number.isFinite(rating)
+                    <span className="shrink-0 font-semibold text-[#2F416D]">
+                        {rating !== null && rating <= 5
                             ? rating.toFixed(1)
-                            : "0.0"}
+                            : "—"}
                     </span>
 
-                    <span className="text-gray-500">
-                        ({Number.isFinite(ratingCount) ? ratingCount : 0} đánh giá)
+                    {ratingCount !== null && (
+                        <span className="shrink-0">
+                            ({ratingCount.toLocaleString("vi-VN")})
+                        </span>
+                    )}
+
+                    <span className="shrink-0 text-[#CBD9E6]">
+                        ·
+                    </span>
+
+                    <span
+                        className="min-w-0 truncate"
+                        title={
+                            bookingCount !== null
+                                ? `${bookingCount.toLocaleString("vi-VN")} lượt đặt`
+                                : "Chưa có dữ liệu lượt đặt"
+                        }
+                    >
+                        {bookingCount !== null
+                            ? `${bookingCount.toLocaleString("vi-VN")} lượt đặt`
+                            : "— lượt đặt"}
                     </span>
                 </div>
 
-                {/* Trạng thái hoạt động */}
-                <div className="mt-1.5">
-                    {isSuspended ? (
+                {/* TRẠNG THÁI HOẠT ĐỘNG */}
+
+                <div className="mt-1 flex h-[22px] items-center">
+                    <span
+                        className={`
+                            inline-flex h-[22px] w-[105px]
+                            shrink-0 items-center
+                            justify-center gap-1.5
+                            rounded-full whitespace-nowrap
+                            text-[10px] font-semibold
+                            ${status.color}
+                        `}
+                    >
                         <span
-                            className="
-                                inline-flex items-center
-                                gap-1.5 rounded-full
-                                bg-red-50
-                                px-2.5 py-1
-                                text-[10px]
-                                font-semibold text-red-600
-                            "
-                        >
-                            <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
-                            Tạm ngừng
-                        </span>
-                    ) : currentOpen === true ? (
-                        <span
-                            className="
-                                inline-flex items-center
-                                gap-1.5 rounded-full
-                                bg-emerald-50
-                                px-2.5 py-1
-                                text-[10px]
-                                font-semibold text-emerald-700
-                            "
-                        >
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                            Đang mở
-                        </span>
-                    ) : currentOpen === false ? (
-                        <span
-                            className="
-                                inline-flex items-center
-                                gap-1.5 rounded-full
-                                bg-gray-100
-                                px-2.5 py-1
-                                text-[10px]
-                                font-semibold text-gray-500
-                            "
-                        >
-                            <span className="h-1.5 w-1.5 rounded-full bg-gray-400" />
-                            Đã đóng
-                        </span>
-                    ) : null}
+                            className={`
+                                h-1.5 w-1.5 shrink-0
+                                rounded-full
+                                ${status.dot}
+                            `}
+                        />
+
+                        {status.label}
+                    </span>
                 </div>
             </div>
         </button>

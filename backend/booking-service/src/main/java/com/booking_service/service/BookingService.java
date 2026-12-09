@@ -720,26 +720,51 @@ public class BookingService {
 
                 .build();
 
+        // =====================================================
+        // KHỞI TẠO GIAO DỊCH THANH TOÁN
+        // =====================================================
+
         try {
 
-            System.out.println(
-                    "========== SEND PAYMENT ==========");
+        var paymentResponse =
+                paymentServiceClient.createPayment(paymentRequest);
 
-            System.out.println(
-                    paymentRequest);
+        if (paymentResponse == null) {
+                throw new IllegalStateException(
+                        "Payment Service không trả về dữ liệu thanh toán.");
+        }
 
-            System.out.println(
-                    "==================================");
+        } catch (feign.FeignException exception) {
 
-            paymentServiceClient.createPayment(
-                    paymentRequest);
+        System.err.println(
+                "CREATE PAYMENT FAILED"
+                        + " | bookingId="
+                        + savedBooking.getBookingId()
+                        + " | status="
+                        + exception.status());
+
+        exception.printStackTrace();
+
+        throw new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "Hệ thống thanh toán tạm thời không khả dụng. "
+                        + "Vui lòng thử lại sau.",
+                exception);
 
         } catch (Exception exception) {
 
-            System.err.println(
-                    "========== CREATE PAYMENT FAILED ==========");
+        System.err.println(
+                "CREATE PAYMENT ERROR"
+                        + " | bookingId="
+                        + savedBooking.getBookingId());
 
-            exception.printStackTrace();
+        exception.printStackTrace();
+
+        throw new ResponseStatusException(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "Không thể khởi tạo giao dịch thanh toán. "
+                        + "Vui lòng thử lại sau.",
+                exception);
         }
 
         return savedBooking;
@@ -3624,6 +3649,12 @@ public class BookingService {
 
                 .providerId(
                         provider.getProfileId())
+
+                .providerUserId(
+                        provider.getUserId())
+
+                .providerType(
+                        provider.getProviderType())
 
                 .providerName(
                         provider.getShopName())

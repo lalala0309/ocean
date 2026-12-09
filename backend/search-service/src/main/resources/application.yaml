@@ -58,31 +58,18 @@ spring:
 jwt:
   secret: ${JWT_SECRET}
   expiration-ms: ${JWT_EXPIRATION_MS}
-
-# ==================================================
-# EUREKA SERVICE DISCOVERY
-# ==================================================
-
 eureka:
-
   client:
-
-    # Đăng ký service với Eureka.
-    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA}
-
-    # Lấy danh sách các service đã đăng ký.
-    fetch-registry: ${EUREKA_FETCH_REGISTRY}
+    register-with-eureka: ${EUREKA_REGISTER_WITH_EUREKA:true}
+    fetch-registry: ${EUREKA_FETCH_REGISTRY:true}
 
     service-url:
-      defaultZone: ${EUREKA_URL}
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
 
   instance:
-
-    # Ưu tiên đăng ký bằng địa chỉ IP.
-    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS}
-
-    # Định danh instance.
-    instance-id: ${EUREKA_INSTANCE_ID}
+    prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
+    ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
+    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
 
 # ==================================================
 # INTERNAL SERVICE AUTHENTICATION
@@ -108,14 +95,9 @@ app:
     # ==================================================
     # SEARCH SUGGESTIONS CACHE
     # ==================================================
-
     suggestions:
-
-      # Bật hoặc tắt cache gợi ý tìm kiếm.
-      cache-enabled: ${SEARCH_SUGGESTIONS_CACHE_ENABLED}
-
-      # Thời gian tồn tại của cache, tính bằng giây.
-      cache-ttl-seconds: ${SEARCH_SUGGESTIONS_CACHE_TTL_SECONDS}
+      cache-enabled: true
+      cache-ttl-seconds: 300
 
     # ==================================================
     # MAP CATEGORIES CACHE

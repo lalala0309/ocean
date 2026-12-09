@@ -9,6 +9,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.util.StringUtils;
+import java.time.Duration;
+
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -36,6 +40,20 @@ public class ProviderServiceAreaService {
     private final ProviderServiceAreaRepository areaRepository;
     private final ProviderProfileRepository profileRepository;
     private final AreaClient areaClient;
+
+         // Cache thông tin hành chính.
+        // Không cache danh sách nhà cung cấp.
+        private final Cache<String, ProvinceResponse>
+                provinceLookupCache = Caffeine.newBuilder()
+                        .maximumSize(100)
+                        .expireAfterWrite(Duration.ofHours(24))
+                        .build();
+
+        private final Cache<String, CommuneResponse>
+                communeLookupCache = Caffeine.newBuilder()
+                        .maximumSize(5000)
+                        .expireAfterWrite(Duration.ofHours(24))
+                        .build();
 
     @Transactional(readOnly = true)
     public List<ProviderServiceAreaResponseDTO> getMyAreas(
@@ -221,9 +239,10 @@ public class ProviderServiceAreaService {
      * Không lọc theo isOpen.
      * Provider đóng cửa vẫn có thể nhận đặt lịch trước.
      */
-    public List<Long> searchProviderIdsByArea(
-            String provinceCode,
-            String communeCode) {
+        @Transactional(readOnly = true)
+        public List<Long> searchProviderIdsByArea(
+                String provinceCode,
+                String communeCode) {
 
         String province = StringUtils.hasText(provinceCode)
                 ? provinceCode.trim()
@@ -233,57 +252,74 @@ public class ProviderServiceAreaService {
                 ? communeCode.trim()
                 : null;
 
-        // API này chỉ dùng khi khách đã chọn khu vực.
         if (province == null) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Vui lòng chọn tỉnh/thành phố");
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Vui lòng chọn tỉnh/thành phố");
         }
 
         try {
-            ProvinceResponse provinceInfo =
-                    areaClient.getProvince(province);
 
-            if (provinceInfo == null
-                    || !province.equals(provinceInfo.getCode())) {
+                // Chỉ gọi Area Service khi chưa có cache.
+                ProvinceResponse provinceInfo =
+                        provinceLookupCache.get(
+                                province,
+                                areaClient::getProvince
+                        );
+
+                if (provinceInfo == null
+                        || !province.equals(provinceInfo.getCode())) {
 
                 throw new ResponseStatusException(
                         HttpStatus.BAD_REQUEST,
                         "Tỉnh/thành phố không hợp lệ");
-            }
+                }
 
-            // Nếu khách chọn phường/xã thì kiểm tra
-            // phường/xã đó thuộc tỉnh/thành phố đã chọn.
-            if (commune != null) {
+                if (commune != null) {
+
                 CommuneResponse communeInfo =
-                        areaClient.getCommune(commune);
+                        communeLookupCache.get(
+                                commune,
+                                areaClient::getCommune
+                        );
 
                 if (communeInfo == null
                         || !commune.equals(communeInfo.getCode())
                         || !province.equals(
                                 communeInfo.getProvinceCode())) {
 
-                    throw new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "Phường/xã không thuộc tỉnh/thành phố đã chọn");
+                        throw new ResponseStatusException(
+                                HttpStatus.BAD_REQUEST,
+                                "Phường/xã không thuộc tỉnh/thành phố đã chọn");
                 }
-            }
+                }
 
         } catch (FeignException.NotFound e) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST,
-                    "Tỉnh/thành phố hoặc phường/xã không tồn tại");
+
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "Tỉnh/thành phố hoặc phường/xã không tồn tại");
 
         } catch (FeignException e) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE,
-                    "Không thể xác thực khu vực với Area-Service");
+
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "Không thể xác thực khu vực với Area-Service");
         }
 
-        return areaRepository.findActiveProviderIdsByServiceArea(
-                province,
-                commune);
-    }
+        // Luôn truy vấn database để lấy khu vực phục vụ mới nhất.
+        if (commune == null) {
+
+                return areaRepository
+                        .findActiveProviderIdsByProvince(province);
+        }
+
+        return areaRepository
+                .findActiveProviderIdsByProvinceAndCommune(
+                        province,
+                        commune
+                );
+        }
 
 
     private ProviderProfile getOwnedProvider(Long userId) {

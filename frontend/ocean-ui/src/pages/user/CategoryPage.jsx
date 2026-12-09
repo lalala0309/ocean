@@ -926,27 +926,26 @@ export default function CategoryPage() {
                             loadingCategory ? (
                                 <div
                                     className="
-                                        grid grid-cols-2
-                                        gap-3
+                                        grid
+                                        grid-cols-2
                                         sm:grid-cols-3
                                         lg:grid-cols-4
-                                        xl:grid-cols-5
+                                        xl:grid-cols-6
+                                        gap-x-2
+                                        gap-y-2
                                     "
                                 >
-                                    {Array.from(
-                                        { length: 10 },
-                                        (_, index) => (
-                                            <div
-                                                key={index}
-                                                className="
-                                                    h-[290px]
-                                                    animate-pulse
-                                                    rounded-xl
-                                                    bg-[#E8EFF4]
-                                                "
-                                            />
-                                        )
-                                    )}
+                                    {Array.from({ length: 10 }, (_, index) => (
+                                        <div
+                                            key={index}
+                                            className="
+                                                h-[290px]
+                                                animate-pulse
+                                                rounded-xl
+                                                bg-[#E8EFF4]
+                                            "
+                                        />
+                                    ))}
                                 </div>
                             ) : services.length === 0 ? (
                                 <div
@@ -1004,25 +1003,22 @@ export default function CategoryPage() {
                             ) : (
                                 <div
                                     className="
-                                        grid grid-cols-2
-                                        gap-3
+                                        grid
+                                        grid-cols-2
                                         sm:grid-cols-3
                                         lg:grid-cols-4
-                                        xl:grid-cols-5
+                                        xl:grid-cols-6
+                                        gap-x-2
+                                        gap-y-2
+                                        items-stretch
                                     "
                                 >
-                                    {services.map(
-                                        (service) => (
-                                            <ServiceCard
-                                                key={
-                                                    service.serviceId
-                                                }
-                                                item={
-                                                    service
-                                                }
-                                            />
-                                        )
-                                    )}
+                                    {services.map((service) => (
+                                        <ServiceCard
+                                            key={service.serviceId}
+                                            item={service}
+                                        />
+                                    ))}
                                 </div>
                             )}
 

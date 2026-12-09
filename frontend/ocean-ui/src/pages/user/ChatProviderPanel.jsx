@@ -162,70 +162,144 @@ export default function ChatProviderPanel({
         }
     };
 
-    // Đồng bộ đánh giá với nguồn dữ liệu của trang ProviderStore.
+    // ========================================================
+    // ĐÁNH GIÁ NHÀ CUNG CẤP
+    // ========================================================
+
     const [ratingData, setRatingData] = useState(null);
 
-    useEffect(() => {
-        if (!canOpenProvider) return;
+    const getValidRating = (value) => {
+        if (value == null || value === "") return null;
 
+        const number = Number(value);
+
+        return Number.isFinite(number) &&
+            number >= 0 &&
+            number <= 5
+            ? number
+            : null;
+    };
+
+    const getValidCount = (value) => {
+        if (value == null || value === "") return null;
+
+        const number = Number(value);
+
+        return Number.isSafeInteger(number) && number >= 0
+            ? number
+            : null;
+    };
+
+    // Dữ liệu được truyền từ ChatPage.
+    const inputRating = getValidRating(rawProvider.rating);
+    const inputCount = getValidCount(rawProvider.reviews);
+
+    const hasInputRating =
+        inputRating !== null && inputCount !== null;
+
+    useEffect(() => {
         let active = true;
+
         setRatingData(null);
 
-        async function loadProviderRating() {
+        // Không gọi lại API nếu ChatPage đã có đủ dữ liệu.
+        if (!canOpenProvider || hasInputRating) return;
+
+        const loadProviderRating = async () => {
             try {
-                const result = await getPublicProviderProfile(providerId);
-                const profile = result?.ratingAvg != null || result?.ratingCount != null
-                    ? result
-                    : (result?.data ?? result);
+                const response =
+                    await getPublicProviderProfile(providerId);
+
+                const profile =
+                    response?.ratingAvg != null ||
+                    response?.ratingCount != null
+                        ? response
+                        : response?.data ?? response;
+
                 if (!active) return;
 
-                const rating = profile?.ratingAvg;
-                const count = profile?.ratingCount;
+                console.log("CHAT PROVIDER RATING:", {
+                    providerId,
+                    profileId: profile?.profileId,
+                    shopName: profile?.shopName,
+                    ratingAvg: profile?.ratingAvg,
+                    ratingCount: profile?.ratingCount,
+                });
 
                 setRatingData({
                     providerId,
-                    rating: rating != null && rating !== "" &&
-                        Number.isFinite(Number(rating)) &&
-                        Number(rating) >= 0 && Number(rating) <= 5
-                        ? Number(rating) : null,
-                    count: count != null && count !== "" &&
-                        Number.isSafeInteger(Number(count)) && Number(count) >= 0
-                        ? Number(count) : null,
+                    rating: getValidRating(profile?.ratingAvg),
+                    count: getValidCount(profile?.ratingCount),
                     failed: false,
                 });
+
             } catch (error) {
-                if (active) {
-                    console.error("Không thể tải đánh giá nhà cung cấp:", error);
-                    setRatingData({ providerId, failed: true });
-                }
+                if (!active) return;
+
+                console.error(
+                    "LOAD PROVIDER RATING ERROR:",
+                    error?.response?.status,
+                    error?.message
+                );
+
+                setRatingData({
+                    providerId,
+                    failed: true,
+                });
             }
-        }
+        };
 
         void loadProviderRating();
-        return () => { active = false; };
-    }, [providerId, canOpenProvider]);
 
-    const currentRating = ratingData?.providerId === providerId
-        ? ratingData : null;
+        return () => {
+            active = false;
+        };
 
+    }, [providerId, canOpenProvider, hasInputRating]);
+
+    const currentRating =
+        ratingData?.providerId === providerId
+            ? ratingData
+            : null;
+
+    // Ưu tiên dữ liệu thực tế từ API.
+    const rating =
+        currentRating?.rating ??
+        inputRating ??
+        getValidRating(room.providerRatingAvg);
+
+    const reviewCount =
+        currentRating?.count ??
+        inputCount ??
+        getValidCount(room.providerRatingCount);
+
+    // Nội dung hiển thị.
     let ratingLabel = "Chưa có dữ liệu đánh giá";
 
-    if (!canOpenProvider && resolvingProvider) {
+    if (reviewCount === 0) {
+        ratingLabel = "Chưa có đánh giá (0 đánh giá)";
+
+    } else if (rating !== null) {
+        ratingLabel =
+            `${rating.toFixed(1)}` +
+            (
+                reviewCount !== null
+                    ? ` (${reviewCount.toLocaleString("vi-VN")} đánh giá)`
+                    : ""
+            );
+
+    } else if (reviewCount !== null) {
+        ratingLabel =
+            `${reviewCount.toLocaleString("vi-VN")} đánh giá`;
+
+    } else if (resolvingProvider) {
         ratingLabel = "Đang tải thông tin nhà cung cấp...";
-    } else if (canOpenProvider && !currentRating) {
-        ratingLabel = "Đang tải đánh giá...";
+
     } else if (currentRating?.failed) {
         ratingLabel = "Không thể tải đánh giá";
-    } else if (currentRating?.count === 0) {
-        ratingLabel = "Chưa có đánh giá (0 đánh giá)";
-    } else if (currentRating) {
-        const score = currentRating.rating != null
-            ? currentRating.rating.toFixed(1) : "—";
-        const count = currentRating.count != null
-            ? ` (${currentRating.count.toLocaleString("vi-VN")} đánh giá)` : "";
-        if (currentRating.rating != null || currentRating.count != null) {
-            ratingLabel = `${score}${count}`;
-        }
+
+    } else if (canOpenProvider && !currentRating) {
+        ratingLabel = "Đang tải đánh giá...";
     }
 
     const [expanded, setExpanded] = useState(true);

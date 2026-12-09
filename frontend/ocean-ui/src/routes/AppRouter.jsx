@@ -28,6 +28,7 @@ const Chat = lazy(() => import("../pages/user/ChatPage"));
 const Favorites = lazy(() => import("../pages/user/Favorites"));
 const SearchResult = lazy(() => import("../pages/user/SearchResult"));
 const ServiceDetail = lazy(() => import("../pages/user/ServiceDetail"));
+const SimilarServicesPage = lazy(() => import("../pages/user/SimilarServicesPage"));
 const ServiceGroupPage = lazy(() => import("../pages/user/ServiceGroupPage"));
 const UserProfile = lazy(() => import("../pages/user/UserProfile"));
 const CustomerNotificationRealtimeTest = lazy(() => import("../pages/user/CustomerNotificationRealtimeTest"));
@@ -310,6 +311,12 @@ const AppRouter = () => {
                     <Route
                         path="service/:id"
                         element={renderPage(ServiceDetail)}
+                    />
+
+                    {/* DANH SÁCH DỊCH VỤ TƯƠNG TỰ */}
+                    <Route
+                        path="service/:id/similar"
+                        element={renderPage(SimilarServicesPage)}
                     />
 
                     <Route

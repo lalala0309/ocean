@@ -1,14 +1,36 @@
+
 import apiClient, {
     authHeaders,
 } from "./apiClient";
 
 
 // =====================================================
-// IN-FLIGHT REQUEST MANAGEMENT
+// CONFIGURATION
 // =====================================================
+
+const REQUEST_TIMEOUT = 10_000;
 
 const pendingRequests = new Map();
 
+
+// =====================================================
+// VALIDATE ID
+// =====================================================
+
+const isValidId = (value) => {
+
+    const id = Number(value);
+
+    return (
+        Number.isSafeInteger(id) &&
+        id > 0
+    );
+};
+
+
+// =====================================================
+// IN-FLIGHT REQUEST MANAGEMENT
+// =====================================================
 
 const buildRequestKey = (
     endpoint,
@@ -16,6 +38,7 @@ const buildRequestKey = (
     page,
     size
 ) => {
+
     return JSON.stringify([
         endpoint,
         token,
@@ -43,11 +66,14 @@ const executeSharedGet = (
         pendingRequests.get(requestKey);
 
     if (existingRequest) {
+
         return existingRequest;
     }
 
     const request = apiClient.get(
+
         endpoint,
+
         {
             params: {
                 page,
@@ -55,10 +81,27 @@ const executeSharedGet = (
             },
 
             headers: authHeaders(token),
+
+            timeout: REQUEST_TIMEOUT,
         }
+
     )
         .then((response) => {
+
             return response.data;
+
+        })
+        .catch((error) => {
+
+            console.error(
+                "[Recommendation API]",
+                endpoint,
+                error?.response?.status,
+                error?.message
+            );
+
+            throw error;
+
         })
         .finally(() => {
 
@@ -66,6 +109,7 @@ const executeSharedGet = (
                 pendingRequests.get(requestKey)
                 === request
             ) {
+
                 pendingRequests.delete(
                     requestKey
                 );
@@ -86,12 +130,17 @@ const executeSharedGet = (
 // =====================================================
 
 export const getSimilarServices = async (
+
     serviceId,
+
     page = 0,
+
     size = 6
+
 ) => {
 
-    if (!serviceId) {
+    if (!isValidId(serviceId)) {
+
         return [];
     }
 
@@ -99,12 +148,16 @@ export const getSimilarServices = async (
         localStorage.getItem("token");
 
     const endpoint =
-        `/api/recommendations/services/${serviceId}`;
+        `/api/recommendations/services/${Number(serviceId)}`;
 
     return executeSharedGet(
+
         endpoint,
+
         token,
+
         page,
+
         size
     );
 };
@@ -115,12 +168,17 @@ export const getSimilarServices = async (
 // =====================================================
 
 export const getPersonalizedRecommendations = async (
+
     userId,
+
     page = 0,
+
     size = 6
+
 ) => {
 
-    if (!userId) {
+    if (!isValidId(userId)) {
+
         return {
             content: [],
             page,
@@ -133,12 +191,16 @@ export const getPersonalizedRecommendations = async (
         localStorage.getItem("token");
 
     const endpoint =
-        `/api/recommendations/users/${userId}`;
+        `/api/recommendations/users/${Number(userId)}`;
 
     return executeSharedGet(
+
         endpoint,
+
         token,
+
         page,
+
         size
     );
 };
@@ -148,25 +210,24 @@ export const getPersonalizedRecommendations = async (
 // RECORD SERVICE VIEW
 // =====================================================
 
-/**
- * Ghi nhận hành vi người dùng mở trang chi tiết dịch vụ.
- *
- * Backend chịu trách nhiệm:
- * - Kiểm tra lượt xem trùng lặp.
- * - Lưu lượt xem hợp lệ.
- * - Cập nhật pendingInteractions.
- */
-
 export const recordServiceView = async (
+
     userId,
+
     serviceId
+
 ) => {
 
-    if (!userId || !serviceId) {
+    if (
+        !isValidId(userId) ||
+        !isValidId(serviceId)
+    ) {
 
         return {
+
             recorded: false,
-            message: "Thiếu userId hoặc serviceId",
+
+            message: "Thiếu userId hoặc serviceId hợp lệ",
         };
     }
 
@@ -174,14 +235,19 @@ export const recordServiceView = async (
         localStorage.getItem("token");
 
     const response = await apiClient.post(
+
         "/api/recommendations/views",
+
         {
             userId: Number(userId),
 
             serviceId: Number(serviceId),
         },
+
         {
             headers: authHeaders(token),
+
+            timeout: REQUEST_TIMEOUT,
         }
     );
 

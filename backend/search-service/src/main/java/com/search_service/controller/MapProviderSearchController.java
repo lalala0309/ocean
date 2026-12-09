@@ -1,6 +1,9 @@
 package com.search_service.controller;
 
 import java.util.List;
+import com.common_security.jwt.JwtUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.search_service.service.MapSearchSessionService;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -25,6 +28,32 @@ public class MapProviderSearchController {
     private final ServiceClient serviceClient;
 
     private final MapCategoryCache mapCategoryCache;
+    private final MapSearchSessionService mapSearchSessionService;
+
+    @PostMapping("/map-providers/paged")
+    public MapSearchSessionService.InitialResult startPagedSearch(
+            @RequestBody MapProviderSearchRequestDTO request,
+            @AuthenticationPrincipal JwtUser user) {
+        return mapSearchSessionService.start(request, user == null ? null : user.authId());
+    }
+
+    @GetMapping("/map-providers/paged/{searchId}")
+    public MapSearchSessionService.ResultPage loadPage(
+            @PathVariable String searchId,
+            @RequestParam String type,
+            @RequestParam(defaultValue = "0") int page,
+            @AuthenticationPrincipal JwtUser user) {
+        return mapSearchSessionService.page(searchId, user == null ? null : user.authId(), type, page);
+    }
+
+
+    @GetMapping("/map-providers/paged/{searchId}/provider/{providerId}")
+    public MapProviderSearchResponseDTO loadProvider(
+            @PathVariable String searchId,
+            @PathVariable Long providerId,
+            @AuthenticationPrincipal JwtUser user) {
+        return mapSearchSessionService.provider(searchId, user == null ? null : user.authId(), providerId);
+    }
 
     // =========================================================
     // TÌM KIẾM NHÀ CUNG CẤP TRÊN BẢN ĐỒ

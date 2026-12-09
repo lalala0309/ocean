@@ -58,7 +58,7 @@ CREATE TABLE `search_histories` (
   PRIMARY KEY (`history_id`),
   KEY `idx_search_history_user_recent` (`user_id`,`searched_at`),
   KEY `idx_search_history_user_key` (`user_id`,`history_key`,`searched_at`,`history_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=163 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=167 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -124,7 +124,7 @@ CREATE TABLE `search_map_service_history` (
   PRIMARY KEY (`history_id`),
   UNIQUE KEY `uk_map_service_history_user_key` (`auth_id`,`search_key`),
   KEY `idx_map_service_history_recent` (`auth_id`,`last_searched_at`)
-) ENGINE=InnoDB AUTO_INCREMENT=49 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=53 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
@@ -144,4 +144,4 @@ CREATE TABLE `search_map_service_history` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-12-01 12:20:54
+-- Dump completed on 2026-12-06 22:56:06

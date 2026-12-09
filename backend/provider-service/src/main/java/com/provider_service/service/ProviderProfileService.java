@@ -10,7 +10,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.time.Duration;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+
+import com.provider_service.dto.ProvinceResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +48,23 @@ public class ProviderProfileService {
     private final ServiceCategoryClient serviceCategoryClient;
     private final AuthUserBatchLoader authUserBatchLoader;
     
+    private final Cache<Long, ServiceCategoryResponseDTO>
+        categoryLookupCache = Caffeine.newBuilder()
+                .maximumSize(500)
+                .expireAfterWrite(Duration.ofMinutes(5))
+                .build();
+
+        private final Cache<String, ProvinceResponse>
+                provinceLookupCache = Caffeine.newBuilder()
+                        .maximumSize(100)
+                        .expireAfterWrite(Duration.ofHours(24))
+                        .build();
+
+        private final Cache<String, CommuneResponse>
+                communeLookupCache = Caffeine.newBuilder()
+                        .maximumSize(5000)
+                        .expireAfterWrite(Duration.ofHours(24))
+                        .build();
     @Value("${app.upload.provider-avatar-dir}")
     private String providerAvatarDir;
 
@@ -298,8 +320,11 @@ public class ProviderProfileService {
 
         if (profile.getServiceCategoryId() != null) {
             try {
-                ServiceCategoryResponseDTO category = serviceCategoryClient
-                        .getCategoryById(profile.getServiceCategoryId());
+                ServiceCategoryResponseDTO category =
+                        categoryLookupCache.get(
+                                profile.getServiceCategoryId(),
+                                serviceCategoryClient::getCategoryById
+                        );
 
                 if (category != null && category.getName() != null) {
                     serviceCategoryName = category.getName();
@@ -325,15 +350,29 @@ public class ProviderProfileService {
 
             try {
                 if (StringUtils.hasText(provinceCode)) {
-                    provinceName = areaClient
-                            .getProvince(provinceCode)
-                            .getName();
+
+                ProvinceResponse province =
+                        provinceLookupCache.get(
+                                provinceCode,
+                                areaClient::getProvince
+                        );
+
+                if (province != null) {
+                        provinceName = province.getName();
+                }
                 }
 
                 if (StringUtils.hasText(communeCode)) {
-                    communeName = areaClient
-                            .getCommune(communeCode)
-                            .getName();
+
+                CommuneResponse commune =
+                        communeLookupCache.get(
+                                communeCode,
+                                areaClient::getCommune
+                        );
+
+                if (commune != null) {
+                        communeName = commune.getName();
+                }
                 }
 
             } catch (Exception ignored) {

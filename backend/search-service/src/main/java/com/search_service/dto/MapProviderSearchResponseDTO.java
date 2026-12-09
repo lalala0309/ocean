@@ -8,11 +8,13 @@ import lombok.Setter;
 
 @Getter
 @Setter
-@Builder
+@Builder(toBuilder = true)
 public class MapProviderSearchResponseDTO {
 
     private Long providerId;
     private Long userId;
+    private String providerType;
+    private Integer serviceCount;
 
     private String shopName;
     private String avatarUrl;

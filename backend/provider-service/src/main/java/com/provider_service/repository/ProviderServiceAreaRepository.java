@@ -62,4 +62,31 @@ public interface ProviderServiceAreaRepository
             @Param("provinceCode") String provinceCode,
             @Param("communeCode") String communeCode
     );
+
+
+    // Tìm theo tỉnh/thành phố.
+    @Query("""
+        SELECT DISTINCT a.provider.profileId
+        FROM ProviderServiceArea a
+        WHERE a.isActive = true
+        AND a.provider.status = 'ACTIVE'
+        AND a.provinceCode = :provinceCode
+    """)
+    List<Long> findActiveProviderIdsByProvince(
+            @Param("provinceCode") String provinceCode
+    );
+
+    // Tìm theo tỉnh/thành phố và phường/xã.
+    @Query("""
+        SELECT DISTINCT a.provider.profileId
+        FROM ProviderServiceArea a
+        WHERE a.isActive = true
+        AND a.provider.status = 'ACTIVE'
+        AND a.provinceCode = :provinceCode
+        AND a.communeCode = :communeCode
+    """)
+    List<Long> findActiveProviderIdsByProvinceAndCommune(
+            @Param("provinceCode") String provinceCode,
+            @Param("communeCode") String communeCode
+    );
 }

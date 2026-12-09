@@ -8,7 +8,7 @@ import {
     useState,
 } from "react";
 
-const MAP_SCAN_MIN_DURATION = 3200;
+const MAP_SCAN_MIN_DURATION = 500;
 
 /**
  * RadarMap
@@ -162,68 +162,13 @@ export default function RadarMap({
         useRef(null);
 
     // =========================================================
-    // DEBUG
-    // =========================================================
-    // =========================================================
-    // UPDATE RADIUS
-    // =========================================================
-    //
-    // Search radius vẫn là 0.5 -> 10 km.
-    // Radar tăng kích thước rõ hơn theo bán kính, nhưng vẫn có giới hạn
-    // để không tràn bản đồ. Zoom chỉ thay đổi nhẹ.
-    // =========================================================
-
-    useEffect(() => {
-        const safeRadius =
-            Math.max(
-                0.5,
-                Math.min(
-                    Number(radiusKm) || 0.5,
-                    10
-                )
-            );
-
-        radiusRef.current =
-            safeRadius;
-
-        if (!mapInstance.current) {
-            return;
-        }
-
-        const normalized =
-            (safeRadius - 0.5) /
-            (10 - 0.5);
-
-        /*
-         * Chỉ đổi zoom rất nhẹ khi thay bán kính.
-         * Kích thước radar được điều khiển riêng bằng pixel,
-         * nên không bị phình/tràn bản đồ.
-         *
-         * 0.5km -> ~14.00
-         * 10km  -> ~13.72
-         */
-        const targetZoom =
-            14.00 -
-            normalized * 0.28;
-
-        mapInstance.current
-            .getView()
-            .animate({
-                zoom: targetZoom,
-                duration: 420,
-            });
-
-        mapInstance.current.render();
-    }, [radiusKm]);
-
-    // =========================================================
     // SCAN VISUAL MODE
     // =========================================================
     //
     // Khi bấm "Tìm kiếm":
     // - radar tăng tốc và bật glow/HUD;
     // - các vòng tròn từ mép radar loang dần ra toàn bản đồ;
-    // - hiệu ứng giữ tối thiểu 2.4s để nhịp quét chậm và dễ nhìn hơn.
+    // - hiệu ứng giữ tối thiểu 0.5s để không che kết quả quá lâu.
     // =========================================================
 
     useEffect(() => {
@@ -353,6 +298,13 @@ export default function RadarMap({
                     return;
                 }
 
+                const view = map.getView();
+                const radiusPx = getProjectedRadarRadius(
+                    window.ol, view, geometry.getCoordinates(), radiusRef.current
+                ) / view.getResolution();
+                overlay.style.setProperty("--ocean-radar-radius", `${radiusPx}px`);
+                overlay.style.setProperty("--ocean-radar-diameter", `${radiusPx * 2}px`);
+
                 overlay.style.setProperty(
                     "--ocean-ripple-x",
                     `${pixel[0]}px`
@@ -379,7 +331,7 @@ export default function RadarMap({
                 updateRippleOrigin
             );
         };
-    }, [scanVisualActive]);
+    }, [scanVisualActive, olLoaded]);
 
     // =========================================================
     // UPDATE MARKERS
@@ -588,7 +540,8 @@ export default function RadarMap({
                 radiusRef,
                 radarAngleRef,
                 waveProgressRef,
-                scanModeRef
+                scanModeRef,
+                mapInstance
             )
         );
 
@@ -1324,6 +1277,26 @@ export default function RadarMap({
     ]);
 
     // =========================================================
+    // UPDATE RADIUS - theo khoảng cách địa lý thực tế
+    // =========================================================
+    useEffect(() => {
+        radiusRef.current = Math.max(0.5, Math.min(Number(radiusKm) || 0.5, 10));
+        const map = mapInstance.current;
+        const center = radarFeatureRef.current?.getGeometry()?.getCoordinates();
+        if (!map || !center || !window.ol) return;
+        const view = map.getView();
+        const radius = getProjectedRadarRadius(window.ol, view, center, radiusRef.current);
+        const size = map.getSize();
+        if (size && size[0] > 64 && size[1] > 64) {
+            view.fit([center[0] - radius, center[1] - radius,
+                      center[0] + radius, center[1] + radius], {
+                size, padding: [32, 32, 32, 32], duration: 420,
+            });
+        }
+        map.render();
+    }, [radiusKm, olLoaded]);
+
+    // =========================================================
     // UPDATE SELECTED SEARCH LOCATION MARKER
     // =========================================================
 
@@ -1442,7 +1415,7 @@ export default function RadarMap({
 
         return () =>
             ro.disconnect();
-    }, []);
+    }, [olLoaded]);
 
     // =========================================================
     // REFRESH PROVIDER MARKERS
@@ -1592,40 +1565,6 @@ export default function RadarMap({
             mapInstance.current
                 .render();
         };
-
-    // =========================================================
-    // RIPPLE VISUAL SIZE
-    // =========================================================
-
-    const safeVisualRadiusKm =
-        Math.max(
-            0.5,
-            Math.min(
-                Number(radiusKm) || 0.5,
-                10
-            )
-        );
-
-    const normalizedVisualRadius =
-        Math.max(
-            0,
-            Math.min(
-                (safeVisualRadiusKm - 0.5) /
-                    9.5,
-                1
-            )
-        );
-
-    const radarVisualRadiusPx =
-        120 +
-        Math.sqrt(
-            normalizedVisualRadius
-        ) *
-            80;
-
-    // Vòng DOM bắt đầu đúng gần mép radar rồi mới loang ra toàn bản đồ.
-    const rippleBaseSizePx =
-        radarVisualRadiusPx * 2;
 
     // =========================================================
     // RENDER
@@ -1792,6 +1731,8 @@ export default function RadarMap({
                             pointer-events-none
                         "
                         style={{
+                            "--ocean-radar-radius": "0px",
+                            "--ocean-radar-diameter": "0px",
                             "--ocean-ripple-x":
                                 "50%",
                             "--ocean-ripple-y":
@@ -1824,9 +1765,9 @@ export default function RadarMap({
                                         top:
                                             "var(--ocean-ripple-y)",
                                         width:
-                                            `${rippleBaseSizePx}px`,
+                                            "var(--ocean-radar-diameter)",
                                         height:
-                                            `${rippleBaseSizePx}px`,
+                                            "var(--ocean-radar-diameter)",
                                         background:
                                             "conic-gradient(from 18deg, rgba(103,232,249,0.02) 0deg, rgba(103,232,249,0.62) 22deg, rgba(96,165,250,0.26) 56deg, rgba(59,130,246,0.06) 100deg, transparent 132deg, transparent 192deg, rgba(34,211,238,0.26) 226deg, rgba(103,232,249,0.50) 266deg, transparent 318deg, rgba(103,232,249,0.02) 360deg)",
                                         WebkitMask:
@@ -1851,9 +1792,9 @@ export default function RadarMap({
                                 top:
                                     "var(--ocean-ripple-y)",
                                 width:
-                                    `${rippleBaseSizePx + 22}px`,
+                                    "calc(var(--ocean-radar-diameter) + 22px)",
                                 height:
-                                    `${rippleBaseSizePx + 22}px`,
+                                    "calc(var(--ocean-radar-diameter) + 22px)",
                                 background:
                                     "conic-gradient(from 0deg, transparent 0deg 18deg, rgba(103,232,249,0.64) 18deg 35deg, transparent 35deg 92deg, rgba(96,165,250,0.40) 92deg 112deg, transparent 112deg 188deg, rgba(34,211,238,0.50) 188deg 204deg, transparent 204deg 286deg, rgba(147,197,253,0.34) 286deg 300deg, transparent 300deg 360deg)",
                                 WebkitMask:
@@ -1876,9 +1817,9 @@ export default function RadarMap({
                                 top:
                                     "var(--ocean-ripple-y)",
                                 width:
-                                    `${rippleBaseSizePx + 38}px`,
+                                    "calc(var(--ocean-radar-diameter) + 38px)",
                                 height:
-                                    `${rippleBaseSizePx + 38}px`,
+                                    "calc(var(--ocean-radar-diameter) + 38px)",
                                 background:
                                     "conic-gradient(from 40deg, transparent 0deg 44deg, rgba(125,211,252,0.25) 44deg 56deg, transparent 56deg 138deg, rgba(56,189,248,0.30) 138deg 152deg, transparent 152deg 254deg, rgba(96,165,250,0.23) 254deg 269deg, transparent 269deg 360deg)",
                                 WebkitMask:
@@ -1899,9 +1840,9 @@ export default function RadarMap({
                                 top:
                                     "var(--ocean-ripple-y)",
                                 width:
-                                    `${rippleBaseSizePx + 8}px`,
+                                    "calc(var(--ocean-radar-diameter) + 8px)",
                                 height:
-                                    `${rippleBaseSizePx + 8}px`,
+                                    "calc(var(--ocean-radar-diameter) + 8px)",
                                 boxShadow:
                                     "0 0 12px rgba(34,211,238,0.16), 0 0 28px rgba(59,130,246,0.08), inset 0 0 10px rgba(103,232,249,0.05)",
                                 animation:
@@ -1921,9 +1862,9 @@ export default function RadarMap({
                                 className="absolute h-1.5 w-1.5 rounded-full bg-cyan-200"
                                 style={{
                                     left:
-                                        `calc(var(--ocean-ripple-x) + ${dx * (radarVisualRadiusPx + 11)}px)`,
+                                        `calc(var(--ocean-ripple-x) + ${dx} * (var(--ocean-radar-radius) + 11px))`,
                                     top:
-                                        `calc(var(--ocean-ripple-y) + ${dy * (radarVisualRadiusPx + 11)}px)`,
+                                        `calc(var(--ocean-ripple-y) + ${dy} * (var(--ocean-radar-radius) + 11px))`,
                                     transform:
                                         "translate(-50%, -50%)",
                                     animation:
@@ -2777,12 +2718,21 @@ function refreshMarkersWithSource(
 // RADAR STYLE
 // =========================================================
 
+// Quy đổi mét thực sang đơn vị phép chiếu, có hiệu chỉnh theo vĩ độ.
+function getProjectedRadarRadius(ol, view, center, radiusKm) {
+    const metersPerUnit = ol.proj.getPointResolution(
+        view.getProjection(), 1, center, "m"
+    );
+    return radiusKm * 1000 / metersPerUnit;
+}
+
 function buildRadarStyle(
     ol,
     radiusRef,
     angleRef,
     waveRef,
-    scanModeRef
+    scanModeRef,
+    mapInstance
 ) {
     return new ol.style.Style({
         renderer: (
@@ -2806,42 +2756,11 @@ function buildRadarStyle(
                     )
                 );
 
-            /*
-             * Giữ hình radar đúng phong cách BẢN CŨ, nhưng kích thước
-             * được giới hạn bằng pixel để không tràn khỏi bản đồ.
-             *
-             * Bán kính tìm kiếm vẫn là giá trị THẬT gửi xuống Search Service.
-             * Phần dưới chỉ là kích thước hiển thị trực quan trên map.
-             *
-             * 0.5 km  -> ~120px
-             * 1 km    -> ~138px
-             * 2 km    -> ~152px
-             * 3 km    -> ~161px
-             * 5 km    -> ~175px
-             * 7.5 km  -> ~189px
-             * 10 km   -> ~200px
-             *
-             * Vì vậy khi tăng bán kính, radar sẽ lớn lên thấy rõ hơn bản v5,
-             * nhưng không tăng tuyến tính quá mạnh đến mức tràn màn hình.
-             */
-            const normalizedRadius =
-                Math.max(
-                    0,
-                    Math.min(
-                        (radiusKm - 0.5) /
-                            9.5,
-                        1
-                    )
-                );
-
-            const easedRadius =
-                Math.sqrt(
-                    normalizedRadius
-                );
-
-            const radiusPx =
-                120 +
-                easedRadius * 80;
+            const view = mapInstance.current?.getView();
+            const center = state.geometry?.getCoordinates();
+            if (!view || !center || !state.resolution) return;
+            const radiusPx = getProjectedRadarRadius(ol, view, center, radiusKm)
+                / state.resolution * (state.pixelRatio || 1);
 
             const scanning =
                 Boolean(

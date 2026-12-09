@@ -10,7 +10,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 
+import com.provider_service.dto.HomeProviderResponse;
 import com.provider_service.dto.ProviderMapInfoDTO;
 import com.provider_service.dto.ProviderSearchItemDTO;
 import com.provider_service.entity.ProviderProfile;
@@ -27,7 +30,85 @@ public class ProviderSearchInternalController {
     private final ProviderProfileRepository providerProfileRepository;
     private final ProviderAddressRepository providerAddressRepository;
     private final ProviderWorkingHourService providerWorkingHourService;
+    
+        // =========================================================
+        // HOME - LẤY THÔNG TIN NHÀ CUNG CẤP THEO LÔ
+        // =========================================================
 
+        @PostMapping("/api/providers/internal/home-profiles")
+        public List<HomeProviderResponse> getHomeProfiles(
+                @RequestBody List<Long> ids
+        ) {
+
+        if (ids == null || ids.isEmpty()) {
+                return List.of();
+        }
+
+        // Chuẩn hóa danh sách ID và giới hạn số lượng.
+        List<Long> validIds = ids.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .limit(48)
+                .toList();
+
+        if (validIds.isEmpty()) {
+                return List.of();
+        }
+
+        // Lấy tất cả nhà cung cấp đang hoạt động.
+        var profiles = providerProfileRepository
+                .findByProfileIdInAndStatus(
+                        validIds,
+                        "ACTIVE"
+                );
+
+        if (profiles.isEmpty()) {
+                return List.of();
+        }
+
+        // Kiểm tra giờ hoạt động theo lô.
+        var openMap = providerWorkingHourService
+                .getCurrentOpenByProfiles(profiles);
+
+        // Chuyển sang DTO nhẹ dành cho Home.
+        return profiles.stream()
+                .map(profile -> new HomeProviderResponse(
+
+                        profile.getProfileId(),
+
+                        profile.getShopName(),
+
+                        profile.getAvatarUrl(),
+
+                        profile.getCoverUrl(),
+
+                        profile.getDescription(),
+
+                        profile.getProviderType(),
+
+                        profile.getStatus(),
+
+                        profile.getStatus(),
+
+                        profile.getIsOpen(),
+
+                        "ORGANIZATION".equalsIgnoreCase(
+                                profile.getProviderType()
+                        )
+                                ? openMap.get(
+                                        profile.getProfileId()
+                                )
+                                : null,
+
+                        profile.getRatingAvg(),
+
+                        profile.getRatingCount(),
+
+                        profile.getBookingCount()
+
+                ))
+                .toList();
+        }
     // =========================================================
     // SEARCH PROVIDER THEO KEYWORD
     // =========================================================

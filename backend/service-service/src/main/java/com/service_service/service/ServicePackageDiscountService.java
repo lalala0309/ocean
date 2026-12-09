@@ -3,9 +3,14 @@ package com.service_service.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.Map;
+import java.util.Objects;
 
 import org.springframework.stereotype.Service;
 
@@ -704,4 +709,326 @@ public class ServicePackageDiscountService {
                 .currentlyEffective(effective)
                 .build();
     }
+
+
+
+    // =====================================================
+    // TÍNH GIÁ HIỂN THỊ CHO NHIỀU DỊCH VỤ THEO LÔ
+    // =====================================================
+
+   @org.springframework.transaction.annotation.Transactional(readOnly = true)
+        public Map<Long, ServiceDiscountSummaryDTO>
+        getServiceDiscountSummaries(List<Long> serviceIds) {
+
+        if (serviceIds == null || serviceIds.isEmpty()) {
+            return Map.of();
+        }
+
+        List<Long> validIds = serviceIds.stream()
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        if (validIds.isEmpty()) {
+            return Map.of();
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // =================================================
+        // 1. LẤY TOÀN BỘ GÓI HỢP LỆ
+        // =================================================
+
+        List<ServicePackage> packages =
+                packageRepository
+                        .findActivePackagesByServiceIds(
+                                validIds
+                        );
+
+        Map<Long, List<ServicePackage>> packagesByService =
+                packages.stream()
+                        .collect(Collectors.groupingBy(
+                                pkg -> pkg.getService()
+                                        .getServiceId()
+                        ));
+
+        List<Long> packageIds = packages.stream()
+                .map(ServicePackage::getPackageId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+
+        // =================================================
+        // 2. LẤY KHUYẾN MÃI CẤP SERVICE
+        // =================================================
+
+        Map<Long, ServicePackageDiscount> serviceDiscountMap =
+                new HashMap<>();
+
+        if (!packages.isEmpty()) {
+
+            List<ServicePackageDiscount> serviceDiscounts =
+                    discountRepository
+                            .findActiveServiceDiscountsByIds(
+                                    validIds,
+                                    now,
+                                    DiscountScope.SERVICE
+                            );
+
+            for (ServicePackageDiscount discount
+                    : serviceDiscounts) {
+
+                serviceDiscountMap.putIfAbsent(
+                        discount.getService()
+                                .getServiceId(),
+                        discount
+                );
+            }
+        }
+
+        // =================================================
+        // 3. LẤY KHUYẾN MÃI CẤP PACKAGE
+        // =================================================
+
+        Map<Long, ServicePackageDiscount> packageDiscountMap =
+                new HashMap<>();
+
+        if (!packageIds.isEmpty()) {
+
+            List<ServicePackageDiscount> packageDiscounts =
+                    discountRepository
+                            .findActivePackageDiscountsByIds(
+                                    packageIds,
+                                    now,
+                                    DiscountScope.PACKAGE
+                            );
+
+            for (ServicePackageDiscount discount
+                    : packageDiscounts) {
+
+                packageDiscountMap.putIfAbsent(
+                        discount.getServicePackage()
+                                .getPackageId(),
+                        discount
+                );
+            }
+        }
+
+        // =================================================
+        // 4. TÍNH GIÁ TỪ DỮ LIỆU ĐÃ TẢI
+        // =================================================
+
+        Map<Long, ServiceDiscountSummaryDTO> summaries =
+                new HashMap<>();
+
+        for (Long serviceId : validIds) {
+
+            List<ServicePackage> servicePackages =
+                    packagesByService.getOrDefault(
+                            serviceId,
+                            List.of()
+                    );
+
+            if (servicePackages.isEmpty()) {
+
+                summaries.put(
+                        serviceId,
+                        ServiceDiscountSummaryDTO.builder()
+                                .serviceId(serviceId)
+                                .hasDiscount(false)
+                                .originalMinPrice(null)
+                                .discountedMinPrice(null)
+                                .build()
+                );
+
+                continue;
+            }
+
+            List<PackagePriceResult> results =
+                    new ArrayList<>();
+
+            for (ServicePackage pkg : servicePackages) {
+
+                // Ưu tiên khuyến mãi riêng của PACKAGE.
+
+                ServicePackageDiscount appliedDiscount =
+                        packageDiscountMap.get(
+                                pkg.getPackageId()
+                        );
+
+                // Nếu không có thì dùng khuyến mãi SERVICE.
+
+                if (appliedDiscount == null) {
+
+                    appliedDiscount =
+                            serviceDiscountMap.get(serviceId);
+                }
+
+                results.add(
+                        calculateLoadedPackagePrice(
+                                pkg,
+                                appliedDiscount
+                        )
+                );
+            }
+
+            summaries.put(
+                    serviceId,
+                    buildLoadedDiscountSummary(
+                            serviceId,
+                            results
+                    )
+            );
+        }
+
+        return summaries;
+    }
+
+    // =====================================================
+    // TÍNH GIÁ GÓI KHÔNG TRUY VẤN DATABASE
+    // =====================================================
+
+    private PackagePriceResult calculateLoadedPackagePrice(
+            ServicePackage pkg,
+            ServicePackageDiscount appliedDiscount
+    ) {
+
+        BigDecimal originalPrice =
+                pkg.getBasePrice() != null
+                        ? pkg.getBasePrice()
+                        : BigDecimal.ZERO;
+
+        BigDecimal finalPrice = originalPrice;
+
+        if (appliedDiscount != null) {
+
+            // Tái sử dụng công thức giảm giá hiện tại.
+
+            BigDecimal discountAmount =
+                    calculateDiscountAmount(
+                            originalPrice,
+                            appliedDiscount
+                    );
+
+            finalPrice =
+                    originalPrice.subtract(discountAmount);
+
+            if (finalPrice.signum() < 0) {
+                finalPrice = BigDecimal.ZERO;
+            }
+        }
+
+        return new PackagePriceResult(
+
+                pkg,
+
+                appliedDiscount,
+
+                originalPrice.setScale(
+                        2,
+                        RoundingMode.HALF_UP
+                ),
+
+                finalPrice.setScale(
+                        2,
+                        RoundingMode.HALF_UP
+                )
+        );
+    }
+
+    // =====================================================
+    // XÂY DỰNG GIÁ HIỂN THỊ CỦA DỊCH VỤ
+    // =====================================================
+
+    private ServiceDiscountSummaryDTO buildLoadedDiscountSummary(
+            Long serviceId,
+            List<PackagePriceResult> results
+    ) {
+
+        BigDecimal minimumOriginalPrice =
+                results.stream()
+                        .map(PackagePriceResult::originalPrice)
+                        .min(BigDecimal::compareTo)
+                        .orElse(null);
+
+        PackagePriceResult cheapestDiscountedPackage =
+                results.stream()
+
+                        .filter(result ->
+                                result.discount() != null
+                        )
+
+                        .filter(result ->
+                                result.finalPrice()
+                                        .compareTo(
+                                                result.originalPrice()
+                                        ) < 0
+                        )
+
+                        .min(
+                                Comparator.comparing(
+                                        PackagePriceResult::finalPrice
+                                )
+                        )
+
+                        .orElse(null);
+
+        // Không có gói thực sự được giảm giá.
+
+        if (cheapestDiscountedPackage == null) {
+
+            return ServiceDiscountSummaryDTO.builder()
+
+                    .serviceId(serviceId)
+
+                    .hasDiscount(false)
+
+                    .originalMinPrice(minimumOriginalPrice)
+
+                    .discountedMinPrice(minimumOriginalPrice)
+
+                    .build();
+        }
+
+        // Có gói được giảm giá:
+        // giữ nguyên quy tắc lựa chọn hiện tại.
+
+        ServicePackageDiscount appliedDiscount =
+                cheapestDiscountedPackage.discount();
+
+        return ServiceDiscountSummaryDTO.builder()
+
+                .serviceId(serviceId)
+
+                .hasDiscount(true)
+
+                .discountScope(
+                        appliedDiscount.getScope()
+                )
+
+                .discountType(
+                        appliedDiscount.getDiscountType()
+                )
+
+                .discountValue(
+                        appliedDiscount.getValue()
+                )
+
+                .originalMinPrice(
+                        cheapestDiscountedPackage
+                                .originalPrice()
+                )
+
+                .discountedMinPrice(
+                        cheapestDiscountedPackage
+                                .finalPrice()
+                )
+
+                .discountEndAt(
+                        appliedDiscount.getEndAt()
+                )
+
+                .build();
+    }
+
 }

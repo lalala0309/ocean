@@ -87,7 +87,7 @@ eureka:
   instance:
     prefer-ip-address: ${EUREKA_PREFER_IP_ADDRESS:true}
     ip-address: ${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}
-    instance-id: ${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}
+    instance-id: ${EUREKA_INSTANCE_ID:${spring.application.name}:${EUREKA_INSTANCE_IP:${spring.cloud.client.ip-address}}:${server.port}}
 
 storage:
   upload-dir: ${UPLOAD_DIR:uploads}
@@ -114,7 +114,7 @@ payment:
     api-token: ${SEPAY_REFUND_API_TOKEN:}
     bank-account-xid: ${SEPAY_REFUND_BANK_ACCOUNT_XID:}
     poll-ms: ${SEPAY_REFUND_POLL_MS:10000}
-  
+
   provider-payout:
     enabled: ${PROVIDER_PAYOUT_ENABLED:true}
     platform-fee-rate: ${PLATFORM_FEE_RATE:0.10}

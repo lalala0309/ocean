@@ -1,0 +1,39 @@
+package com.search_service.config;
+
+import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadPoolExecutor;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+
+@Configuration
+@EnableAsync
+public class SearchAsyncConfig {
+
+    @Bean("searchHistoryExecutor")
+    public Executor searchHistoryExecutor() {
+
+        ThreadPoolTaskExecutor executor =
+                new ThreadPoolTaskExecutor();
+
+        executor.setCorePoolSize(2);
+
+        executor.setMaxPoolSize(4);
+
+        executor.setQueueCapacity(200);
+
+        executor.setThreadNamePrefix(
+                "search-history-"
+        );
+
+        executor.setRejectedExecutionHandler(
+                new ThreadPoolExecutor.AbortPolicy()
+        );
+
+        executor.initialize();
+
+        return executor;
+    }
+}

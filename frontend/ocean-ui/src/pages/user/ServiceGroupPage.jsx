@@ -1,834 +1,1011 @@
-import {
-    Search,
-} from "lucide-react";
 
 import {
-    useEffect,
-    useMemo,
-    useState,
-} from "react";
+    ArrowLeft,
+    ChevronLeft,
+    ChevronRight,
+    RefreshCw,
+    SearchX,
+} from "lucide-react";
 
 import {
     useNavigate,
     useParams,
+    useSearchParams,
 } from "react-router-dom";
+
+import { useQuery } from "@tanstack/react-query";
 
 import ServiceCard from "../../components/card/ServiceCard";
 
 import {
-    HOME_SERVICE_SECTIONS,
-} from "../../data/homeServices";
+    getHomeServicePage,
+} from "../../api/SearchApi";
 
 import {
     getPersonalizedRecommendations,
 } from "../../api/RecommendationApi";
 
+import { useAuth } from "../../context/AuthContext";
+
 import { resolveApiUrl } from "../../utils/apiUrl";
-/* =========================================================
- * HELPERS
- * ========================================================= */
 
-const formatPrice = (
-    value,
-) => {
-    if (
-        value === null ||
-        value === undefined ||
-        value === ""
-    ) {
-        return "Liên hệ";
-    }
 
-    const numberValue =
-        Number(value);
+// =====================================================
+// CONFIG
+// =====================================================
 
-    if (
-        !Number.isFinite(
-            numberValue,
-        )
-    ) {
-        return String(value);
-    }
+const PAGE_SIZE = 20;
 
-    return `${numberValue.toLocaleString(
-        "vi-VN",
-    )}đ`;
+const GROUPS = {
+
+    discovery: {
+        title: "Khám phá dịch vụ",
+        subtitle: "Tìm dịch vụ phù hợp với nhu cầu của bạn",
+    },
+
+    promotions: {
+        title: "Ưu đãi đang diễn ra",
+        subtitle: "Trải nghiệm nhiều hơn, tiết kiệm hơn",
+    },
+
+    recommended: {
+        title: "Có thể bạn sẽ thích",
+        subtitle: "Gợi ý dành riêng cho bạn",
+    },
+
+    popular: {
+        title: "Dịch vụ được đặt nhiều",
+        subtitle: "Những dịch vụ được khách hàng lựa chọn",
+    },
 };
 
 
-const normalizeRecommendation = (
-    service,
-) => {
-    const id =
-        service.serviceId ??
-        service.id;
+// =====================================================
+// FORMAT PRICE
+// =====================================================
 
-    const title =
-        service.serviceName ??
-        service.name ??
-        service.title ??
-        "Dịch vụ";
+const formatCurrency = (value) => {
 
-    const priceValue =
-        service.lowestPrice ??
-        service.minPrice ??
-        service.price;
+    if (value == null || value === "") {
+        return "Liên hệ";
+    }
 
-    const image =
-        resolveApiUrl(
-            service.imageUrl ??
-                service.serviceImage ??
-                service.image,
-        );
+    const amount = Number(value);
 
-    const providerAvatar =
-        resolveApiUrl(
-            service.providerAvatarUrl ??
-                service.providerAvatar ??
-                service.provider?.avatar,
-        );
+    return Number.isFinite(amount)
+
+        ? `${amount.toLocaleString("vi-VN")}đ`
+
+        : "Liên hệ";
+};
+
+
+// =====================================================
+// NORMALIZE SERVICE CARD
+// =====================================================
+
+const normalizeService = (service) => {
+
+    const serviceId =
+        service?.serviceId ??
+        service?.id;
+
+    const discount =
+        service?.hasDiscount === true ||
+        service?.isDiscount === true;
+
+    const priceValue = discount
+
+        ? service?.discountedMinPrice ??
+          service?.lowestPrice ??
+          service?.minPrice ??
+          service?.price
+
+        : service?.lowestPrice ??
+          service?.minPrice ??
+          service?.price;
+
+    const originalPrice =
+        service?.originalMinPrice;
 
     return {
+
         ...service,
 
-        id,
+        id: serviceId,
 
-        serviceId:
-            id,
+        serviceId,
 
-        title,
-
-        image,
-
-        location:
-            service.location ??
-            service.addressText ??
-            service.providerAddress ??
-            "Đang cập nhật vị trí",
-
-        price:
-            typeof priceValue ===
-            "string"
-                ? priceValue
-                : formatPrice(
-                      priceValue,
-                  ),
-
-        oldPrice:
-            service.oldPrice,
-
-        rating:
-            Number(
-                service.averageRating ??
-                    service.ratingAvg ??
-                    service.rating ??
-                    0,
-            ),
-
-        reviewCount:
-            Number(
-                service.reviewCount ??
-                    service.ratingCount ??
-                    0,
-            ),
-
-        badge:
-            service.categoryName ??
-            service.badge ??
+        title:
+            service?.serviceName ??
+            service?.name ??
+            service?.title ??
             "Dịch vụ",
 
-        isDiscount:
-            Boolean(
-                service.isDiscount ??
-                    service.hasDiscount ??
-                    false,
-            ),
+        image: resolveApiUrl(
+            service?.thumbnail ??
+            service?.imageUrl ??
+            service?.serviceImage ??
+            service?.image
+        ) || "",
+
+        price:
+
+            priceValue == null
+
+                ? "Liên hệ"
+
+                : Number.isFinite(Number(priceValue))
+
+                    ? `Từ ${formatCurrency(priceValue)}`
+
+                    : String(priceValue),
+
+        oldPrice:
+
+            discount && originalPrice != null
+
+                ? formatCurrency(originalPrice)
+
+                : service?.oldPrice ?? null,
+
+        isDiscount: discount,
+
+        hasDiscount: discount,
+
+        discountType:
+            service?.discountType,
+
+        discountValue:
+            service?.discountValue,
 
         discountPercent:
-            service.discountPercent,
+            service?.discountType === "PERCENT"
+                ? Number(service?.discountValue ?? 0)
+                : null,
+
+        discountEndAt:
+            service?.discountEndAt ?? null,
+
+        rating: Number(
+            service?.averageRating ??
+            service?.ratingAvg ??
+            service?.rating ??
+            0
+        ),
+
+        reviewCount: Number(
+            service?.reviewCount ??
+            service?.ratingCount ??
+            0
+        ),
+
+        bookingCount: Number(
+            service?.bookingCount ?? 0
+        ),
+
+        providerAccountStatus:
+            service?.providerAccountStatus ??
+            service?.providerStatus,
+
+        currentOpen:
+            service?.currentOpen ??
+            service?.providerOpen,
 
         provider: {
-            ...service.provider,
+
+            ...(service?.provider || {}),
 
             profileId:
-                service.providerId ??
-                service.provider?.profileId,
+                service?.providerId ??
+                service?.provider?.profileId,
 
             name:
-                service.providerName ??
-                service.provider?.name ??
-                "Nhà cung cấp",
+                service?.providerName ??
+                service?.provider?.name ??
+                "",
 
-            avatar:
-                providerAvatar,
-
-            verified:
-                Boolean(
-                    service.providerVerified ??
-                        service.provider
-                            ?.verified ??
-                        false,
-                ),
+            avatar: resolveApiUrl(
+                service?.providerAvatar ??
+                service?.providerAvatarUrl ??
+                service?.provider?.avatar
+            ) || "",
         },
     };
 };
 
 
-/* =========================================================
- * SERVICE GROUP PAGE
- * ========================================================= */
+// =====================================================
+// REMOVE DUPLICATE SERVICES
+// =====================================================
 
-export default function ServiceGroupPage() {
+const normalizeServices = (items) => {
 
-    const {
-        categoryKey,
-    } = useParams();
+    const map = new Map();
 
-    const authId =
-        categoryKey === "recommended"
-            ? localStorage.getItem("authId")
-            : null;
+    for (const service of items) {
+
+        if (!service) continue;
+
+        const item = normalizeService(service);
+
+        if (item.serviceId == null) continue;
+
+        const key = String(item.serviceId);
+
+        if (!map.has(key)) {
+
+            map.set(key, item);
+        }
+    }
+
+    return [...map.values()];
+};
+
+
+// =====================================================
+// SKELETON
+// =====================================================
+
+function ServiceSkeleton() {
 
     return (
-        <ServiceGroupContent
+        <div className="
+            grid grid-cols-2
+            sm:grid-cols-4
+            lg:grid-cols-5
+            items-stretch gap-3
+        ">
+            {Array.from({ length: PAGE_SIZE }).map((_, index) => (
 
-            key={JSON.stringify([
-                categoryKey,
-                authId,
-            ])}
+                <div
 
-            categoryKey={categoryKey}
+                    key={index}
 
-            authId={authId}
-        />
+                    className="
+                        min-h-[290px]
+                        animate-pulse
+                        rounded-[14px]
+                        border border-[#DDE5EC]
+                        bg-white p-[6px]
+                    "
+                >
+
+                    <div className="
+                        aspect-[1.65/1]
+                        rounded-[10px]
+                        bg-[#E7EDF2]
+                    " />
+
+                    <div className="space-y-3 p-2">
+
+                        <div className="h-4 w-4/5 rounded bg-[#E7EDF2]" />
+
+                        <div className="h-3 w-3/5 rounded bg-[#E7EDF2]" />
+
+                        <div className="h-3 w-2/5 rounded bg-[#E7EDF2]" />
+
+                        <div className="h-3 w-3/4 rounded bg-[#E7EDF2]" />
+
+                        <div className="
+                            flex items-center
+                            justify-between gap-2 pt-5
+                        ">
+
+                            <div className="h-4 w-2/5 rounded bg-[#E7EDF2]" />
+
+                            <div className="h-8 w-2/5 rounded bg-[#E7EDF2]" />
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            ))}
+
+        </div>
     );
 }
 
 
 // =====================================================
-// SERVICE GROUP CONTENT
+// SERVICE GROUP PAGE
 // =====================================================
 
-function ServiceGroupContent({
-    categoryKey,
-    authId,
-}) {
+export default function ServiceGroupPage() {
 
-    const navigate =
-        useNavigate();
+    const { categoryKey } = useParams();
 
-    const section =
-        HOME_SERVICE_SECTIONS[
-            categoryKey
-        ];
+    const navigate = useNavigate();
+
+    const { user, token } = useAuth();
+
+    const [searchParams, setSearchParams] =
+        useSearchParams();
+
+    const section = GROUPS[categoryKey];
 
     const isRecommended =
         categoryKey === "recommended";
 
+    const customerId = Number(
+        user?.authId ??
+        localStorage.getItem("authId")
+    );
 
-    // =================================================
-    // RECOMMENDATION STATE
-    // =================================================
-
-    const [
-        recommendationState,
-        setRecommendationState,
-    ] = useState(() => ({
-
-        services: [],
-
-        loading:
-            isRecommended &&
-            Boolean(authId),
-    }));
-
-
-    const [searchText] =
-        useState("");
+    const validCustomerId =
+        Number.isSafeInteger(customerId) &&
+        customerId > 0;
 
 
     // =================================================
-    // SERVICE DATA
+    // PHÂN TRANG
     // =================================================
 
-    const services = useMemo(() => {
+    // Recommendation sử dụng page thông thường.
 
-        if (isRecommended) {
+    const rawPage = Number(
+        searchParams.get("page") || 1
+    );
 
-            return recommendationState.services;
-        }
+    const recommendationPage =
 
-        return (
-            section?.allServices ??
-            section?.previewServices ??
-            section?.services ??
-            []
-        );
+        Number.isSafeInteger(rawPage) &&
+        rawPage > 0
 
-    }, [
-        isRecommended,
-        recommendationState.services,
-        section,
-    ]);
+            ? rawPage - 1
 
-    const loading =
-        isRecommended &&
-        recommendationState.loading;
+            : 0;
+
+
+    // Home sử dụng danh sách cursor để hỗ trợ
+    // cả Trang trước và Trang sau.
+
+    const cursorHistory = (
+        searchParams.get("cursors") || ""
+    )
+        .split(",")
+        .filter(cursor => /^\d+:\d+$/.test(cursor));
+
+    const cursor =
+        cursorHistory.length > 0
+
+            ? cursorHistory[cursorHistory.length - 1]
+
+            : null;
+
+    const page = isRecommended
+
+        ? recommendationPage
+
+        : cursorHistory.length;
 
 
     // =================================================
-    // LOAD RECOMMENDATION
+    // LOAD DATA - TANSTACK QUERY
     // =================================================
 
-    useEffect(() => {
+    const groupQuery = useQuery({
 
-        if (
-            !isRecommended ||
-            !authId
-        ) {
-            return;
-        }
+        queryKey: [
 
-        let active = true;
+            "home-service-group",
 
-        getPersonalizedRecommendations(
-            Number(authId),
-            0,
-            50
-        )
-            .then((response) => {
+            categoryKey,
 
-                if (!active) {
-                    return;
-                }
+            isRecommended ? customerId : null,
 
-                const rawServices =
-                    Array.isArray(response)
+            isRecommended ? recommendationPage : cursor,
 
-                        ? response
+            PAGE_SIZE,
+        ],
 
-                        : Array.isArray(
-                            response?.content
-                        )
+        enabled:
 
-                            ? response.content
+            Boolean(section) &&
 
-                            : [];
+            (
+                !isRecommended ||
+                Boolean(token && validCustomerId)
+            ),
 
-                const normalized =
-                    rawServices.map(
-                        normalizeRecommendation
+        queryFn: async ({ signal }) => {
+
+            // =========================================
+            // GỢI Ý CÁ NHÂN HÓA
+            // =========================================
+
+            if (isRecommended) {
+
+                const response =
+                    await getPersonalizedRecommendations(
+
+                        customerId,
+
+                        recommendationPage,
+
+                        PAGE_SIZE
                     );
 
-                setRecommendationState({
+                const items = Array.isArray(response)
 
-                    services: normalized,
+                    ? response
 
-                    loading: false,
-                });
-            })
-            .catch((error) => {
+                    : response?.content ?? [];
 
-                if (!active) {
-                    return;
+                if (!Array.isArray(items)) {
+
+                    throw new Error(
+                        "Dữ liệu đề xuất không hợp lệ."
+                    );
                 }
 
-                console.error(
-                    "LOAD SERVICE GROUP ERROR:",
-                    error
-                );
+                return {
 
-                setRecommendationState({
+                    content:
+                        normalizeServices(items),
 
-                    services: [],
+                    hasNext:
+                        response?.hasNext ??
+                        (items.length === PAGE_SIZE),
 
-                    loading: false,
-                });
-            });
-
-        return () => {
-
-            active = false;
-        };
-
-    }, [
-        isRecommended,
-        authId,
-    ]);
-    /* =====================================================
-       FILTER SEARCH
-    ===================================================== */
-
-    const filteredServices =
-        useMemo(() => {
-            const keyword =
-                searchText
-                    .trim()
-                    .toLowerCase();
-
-
-            if (!keyword) {
-                return services;
+                    nextCursor: null,
+                };
             }
 
 
-            return services.filter(
-                (
-                    service,
-                ) => {
-                    const title =
-                        service.title
-                            ?.toLowerCase() ??
-                        "";
+            // =========================================
+            // DISCOVERY / PROMOTIONS / POPULAR
+            // =========================================
 
-                    const provider =
-                        service.provider
-                            ?.name
-                            ?.toLowerCase() ??
-                        "";
+            const response =
+                await getHomeServicePage(
 
-                    const location =
-                        service.location
-                            ?.toLowerCase() ??
-                        "";
+                    {
+                        group: categoryKey,
 
-                    const badge =
-                        service.badge
-                            ?.toLowerCase() ??
-                        "";
+                        cursor,
+
+                        size: PAGE_SIZE,
+                    },
+
+                    { signal }
+                );
+
+            if (!Array.isArray(response?.content)) {
+
+                throw new Error(
+                    "Dữ liệu danh sách không hợp lệ."
+                );
+            }
+
+            return {
+
+                content:
+                    normalizeServices(
+                        response.content
+                    ),
+
+                hasNext:
+                    Boolean(
+                        response.hasNext &&
+                        response.nextCursor
+                    ),
+
+                nextCursor:
+                    response.nextCursor ?? null,
+            };
+        },
+
+        staleTime:
+            isRecommended ? 0 : 30_000,
+
+        gcTime: 5 * 60_000,
+
+        retry: 1,
+
+        refetchOnWindowFocus: false,
+    });
 
 
-                    return (
-                        title.includes(
-                            keyword,
-                        ) ||
-                        provider.includes(
-                            keyword,
-                        ) ||
-                        location.includes(
-                            keyword,
-                        ) ||
-                        badge.includes(
-                            keyword,
-                        )
-                    );
+    const services =
+        groupQuery.data?.content ?? [];
+
+    const hasNext =
+        groupQuery.data?.hasNext ?? false;
+
+    const loading =
+        groupQuery.isLoading;
+
+    const error =
+        groupQuery.error;
+
+
+    // =================================================
+    // GO BACK
+    // =================================================
+
+    const handleGoBack = () => {
+
+        if (window.history.state?.idx > 0) {
+
+            navigate(-1);
+
+        } else {
+
+            navigate("/user", {
+                replace: true,
+            });
+        }
+    };
+
+
+    // =================================================
+    // CHANGE PAGE
+    // =================================================
+
+    const changePage = (direction) => {
+
+        if (loading) return;
+
+        if (direction > 0 && !hasNext) {
+            return;
+        }
+
+        if (direction < 0 && page === 0) {
+            return;
+        }
+
+        if (isRecommended) {
+
+            setSearchParams(
+
+                {
+                    page: String(
+                        page + direction + 1
+                    ),
                 },
+
+                { replace: true }
             );
-        }, [
-            services,
-            searchText,
-        ]);
+
+        } else {
+
+            const nextHistory =
+                [...cursorHistory];
+
+            if (direction > 0) {
+
+                const nextCursor =
+                    groupQuery.data?.nextCursor;
+
+                if (!nextCursor) return;
+
+                nextHistory.push(nextCursor);
+
+            } else {
+
+                nextHistory.pop();
+            }
+
+            const params = new URLSearchParams();
+
+            if (nextHistory.length > 0) {
+
+                params.set(
+                    "cursors",
+                    nextHistory.join(",")
+                );
+            }
+
+            setSearchParams(
+
+                params,
+
+                { replace: true }
+            );
+        }
+
+        window.scrollTo({
+            top: 0,
+            behavior: "smooth",
+        });
+    };
 
 
-    /* =====================================================
-       INVALID CATEGORY
-    ===================================================== */
+    // =================================================
+    // INVALID GROUP
+    // =================================================
 
     if (!section) {
+
         return (
-            <div
-                className="
-                    min-h-screen
-                    flex
-                    items-center
-                    justify-center
-                    bg-beige/50
-                    px-4
-                "
-            >
-                <div
-                    className="
-                        bg-white
-                        rounded-2xl
-                        border
-                        border-sky/20
-                        shadow-sm
-                        p-8
-                        text-center
-                    "
+
+            <div className="py-16 text-center">
+
+                <h1 className="font-bold text-[#2F416D]">
+                    Không tìm thấy nhóm dịch vụ
+                </h1>
+
+                <button
+                    type="button"
+                    onClick={handleGoBack}
+                    className="mt-4 text-sm text-[#587C8D]"
                 >
-                    <h1
-                        className="
-                            text-lg
-                            font-bold
-                            text-navy
-                        "
-                    >
-                        Không tìm thấy danh mục
-                    </h1>
+                    Quay lại
+                </button>
 
-                    <p
-                        className="
-                            mt-2
-                            text-sm
-                            text-slate-500
-                        "
-                    >
-                        Danh mục dịch vụ này
-                        không tồn tại.
-                    </p>
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            navigate(
-                                "/user",
-                            )
-                        }
-                        className="
-                            mt-5
-                            px-5
-                            py-2.5
-                            bg-navy
-                            text-white
-                            rounded-xl
-                            text-sm
-                            font-semibold
-                            hover:opacity-90
-                            transition
-                        "
-                    >
-                        Về trang chủ
-                    </button>
-                </div>
             </div>
         );
     }
 
 
-    /* =====================================================
-       RENDER
-    ===================================================== */
+    const isGeneralRecommendation =
+
+        isRecommended &&
+
+        services.length > 0 &&
+
+        services.every(
+            item =>
+                item.reasonType === "COLD_START" ||
+                item.reasonType === "POPULAR_FALLBACK"
+        );
+
+
+    const title = isGeneralRecommendation
+
+        ? "Dịch vụ gợi ý"
+
+        : section.title;
+
+
+    const subtitle = isGeneralRecommendation
+
+        ? "Khám phá những dịch vụ nổi bật trên Ocean"
+
+        : section.subtitle;
+
+
+    const buttonClassName = `
+        inline-flex h-9 items-center
+        justify-center gap-1.5
+        rounded-lg border border-[#CBD9E6]
+        bg-white px-3
+        text-xs font-semibold text-[#2F416D]
+        transition-colors
+        hover:bg-[#EAF1F5]
+        disabled:cursor-not-allowed
+        disabled:opacity-40
+    `;
+
+
+    // =================================================
+    // RENDER
+    // =================================================
 
     return (
-        <div
-            className="
-                min-h-screen
-                bg-beige/50
-                pb-12
-            "
-        >
-            <main
-                className="
-                    max-w-8xl
-                    mx-auto
-                    px-4
-                    sm:px-6
-                    xl:px-20
-                    pt-6
-                "
-            >
-                {/* =================================================
-                    HEADER / SEARCH
-                ================================================= */}
-{/* 
-                <div
+
+        <main className="
+            min-h-screen
+            bg-[#F5EFEB]/50
+            pb-10 text-[#2F416D]
+        ">
+
+            <div className="
+                mx-auto max-w-[1380px]
+                px-4 py-5
+                sm:px-6
+                xl:px-12
+            ">
+
+                {/* QUAY LẠI */}
+
+                <button
+
+                    type="button"
+
+                    onClick={handleGoBack}
+
                     className="
-                        bg-white
-                        rounded-2xl
-                        border
-                        border-sky/20
-                        shadow-sm
-                        p-4
-                        sm:p-5
-                        mb-5
+                        mb-4 inline-flex
+                        items-center gap-2
+                        text-sm font-semibold
+                        text-[#587C8D]
+                        hover:text-[#2F416D]
                     "
                 >
-                    <div
-                        className="
-                            flex
-                            items-center
-                            gap-3
-                        "
-                    >
-                        <button
-                            type="button"
-                            onClick={() =>
-                                navigate(
-                                    -1,
-                                )
+
+                    <ArrowLeft size={18} />
+
+                    Quay lại
+
+                </button>
+
+
+                {/* Tiêu đề đồng bộ với từng nhóm trên Home */}
+                <header className={`mb-5 py-5 text-center sm:py-7 ${categoryKey === "promotions" ? "rounded-xl bg-[#2F416D] text-white" : "text-[#2F416D]"}`}>
+                    <div className="flex items-center justify-center gap-4">
+                        <span aria-hidden="true" className={`hidden h-px w-12 sm:block ${categoryKey === "promotions" ? "bg-white/40" : "bg-[#AFC4D2]"}`} />
+                        <h1 className="text-xl font-bold tracking-tight sm:text-[26px]">{title}</h1>
+                        <span aria-hidden="true" className={`hidden h-px w-12 sm:block ${categoryKey === "promotions" ? "bg-white/40" : "bg-[#AFC4D2]"}`} />
+                    </div>
+                    <p className={`mt-1.5 text-sm ${categoryKey === "promotions" ? "text-[#DDE8F1]" : "text-[#587C8D]"}`}>{subtitle}</p>
+                </header>
+
+                {/* Danh sách không có khung nền bao ngoài */}
+                <section className="min-w-0">
+
+                    {/* THÔNG TIN */}
+
+                    <div className="
+                        mb-4 flex items-center border-b border-[#CBD9E6] pb-3
+                        justify-between gap-3
+                        text-xs sm:text-sm
+                        text-[#587C8D]
+                    ">
+
+                        <span>
+
+                            {loading
+
+                                ? "Đang tải dịch vụ..."
+
+                                : error
+
+                                    ? "Không tải được dữ liệu"
+
+                                    : `Hiển thị ${services.length} dịch vụ`
                             }
-                            className="
-                                h-9
-                                w-9
-                                shrink-0
-                                flex
-                                items-center
-                                justify-center
-                                rounded-full
-                                border
-                                border-slate-200
-                                text-navy
-                                hover:bg-beige
-                                transition-colors
-                            "
-                            aria-label="Quay lại"
-                        >
-                            <ArrowLeft
-                                size={19}
-                            />
-                        </button>
+
+                        </span>
+
+                        <span>
+                            Trang {page + 1}
+                        </span>
+
+                    </div>
 
 
-                        <div className="min-w-0">
-                            <p
-                                className="
-                                    text-xs
-                                    text-slate-500
-                                "
-                            >
-                                Danh sách dịch vụ
+                    {/* LOADING */}
+
+                    {loading && (
+                        <ServiceSkeleton />
+                    )}
+
+
+                    {/* ERROR */}
+
+                    {!loading && error && (
+
+                        <div className="
+                            rounded-xl
+                            bg-white
+                            px-5 py-12
+                            text-center
+                        ">
+
+                            <p className="font-semibold">
+                                Không thể tải dịch vụ
                             </p>
 
-                            <h1
-                                className="
-                                    text-lg
-                                    sm:text-xl
-                                    font-bold
-                                    text-navy
-                                    truncate
-                                "
-                            >
-                                {
-                                    section.title
+                            <p className="
+                                mt-2 text-sm
+                                text-[#587C8D]
+                            ">
+
+                                {error.message ||
+                                    "Vui lòng thử lại."}
+
+                            </p>
+
+                            <button
+
+                                type="button"
+
+                                onClick={() =>
+                                    groupQuery.refetch()
                                 }
-                            </h1>
-                        </div>
-                    </div> */}
 
-
-                    {/* SEARCH
-
-                    <div
-                        className="
-                            mt-4
-                            h-11
-                            flex
-                            items-center
-                            gap-2
-                            px-3
-                            rounded-xl
-                            bg-slate-50
-                            border
-                            border-slate-200
-                            focus-within:bg-white
-                            focus-within:border-sky
-                            transition-colors
-                        "
-                    >
-                        <Search
-                            size={18}
-                            className="
-                                shrink-0
-                                text-slate-400
-                            "
-                        />
-
-                        <input
-                            type="text"
-                            value={
-                                searchText
-                            }
-                            onChange={(
-                                event,
-                            ) =>
-                                setSearchText(
-                                    event
-                                        .target
-                                        .value,
-                                )
-                            }
-                            placeholder="Tìm trong danh mục..."
-                            className="
-                                flex-1
-                                min-w-0
-                                bg-transparent
-                                border-none
-                                outline-none
-                                text-sm
-                                text-slate-700
-                                placeholder:text-slate-400
-                            "
-                        />
-                    </div>
-                </div> */}
-
-
-                {/* =================================================
-                    KHUNG BAO TOÀN BỘ CARD
-                ================================================= */}
-
-                <section
-                    className="
-                        w-full
-                        bg-white
-                        rounded-2xl
-                        border
-                        border-sky/20
-                        shadow-sm
-                        p-4
-                        sm:p-5
-                    "
-                >
-                    {/* =========================
-                        TITLE + COUNT
-                    ========================= */}
-
-                    <div
-                        className="
-                            flex
-                            items-center
-                            justify-between
-                            border-b
-                            border-sky/20
-                            pb-3
-                            mb-4
-                        "
-                    >
-                        <h2
-                            className="
-                                text-base
-                                font-bold
-                                text-navy
-                                uppercase
-                            "
-                        >
-                            {section.title}
-                        </h2>
-
-                        {!loading && (
-                            <span
                                 className="
-                                    text-sm
-                                    text-slate-500
+                                    mt-4 inline-flex
+                                    items-center gap-2
+                                    rounded-lg
+                                    bg-[#2F416D]
+                                    px-4 py-2
+                                    text-xs font-semibold
+                                    text-white
                                 "
                             >
-                                {
-                                    filteredServices.length
-                                }{" "}
-                                dịch vụ
-                            </span>
-                        )}
-                    </div>
+
+                                <RefreshCw size={15} />
+
+                                Thử lại
+
+                            </button>
+
+                        </div>
+
+                    )}
 
 
-                    {/* =========================
-                        LOADING
-                    ========================= */}
+                    {/* EMPTY */}
 
-                    {loading ? (
-                        <div
-                            className="
-                                min-h-[320px]
-                                flex
-                                items-center
-                                justify-center
-                            "
-                        >
-                            <div className="text-center">
-                                <div
+                    {!loading &&
+                        !error &&
+                        services.length === 0 && (
+
+                            <div className="
+                                rounded-xl bg-white
+                                px-5 py-12
+                                text-center
+                            ">
+
+                                <SearchX
+
+                                    size={30}
+
                                     className="
-                                        h-8
-                                        w-8
-                                        mx-auto
-                                        rounded-full
-                                        border-2
-                                        border-slate-200
-                                        border-t-navy
-                                        animate-spin
+                                        mx-auto mb-3
+                                        text-[#91AAB7]
                                     "
                                 />
 
-                                <p
+                                <p className="font-semibold">
+
+                                    {isRecommended &&
+                                        !validCustomerId
+
+                                        ? "Vui lòng đăng nhập"
+
+                                        : "Chưa có dịch vụ phù hợp"
+                                    }
+
+                                </p>
+
+                                <button
+
+                                    type="button"
+
+                                    onClick={handleGoBack}
+
                                     className="
-                                        mt-3
-                                        text-sm
-                                        text-slate-400
+                                        mt-4 text-sm
+                                        font-semibold
+                                        text-[#587C8D]
                                     "
                                 >
-                                    Đang tải dịch vụ...
-                                </p>
+
+                                    Quay lại
+
+                                </button>
+
                             </div>
-                        </div>
-                    ) : filteredServices.length ===
-                      0 ? (
-                        /* =========================
-                            EMPTY
-                        ========================= */
 
-                        <div
-                            className="
-                                py-16
-                                px-4
-                                text-center
-                            "
-                        >
-                            <Search
-                                size={36}
-                                className="
-                                    mx-auto
-                                    mb-3
-                                    text-slate-300
-                                "
-                            />
+                        )}
 
-                            <p
-                                className="
-                                    text-sm
-                                    font-semibold
-                                    text-slate-600
-                                "
-                            >
-                                Không tìm thấy dịch vụ
-                            </p>
 
-                            <p
-                                className="
-                                    mt-1
-                                    text-xs
-                                    text-slate-400
-                                "
-                            >
-                                Thử tìm bằng từ khóa khác.
-                            </p>
-                        </div>
-                    ) : (
-                        /* =========================
-                            GRID CARD
-                        ========================= */
+                    {/* SERVICE CARD */}
 
-                        <div
-                            className="
-                                grid
-                                grid-cols-2
-                                sm:grid-cols-3
-                                md:grid-cols-4
+                    {!loading &&
+                        !error &&
+                        services.length > 0 && (
+
+                            <div className="
+                                grid grid-cols-2
+                                sm:grid-cols-4
                                 lg:grid-cols-5
-                                xl:grid-cols-6
-                                gap-3
-                            "
-                        >
-                            {filteredServices.map(
-                                (
-                                    service,
-                                    index,
-                                ) => (
-                                    <ServiceCard
-                                        key={
-                                            service.serviceId ??
-                                            service.id ??
-                                            index
-                                        }
-                                        item={
-                                            service
-                                        }
-                                    />
-                                ),
-                            )}
-                        </div>
-                    )}
+                                items-stretch gap-3
+                            ">
+
+                                {services.map(item => (
+
+                                    <div
+
+                                        key={item.serviceId}
+
+                                        className="
+                                            flex min-w-0
+                                            [&>*]:w-full
+                                        "
+                                    >
+
+                                        <ServiceCard
+                                            item={item}
+                                        />
+
+                                    </div>
+
+                                ))}
+
+                            </div>
+
+                        )}
+
+
+                    {/* PAGINATION */}
+
+                    {!loading &&
+                        !error &&
+                        (page > 0 || hasNext) && (
+
+                            <div className="
+                                mt-6 flex items-center
+                                justify-center gap-2
+                                border-t
+                                border-[#CBD9E6]/60
+                                pt-4
+                            ">
+
+                                <button
+
+                                    type="button"
+
+                                    disabled={page === 0}
+
+                                    onClick={() =>
+                                        changePage(-1)
+                                    }
+
+                                    className={buttonClassName}
+                                >
+
+                                    <ChevronLeft size={16} />
+
+                                    Trang trước
+
+                                </button>
+
+
+                                <span
+
+                                    aria-current="page"
+
+                                    className="
+                                        flex h-9 min-w-9
+                                        items-center
+                                        justify-center
+                                        rounded-lg
+                                        bg-[#2F416D]
+                                        px-3
+                                        text-sm font-bold
+                                        text-white
+                                    "
+                                >
+
+                                    {page + 1}
+
+                                </span>
+
+
+                                <button
+
+                                    type="button"
+
+                                    disabled={!hasNext}
+
+                                    onClick={() =>
+                                        changePage(1)
+                                    }
+
+                                    className={buttonClassName}
+                                >
+
+                                    Trang sau
+
+                                    <ChevronRight size={16} />
+
+                                </button>
+
+                            </div>
+
+                        )}
+
                 </section>
-            </main>
-        </div>
+
+            </div>
+
+        </main>
     );
 }

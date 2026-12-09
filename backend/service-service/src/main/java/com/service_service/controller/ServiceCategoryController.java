@@ -39,6 +39,20 @@ public class ServiceCategoryController {
         return ResponseEntity.ok(serviceCategoryService.getAll());
     }
 
+    // =====================================================
+    // HOME - DANH MỤC DỊCH VỤ
+    // =====================================================
+
+    @GetMapping("/home")
+    public ResponseEntity<List<ServiceCategoryResponseDTO>>
+            getHomeCategories() {
+
+        return ResponseEntity.ok(
+
+                serviceCategoryService.getHomeCategories()
+        );
+    }
+
     @GetMapping("/registration/categories")
     public ResponseEntity<List<ServiceCategoryResponseDTO>> getRegistrationCategories() {
 
@@ -47,9 +61,13 @@ public class ServiceCategoryController {
         );
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<ServiceCategoryResponseDTO> getById(@PathVariable Long id) {
-        return ResponseEntity.ok(serviceCategoryService.getById(id));
+    @GetMapping("/{id:\\d+}")
+    public ResponseEntity<ServiceCategoryResponseDTO> getById(
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(
+                serviceCategoryService.getById(id)
+        );
     }
 
     @PostMapping("/admin")
