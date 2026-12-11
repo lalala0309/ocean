@@ -1,4 +1,5 @@
 import {
+    AlertCircle,
     Bell,
     Clock,
     Store,
@@ -17,6 +18,10 @@ import {
 import {
     getPendingProviderRequests,
 } from "../../../api/ProviderApi";
+
+import {
+    getAdminComplaintsPage,
+} from "../../../api/ComplaintApi";
 
 const READ_KEY =
     "readProviderNotifications";
@@ -71,43 +76,98 @@ export default function AdminNotificationBell() {
 
     const loadNotifications =
         async () => {
-            try {
-                const data =
-                    await getPendingProviderRequests();
+            const token =
+                localStorage.getItem(
+                    "token",
+                );
 
-                const readIds =
-                    getReadIds();
+            // Một nguồn lỗi không làm mất nguồn còn lại
+            const [
+                registrations,
+                complaints,
+            ] = await Promise.allSettled([
+                getPendingProviderRequests(),
+                getAdminComplaintsPage(
+                    token,
+                    {
+                        statuses: [
+                            "PENDING",
+                            "UNDER_REVIEW",
+                        ],
+                        size: 10,
+                    },
+                ),
+            ]);
 
-                const mapped =
-                    data.map(
-                        (item) => ({
-                            id:
-                                item.requestId,
+            const readIds =
+                getReadIds();
 
+            const mapped = [];
+
+            if (
+                registrations.status ===
+                    "fulfilled" &&
+                Array.isArray(
+                    registrations.value,
+                )
+            ) {
+                registrations.value.forEach(
+                    (item) => {
+                        mapped.push({
+                            id: item.requestId,
+                            type: "registration",
+                            path: "/admin/business/registrations",
                             title:
                                 "Hồ sơ nhà cung cấp mới",
-
                             message: `${item.shopName} đang chờ xét duyệt`,
-
-                            time:
-                                item.createdAt,
-
+                            time: item.createdAt,
                             isRead:
                                 readIds.includes(
                                     item.requestId,
                                 ),
-                        }),
-                    );
-
-                setNotifications(
-                    mapped,
-                );
-            } catch (error) {
-                console.error(
-                    "Load admin notifications error:",
-                    error,
+                        });
+                    },
                 );
             }
+
+            if (
+                complaints.status ===
+                    "fulfilled" &&
+                Array.isArray(
+                    complaints.value
+                        ?.content,
+                )
+            ) {
+                complaints.value.content.forEach(
+                    (item) => {
+                        const id = `complaint-${item.complaintId}`;
+
+                        mapped.push({
+                            id,
+                            type: "complaint",
+                            path: "/admin/complaints",
+                            title:
+                                "Khiếu nại cần xử lý",
+                            message: `${item.providerName || "Nhà cung cấp"}: ${item.title}`,
+                            time: item.createdAt,
+                            isRead:
+                                readIds.includes(
+                                    id,
+                                ),
+                        });
+                    },
+                );
+            }
+
+            mapped.sort(
+                (a, b) =>
+                    new Date(b.time) -
+                    new Date(a.time),
+            );
+
+            setNotifications(
+                mapped,
+            );
         };
 
     useEffect(() => {
@@ -194,27 +254,62 @@ export default function AdminNotificationBell() {
         hasUnread;
 
     const handleClickNotification =
-        (id) => {
-            saveReadId(id);
+        (item) => {
+            saveReadId(item.id);
 
             setNotifications(
                 (prev) =>
                     prev.map(
-                        (item) =>
-                            item.id === id
+                        (n) =>
+                            n.id === item.id
                                 ? {
-                                    ...item,
-                                    isRead:
-                                        true,
+                                    ...n,
+                                    isRead: true,
                                 }
-                                : item,
+                                : n,
                     ),
             );
 
             setOpen(false);
 
-            navigate(
-                `/admin/approvals?requestId=${id}`,
+            navigate(item.path);
+        };
+
+    const markAllAsRead =
+        () => {
+            const readIds =
+                getReadIds();
+
+            const merged =
+                Array.from(
+                    new Set([
+                        ...readIds,
+                        ...notifications.map(
+                            (item) =>
+                                item.id,
+                        ),
+                    ]),
+                );
+
+            try {
+                localStorage.setItem(
+                    READ_KEY,
+                    JSON.stringify(
+                        merged,
+                    ),
+                );
+            } catch {
+                // bỏ qua nếu trình duyệt chặn lưu
+            }
+
+            setNotifications(
+                (prev) =>
+                    prev.map(
+                        (item) => ({
+                            ...item,
+                            isRead: true,
+                        }),
+                    ),
             );
         };
 
@@ -223,7 +318,7 @@ export default function AdminNotificationBell() {
             setOpen(false);
 
             navigate(
-                "/admin/approvals",
+                "/admin/business/registrations",
             );
         };
 
@@ -339,6 +434,11 @@ export default function AdminNotificationBell() {
                 >
                     <div
                         className="
+                            flex
+                            items-start
+                            justify-between
+                            gap-3
+
                             border-b
                             border-slate-100
 
@@ -346,16 +446,30 @@ export default function AdminNotificationBell() {
                             py-3
                         "
                     >
-                        <div className="text-sm font-semibold text-slate-800">
-                            Thông báo
+                        <div>
+                            <div className="text-sm font-semibold text-slate-800">
+                                Thông báo
+                            </div>
+
+                            <div className="mt-0.5 text-xs text-slate-400">
+                                {unreadCount >
+                                    0
+                                    ? `${unreadCount} thông báo mới chưa xem`
+                                    : "Không có thông báo mới"}
+                            </div>
                         </div>
 
-                        <div className="mt-0.5 text-xs text-slate-400">
-                            {unreadCount >
-                                0
-                                ? `${unreadCount} hồ sơ mới chưa xem`
-                                : "Không có thông báo mới"}
-                        </div>
+                        {hasUnread ? (
+                            <button
+                                type="button"
+                                onClick={
+                                    markAllAsRead
+                                }
+                                className="shrink-0 text-xs font-medium text-teal hover:underline"
+                            >
+                                Đánh dấu đã đọc hết
+                            </button>
+                        ) : null}
                     </div>
 
                     <div className="max-h-[340px] overflow-y-auto">
@@ -382,7 +496,7 @@ export default function AdminNotificationBell() {
                                         }
                                         onClick={() => {
                                             handleClickNotification(
-                                                item.id,
+                                                item,
                                             );
                                         }}
                                         className={`w-full border-b border-slate-100 px-4 py-3 text-left transition-colors ${item.isRead
@@ -397,10 +511,17 @@ export default function AdminNotificationBell() {
                                                     : "bg-amber-100 text-amber-600"
                                                     }`}
                                             >
-                                                <Store
-                                                    size={16}
-                                                    strokeWidth={1.8}
-                                                />
+                                                {item.type === "complaint" ? (
+                                                    <AlertCircle
+                                                        size={16}
+                                                        strokeWidth={1.8}
+                                                    />
+                                                ) : (
+                                                    <Store
+                                                        size={16}
+                                                        strokeWidth={1.8}
+                                                    />
+                                                )}
                                             </div>
 
                                             <div className="min-w-0 flex-1">
@@ -467,7 +588,7 @@ export default function AdminNotificationBell() {
                                 hover:bg-slate-50
                             "
                         >
-                            Xem tất cả hồ sơ chờ duyệt
+                            Xem hồ sơ đăng ký
                         </button>
                     ) : null}
                 </div>

@@ -1,16 +1,16 @@
-import {
-    ChevronRight,
-    Wrench,
-} from "lucide-react";
+import { Wrench } from "lucide-react";
+
+import AdminServiceCard from "../../services/AdminServiceCard";
 
 const ProviderServiceSection = ({
     services = [],
+    providerName = "",
+    providerAvatarUrl = "",
+    categories = [],
     onOpenService,
 }) => {
     if (
-        !Array.isArray(
-            services
-        ) ||
+        !Array.isArray(services) ||
         services.length === 0
     ) {
         return (
@@ -21,69 +21,50 @@ const ProviderServiceSection = ({
                 />
 
                 <p className="mt-2 text-sm text-slate-500">
-                    Nhà cung cấp chưa có
-                    dịch vụ.
+                    Nhà cung cấp chưa có dịch vụ.
                 </p>
             </div>
         );
     }
 
+    // Tên loại dịch vụ theo categoryId để card hiện đúng nhãn
+    const categoryNameById = new Map(
+        categories.map((category) => [
+            Number(category.categoryId),
+            category.name ||
+                category.categoryName ||
+                "",
+        ]),
+    );
+
     return (
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-            <div className="border-b border-slate-100 px-4 py-3">
-                <h2 className="text-sm font-semibold text-[#172033]">
-                    Dịch vụ
-                </h2>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-                {services.map(
-                    (
-                        service,
-                        index
-                    ) => (
-                        <button
-                            key={
-                                service.serviceId ??
-                                index
-                            }
-                            type="button"
-                            onClick={() =>
-                                onOpenService?.(
-                                    service
-                                )
-                            }
-                            className="flex w-full items-center justify-between gap-4 px-4 py-3 text-left hover:bg-[#FAF8F6]"
-                        >
-                            <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-slate-700">
-                                    {service.name ||
-                                        service.serviceName ||
-                                        "Chưa cập nhật"}
-                                </p>
-
-                                <p className="mt-0.5 text-xs text-slate-400">
-                                    {service.basePrice
-                                        ? `${Number(
-                                            service.basePrice
-                                        ).toLocaleString(
-                                            "vi-VN"
-                                        )}đ`
-                                        : "Chưa cập nhật giá"}
-                                </p>
-                            </div>
-
-                            <ChevronRight
-                                size={
-                                    15
-                                }
-                                className="shrink-0 text-slate-300"
-                            />
-                        </button>
-                    )
-                )}
-            </div>
-        </section>
+        <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {services.map((service, index) => (
+                <AdminServiceCard
+                    key={service.serviceId ?? index}
+                    service={{
+                        ...service,
+                        minPrice:
+                            service.minPrice ??
+                            service.basePrice,
+                        providerName:
+                            service.providerName ||
+                            providerName,
+                        providerAvatarUrl:
+                            service.providerAvatarUrl ||
+                            providerAvatarUrl,
+                        categoryName:
+                            service.categoryName ||
+                            categoryNameById.get(
+                                Number(service.categoryId),
+                            ),
+                    }}
+                    onOpen={(item) =>
+                        onOpenService?.(item)
+                    }
+                />
+            ))}
+        </div>
     );
 };
 

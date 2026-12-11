@@ -356,6 +356,18 @@ public class AdminComplaintService {
                     "PROVIDER_COMPLAINT_PENALTY",
                     "complaint-" + complaintId + "-provider-penalty",
                     penaltyData);
+        } else if (provider.getUserId() != null) {
+            // Không có hình phạt (hoặc bị từ chối): chỉ báo kết quả
+            complaintNotificationOutboxService.enqueueForRecipient(
+                    complaint,
+                    provider.getUserId(),
+                    request.getDecision() == DecisionType.APPROVED_COMPLAINT
+                            ? "PROVIDER_COMPLAINT_RESOLVED"
+                            : "PROVIDER_COMPLAINT_REJECTED",
+                    "complaint-" + complaintId + "-provider-decision",
+                    java.util.Map.of(
+                            "decisionId", savedDecision.getDecisionId(),
+                            "decision", request.getDecision().name()));
         }
 
         return AdminDecisionResponse.builder()

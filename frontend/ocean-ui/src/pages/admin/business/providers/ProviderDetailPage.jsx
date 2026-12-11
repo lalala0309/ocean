@@ -976,6 +976,15 @@ const ProviderDetailPage =
                                     services={
                                         visibleServices
                                     }
+                                    providerName={
+                                        provider?.shopName
+                                    }
+                                    providerAvatarUrl={
+                                        provider?.avatarUrl
+                                    }
+                                    categories={
+                                        categories
+                                    }
                                     onOpenService={
                                         handleOpenService
                                     }

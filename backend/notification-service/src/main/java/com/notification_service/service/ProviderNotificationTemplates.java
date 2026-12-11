@@ -184,6 +184,48 @@ final class ProviderNotificationTemplates {
                         .actionType("OPEN_STAFF_COMPLAINT");
             }
 
+            // ===== KẾT QUẢ XỬ LÝ KHIẾU NẠI =====
+            // Gửi cho PROVIDER khi admin chấp nhận khiếu nại
+            case "PROVIDER_COMPLAINT_RESOLVED" -> {
+                String complaintTitle = textOr(request, "complaintTitle", "");
+                builder
+                        .category("COMPLAINT")
+                        .title("Khiếu nại đã được giải quyết")
+                        .content("Quản trị viên đã chấp nhận khiếu nại"
+                                + (complaintTitle.isBlank() ? "" : ": " + complaintTitle)
+                                + ". Vui lòng xem chi tiết kết quả xử lý.")
+                        .priority("IMPORTANT")
+                        .actionType("OPEN_PROVIDER_COMPLAINT");
+            }
+
+            // Gửi cho PROVIDER khi admin từ chối khiếu nại
+            case "PROVIDER_COMPLAINT_REJECTED" -> {
+                String complaintTitle = textOr(request, "complaintTitle", "");
+                builder
+                        .category("COMPLAINT")
+                        .title("Khiếu nại đã bị từ chối")
+                        .content("Quản trị viên đã từ chối khiếu nại"
+                                + (complaintTitle.isBlank() ? "" : ": " + complaintTitle)
+                                + ". Cửa hàng không bị áp dụng biện pháp xử lý.")
+                        .priority("IMPORTANT")
+                        .actionType("OPEN_PROVIDER_COMPLAINT");
+            }
+
+            // Gửi cho PROVIDER khi bị áp dụng biện pháp xử lý
+            case "PROVIDER_COMPLAINT_PENALTY" -> {
+                String complaintTitle = textOr(request, "complaintTitle", "");
+                Object reason = data(request, "reason");
+                builder
+                        .category("COMPLAINT")
+                        .title("Khiếu nại được chấp nhận, cửa hàng bị xử lý")
+                        .content("Quản trị viên đã chấp nhận khiếu nại"
+                                + (complaintTitle.isBlank() ? "" : ": " + complaintTitle)
+                                + ". Cửa hàng bị áp dụng biện pháp xử lý"
+                                + (reason == null ? "." : ". Lý do: " + reason + "."))
+                        .priority("IMPORTANT")
+                        .actionType("OPEN_PROVIDER_COMPLAINT");
+            }
+
             // ===== ĐÁNH GIÁ MỚI =====
             // Gửi cho PROVIDER
             case "PROVIDER_REVIEW_NEW" -> builder

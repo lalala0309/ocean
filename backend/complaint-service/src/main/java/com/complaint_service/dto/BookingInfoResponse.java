@@ -38,6 +38,17 @@ public class BookingInfoResponse {
 
     private BigDecimal totalPrice;
 
+    private String customerName;
+    private String customerPhone;
+
+    private String providerName;
+    private String providerPhone;
+
+    private String staffName;
+    private String staffPhone;
+
+    private String serviceAddress;
+
     private String completionImageUrl;
 
     private List<String> proofImageUrls;

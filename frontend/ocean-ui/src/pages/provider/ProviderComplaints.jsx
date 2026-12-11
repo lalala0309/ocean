@@ -28,6 +28,7 @@ import {
 } from "../../api/ComplaintApi";
 
 import { API_BASE_URL } from "../../api/apiClient";
+import { getBookingDetail } from "../../api/BookingApi";
 
 // =====================================================
 // CONFIGURATION
@@ -934,6 +935,36 @@ function ComplaintWorkspace({
     const evidences = complaint.evidences || [];
     const responses = complaint.responses || [];
 
+    const [booking, setBooking] = useState(null);
+    const [bookingLoading, setBookingLoading] = useState(false);
+
+    useEffect(() => {
+        if (!complaint.bookingId) {
+            setBooking(null);
+            return undefined;
+        }
+
+        const controller = new AbortController();
+        setBookingLoading(true);
+
+        getBookingDetail(complaint.bookingId, {
+            signal: controller.signal,
+        })
+            .then((data) => setBooking(data))
+            .catch((error) => {
+                if (error?.code !== "ERR_CANCELED") {
+                    setBooking(null);
+                }
+            })
+            .finally(() => {
+                if (!controller.signal.aborted) {
+                    setBookingLoading(false);
+                }
+            });
+
+        return () => controller.abort();
+    }, [complaint.bookingId]);
+
     const role = localStorage.getItem("role");
 
     const isOrganization =
@@ -1013,6 +1044,45 @@ function ComplaintWorkspace({
                             </p>
                         </div>
                     </section>
+
+                    <section className="border-t border-[#EDF2F6] px-4 py-4">
+                        <div className="mb-2.5 flex items-center gap-2">
+                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EEF3F8]">
+                                <CalendarDays size={14} color="#2F416D" />
+                            </div>
+                            <h3 className="text-[13px] font-bold text-[#2F416D]">
+                                Thông tin đơn hàng và các bên liên quan
+                            </h3>
+                        </div>
+
+                        {bookingLoading ? (
+                            <p className="text-[10.5px] italic text-[#8196A0]">
+                                Đang tải thông tin đơn hàng...
+                            </p>
+                        ) : booking ? (
+                            <div className="grid grid-cols-1 gap-x-6 gap-y-1.5 rounded-lg border border-[#E5EDF3] bg-[#FAFBFC] px-3.5 py-3 text-[11.5px] text-[#2F416D] sm:grid-cols-2">
+                                <div><span className="font-semibold">Dịch vụ:</span> {booking.serviceName || "—"}</div>
+                                <div><span className="font-semibold">Gói:</span> {booking.packageName || "—"}</div>
+                                <div><span className="font-semibold">Giờ hẹn:</span> {booking.scheduledTime ? formatDateTime(booking.scheduledTime) : "—"}</div>
+                                <div><span className="font-semibold">Trạng thái đơn:</span> {booking.status || "—"}</div>
+                                <div><span className="font-semibold">Tổng tiền:</span> {booking.totalPrice != null ? `${Number(booking.totalPrice).toLocaleString("vi-VN")}đ` : "—"}</div>
+                                <div><span className="font-semibold">Thanh toán:</span> {[booking.paymentMethod, booking.paymentStatus].filter(Boolean).join(" · ") || "—"}</div>
+                                <div className="sm:col-span-2"><span className="font-semibold">Địa chỉ dịch vụ:</span> {booking.serviceAddress || "—"}</div>
+                                <div><span className="font-semibold">Khách hàng:</span> {booking.customerName || "—"}</div>
+                                <div><span className="font-semibold">SĐT khách:</span> {booking.customerPhone || "—"}</div>
+                                {booking.staffName && (
+                                    <>
+                                        <div><span className="font-semibold">Nhân viên thực hiện:</span> {booking.staffName}</div>
+                                        <div><span className="font-semibold">SĐT nhân viên:</span> {booking.staffPhone || "—"}</div>
+                                    </>
+                                )}
+                            </div>
+                        ) : (
+                            <p className="text-[10.5px] italic text-[#8196A0]">
+                                Không tải được thông tin đơn hàng.
+                            </p>
+                        )}
+                    </section>                    
 
                     <section className="border-t border-[#EDF2F6] px-4 py-4">
                         <div className="mb-2.5 flex items-center gap-2">

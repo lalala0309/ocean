@@ -223,6 +223,68 @@ export default function ComplaintDetail({
                     </div>
                 </section>
 
+                {complaint.booking && (
+                    <section className="mt-2 overflow-hidden rounded-md border border-sky">
+                        <div className="border-b border-sky bg-slate-50/60 px-3 py-2">
+                            <h3 className="text-[12px] font-bold text-navy">
+                                Thông tin đơn dịch vụ
+                            </h3>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-3 py-2.5 lg:grid-cols-2">
+                            <InfoLine label="Dịch vụ" value={complaint.booking.serviceName} />
+                            <InfoLine label="Gói" value={complaint.booking.packageName} />
+                            <InfoLine
+                                label="Giờ hẹn"
+                                value={
+                                    complaint.booking.scheduledTime
+                                        ? new Date(complaint.booking.scheduledTime).toLocaleString("vi-VN")
+                                        : null
+                                }
+                            />
+                            <InfoLine label="Trạng thái đơn" value={complaint.booking.status} />
+                            <InfoLine
+                                label="Tổng tiền"
+                                value={
+                                    complaint.booking.totalPrice != null
+                                        ? `${Number(complaint.booking.totalPrice).toLocaleString("vi-VN")}đ`
+                                        : null
+                                }
+                            />
+                            <InfoLine
+                                label="Thanh toán"
+                                value={[complaint.booking.paymentMethod, complaint.booking.paymentStatus]
+                                    .filter(Boolean)
+                                    .join(" · ")}
+                            />
+                            <InfoLine label="Địa chỉ dịch vụ" value={complaint.booking.serviceAddress} />
+                        </div>
+                    </section>
+                )}
+
+                {complaint.booking && (
+                    <section className="mt-2 overflow-hidden rounded-md border border-sky">
+                        <div className="border-b border-sky bg-slate-50/60 px-3 py-2">
+                            <h3 className="text-[12px] font-bold text-navy">
+                                Các bên liên quan
+                            </h3>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-1 px-3 py-2.5 lg:grid-cols-2">
+                            <InfoLine label="Khách hàng" value={complaint.booking.customerName || complaint.customer} />
+                            <InfoLine label="SĐT khách" value={complaint.booking.customerPhone} />
+                            <InfoLine label="Nhà cung cấp" value={complaint.booking.providerName || complaint.provider} />
+                            <InfoLine label="SĐT nhà cung cấp" value={complaint.booking.providerPhone} />
+                            {complaint.booking.staffName && (
+                                <>
+                                    <InfoLine label="Nhân viên thực hiện" value={complaint.booking.staffName} />
+                                    <InfoLine label="SĐT nhân viên" value={complaint.booking.staffPhone} />
+                                </>
+                            )}
+                        </div>
+                    </section>
+                )}
+
                 <section className="mt-2 rounded-md border border-sky px-3 py-2.5">
                     <h3 className="text-[12px] font-bold text-navy">
                         Nội dung phản ánh
