@@ -2,6 +2,7 @@ import {
     ActivityIndicator,
     Alert,
     Image,
+    Modal,
     Pressable,
     ScrollView,
     Text,
@@ -21,12 +22,19 @@ import type {
 import {
     ArrowLeft,
     CalendarDays,
+    ClipboardList,
+    Clock,
     ImageIcon,
+    MapPin,
     MessageSquare,
+    Package,
+    Phone,
     Send,
+    ShieldAlert,
     ShieldCheck,
     Store,
     UserRound,
+    Wallet,
     X,
 } from "lucide-react-native";
 
@@ -37,6 +45,7 @@ import ProviderLayout from "../../../layouts/ProviderLayout";
 import {
     createComplaintResponse,
     getProviderComplaints,
+    resolveComplaintAssetUrl,
     uploadResponseEvidences,
     type ComplaintImageFile,
     type ProviderComplaint,
@@ -45,6 +54,17 @@ import {
 import {
     useAuth,
 } from "../../../hooks/useAuth";
+
+import {
+    getBookingDetail,
+    type BookingDetail,
+} from "../../../api/BookingApi";
+
+import {
+    formatCurrency,
+    formatDateTimeVN,
+    getServiceImageUrl,
+} from "../../../utils/serviceFormat";
 
 import type {
     ProviderStackParamList,
@@ -56,13 +76,6 @@ type Props =
         ProviderStackParamList,
         "ProviderComplaintDetail"
     >;
-
-
-const API_ORIGIN = (
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.7:8080"
-).replace(/\/$/, "");
-
 
 export default function ProviderComplaintDetailScreen({
     navigation,
@@ -111,6 +124,61 @@ export default function ProviderComplaintDetailScreen({
         submitting,
         setSubmitting,
     ] = useState(false);
+
+    // Thông tin đơn hàng (dịch vụ, gói, lịch hẹn, SĐT khách...).
+    const [
+        booking,
+        setBooking,
+    ] = useState<BookingDetail | null>(null);
+
+    const [
+        bookingLoading,
+        setBookingLoading,
+    ] = useState(false);
+
+    const [
+        bookingError,
+        setBookingError,
+    ] = useState<string | null>(null);
+
+    const bookingId =
+        complaint?.bookingId;
+
+    useEffect(() => {
+        if (!bookingId) {
+            return;
+        }
+
+        let active = true;
+
+        setBookingLoading(true);
+        setBookingError(null);
+
+        getBookingDetail(bookingId)
+            .then((data) => {
+                if (active) {
+                    setBooking(data ?? null);
+                }
+            })
+            .catch((error: any) => {
+                if (active) {
+                    setBookingError(
+                        error?.response?.data
+                            ?.message ??
+                            "Không tải được thông tin đơn hàng.",
+                    );
+                }
+            })
+            .finally(() => {
+                if (active) {
+                    setBookingLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [bookingId]);
 
     const loadComplaint = async () => {
         try {
@@ -290,7 +358,7 @@ export default function ProviderComplaintDetailScreen({
     if (loading) {
         return (
             <ProviderLayout>
-                <View className="flex-row items-center bg-primary px-4 py-3">
+                <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                     <Pressable
                         onPress={() => navigation.goBack()}
                         className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
@@ -301,7 +369,7 @@ export default function ProviderComplaintDetailScreen({
                         />
                     </Pressable>
 
-                    <Text className="ml-3 text-[17px] font-black text-white">
+                    <Text className="ml-3 text-[17px] font-semibold text-white">
                         Chi tiết khiếu nại
                     </Text>
                 </View>
@@ -312,7 +380,7 @@ export default function ProviderComplaintDetailScreen({
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[13px] text-text-secondary">
+                    <Text className="mt-3 text-[12px] text-[#475569]">
                         Đang tải chi tiết khiếu nại...
                     </Text>
                 </View>
@@ -324,7 +392,7 @@ export default function ProviderComplaintDetailScreen({
     if (!complaint) {
         return (
             <ProviderLayout>
-                <View className="flex-row items-center bg-primary px-4 py-3">
+                <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                     <Pressable
                         onPress={() => navigation.goBack()}
                         className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
@@ -335,13 +403,13 @@ export default function ProviderComplaintDetailScreen({
                         />
                     </Pressable>
 
-                    <Text className="ml-3 text-[17px] font-black text-white">
+                    <Text className="ml-3 text-[17px] font-semibold text-white">
                         Chi tiết khiếu nại
                     </Text>
                 </View>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB] px-5">
-                    <Text className="text-center text-[14px] font-semibold text-red-500">
+                    <Text className="text-center text-[13px] font-semibold text-red-700">
                         Không tìm thấy khiếu nại.
                     </Text>
                 </View>
@@ -374,15 +442,34 @@ export default function ProviderComplaintDetailScreen({
                 complaint.status ?? "",
             ).toUpperCase();
 
+        // Giống backend: khiếu nại đã kết thúc thì không phản hồi được.
+        const isFinished = [
+            "CANCELLED",
+            "RESOLVED",
+            "REJECTED",
+            "CLOSED",
+        ].includes(normalizedStatus);
+
         const canRespond =
-            normalizedStatus !== "CANCELLED" &&
-            normalizedStatus !== "RESOLVED" &&
+            !isFinished &&
             !hasMyResponse;
+
+        // Backend trả "Khách hàng #id" khi không lấy được tên,
+        // lúc đó dùng tên khách trong đơn hàng.
+        const customerName =
+            complaint.customerName &&
+            !complaint.customerName.startsWith(
+                "Khách hàng #",
+            )
+                ? complaint.customerName
+                : booking?.customerName ??
+                  complaint.customerName ??
+                  "Không xác định";
 
     return (
         <ProviderLayout>
             {/* HEADER */}
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                 <Pressable
                     onPress={() => navigation.goBack()}
                     className="
@@ -408,24 +495,22 @@ export default function ProviderComplaintDetailScreen({
 
                     <Text
                         numberOfLines={1}
-                        className="mt-0.5 text-[17px] font-black text-white"
+                        className="mt-0.5 text-[17px] font-semibold text-white"
                     >
                         {complaint.title ??
                             `Khiếu nại #${complaint.complaintId}`}
                     </Text>
                 </View>
 
-                <StatusBadge
-                    status={complaint.status}
-                />
             </View>
 
             <View className="flex-1 bg-[#F5EFEB]">
                 <ScrollView
                     showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
                     contentContainerStyle={{
-                        paddingHorizontal: 18,
-                        paddingTop: 18,
+                        paddingHorizontal: 16,
+                        paddingTop: 14,
                         paddingBottom: 40,
                     }}
                 >
@@ -433,14 +518,14 @@ export default function ProviderComplaintDetailScreen({
                     {/* =====================================================
                         THÔNG TIN CHUNG
                     ===================================================== */}
-                    <View className="overflow-hidden rounded-2xl border border-[#D7E0E8] bg-white">
+                    <View className="overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
 
                         {/* HEADER */}
-                        <View className="border-b border-border bg-[#F8FAFC] px-4 py-3.5">
+                        <View className="border-b border-[#E5EDF3] bg-white px-3.5 py-3">
                             <View className="flex-row items-center justify-between">
 
                                 <View className="flex-1 pr-3">
-                                    <Text className="text-[13px] font-bold text-primary">
+                                    <Text className="text-[13px] font-semibold text-[#2F416D]">
                                         Khiếu nại #{complaint.complaintId}
                                     </Text>
 
@@ -450,7 +535,7 @@ export default function ProviderComplaintDetailScreen({
                                             color="#587C8D"
                                         />
 
-                                        <Text className="ml-1.5 text-[11px] text-text-secondary">
+                                        <Text className="ml-1.5 text-[11px] text-[#475569]">
                                             {formatDateTime(
                                                 complaint.createdAt,
                                             )}
@@ -469,16 +554,16 @@ export default function ProviderComplaintDetailScreen({
 
 
                         {/* BODY */}
-                        <View className="px-4 py-4">
+                        <View className="px-3.5 py-3">
 
-                            <Text className="text-[17px] font-bold leading-6 text-text">
+                            <Text className="text-[16px] font-semibold leading-6 text-[#2F416D]">
                                 {complaint.title ??
                                     "Khiếu nại không có tiêu đề"}
                             </Text>
 
 
                             {/* META */}
-                            <View className="mt-4 flex-row rounded-xl bg-[#F4F7FA] px-3 py-3.5">
+                            <View className="mt-3 flex-row rounded-lg bg-[#F7FAFC] px-2.5 py-2.5">
 
                                 <MetaItem
                                     label="Phân loại"
@@ -487,17 +572,17 @@ export default function ProviderComplaintDetailScreen({
                                     )}
                                 />
 
-                                <View className="mx-2.5 w-px bg-[#D7E0E8]" />
+                                <View className="mx-2 w-px bg-[#E5EDF3]" />
 
                                 <MetaItem
                                     label="Mức độ"
                                     value={getPriorityLabel(
                                         complaint.priority,
                                     )}
-                                    valueClassName="text-orange-600"
+                                    valueClassName="text-orange-700"
                                 />
 
-                                <View className="mx-2.5 w-px bg-[#D7E0E8]" />
+                                <View className="mx-2 w-px bg-[#E5EDF3]" />
 
                                 <MetaItem
                                     label="Đơn hàng"
@@ -511,12 +596,212 @@ export default function ProviderComplaintDetailScreen({
 
 
                     {/* =====================================================
+                        ĐƠN HÀNG (dịch vụ, gói, lịch hẹn...)
+                    ===================================================== */}
+                    <View className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
+                        <View className="flex-row items-center border-b border-[#E5EDF3] bg-white px-3.5 py-3">
+                            <ClipboardList
+                                size={16}
+                                color="#2F416D"
+                            />
+
+                            <Text className="ml-2 flex-1 text-[13px] font-semibold text-[#2F416D]">
+                                Đơn hàng bị khiếu nại
+                            </Text>
+
+                            <Text className="text-[11px] font-semibold text-[#475569]">
+                                #{complaint.bookingId}
+                            </Text>
+                        </View>
+
+                        <View className="px-3.5 py-3">
+                            {bookingLoading ? (
+                                <View className="flex-row items-center">
+                                    <ActivityIndicator
+                                        size="small"
+                                        color="#587C8D"
+                                    />
+
+                                    <Text className="ml-2 text-[11px] text-[#475569]">
+                                        Đang tải thông tin đơn hàng...
+                                    </Text>
+                                </View>
+                            ) : !booking ? (
+                                <Text className="text-[11px] italic text-[#64748B]">
+                                    {bookingError ??
+                                        "Không có thông tin đơn hàng."}
+                                </Text>
+                            ) : (
+                                <View>
+                                    <View className="flex-row items-center">
+                                        {getServiceImageUrl(
+                                            booking.serviceImage,
+                                        ) ? (
+                                            <Image
+                                                source={{
+                                                    uri:
+                                                        getServiceImageUrl(
+                                                            booking.serviceImage,
+                                                        ) ?? "",
+                                                }}
+                                                className="h-14 w-14 rounded-xl bg-[#E9EFF5]"
+                                                resizeMode="cover"
+                                            />
+                                        ) : (
+                                            <View className="h-14 w-14 items-center justify-center rounded-xl bg-[#EDF2F7]">
+                                                <Package
+                                                    size={22}
+                                                    color="#2F416D"
+                                                />
+                                            </View>
+                                        )}
+
+                                        <View className="ml-3 flex-1">
+                                            <Text className="text-[10px] text-[#475569]">
+                                                Dịch vụ
+                                            </Text>
+
+                                            <Text className="mt-0.5 text-[13px] font-semibold text-[#334155]">
+                                                {booking.serviceName ??
+                                                    "Không xác định"}
+                                            </Text>
+
+                                            {booking.serviceCategoryName ? (
+                                                <Text className="mt-0.5 text-[11px] text-[#475569]">
+                                                    {booking.serviceCategoryName}
+                                                </Text>
+                                            ) : null}
+                                        </View>
+                                    </View>
+
+                                    <View className="mt-3 rounded-lg border border-[#E5EDF3] bg-white px-2.5 py-1">
+                                        <InfoRow
+                                            Icon={Package}
+                                            label="Gói dịch vụ"
+                                            value={
+                                                booking.packageName
+                                                    ? `${booking.packageName}${
+                                                          booking.durationMinutes
+                                                              ? ` (${booking.durationMinutes} phút)`
+                                                              : ""
+                                                      }`
+                                                    : "Không có"
+                                            }
+                                        />
+
+                                        <InfoRow
+                                            Icon={Clock}
+                                            label="Lịch hẹn"
+                                            value={
+                                                booking.scheduledTime
+                                                    ? formatDateTimeVN(
+                                                          booking.scheduledTime,
+                                                      )
+                                                    : "Chưa có"
+                                            }
+                                        />
+
+                                        <InfoRow
+                                            Icon={MapPin}
+                                            label="Địa chỉ"
+                                            value={
+                                                booking.serviceAddress ??
+                                                "Chưa có"
+                                            }
+                                        />
+
+                                        <InfoRow
+                                            Icon={Wallet}
+                                            label="Tổng tiền"
+                                            value={formatCurrency(
+                                                booking.totalPrice ??
+                                                    booking.finalPrice,
+                                            )}
+                                        />
+
+                                        <InfoRow
+                                            Icon={Wallet}
+                                            label="Thanh toán"
+                                            value={
+                                                [
+                                                    booking.paymentMethod,
+                                                    booking.paymentStatus,
+                                                ]
+                                                    .filter(Boolean)
+                                                    .join(" · ") ||
+                                                "Chưa có"
+                                            }
+                                            last={!booking.staffName}
+                                        />
+
+                                        {booking.staffName ? (
+                                            <InfoRow
+                                                Icon={UserRound}
+                                                label="Nhân viên"
+                                                value={`${booking.staffName}${
+                                                    booking.staffPhone
+                                                        ? ` · ${booking.staffPhone}`
+                                                        : ""
+                                                }`}
+                                                last
+                                            />
+                                        ) : null}
+                                    </View>
+                                </View>
+                            )}
+                        </View>
+                    </View>
+
+                    {/* =====================================================
+                        KẾT QUẢ XỬ LÝ (giống web)
+                    ===================================================== */}
+                    {["RESOLVED", "REJECTED", "CLOSED"].includes(
+                        normalizedStatus,
+                    ) && (
+                        <View className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
+                            <View className="flex-row items-center border-b border-[#E5EDF3] bg-white px-3.5 py-3">
+                                <ShieldAlert
+                                    size={16}
+                                    color="#2F416D"
+                                />
+
+                                <Text className="ml-2 flex-1 text-[13px] font-semibold text-[#2F416D]">
+                                    Kết quả xử lý
+                                </Text>
+
+                                <StatusBadge
+                                    status={complaint.status}
+                                />
+                            </View>
+
+                            <View className="px-3.5 py-3">
+                                <Text className="text-[12px] text-[#334155]">
+                                    <Text className="font-semibold">
+                                        Hình phạt:{" "}
+                                    </Text>
+
+                                    {getPenaltyLabel(
+                                        complaint.penaltyType,
+                                    )}
+                                </Text>
+
+                                {complaint.adminNote ? (
+                                    <Text className="mt-2 text-[12px] leading-5 text-[#475569]">
+                                        {complaint.adminNote}
+                                    </Text>
+                                ) : null}
+                            </View>
+                        </View>
+                    )}
+
+                    {/* =====================================================
                         KHÁCH HÀNG
                     ===================================================== */}
-                    <View className="mt-4 overflow-hidden rounded-2xl border border-[#D7E0E8] bg-white">
+
+                    <View className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
 
                         {/* HEADER CUSTOMER */}
-                        <View className="flex-row items-center border-b border-border bg-[#F3F7FC] px-4 py-3.5">
+                        <View className="flex-row items-center border-b border-[#E5EDF3] bg-white px-3.5 py-3">
 
                             {complaint.customerAvatarUrl ? (
                                 <Image
@@ -525,11 +810,11 @@ export default function ProviderComplaintDetailScreen({
                                             complaint.customerAvatarUrl,
                                         ),
                                     }}
-                                    className="h-11 w-11 rounded-full bg-[#E9EFF5]"
+                                    className="h-10 w-10 rounded-full bg-[#E9EFF5]"
                                     resizeMode="cover"
                                 />
                             ) : (
-                                <View className="h-11 w-11 items-center justify-center rounded-full bg-[#E7EEF8]">
+                                <View className="h-10 w-10 items-center justify-center rounded-full bg-[#E7EEF8]">
                                     <UserRound
                                         size={21}
                                         color="#2F416D"
@@ -538,18 +823,30 @@ export default function ProviderComplaintDetailScreen({
                             )}
 
                             <View className="ml-3 flex-1">
-                                <Text className="text-[11px] font-semibold text-primary">
+                                <Text className="text-[11px] font-semibold text-[#2F416D]">
                                     Khách hàng
                                 </Text>
 
-                                <Text className="mt-0.5 text-[14px] font-bold text-text">
-                                    {complaint.customerName ??
-                                        "Không xác định"}
+                                <Text className="mt-0.5 text-[13px] font-semibold text-[#334155]">
+                                    {customerName}
                                 </Text>
+
+                                {booking?.customerPhone ? (
+                                    <View className="mt-1 flex-row items-center">
+                                        <Phone
+                                            size={12}
+                                            color="#587C8D"
+                                        />
+
+                                        <Text className="ml-1 text-[11px] text-[#475569]">
+                                            {booking.customerPhone}
+                                        </Text>
+                                    </View>
+                                ) : null}
                             </View>
 
                             <View className="rounded-full bg-[#E7EEF8] px-2.5 py-1">
-                                <Text className="text-[10px] font-semibold text-primary">
+                                <Text className="text-[10px] font-semibold text-[#2F416D]">
                                     Người khiếu nại
                                 </Text>
                             </View>
@@ -557,12 +854,12 @@ export default function ProviderComplaintDetailScreen({
                         </View>
 
 
-                        <View className="px-4 py-4">
+                        <View className="px-3.5 py-3">
 
                             {/* NỘI DUNG */}
                             <View className="flex-row items-start">
 
-                                <View className="mr-3 h-9 w-9 items-center justify-center rounded-xl bg-[#EDF2F7]">
+                                <View className="mr-2.5 h-7 w-7 items-center justify-center rounded-lg bg-[#EDF2F7]">
                                     <MessageSquare
                                         size={17}
                                         color="#2F416D"
@@ -570,11 +867,11 @@ export default function ProviderComplaintDetailScreen({
                                 </View>
 
                                 <View className="flex-1">
-                                    <Text className="text-[12px] font-bold text-primary">
+                                    <Text className="text-[13px] font-semibold text-[#2F416D]">
                                         Nội dung khiếu nại
                                     </Text>
 
-                                    <Text className="mt-2 text-[13px] leading-6 text-text">
+                                    <Text className="mt-2 text-[12px] leading-5 text-[#475569]">
                                         {complaint.description ??
                                             "Không có nội dung khiếu nại."}
                                     </Text>
@@ -584,9 +881,9 @@ export default function ProviderComplaintDetailScreen({
 
 
                             {/* MINH CHỨNG */}
-                            <View className="mt-4 border-t border-border pt-4">
+                            <View className="mt-3 border-t border-[#E5EDF3] pt-3">
 
-                                <View className="mb-3 flex-row items-center justify-between">
+                                <View className="mb-2 flex-row items-center justify-between">
 
                                     <View className="flex-row items-center">
                                         <ImageIcon
@@ -594,12 +891,12 @@ export default function ProviderComplaintDetailScreen({
                                             color="#2F416D"
                                         />
 
-                                        <Text className="ml-2 text-[12px] font-bold text-primary">
+                                        <Text className="ml-2 text-[13px] font-semibold text-[#2F416D]">
                                             Minh chứng từ khách hàng
                                         </Text>
                                     </View>
 
-                                    <Text className="text-[11px] font-semibold text-text-secondary">
+                                    <Text className="text-[11px] font-semibold text-[#475569]">
                                         {complaint.evidences?.length ?? 0} ảnh
                                     </Text>
 
@@ -628,12 +925,12 @@ export default function ProviderComplaintDetailScreen({
                     {/* =====================================================
                         NHÀ CUNG CẤP
                     ===================================================== */}
-                    <View className="mt-4 overflow-hidden rounded-2xl border border-[#D7E0E8] bg-white">
+                    <View className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
 
                         {/* HEADER PROVIDER */}
-                        <View className="flex-row items-center border-b border-border bg-[#F4F8F4] px-4 py-3.5">
+                        <View className="flex-row items-center border-b border-[#E5EDF3] bg-white px-3.5 py-3">
 
-                            <View className="h-11 w-11 items-center justify-center rounded-full bg-[#E6F0E8]">
+                            <View className="h-10 w-10 items-center justify-center rounded-full bg-[#E6F0E8]">
                                 <Store
                                     size={20}
                                     color="#39764A"
@@ -641,11 +938,11 @@ export default function ProviderComplaintDetailScreen({
                             </View>
 
                             <View className="ml-3 flex-1">
-                                <Text className="text-[11px] font-semibold text-primary">
+                                <Text className="text-[11px] font-semibold text-[#2F416D]">
                                     Nhà cung cấp
                                 </Text>
 
-                                <Text className="mt-0.5 text-[14px] font-bold text-text">
+                                <Text className="mt-0.5 text-[13px] font-semibold text-[#334155]">
                                     Phản hồi của bạn
                                 </Text>
                             </View>
@@ -661,7 +958,7 @@ export default function ProviderComplaintDetailScreen({
                         </View>
 
 
-                        <View className="px-4 py-4">
+                        <View className="px-3.5 py-3">
 
                             {providerResponses.length > 0 ? (
                                 providerResponses.map(
@@ -676,7 +973,7 @@ export default function ProviderComplaintDetailScreen({
                                             }
                                             className={
                                                 index > 0
-                                                    ? "mt-5 border-t border-border pt-5"
+                                                    ? "mt-3 border-t border-[#E5EDF3] pt-3"
                                                     : ""
                                             }
                                         >
@@ -684,7 +981,7 @@ export default function ProviderComplaintDetailScreen({
                                             {/* NỘI DUNG RESPONSE */}
                                             <View className="flex-row items-start">
 
-                                                <View className="mr-3 h-9 w-9 items-center justify-center rounded-xl bg-[#EDF3EE]">
+                                                <View className="mr-2.5 h-7 w-7 items-center justify-center rounded-lg bg-[#EDF3EE]">
                                                     <MessageSquare
                                                         size={17}
                                                         color="#39764A"
@@ -692,11 +989,11 @@ export default function ProviderComplaintDetailScreen({
                                                 </View>
 
                                                 <View className="flex-1">
-                                                    <Text className="text-[12px] font-bold text-primary">
+                                                    <Text className="text-[13px] font-semibold text-[#2F416D]">
                                                         Nội dung phản hồi
                                                     </Text>
 
-                                                    <Text className="mt-2 text-[13px] leading-6 text-text">
+                                                    <Text className="mt-2 text-[12px] leading-5 text-[#475569]">
                                                         {getResponseContent(
                                                             response,
                                                         )}
@@ -707,9 +1004,9 @@ export default function ProviderComplaintDetailScreen({
 
 
                                             {/* RESPONSE EVIDENCE */}
-                                            <View className="mt-4 border-t border-border pt-4">
+                                            <View className="mt-3 border-t border-[#E5EDF3] pt-3">
 
-                                                <View className="mb-3 flex-row items-center justify-between">
+                                                <View className="mb-2 flex-row items-center justify-between">
 
                                                     <View className="flex-row items-center">
                                                         <ImageIcon
@@ -717,12 +1014,12 @@ export default function ProviderComplaintDetailScreen({
                                                             color="#2F416D"
                                                         />
 
-                                                        <Text className="ml-2 text-[12px] font-bold text-primary">
+                                                        <Text className="ml-2 text-[13px] font-semibold text-[#2F416D]">
                                                             Minh chứng từ nhà cung cấp
                                                         </Text>
                                                     </View>
 
-                                                    <Text className="text-[11px] font-semibold text-text-secondary">
+                                                    <Text className="text-[11px] font-semibold text-[#475569]">
                                                         {
                                                             getResponseEvidences(
                                                                 response,
@@ -754,24 +1051,34 @@ export default function ProviderComplaintDetailScreen({
                                     ),
                                 )
                             ) : (
-                                <View className="items-center py-6">
+                                <View className="items-center py-3">
 
-                                    <View className="h-12 w-12 items-center justify-center rounded-full bg-[#EDF3EE]">
+                                    <View className="h-9 w-9 items-center justify-center rounded-full bg-[#EDF3EE]">
                                         <MessageSquare
                                             size={20}
                                             color="#39764A"
                                         />
                                     </View>
 
-                                    <Text className="mt-3 text-[13px] font-semibold text-text">
+                                    <Text className="mt-3 text-[12px] font-semibold text-[#334155]">
                                         Chưa có phản hồi
                                     </Text>
 
-                                    <Text className="mt-1 max-w-[240px] text-center text-[11px] leading-5 text-text-secondary">
+                                    <Text className="mt-1 max-w-[240px] text-center text-[11px] leading-5 text-[#475569]">
                                         Nhà cung cấp chưa gửi phản hồi
                                         cho khiếu nại này.
                                     </Text>
 
+                                </View>
+                            )}
+
+                            {!canRespond && (
+                                <View className="mt-3 rounded-xl border border-[#E5EDF3] bg-[#F8FAFC] px-3 py-2.5">
+                                    <Text className="text-[11px] leading-5 text-[#475569]">
+                                        {hasMyResponse
+                                            ? "Bạn đã gửi phản hồi cho khiếu nại này."
+                                            : "Khiếu nại đã kết thúc nên không thể gửi phản hồi."}
+                                    </Text>
                                 </View>
                             )}
 
@@ -781,14 +1088,14 @@ export default function ProviderComplaintDetailScreen({
                                         onPress={() =>
                                             setShowResponseForm(true)
                                         }
-                                        className="mt-4 h-11 flex-row items-center justify-center rounded-xl bg-[#2F416D] active:opacity-80"
+                                        className="mt-3 h-11 flex-row items-center justify-center rounded-xl bg-[#2F416D] active:opacity-80"
                                     >
                                         <MessageSquare
                                             size={16}
                                             color="#FFFFFF"
                                         />
 
-                                        <Text className="ml-2 text-[11px] font-bold text-white">
+                                        <Text className="ml-2 text-[11px] font-semibold text-white">
                                             Viết phản hồi giải trình
                                         </Text>
                                     </Pressable>
@@ -796,8 +1103,8 @@ export default function ProviderComplaintDetailScreen({
 
                             {canRespond &&
                                 showResponseForm && (
-                                    <View className="mt-4 border-t border-[#E7EDF2] pt-4">
-                                        <Text className="text-[11px] font-bold text-[#2F416D]">
+                                    <View className="mt-3 border-t border-[#E5EDF3] pt-3">
+                                        <Text className="text-[11px] font-semibold text-[#2F416D]">
                                             Nội dung phản hồi
                                         </Text>
 
@@ -809,22 +1116,22 @@ export default function ProviderComplaintDetailScreen({
                                             multiline
                                             textAlignVertical="top"
                                             placeholder="Nhập nội dung phản hồi giải trình..."
-                                            placeholderTextColor="#94A3B8"
-                                            className="mt-2 min-h-[110px] rounded-xl border border-[#D7E0E8] bg-[#F8FAFC] px-3 py-3 text-[12px] leading-5 text-[#1E293B]"
+                                            placeholderTextColor="#64748B"
+                                            className="mt-2 min-h-[110px] rounded-xl border border-[#D9E6F2] bg-[#F8FAFC] px-3 py-3 text-[12px] leading-5 text-[#1E293B]"
                                         />
 
                                         <Pressable
                                             onPress={() =>
                                                 void pickImages()
                                             }
-                                            className="mt-3 flex-row items-center justify-center rounded-xl border border-[#D7E0E8] bg-white py-3"
+                                            className="mt-3 flex-row items-center justify-center rounded-xl border border-[#D9E6F2] bg-white py-3"
                                         >
                                             <ImageIcon
                                                 size={16}
                                                 color="#2F416D"
                                             />
 
-                                            <Text className="ml-2 text-[11px] font-bold text-[#2F416D]">
+                                            <Text className="ml-2 text-[11px] font-semibold text-[#2F416D]">
                                                 Đính kèm hình ảnh chứng cứ
                                             </Text>
                                         </Pressable>
@@ -844,10 +1151,10 @@ export default function ProviderComplaintDetailScreen({
                                                     (image, index) => (
                                                         <View
                                                             key={`${image.uri}-${index}`}
-                                                            className="relative overflow-hidden rounded-xl border border-[#D7E0E8]"
+                                                            className="relative overflow-hidden rounded-xl border border-[#D9E6F2]"
                                                             style={{
-                                                                width: 100,
-                                                                height: 90,
+                                                                width: 88,
+                                                                height: 76,
                                                             }}
                                                         >
                                                             <Image
@@ -878,7 +1185,7 @@ export default function ProviderComplaintDetailScreen({
                                             </ScrollView>
                                         )}
 
-                                        <View className="mt-4 flex-row gap-2">
+                                        <View className="mt-3 flex-row gap-2">
                                             <Pressable
                                                 disabled={submitting}
                                                 onPress={() =>
@@ -902,7 +1209,7 @@ export default function ProviderComplaintDetailScreen({
                                                             color="#FFFFFF"
                                                         />
 
-                                                        <Text className="ml-2 text-[11px] font-bold text-white">
+                                                        <Text className="ml-2 text-[11px] font-semibold text-white">
                                                             Gửi phản hồi
                                                         </Text>
                                                     </>
@@ -918,9 +1225,9 @@ export default function ProviderComplaintDetailScreen({
                                                     setResponseText("");
                                                     setResponseImages([]);
                                                 }}
-                                                className="h-11 items-center justify-center rounded-xl border border-[#D7E0E8] bg-white px-5"
+                                                className="h-11 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white px-5"
                                             >
-                                                <Text className="text-[11px] font-bold text-[#587C8D]">
+                                                <Text className="text-[11px] font-semibold text-[#587C8D]">
                                                     Hủy
                                                 </Text>
                                             </Pressable>
@@ -932,10 +1239,10 @@ export default function ProviderComplaintDetailScreen({
                     </View>
 
                     {isOrganizationProvider && (
-                        <View className="mt-4 overflow-hidden rounded-2xl border border-[#D7E0E8] bg-white">
+                        <View className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
 
-                            <View className="border-b border-[#E7EDF2] bg-[#F3F6FA] px-4 py-3.5">
-                                <Text className="text-[14px] font-bold text-[#2F416D]">
+                            <View className="border-b border-[#E5EDF3] bg-white px-3.5 py-3">
+                                <Text className="text-[13px] font-semibold text-[#2F416D]">
                                     Phản hồi từ nhân viên
                                 </Text>
 
@@ -944,7 +1251,7 @@ export default function ProviderComplaintDetailScreen({
                                 </Text>
                             </View>
 
-                            <View className="px-4 py-4">
+                            <View className="px-3.5 py-3">
                                 {staffResponses.length > 0 ? (
                                     staffResponses.map(
                                         (
@@ -958,12 +1265,12 @@ export default function ProviderComplaintDetailScreen({
                                                 }
                                                 className={
                                                     index > 0
-                                                        ? "mt-5 border-t border-[#E7EDF2] pt-5"
+                                                        ? "mt-3 border-t border-[#E5EDF3] pt-3"
                                                         : ""
                                                 }
                                             >
                                                 <View className="flex-row items-start">
-                                                    <View className="mr-3 h-9 w-9 items-center justify-center rounded-xl bg-[#EDF2F7]">
+                                                    <View className="mr-2.5 h-7 w-7 items-center justify-center rounded-lg bg-[#EDF2F7]">
                                                         <MessageSquare
                                                             size={17}
                                                             color="#2F416D"
@@ -971,11 +1278,11 @@ export default function ProviderComplaintDetailScreen({
                                                     </View>
 
                                                     <View className="flex-1">
-                                                        <Text className="text-[12px] font-bold text-[#2F416D]">
+                                                        <Text className="text-[13px] font-semibold text-[#2F416D]">
                                                             Nội dung phản hồi
                                                         </Text>
 
-                                                        <Text className="mt-2 text-[13px] leading-6 text-[#1E293B]">
+                                                        <Text className="mt-2 text-[12px] leading-5 text-[#1E293B]">
                                                             {getResponseContent(
                                                                 response,
                                                             )}
@@ -986,15 +1293,15 @@ export default function ProviderComplaintDetailScreen({
                                                 {getResponseEvidences(
                                                     response,
                                                 ).length > 0 && (
-                                                    <View className="mt-4 border-t border-[#E7EDF2] pt-4">
-                                                        <View className="mb-3 flex-row items-center justify-between">
+                                                    <View className="mt-3 border-t border-[#E5EDF3] pt-3">
+                                                        <View className="mb-2 flex-row items-center justify-between">
                                                             <View className="flex-row items-center">
                                                                 <ImageIcon
                                                                     size={16}
                                                                     color="#2F416D"
                                                                 />
 
-                                                                <Text className="ml-2 text-[12px] font-bold text-[#2F416D]">
+                                                                <Text className="ml-2 text-[13px] font-semibold text-[#2F416D]">
                                                                     Minh chứng từ nhân viên
                                                                 </Text>
                                                             </View>
@@ -1019,13 +1326,13 @@ export default function ProviderComplaintDetailScreen({
                                         ),
                                     )
                                 ) : (
-                                    <View className="items-center py-6">
+                                    <View className="items-center py-3">
                                         <MessageSquare
                                             size={22}
                                             color="#94A3B8"
                                         />
 
-                                        <Text className="mt-3 text-[13px] font-semibold text-[#1E293B]">
+                                        <Text className="mt-3 text-[12px] font-semibold text-[#1E293B]">
                                             Chưa có phản hồi từ nhân viên
                                         </Text>
 
@@ -1041,7 +1348,7 @@ export default function ProviderComplaintDetailScreen({
                     {/* =====================================================
                         NOTICE
                     ===================================================== */}
-                    <View className="mt-4 flex-row items-start rounded-xl border border-border bg-white px-4 py-3.5">
+                    <View className="mt-3 flex-row items-start rounded-xl border border-[#E5EDF3] bg-white px-3.5 py-3">
 
                         <View className="mr-3 h-8 w-8 items-center justify-center rounded-lg bg-[#EDF2F7]">
                             <ShieldCheck
@@ -1050,7 +1357,7 @@ export default function ProviderComplaintDetailScreen({
                             />
                         </View>
 
-                        <Text className="flex-1 text-[11px] leading-5 text-text-secondary">
+                        <Text className="flex-1 text-[11px] leading-5 text-[#475569]">
                             Mọi phản hồi giải trình của nhà cung cấp
                             đều được lưu vết để đối soát khi xử lý
                             tranh chấp.
@@ -1069,10 +1376,70 @@ export default function ProviderComplaintDetailScreen({
    META ITEM
 ========================================================= */
 
+function InfoRow({
+    Icon,
+    label,
+    value,
+    last = false,
+}: {
+    Icon: typeof Package;
+    label: string;
+    value: string;
+    last?: boolean;
+}) {
+    return (
+        <View className={`flex-row items-start py-2.5 ${last ? "" : "border-b border-[#EDF2F5]"}`}>
+            <Icon
+                size={14}
+                color="#587C8D"
+            />
+
+            <Text className="ml-2 w-[82px] text-[11px] text-[#475569]">
+                {label}
+            </Text>
+
+            <Text className="flex-1 text-[12px] font-medium text-[#334155]">
+                {value}
+            </Text>
+        </View>
+    );
+}
+
+function getPenaltyLabel(
+    value?: string | null,
+) {
+    switch (
+        String(value ?? "")
+            .trim()
+            .toUpperCase()
+    ) {
+        case "":
+            return "Không áp dụng hình phạt";
+
+        case "WARNING":
+            return "Cảnh cáo";
+
+        case "TEMPORARY_SUSPENSION":
+            return "Tạm khóa tài khoản";
+
+        case "PERMANENT_BAN":
+            return "Khóa vĩnh viễn";
+
+        case "FINE":
+            return "Phạt tiền";
+
+        case "LIMIT_SERVICE":
+            return "Hạn chế dịch vụ";
+
+        default:
+            return String(value);
+    }
+}
+
 function MetaItem({
     label,
     value,
-    valueClassName = "text-primary",
+    valueClassName = "text-[#2F416D]",
 }: {
     label: string;
     value: string;
@@ -1083,14 +1450,14 @@ function MetaItem({
 
             <Text
                 numberOfLines={1}
-                className="text-[10px] text-text-secondary"
+                className="text-[10px] text-[#475569]"
             >
                 {label}
             </Text>
 
             <Text
-                numberOfLines={1}
-                className={`mt-1 text-[11px] font-bold ${valueClassName}`}
+                numberOfLines={2}
+                className={`mt-1 text-[11px] font-semibold ${valueClassName}`}
             >
                 {value}
             </Text>
@@ -1109,61 +1476,109 @@ function EvidenceList({
 }: {
     evidences: any[];
 }) {
+    // Ảnh đang phóng to (giống web: bấm vào minh chứng để xem lớn).
+    const [
+        previewUri,
+        setPreviewUri,
+    ] = useState<string | null>(null);
+
     return (
-        <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{
-                gap: 10,
-            }}
-        >
-            {evidences.map(
-                (
-                    evidence,
-                    index,
-                ) => {
-                    const fileUrl =
-                        evidence.fileUrl ??
-                        evidence.evidenceUrl ??
-                        evidence.url ??
-                        evidence.imageUrl;
+        <>
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{
+                    gap: 10,
+                }}
+            >
+                {evidences.map(
+                    (
+                        evidence,
+                        index,
+                    ) => {
+                        const fileUrl =
+                            evidence.fileUrl ??
+                            evidence.evidenceUrl ??
+                            evidence.url ??
+                            evidence.imageUrl;
 
-                    if (!fileUrl) {
-                        return null;
-                    }
+                        if (!fileUrl) {
+                            return null;
+                        }
 
-                    return (
-                        <View
-                            key={
-                                evidence.evidenceId ??
-                                index
-                            }
-                            className="overflow-hidden rounded-xl border border-[#D7E0E8] bg-[#F5F7F9]"
-                            style={{
-                                width: 150,
-                                height: 120,
-                            }}
-                        >
-                            <Image
-                                source={{
-                                    uri: resolveFileUrl(
-                                        fileUrl,
-                                    ),
-                                }}
+                        const uri =
+                            resolveFileUrl(fileUrl);
+
+                        return (
+                            <Pressable
+                                key={
+                                    evidence.evidenceId ??
+                                    index
+                                }
+                                onPress={() =>
+                                    setPreviewUri(uri)
+                                }
+                                className="overflow-hidden rounded-xl border border-[#D9E6F2] bg-[#F5F7F9] active:opacity-80"
                                 style={{
-                                    width: "100%",
-                                    height: "100%",
+                                    width: 112,
+                                    height: 92,
                                 }}
-                                resizeMode="cover"
-                            />
-                        </View>
-                    );
-                },
-            )}
-        </ScrollView>
+                            >
+                                <Image
+                                    source={{
+                                        uri,
+                                    }}
+                                    style={{
+                                        width: "100%",
+                                        height: "100%",
+                                    }}
+                                    resizeMode="cover"
+                                />
+                            </Pressable>
+                        );
+                    },
+                )}
+            </ScrollView>
+
+            <Modal
+                visible={!!previewUri}
+                transparent
+                animationType="fade"
+                onRequestClose={() =>
+                    setPreviewUri(null)
+                }
+            >
+                <View className="flex-1 items-center justify-center bg-black/90">
+                    {previewUri ? (
+                        <Image
+                            source={{
+                                uri: previewUri,
+                            }}
+                            style={{
+                                width: "100%",
+                                height: "80%",
+                            }}
+                            resizeMode="contain"
+                        />
+                    ) : null}
+
+                    <Pressable
+                        onPress={() =>
+                            setPreviewUri(null)
+                        }
+                        hitSlop={12}
+                        className="absolute right-5 top-12 h-10 w-10 items-center justify-center rounded-full bg-white/15"
+                    >
+                        <X
+                            size={20}
+                            color="#FFFFFF"
+                        />
+                    </Pressable>
+                </View>
+            </Modal>
+        </>
     );
 }
-
 
 function EmptyEvidence({
     text,
@@ -1171,9 +1586,9 @@ function EmptyEvidence({
     text: string;
 }) {
     return (
-        <View className="rounded-xl border border-dashed border-[#D7E0E8] bg-[#F8FAFC] px-4 py-4">
+        <View className="rounded-xl border border-dashed border-[#D9E6F2] bg-[#F8FAFC] px-3.5 py-3">
 
-            <Text className="text-center text-[11px] leading-5 text-text-secondary">
+            <Text className="text-center text-[11px] leading-5 text-[#475569]">
                 {text}
             </Text>
 
@@ -1213,7 +1628,17 @@ function StatusBadge({
     ) {
         label = "Mới gửi";
         bg = "bg-orange-50";
-        text = "text-orange-600";
+        text = "text-orange-700";
+    }
+
+
+    if (
+        normalized ===
+        "WAITING_PROVIDER_RESPONSE"
+    ) {
+        label = "Chờ phản hồi";
+        bg = "bg-amber-50";
+        text = "text-amber-700";
     }
 
 
@@ -1223,7 +1648,7 @@ function StatusBadge({
     ) {
         label = "Đang xem xét";
         bg = "bg-blue-50";
-        text = "text-blue-600";
+        text = "text-blue-700";
     }
 
 
@@ -1233,7 +1658,7 @@ function StatusBadge({
     ) {
         label = "Đã xử lý";
         bg = "bg-emerald-50";
-        text = "text-emerald-600";
+        text = "text-emerald-700";
     }
 
 
@@ -1243,7 +1668,7 @@ function StatusBadge({
     ) {
         label = "Từ chối";
         bg = "bg-red-50";
-        text = "text-red-500";
+        text = "text-red-700";
     }
 
 
@@ -1257,12 +1682,22 @@ function StatusBadge({
     }
 
 
+    if (
+        normalized ===
+        "CLOSED"
+    ) {
+        label = "Đã đóng";
+        bg = "bg-emerald-50";
+        text = "text-emerald-700";
+    }
+
+
     return (
         <View
-            className={`rounded-full px-3 py-1.5 ${bg}`}
+            className={`rounded-lg px-2.5 py-1 ${bg}`}
         >
             <Text
-                className={`text-[10px] font-bold ${text}`}
+                className={`text-[10px] font-semibold ${text}`}
             >
                 {label}
             </Text>
@@ -1275,25 +1710,11 @@ function StatusBadge({
    HELPERS
 ========================================================= */
 
+// Ảnh lấy theo EXPO_PUBLIC_API_URL, không gõ cứng IP.
 function resolveFileUrl(
     value?: string | null,
 ) {
-    if (!value) {
-        return "";
-    }
-
-    if (
-        value.startsWith("http://") ||
-        value.startsWith("https://")
-    ) {
-        return value;
-    }
-
-    return `${API_ORIGIN}${
-        value.startsWith("/")
-            ? ""
-            : "/"
-    }${value}`;
+    return resolveComplaintAssetUrl(value);
 }
 
 

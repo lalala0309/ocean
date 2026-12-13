@@ -79,7 +79,7 @@ type IconComponent = ComponentType<{
 const C = {
     primary: "#2F416D",
     secondary: "#587C8D",
-    muted: "#8196A0",
+    muted: "#64748B",
     border: "#D9E6F2",
 };
 
@@ -293,30 +293,33 @@ function StatCard({
 }) {
     return (
         <View
-            className="w-[48%] rounded-xl border border-[#D9E6F2] bg-white px-3 py-2.5"
-            style={{ minHeight: 100 }}
+            className="flex-1 rounded-xl border border-[#D9E6F2] px-3 py-3"
+            style={{ backgroundColor: "#FFFFFF", minWidth: 0 }}
         >
-            <View
-                className="h-7 w-7 items-center justify-center rounded-lg"
-                style={{ backgroundColor: background }}
-            >
-                <Icon size={16} color={color} />
+            <View className="flex-row items-center gap-2">
+                <View
+                    className="h-7 w-7 items-center justify-center rounded-lg"
+                    style={{ backgroundColor: background }}
+                >
+                    <Icon size={15} color={color} />
+                </View>
+
+                <Text
+                    className="flex-1 text-[11px] font-medium text-[#475569]"
+                    numberOfLines={2}
+                >
+                    {label}
+                </Text>
             </View>
 
             <Text
-                className="mt-1.5 text-[18px] font-black text-[#2F416D]"
+                className="mt-2 text-[17px] font-bold text-[#2F416D]"
+                style={{ fontVariant: ["tabular-nums"] }}
                 numberOfLines={1}
                 adjustsFontSizeToFit
-                minimumFontScale={0.75}
+                minimumFontScale={0.7}
             >
                 {value}
-            </Text>
-
-            <Text
-                className="mt-0.5 text-[11px] text-[#587C8D]"
-                numberOfLines={2}
-            >
-                {label}
             </Text>
         </View>
     );
@@ -338,17 +341,17 @@ function SectionHeader({
 }) {
     return (
         <View className="flex-row items-center gap-3">
-            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
-                <Icon size={19} color={C.secondary} />
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2F7]">
+                <Icon size={17} color={C.secondary} />
             </View>
 
             <View className="flex-1">
-                <Text className="text-[15px] font-bold text-[#2F416D]">
+                <Text className="text-[14px] font-semibold text-[#2F416D]">
                     {title}
                 </Text>
 
                 {!!subtitle && (
-                    <Text className="mt-1 text-[11px] text-[#8196A0]">
+                    <Text className="mt-1 text-[11px] text-[#64748B]">
                         {subtitle}
                     </Text>
                 )}
@@ -722,8 +725,8 @@ export default function ProviderRevenueScreen() {
                 className="flex-1 bg-[#F5EFEB]"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
-                    paddingHorizontal: 20,
-                    paddingTop: 20,
+                    paddingHorizontal: 16,
+                    paddingTop: 16,
                     paddingBottom: 32,
                 }}
             >
@@ -731,7 +734,7 @@ export default function ProviderRevenueScreen() {
                     HEADER
                 =================================== */}
 
-                <View className="mb-4 flex-row items-center gap-3">
+                <View className="mb-3 flex-row items-center gap-3">
                     <Pressable
                         onPress={() => navigation.goBack()}
                         className="h-10 w-10 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white"
@@ -744,14 +747,14 @@ export default function ProviderRevenueScreen() {
 
                     <View className="flex-1">
                         <Text
-                            className="text-[22px] font-black text-[#2F416D]"
+                            className="text-[19px] font-bold text-[#2F416D]"
                             numberOfLines={1}
                             adjustsFontSizeToFit
                         >
                             Thống kê doanh thu
                         </Text>
 
-                        <Text className="mt-1 text-[12px] text-[#587C8D]">
+                        <Text className="mt-0.5 text-[11px] text-[#475569]">
                             Báo cáo hoạt động kinh doanh
                         </Text>
                     </View>
@@ -777,8 +780,11 @@ export default function ProviderRevenueScreen() {
                     TIME FILTER
                 =================================== */}
 
-                <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3">
-                    <View className="flex-row gap-1.5">
+                <View
+                            className="rounded-xl border border-[#D9E6F2] bg-white p-3"
+                            style={{ backgroundColor: "#FFFFFF" }}
+                        >
+                    <View className="flex-row gap-1 rounded-lg bg-[#F1F5F8] p-1">
                         {([
                             ["WEEK", "Tuần"],
                             ["MONTH", "Tháng"],
@@ -790,17 +796,17 @@ export default function ProviderRevenueScreen() {
                                 onPress={() =>
                                     changeFilter(key)
                                 }
-                                className={`min-h-[38px] flex-1 items-center justify-center rounded-lg ${
+                                className={`min-h-[36px] flex-1 items-center justify-center rounded-lg ${
                                     filter === key
                                         ? "bg-[#2F416D]"
-                                        : "bg-[#F2F6F8]"
+                                        : "bg-[#F1F5F8]"
                                 }`}
                             >
                                 <Text
-                                    className={`text-[11px] font-bold ${
+                                    className={`text-[11px] font-semibold ${
                                         filter === key
                                             ? "text-white"
-                                            : "text-[#587C8D]"
+                                            : "text-[#475569]"
                                     }`}
                                 >
                                     {label}
@@ -823,7 +829,7 @@ export default function ProviderRevenueScreen() {
                                         }
                                         className="min-h-[48px] flex-1 rounded-xl bg-[#F7FAFC] px-3 py-2"
                                     >
-                                        <Text className="text-[11px] text-[#8196A0]">
+                                        <Text className="text-[11px] text-[#64748B]">
                                             {label}
                                         </Text>
 
@@ -895,7 +901,7 @@ export default function ProviderRevenueScreen() {
                             color={C.primary}
                         />
 
-                        <Text className="mt-3 text-[12px] text-[#587C8D]">
+                        <Text className="mt-3 text-[12px] text-[#475569]">
                             Đang tải thống kê...
                         </Text>
                     </View>
@@ -909,58 +915,62 @@ export default function ProviderRevenueScreen() {
                     <>
                         {/* KPI */}
 
-                        <View className="mt-3 flex-row flex-wrap justify-between gap-y-3">
-                            <StatCard
-                                icon={Wallet}
-                                label="Giá trị đơn hoàn thành"
-                                value={money(completedValue)}
-                                color="#5275A5"
-                                background="#EDF3FB"
-                            />
+                        <View className="mt-3 gap-2.5">
+                            <View className="flex-row gap-2.5">
+                                <StatCard
+                                    icon={Wallet}
+                                    label="Giá trị đơn hoàn thành"
+                                    value={money(completedValue)}
+                                    color="#5275A5"
+                                    background="#EDF3FB"
+                                />
 
-                            <StatCard
-                                icon={ClipboardCheck}
-                                label="Đơn hoàn thành"
-                                value={numberFormat.format(
-                                    completedCount,
-                                )}
-                                color="#269D86"
-                                background="#EAF7F1"
-                            />
+                                <StatCard
+                                    icon={ClipboardCheck}
+                                    label="Đơn hoàn thành"
+                                    value={numberFormat.format(
+                                        completedCount,
+                                    )}
+                                    color="#269D86"
+                                    background="#EAF7F1"
+                                />
 
-                            <StatCard
-                                icon={BarChart3}
-                                label="Trung bình / đơn"
-                                value={money(averageValue)}
-                                color="#CE943B"
-                                background="#FFF5E6"
-                            />
+                            </View>
+                            <View className="flex-row gap-2.5">
+                                <StatCard
+                                    icon={BarChart3}
+                                    label="Trung bình / đơn"
+                                    value={money(averageValue)}
+                                    color="#CE943B"
+                                    background="#FFF5E6"
+                                />
 
-                            <StatCard
-                                icon={Star}
-                                label="Đánh giá trung bình"
-                                value={
-                                    ratingCount > 0
-                                        ? `${rating.toFixed(1)} / 5`
-                                        : "—"
-                                }
-                                color="#C79B2A"
-                                background="#FFF9E6"
-                            />
+                                <StatCard
+                                    icon={Star}
+                                    label="Đánh giá trung bình"
+                                    value={
+                                        ratingCount > 0
+                                            ? `${rating.toFixed(1)} / 5`
+                                            : "—"
+                                    }
+                                    color="#C79B2A"
+                                    background="#FFF9E6"
+                                />
+                            </View>
                         </View>
 
                         {/* ===================================
                             REVENUE CHART
                         =================================== */}
 
-                        <View className="mt-4 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
+                        <View className="mt-4 rounded-xl border border-[#D9E6F2] bg-white p-3.5">
                             <View className="flex-row items-center justify-between gap-2">
-                                <Text className="flex-1 text-[15px] font-bold text-[#2F416D]">
+                                <Text className="flex-1 text-[14px] font-semibold text-[#2F416D]">
                                     Giá trị đơn hoàn thành
                                 </Text>
 
                                 <View className="rounded-lg bg-[#EDF3F8] px-2.5 py-1.5">
-                                    <Text className="text-[11px] font-semibold text-[#587C8D]">
+                                    <Text className="text-[11px] font-semibold text-[#475569]">
                                         {chart.groupBy === "MONTH"
                                             ? "Theo tháng"
                                             : "Theo ngày"}
@@ -970,7 +980,7 @@ export default function ProviderRevenueScreen() {
 
                             {/* PERIOD NAVIGATION */}
 
-                            <View className="mt-3 flex-row items-center justify-center gap-3">
+                            <View className="mt-3 flex-row items-center justify-between gap-2 rounded-lg bg-[#F7FAFC] px-2 py-1">
                                 {filter !== "CUSTOM" && (
                                     <Pressable
                                         onPress={() =>
@@ -978,7 +988,7 @@ export default function ProviderRevenueScreen() {
                                                 (value) => value - 1,
                                             )
                                         }
-                                        className="h-9 w-9 items-center justify-center rounded-lg bg-[#F2F6F8]"
+                                        className="h-8 w-8 items-center justify-center rounded-lg bg-white"
                                     >
                                         <ChevronLeft
                                             size={18}
@@ -988,7 +998,7 @@ export default function ProviderRevenueScreen() {
                                 )}
 
                                 <Text
-                                    className="flex-shrink text-center text-[12px] font-semibold text-[#587C8D]"
+                                    className="flex-shrink text-center text-[12px] font-semibold text-[#475569]"
                                     numberOfLines={2}
                                 >
                                     {range?.label}
@@ -1005,7 +1015,7 @@ export default function ProviderRevenueScreen() {
                                                 ),
                                             )
                                         }
-                                        className="h-9 w-9 items-center justify-center rounded-lg bg-[#F2F6F8]"
+                                        className="h-8 w-8 items-center justify-center rounded-lg bg-white"
                                         style={{
                                             opacity:
                                                 offset === 0
@@ -1024,7 +1034,7 @@ export default function ProviderRevenueScreen() {
                             {/* SELECTED CHART POINT */}
 
                             {selectedPoint && (
-                                <View className="mt-3 rounded-xl bg-[#EFF4F8] px-3 py-2.5">
+                                <View className="mt-2 rounded-lg border border-[#D9E6F2] bg-[#F3F7FA] px-3 py-2">
                                     <Text className="text-[12px] font-bold text-[#2F416D]">
                                         {formatPeriod(
                                             selectedPoint.period,
@@ -1039,7 +1049,7 @@ export default function ProviderRevenueScreen() {
                                         )}
                                     </Text>
 
-                                    <Text className="mt-1 text-[11px] text-[#587C8D]">
+                                    <Text className="mt-1 text-[11px] text-[#475569]">
                                         {selectedPoint.completedBookings} đơn hoàn thành
                                     </Text>
                                 </View>
@@ -1048,7 +1058,7 @@ export default function ProviderRevenueScreen() {
                             {/* CHART BARS */}
 
                             {points.length === 0 ? (
-                                <Text className="py-8 text-center text-[12px] text-[#8196A0]">
+                                <Text className="py-8 text-center text-[12px] text-[#64748B]">
                                     Chưa có dữ liệu trong kỳ.
                                 </Text>
                             ) : (
@@ -1095,7 +1105,7 @@ export default function ProviderRevenueScreen() {
                                                     }
                                                     className="w-[28px] items-center"
                                                 >
-                                                    <View className="h-[124px] w-[23px] justify-end rounded-t-md bg-[#F3F6F9]">
+                                                    <View className="h-[124px] w-[20px] justify-end overflow-hidden rounded-t-md bg-[#F1F5F8]">
                                                         <View
                                                             className="rounded-t-md"
                                                             style={{
@@ -1103,12 +1113,12 @@ export default function ProviderRevenueScreen() {
                                                                 backgroundColor:
                                                                     selected
                                                                         ? C.primary
-                                                                        : "#7698B3",
+                                                                        : "#688DAA",
                                                             }}
                                                         />
                                                     </View>
 
-                                                    <Text className="mt-2 text-[10px] text-[#8196A0]">
+                                                    <Text className="mt-1.5 text-[10px] font-medium text-[#475569]">
                                                         {formatPeriod(
                                                             point.period,
                                                             chart.groupBy,
@@ -1121,7 +1131,7 @@ export default function ProviderRevenueScreen() {
                                 </ScrollView>
                             )}
 
-                            <Text className="mt-3 text-[11px] leading-4 text-[#8196A0]">
+                            <Text className="mt-3 text-[11px] leading-4 text-[#64748B]">
                                 Chạm vào cột để xem chi tiết.
                                 Kéo ngang để xem thêm.
                             </Text>
@@ -1131,7 +1141,7 @@ export default function ProviderRevenueScreen() {
                             TOP SERVICES
                         =================================== */}
 
-                        <View className="mt-4 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
+                        <View className="mt-4 rounded-xl border border-[#D9E6F2] bg-white p-3.5">
                             <SectionHeader
                                 icon={PackageCheck}
                                 title="Dịch vụ nổi bật"
@@ -1139,7 +1149,7 @@ export default function ProviderRevenueScreen() {
                             />
 
                             {topServices.length === 0 ? (
-                                <Text className="py-6 text-center text-[12px] text-[#8196A0]">
+                                <Text className="py-6 text-center text-[12px] text-[#64748B]">
                                     Chưa có dữ liệu dịch vụ.
                                 </Text>
                             ) : (
@@ -1148,7 +1158,7 @@ export default function ProviderRevenueScreen() {
                                         (service, index) => (
                                             <View
                                                 key={service.name}
-                                                className="flex-row items-center border-b border-[#EDF2F5] py-3"
+                                                className="flex-row items-center border-b border-[#EDF2F5] py-2.5"
                                             >
                                                 <View className="h-8 w-8 items-center justify-center rounded-xl bg-[#F2F6F8]">
                                                     <Text className="text-[12px] font-bold text-[#2F416D]">
@@ -1163,7 +1173,7 @@ export default function ProviderRevenueScreen() {
                                                     {service.name}
                                                 </Text>
 
-                                                <Text className="ml-2 text-[11px] font-semibold text-[#587C8D]">
+                                                <Text className="ml-2 text-[11px] font-semibold text-[#475569]">
                                                     {service.count} đơn
                                                 </Text>
                                             </View>
@@ -1177,21 +1187,24 @@ export default function ProviderRevenueScreen() {
                             RECENT COMPLETED BOOKINGS
                         =================================== */}
 
-                        <View className="mt-4 overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
+                        <View
+                            className="mt-3 overflow-hidden rounded-xl border border-[#D9E6F2] bg-white"
+                            style={{ backgroundColor: "#FFFFFF" }}
+                        >
                             <Pressable
                                 onPress={() =>
                                     setShowRecent(
                                         (value) => !value,
                                     )
                                 }
-                                className="min-h-[60px] flex-row items-center justify-between px-3.5 py-3"
+                                className="min-h-[52px] flex-row items-center justify-between px-3.5 py-3"
                             >
                                 <View className="flex-1">
-                                    <Text className="text-[15px] font-bold text-[#2F416D]">
+                                    <Text className="text-[14px] font-semibold text-[#2F416D]">
                                         Đơn hoàn thành gần đây
                                     </Text>
 
-                                    <Text className="mt-1 text-[11px] text-[#8196A0]">
+                                    <Text className="mt-1 text-[11px] text-[#64748B]">
                                         Không phụ thuộc bộ lọc báo cáo
                                     </Text>
                                 </View>
@@ -1212,7 +1225,7 @@ export default function ProviderRevenueScreen() {
                             {showRecent && (
                                 <View className="border-t border-[#EDF2F5] px-3.5">
                                     {recentCompleted.length === 0 ? (
-                                        <Text className="py-5 text-center text-[12px] text-[#8196A0]">
+                                        <Text className="py-5 text-center text-[12px] text-[#64748B]">
                                             Chưa có đơn hoàn thành.
                                         </Text>
                                     ) : (
@@ -1223,7 +1236,7 @@ export default function ProviderRevenueScreen() {
                                                         booking.bookingId ??
                                                         index
                                                     }
-                                                    className="flex-row items-center border-b border-[#EDF2F5] py-3"
+                                                    className="flex-row items-center border-b border-[#EDF2F5] py-2.5"
                                                 >
                                                     <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EAF7F1]">
                                                         <ClipboardCheck
@@ -1242,7 +1255,7 @@ export default function ProviderRevenueScreen() {
                                                                 "Dịch vụ"}
                                                         </Text>
 
-                                                        <Text className="mt-1 text-[11px] text-[#8196A0]">
+                                                        <Text className="mt-1 text-[11px] text-[#64748B]">
                                                             {formatBookingDate(
                                                                 booking.completedAt ||
                                                                 booking.scheduledTime,
@@ -1251,7 +1264,7 @@ export default function ProviderRevenueScreen() {
                                                     </View>
 
                                                     <View className="ml-2 rounded-lg bg-[#EAF7F1] px-2 py-1">
-                                                        <Text className="text-[10px] font-semibold text-[#269D86]">
+                                                        <Text className="text-[10px] font-semibold text-[#2F855A]">
                                                             Hoàn thành
                                                         </Text>
                                                     </View>
@@ -1277,7 +1290,7 @@ export default function ProviderRevenueScreen() {
                             FOOTNOTE
                         =================================== */}
 
-                        <Text className="mt-4 text-[11px] leading-5 text-[#8196A0]">
+                        <Text className="mt-4 text-[11px] leading-5 text-[#64748B]">
                             Lưu ý: Đây là tổng giá trị đơn hoàn thành,
                             chưa phải doanh thu thực nhận.
                             Chưa đối soát thanh toán, hoàn tiền

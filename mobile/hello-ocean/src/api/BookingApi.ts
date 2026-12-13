@@ -258,6 +258,20 @@ export const rejectBooking =
         return response.data;
     };
 
+export const cancelBooking =
+    async (
+        bookingId: number,
+    ): Promise<ProviderBooking> => {
+        const response =
+            await apiClient.put<ProviderBooking>(
+                `/api/bookings/${bookingId}/cancel`,
+                null,
+                { headers: await getAuthHeaders() },
+            );
+
+        return response.data;
+    };
+
 export const providerCancelBooking =
     async (
         bookingId: number,
@@ -606,12 +620,35 @@ export const customerConfirmMet =
         return response.data;
     };
 
+/**
+ * Kết quả POST /api/bookings/{id}/arrival/resolve
+ */
+export type ArrivalResolutionResult = {
+    bookingId: number;
+    bookingStatus: string;
+    resolutionType: string;
+    noShowResult?: string | null;
+    totalCallCount?: number;
+    validCallCount?: number;
+    missedCount?: number;
+    rejectedCount?: number;
+    answeredCount?: number;
+    callerCancelledCount?: number;
+    reportedAt?: string | null;
+    waitingDeadline?: string | null;
+    processedAt?: string | null;
+    message?: string | null;
+};
+
+/**
+ * Hết thời gian chờ, người thực hiện kết thúc đơn vì khách vắng mặt.
+ * Backend chỉ nhận resolutionType = "AUTO".
+ */
 export const resolveArrivalNoShow =
     async (
         bookingId: number,
-        resolutionType:
-            string,
-    ): Promise<ProviderBooking> => {
+        resolutionType: "AUTO" = "AUTO",
+    ): Promise<ArrivalResolutionResult> => {
         if (!bookingId) {
             throw new Error(
                 "Thiếu bookingId",
@@ -630,7 +667,7 @@ export const resolveArrivalNoShow =
             await requireToken();
 
         const response =
-            await apiClient.post<ProviderBooking>(
+            await apiClient.post<ArrivalResolutionResult>(
                 `/api/bookings/${Number(
                     bookingId,
                 )}/arrival/resolve`,

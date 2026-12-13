@@ -54,6 +54,12 @@ import {
     replyReview
 } from "../../api/ReviewApi";
 
+import {
+    calcDiscountedPrice,
+    formatDiscountBadge,
+    formatLocalDateTime,
+    formatVnd,
+} from "../../utils/discountPrice";
 
 // ─── AUTO RESIZE TEXTAREA ─────────────────────────────────────────────────────
 function AutoResizeTextarea({ value, onChange, placeholder, rows = 2, className = "" }) {
@@ -1717,6 +1723,49 @@ function DiscountView({
     );
 }
 
+function PackagePrice({ pkg }) {
+    const basePrice = Number(pkg.originalPrice ?? pkg.basePrice ?? 0);
+    const finalPrice = Number(pkg.discountedPrice ?? basePrice);
+
+    // Backend chỉ trả hasDiscount = true khi giảm giá đang bật
+    // VÀ đang trong khoảng thời gian áp dụng.
+    const showDiscount = pkg.hasDiscount === true && finalPrice < basePrice;
+
+    if (!showDiscount) {
+        return (
+            <span className="whitespace-nowrap text-[12px] font-bold text-navy">
+                {formatVnd(basePrice)}
+            </span>
+        );
+    }
+
+    const endText = pkg.discountEndAt
+        ? `Giảm đến ${formatLocalDateTime(pkg.discountEndAt)}`
+        : "Đang giảm giá";
+
+    return (
+        <div
+            title={endText}
+            className="flex shrink-0 flex-col items-end gap-0.5 whitespace-nowrap"
+        >
+            <div className="flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-0.5 rounded bg-red-50 px-1.5 py-px text-[9px] font-bold text-red-500">
+                    <BadgePercent size={9} />
+                    {formatDiscountBadge(pkg.discountType, pkg.discountValue)}
+                </span>
+
+                <span className="text-[10px] text-slate-400 line-through">
+                    {formatVnd(basePrice)}
+                </span>
+            </div>
+
+            <span className="text-[13px] font-bold text-red-500">
+                {formatVnd(finalPrice)}
+            </span>
+        </div>
+    );
+}
+
 // ─── 2. VIEW: QUẢN LÝ DỊCH VỤ ────────────────────────────────────────────────
 function MainServiceView({
     categories,
@@ -2480,9 +2529,7 @@ function MainServiceView({
                                                                 </div>
                                                             </div>
                                                             <div className="flex sm:flex-col items-end justify-between sm:justify-center gap-1.5 w-full sm:w-auto shrink-0 border-t sm:border-0 pt-2 sm:pt-0 border-slate-100">
-                                                                <span className="text-[11px] font-bold text-navy">
-                                                                    {Number(pkg.basePrice).toLocaleString("vi-VN")} ₫
-                                                                </span>
+                                                                <PackagePrice pkg={pkg} />
                                                                 <div className="flex items-center gap-1">
                                                                     <button onClick={(e) => openEditPackageForm(pkg, e)}
                                                                         className={`w-6 h-6 rounded border flex items-center justify-center transition ${isEditingThis ? "bg-navy text-white border-navy" : "bg-white border-sky text-navy hover:bg-beige"}`}>

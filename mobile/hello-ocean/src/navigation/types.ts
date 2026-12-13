@@ -457,6 +457,10 @@ export type ProviderStackParamList = {
 
     ProviderRevenue: undefined;
 
+    ProviderEarnings: undefined;
+
+    ProviderWallet: undefined;
+
     ProviderEmployeeStatistics: undefined;
 
     ProviderComplaints: undefined;
@@ -495,6 +499,18 @@ export type ProviderStackParamList = {
         packageId?: number;
     };
 
+        ProviderServiceDiscounts: {
+        serviceId: number;
+        serviceName?: string;
+    };
+
+    ProviderServiceReviews: {
+        serviceId: number;
+        serviceName?: string;
+        // profileId của provider, dùng khi trả lời đánh giá
+        providerId?: number | null;
+    };
+
     ProviderServiceCategories: undefined;
 
     ProviderProfileForm: undefined;
@@ -520,6 +536,8 @@ export type ProviderStackParamList = {
     };
 
     ProviderLeaveRequests: undefined;
+
+    ProviderPayroll: undefined;
 };
 
 // =====================================================
@@ -569,12 +587,11 @@ export type StaffStackParamList = {
     };
 
     StaffReviews: undefined;
-
-    StaffPackages: undefined;
-
     StaffProfile: undefined;
 
     StaffLeaveRequests: undefined;
+
+    StaffPayroll: undefined;
 };
 
 // =====================================================

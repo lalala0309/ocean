@@ -803,7 +803,7 @@ export default function OrderConfirmation() {
                                     <div className="px-3 py-1.5 border-b flex items-center justify-between gap-2 text-[10px] bg-slate-50/80 border-sky/40">
                                         <div className="flex items-center gap-2 min-w-0">
                                             <span className="font-bold text-navy whitespace-nowrap">
-                                                #SO{order.booking_id}
+                                                #{order.booking_id}
                                             </span>
 
                                             <span
@@ -977,7 +977,7 @@ function OrderDetailPane({ order, onConfirmClick, onReject, onProviderCancel, ge
             <div className="flex flex-col h-full text-xs overflow-hidden">
                 <div className="px-4 py-3 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                     <div>
-                        <h2 className="text-[13px] font-bold text-navy">Chi tiết đơn #SO{order.booking_id}</h2>
+                        <h2 className="text-[13px] font-bold text-navy">Chi tiết đơn #{order.booking_id}</h2>
                         <p className="text-[10px] text-teal">Đặt lúc: {order.booked_at}</p>
                     </div>
                     <StatusBadge status={order.status} />
@@ -1467,7 +1467,7 @@ function AssignStaffModal({
                 <div className="px-4 py-2.5 border-b border-sky bg-[#EEF5FB] flex items-center justify-between shrink-0">
                     <div>
                         <h2 className="text-[13px] font-bold text-navy flex items-center gap-1.5">
-                            <UserCheck size={14} /> Phân công đơn #SO{order.booking_id}
+                            <UserCheck size={14} /> Phân công đơn #{order.booking_id}
                         </h2>
                         <p className="text-[10px] text-teal">
                             {isScheduledOrder

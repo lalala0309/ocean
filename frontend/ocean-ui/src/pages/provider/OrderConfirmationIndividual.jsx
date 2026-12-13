@@ -1278,7 +1278,7 @@ export default function OrderConfirmation() {
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <span className="font-bold text-navy whitespace-nowrap">
-                                                    #SO{order.booking_id}
+                                                    #{order.booking_id}
                                                 </span>
 
                                                 <span
@@ -1563,7 +1563,7 @@ function OrderDetailPane({
             <div className="px-4 py-3 border-b border-sky bg-[#EEF5FB] shrink-0 flex justify-between items-center">
                 <div>
                     <h2 className="text-[13px] font-bold text-navy">
-                        Chi tiết đơn #SO{order.booking_id}
+                        Chi tiết đơn #{order.booking_id}
                     </h2>
                     <p className="text-[10px] text-teal">
                         Đặt lúc: {order.booked_at}

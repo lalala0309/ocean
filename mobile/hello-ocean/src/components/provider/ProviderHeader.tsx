@@ -25,6 +25,9 @@ import {
     getProviderProfile,
 } from "../../api/ProviderApi";
 
+import { useNavigation } from "@react-navigation/native";
+import { useProviderNotifications } from "../../contexts/ProviderNotificationContext";
+
 type ProviderHeaderProps = {
     avatarUrl?: string | null;
     notificationCount?: number;
@@ -42,6 +45,22 @@ export default function ProviderHeader({
         user,
         logout,
     } = useAuth();
+
+    const navigation = useNavigation();
+    const notifications = useProviderNotifications();
+
+    const badgeCount = notificationCount || notifications.data.unreadCount;
+
+    const handlePressNotification =
+        onPressNotification ?? (() => notifications.open(navigation as any));
+
+    // Bấm avatar: nếu màn không truyền onPressProfile thì mở tab Hồ sơ
+    const handlePressProfile =
+        onPressProfile ??
+        (() =>
+            (navigation as any).navigate("ProviderTabs", {
+                screen: "ProviderProfile",
+            }));
 
     const [
         headerAvatarUrl,
@@ -192,7 +211,7 @@ export default function ProviderHeader({
             {/* LEFT: AVATAR + PROVIDER NAME */}
             <View className="flex-1 flex-row items-center pr-3">
                 <Pressable
-                    onPress={onPressProfile}
+                    onPress={handlePressProfile}
                     className="
                         h-10
                         w-10
@@ -237,7 +256,7 @@ export default function ProviderHeader({
             <View className="flex-row items-center gap-2">
                 <Pressable
                     onPress={
-                        onPressNotification
+                        handlePressNotification
                     }
                     className="
                         relative
@@ -254,7 +273,7 @@ export default function ProviderHeader({
                         color="#FFFFFF"
                     />
 
-                    {notificationCount > 0 && (
+                    {badgeCount > 0 && (
                         <View
                             className="
                                 absolute
@@ -270,10 +289,7 @@ export default function ProviderHeader({
                             "
                         >
                             <Text className="text-[9px] font-bold text-white">
-                                {notificationCount >
-                                99
-                                    ? "99+"
-                                    : notificationCount}
+                                {badgeCount > 99 ? "99+" : badgeCount}
                             </Text>
                         </View>
                     )}

@@ -134,6 +134,28 @@ export const getReviewByBookingId = async (bookingId: number) => {
     return data;
 };
 
+/**
+ * Staff / provider xem đánh giá khách để lại cho một đơn.
+ * Backend trả 404 khi đơn chưa có đánh giá → trả về null.
+ */
+export const getCustomerReviewOfBooking = async (
+    bookingId: number,
+    signal?: AbortSignal,
+): Promise<ReviewResponse | null> => {
+    try {
+        const { data } = await apiClient.get<ReviewResponse>(
+            `${REVIEW_BASE}/booking/${bookingId}`,
+            { headers: await getAuthHeaders(), signal },
+        );
+        return data ?? null;
+    } catch (error: any) {
+        if (error?.response?.status === 404) {
+            return null;
+        }
+        throw error;
+    }
+};
+
 export const getMyReviewByBookingId = async (
     bookingId: number,
     signal?: AbortSignal,
@@ -221,3 +243,36 @@ export const getMyReviewCount = async () => {
     );
     return data;
 };
+
+export type StaffRatingSummary = {
+    ratingAvg: number;
+    ratingCount: number;
+};
+
+export const summarizeStaffReviews = (
+    reviews: StaffReview[],
+): StaffRatingSummary => {
+    const valid = (reviews ?? []).filter((review) => {
+        const rating = Number(review?.rating);
+        return rating >= 1 && rating <= 5;
+    });
+
+    const ratingCount = valid.length;
+
+    const total = valid.reduce(
+        (sum, review) => sum + Number(review.rating),
+        0,
+    );
+
+    return {
+        ratingAvg: ratingCount > 0
+            ? Math.round((total / ratingCount) * 10) / 10
+            : 0,
+        ratingCount,
+    };
+};
+
+export const getStaffRatingSummary = async (
+    staffUserId: number | string,
+): Promise<StaffRatingSummary> =>
+    summarizeStaffReviews(await getStaffReviews(staffUserId));

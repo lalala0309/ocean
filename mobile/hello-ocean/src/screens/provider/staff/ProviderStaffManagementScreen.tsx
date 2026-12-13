@@ -310,92 +310,52 @@ export default function ProviderStaffManagementScreen() {
                     }}
                 >
                     {/* HEADER */}
-                    <View className="px-5 pb-4 pt-6">
-                        <View className="flex-row items-start">
+                    <View className="px-4 pb-3 pt-4">
+                        <View className="flex-row items-center gap-3">
                             <Pressable
                                 onPress={() => navigation.goBack()}
-                                className="
-                                    mr-3
-                                    mt-0.5
-                                    h-10
-                                    w-10
-                                    items-center
-                                    justify-center
-                                    rounded-xl
-                                    border
-                                    border-[#DDE5EC]
-                                    bg-white
-                                    active:opacity-70
-                                "
+                                className="h-10 w-10 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:opacity-70"
                             >
-                                <ArrowLeft
-                                    size={22}
-                                    color="#2F416D"
-                                />
+                                <ArrowLeft size={19} color="#2F416D" />
                             </Pressable>
 
-                            <View className="flex-1 pr-3">
-                                <Text className="text-[24px] font-black text-[#2F416D]">
+                            <View className="flex-1">
+                                <Text className="text-[19px] font-bold text-[#2F416D]">
                                     Quản lý nhân viên
                                 </Text>
-
-                                <Text className="mt-1.5 text-[12px] leading-5 text-[#587C8D]">
+                                <Text className="mt-1 text-[11px] leading-4 text-[#475569]">
                                     Danh sách nhân viên, trạng thái hoạt động và thông tin liên hệ.
                                 </Text>
                             </View>
+                        </View>
 
+                        <View className="mt-4 flex-row gap-2.5">
                             <Pressable
                                 onPress={() =>
-                                    navigation.navigate(
-                                        "ProviderStaffForm",
-                                        {
-                                            mode: "create",
-                                        },
-                                    )
+                                    navigation.navigate("ProviderStaffForm", {
+                                        mode: "create",
+                                    })
                                 }
-                                className="mt-0.5 h-10 flex-row items-center rounded-xl bg-[#2F416D] px-3 active:opacity-80"
+                                className="h-10 flex-1 flex-row items-center justify-center rounded-xl bg-[#2F416D] active:opacity-80"
                             >
-                                <Plus
-                                    size={16}
-                                    color="#FFFFFF"
-                                />
-
-                                <Text className="ml-1.5 text-[10px] font-bold text-white">
+                                <Plus size={16} color="#FFFFFF" />
+                                <Text className="ml-1.5 text-[12px] font-semibold text-white">
                                     Thêm
                                 </Text>
                             </Pressable>
+
+                            <Pressable
+                                onPress={() =>
+                                    navigation.navigate("ProviderEmployeeTracking")
+                                }
+                                className="h-10 flex-1 flex-row items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:bg-slate-50"
+                            >
+                                <MapPinned size={16} color="#2F416D" />
+                                <Text className="ml-1.5 text-[12px] font-semibold text-[#2F416D]">
+                                    Theo dõi vị trí
+                                </Text>
+                            </Pressable>
                         </View>
-                    </View>
-
-                    {/* THEO DÕI VỊ TRÍ NHÂN VIÊN */}
-                    <View className="flex-row justify-end px-5 pb-3">
-                        <Pressable
-                            onPress={() =>
-                                navigation.navigate(
-                                    "ProviderEmployeeTracking",
-                                )
-                            }
-                            className="
-                                h-9
-                                flex-row
-                                items-center
-                                rounded-xl
-                                border
-                                border-[#DDE5EC]
-                                bg-white
-                                px-3
-                                active:bg-slate-50
-                            "
-                        >
-                            <MapPinned
-                                size={14}
-                                color="#2F416D"
-                            />
-
-                            <Text className="ml-1.5 text-[10px] font-bold text-[#2F416D]">
-                                Theo dõi vị trí
-                            </Text>
-                        </Pressable>
                     </View>
 
                     {/* FILTER */}
@@ -405,7 +365,7 @@ export default function ProviderStaffManagementScreen() {
                             false
                         }
                         contentContainerStyle={{
-                            paddingHorizontal: 20,
+                            paddingHorizontal: 16,
                             gap: 8,
                         }}
                     >
@@ -459,8 +419,8 @@ export default function ProviderStaffManagementScreen() {
                     </ScrollView>
 
                     {/* SEARCH */}
-                    <View className="px-5 pt-4">
-                        <View className="flex-row items-center rounded-xl border border-[#DDE5EC] bg-white px-3">
+                    <View className="px-4 pt-3">
+                        <View className="flex-row items-center rounded-xl border border-[#D9E6F2] bg-white px-3">
                             <Search
                                 size={16}
                                 color="#587C8D"
@@ -480,34 +440,34 @@ export default function ProviderStaffManagementScreen() {
 
                     {/* CONTENT */}
                     {loading ? (
-                        <View className="items-center px-5 py-12">
+                        <View className="items-center px-4 py-12">
                             <ActivityIndicator
                                 size="large"
                                 color="#2F416D"
                             />
 
-                            <Text className="mt-3 text-[12px] text-[#587C8D]">
+                            <Text className="mt-3 text-[12px] text-[#475569]">
                                 Đang tải danh sách nhân viên...
                             </Text>
                         </View>
                     ) : filteredEmployees.length ===
                       0 ? (
-                        <View className="mx-5 mt-6 items-center rounded-2xl border border-[#DDE5EC] bg-white px-5 py-10">
+                        <View className="mx-5 mt-6 items-center rounded-xl border border-[#D9E6F2] bg-white px-4 py-10">
                             <UserRound
                                 size={26}
                                 color="#94A3B8"
                             />
 
-                            <Text className="mt-3 text-[13px] font-bold text-[#1E293B]">
+                            <Text className="mt-3 text-[13px] font-semibold text-[#2F416D]">
                                 Không có nhân viên
                             </Text>
 
-                            <Text className="mt-1 text-center text-[11px] leading-5 text-[#587C8D]">
+                            <Text className="mt-1 text-center text-[11px] leading-5 text-[#475569]">
                                 Không tìm thấy nhân viên phù hợp với bộ lọc hiện tại.
                             </Text>
                         </View>
                     ) : (
-                        <View className="mt-5 gap-3 px-5">
+                        <View className="mt-4 gap-2.5 px-4">
                             {filteredEmployees.map(
                                 (
                                     employee,
@@ -573,17 +533,17 @@ function FilterButton({
     return (
         <Pressable
             onPress={onPress}
-            className={`rounded-full border px-3.5 py-2 ${
+            className={`rounded-lg border px-3 py-2 ${
                 active
                     ? "border-[#2F416D] bg-[#2F416D]"
-                    : "border-[#DDE5EC] bg-white"
+                    : "border-[#D9E6F2] bg-white"
             }`}
         >
             <Text
-                className={`text-[11px] font-bold ${
+                className={`text-[11px] font-semibold ${
                     active
                         ? "text-white"
-                        : "text-[#587C8D]"
+                        : "text-[#475569]"
                 }`}
             >
                 {label} ({count})
@@ -612,8 +572,8 @@ function EmployeeCard({
         "Chưa cập nhật";
 
     return (
-        <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white">
-            <View className="flex-row items-center px-4 py-4">
+        <View className="overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
+            <View className="flex-row items-center px-3.5 py-3">
                 <EmployeeAvatar
                     employee={
                         employee
@@ -621,35 +581,25 @@ function EmployeeCard({
                 />
 
                 <View className="ml-3 flex-1">
-                    <View className="flex-row items-center justify-between">
-                        <Text
-                            numberOfLines={1}
-                            className="flex-1 pr-2 text-[14px] font-bold text-[#1E293B]"
-                        >
-                            {name}
-                        </Text>
+                    <Text
+                        numberOfLines={2}
+                        className="text-[14px] font-semibold leading-5 text-[#2F416D]"
+                    >
+                        {name}
+                    </Text>
 
+                    <View className="mt-1 flex-row flex-wrap items-center gap-2">
+                        <Text className="text-[11px] font-medium text-[#475569]">
+                            NV{String(employee.employeeId).padStart(3, "0")}
+                        </Text>
                         <EmployeeStatusBadge
-                            active={
-                                employee.isActive ===
-                                true
-                            }
+                            active={employee.isActive === true}
                         />
                     </View>
-
-                    <Text className="mt-1 text-[10px] font-semibold text-[#587C8D]">
-                        NV
-                        {String(
-                            employee.employeeId,
-                        ).padStart(
-                            3,
-                            "0",
-                        )}
-                    </Text>
                 </View>
             </View>
 
-            <View className="border-t border-[#EDF1F4] px-4 py-3">
+            <View className="border-t border-[#EDF1F4] px-3.5 py-2.5">
                 <View className="flex-row items-center">
                     <Phone
                         size={14}
@@ -662,7 +612,7 @@ function EmployeeCard({
                     </Text>
                 </View>
 
-                <View className="mt-2 flex-row items-center">
+                <View className="mt-1.5 flex-row items-center">
                     <Mail
                         size={14}
                         color="#587C8D"
@@ -670,7 +620,7 @@ function EmployeeCard({
 
                     <Text
                         numberOfLines={1}
-                        className="ml-2 flex-1 text-[11px] text-[#587C8D]"
+                        className="ml-2 flex-1 text-[11px] text-[#475569]"
                     >
                         {employee.email ??
                             "Chưa cập nhật"}
@@ -678,7 +628,7 @@ function EmployeeCard({
                 </View>
             </View>
 
-            <View className="flex-row border-t border-[#EDF1F4] bg-[#FAFBFC] px-3 py-3">
+            <View className="flex-row gap-2 border-t border-[#EDF1F4] bg-white px-3.5 py-2.5">
                 <ActionButton
                     icon={Eye}
                     label="Xem"
@@ -715,9 +665,9 @@ function EmployeeCard({
                     onPress={
                         onDelete
                     }
-                    className="ml-2 h-9 flex-1 items-center justify-center rounded-lg bg-red-50 active:opacity-70"
+                    className="h-9 flex-1 items-center justify-center rounded-lg border border-[#F0DDE0] bg-[#FFF7F8] active:opacity-70"
                 >
-                    <Text className="text-[9px] font-bold text-red-500">
+                    <Text className="text-[11px] font-semibold text-[#B45360]">
                         Xóa
                     </Text>
                 </Pressable>
@@ -738,14 +688,14 @@ function ActionButton({
     return (
         <Pressable
             onPress={onPress}
-            className="mr-2 h-9 flex-1 flex-row items-center justify-center rounded-lg border border-[#DDE5EC] bg-white active:bg-slate-50"
+            className="h-9 flex-1 flex-row items-center justify-center rounded-lg border border-[#D9E6F2] bg-white active:bg-slate-50"
         >
             <Icon
                 size={13}
                 color="#2F416D"
             />
 
-            <Text className="ml-1 text-[9px] font-bold text-[#2F416D]">
+            <Text className="ml-1 text-[11px] font-semibold text-[#2F416D]">
                 {label}
             </Text>
         </Pressable>
@@ -759,17 +709,17 @@ function EmployeeStatusBadge({
 }) {
     return (
         <View
-            className={`rounded-full px-2.5 py-1 ${
+            className={`rounded-md px-2 py-1 ${
                 active
                     ? "bg-emerald-50"
                     : "bg-orange-50"
             }`}
         >
             <Text
-                className={`text-[9px] font-bold ${
+                className={`text-[10px] font-semibold ${
                     active
-                        ? "text-emerald-600"
-                        : "text-orange-600"
+                        ? "text-emerald-700"
+                        : "text-orange-700"
                 }`}
             >
                 {active
@@ -802,7 +752,7 @@ function EmployeeAvatar({
                 source={{
                     uri: avatarUrl,
                 }}
-                className="h-12 w-12 rounded-full bg-[#EEF2F7]"
+                className="h-11 w-11 rounded-full bg-[#EEF2F7]"
                 resizeMode="cover"
             />
         );
@@ -821,8 +771,8 @@ function EmployeeAvatar({
             .toUpperCase();
 
     return (
-        <View className="h-12 w-12 items-center justify-center rounded-full bg-[#EEF5FB]">
-            <Text className="text-[13px] font-black text-[#2F416D]">
+        <View className="h-11 w-11 items-center justify-center rounded-full bg-[#EEF5FB]">
+            <Text className="text-[13px] font-bold text-[#2F416D]">
                 {initials}
             </Text>
         </View>

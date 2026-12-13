@@ -14,6 +14,10 @@ import StaffReviewsScreen from "../screens/staff/StaffReviewsScreen";
 import StaffMessagesScreen from "../screens/staff/chat/StaffMessagesScreen";
 import StaffChatDetailScreen from "../screens/staff/chat/StaffChatDetailScreen";
 import StaffLeaveRequestsScreen from "../screens/staff/leave/StaffLeaveRequestsScreen";
+import StaffPayrollScreen from "../screens/staff/StaffPayrollScreen";
+import { ProviderNotificationProvider } from "../contexts/ProviderNotificationContext";
+import { View } from "react-native";
+import WorkChatToast from "../components/chat/WorkChatToast";
 
 import type {
     StaffStackParamList,
@@ -24,65 +28,75 @@ const Stack =
 
 export default function StaffNavigator() {
     return (
-        <Stack.Navigator
-            initialRouteName="StaffTabs"
-            screenOptions={{
-                headerShown: false,
-                contentStyle: {
-                    backgroundColor:
-                        "#F5EFEB",
-                },
-            }}
-        >
-            <Stack.Screen
-                name="StaffTabs"
-                component={StaffBottomTabs}
-            />
+        <ProviderNotificationProvider role="STAFF">
+            <View style={{ flex: 1 }}>
+            <Stack.Navigator
+                initialRouteName="StaffTabs"
+                screenOptions={{
+                    headerShown: false,
+                    contentStyle: {
+                        backgroundColor:
+                            "#F5EFEB",
+                    },
+                }}
+            >
+                <Stack.Screen
+                    name="StaffTabs"
+                    component={StaffBottomTabs}
+                />
 
-            <Stack.Screen
-                name="StaffOrderDetail"
-                component={StaffOrderDetailScreen}
-            />
+                <Stack.Screen
+                    name="StaffOrderDetail"
+                    component={StaffOrderDetailScreen}
+                />
 
-            <Stack.Screen
-                name="StaffRouteMap"
-                component={StaffRouteMapScreen}
-            />
+                <Stack.Screen
+                    name="StaffRouteMap"
+                    component={StaffRouteMapScreen}
+                />
 
-            <Stack.Screen
-                name="StaffProfileForm"
-                component={StaffProfileFormScreen}
-            />
+                <Stack.Screen
+                    name="StaffProfileForm"
+                    component={StaffProfileFormScreen}
+                />
 
-            <Stack.Screen
-                name="StaffLeaveRequests"
-                component={StaffLeaveRequestsScreen}
-            />
+                <Stack.Screen
+                    name="StaffLeaveRequests"
+                    component={StaffLeaveRequestsScreen}
+                />
 
-            <Stack.Screen
-                name="StaffComplaints"
-                component={StaffComplaintsScreen}
-            />
+                <Stack.Screen
+                    name="StaffPayroll"
+                    component={StaffPayrollScreen}
+                />
 
-            <Stack.Screen
-                name="StaffReviews"
-                component={StaffReviewsScreen}
-            />
+                <Stack.Screen
+                    name="StaffComplaints"
+                    component={StaffComplaintsScreen}
+                />
 
-            <Stack.Screen
-                name="StaffComplaintDetail"
-                component={StaffComplaintDetailScreen}
-            />
+                <Stack.Screen
+                    name="StaffReviews"
+                    component={StaffReviewsScreen}
+                />
 
-            <Stack.Screen
-                name="StaffMessages"
-                component={StaffMessagesScreen}
-            />
+                <Stack.Screen
+                    name="StaffComplaintDetail"
+                    component={StaffComplaintDetailScreen}
+                />
 
-            <Stack.Screen
-                name="StaffChatDetail"
-                component={StaffChatDetailScreen}
-            />
-        </Stack.Navigator>
+                <Stack.Screen
+                    name="StaffMessages"
+                    component={StaffMessagesScreen}
+                />
+
+                <Stack.Screen
+                    name="StaffChatDetail"
+                    component={StaffChatDetailScreen}
+                />
+            </Stack.Navigator>
+            <WorkChatToast />
+            </View>
+        </ProviderNotificationProvider>
     );
 }

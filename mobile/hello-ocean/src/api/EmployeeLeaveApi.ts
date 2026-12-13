@@ -17,7 +17,7 @@ export type EmployeeLeaveRequest = {
 
     reason: string;
 
-    status: "PENDING" | "APPROVED" | "REJECTED" | string;
+    status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | string;
 
     reviewNote?: string | null;
     reviewedAt?: string | null;
@@ -64,6 +64,21 @@ export const createEmployeeLeaveRequest = async (
     const response = await apiClient.post<EmployeeLeaveRequest>(
         `${PROVIDER_BASE}/employees/me/${userId}/leave-requests`,
         payload,
+    );
+
+    return response.data;
+};
+
+/**
+ * Nhân viên hủy yêu cầu nghỉ đang chờ duyệt (chỉ PENDING).
+ */
+export const cancelEmployeeLeaveRequest = async (
+    userId: number,
+    leaveRequestId: number,
+): Promise<EmployeeLeaveRequest> => {
+    const response = await apiClient.put<EmployeeLeaveRequest>(
+        `${PROVIDER_BASE}/employees/me/${userId}/leave-requests/${leaveRequestId}/cancel`,
+        {},
     );
 
     return response.data;

@@ -323,25 +323,25 @@ export default function ProviderServiceCategoriesScreen({
     return (
         <ProviderLayout>
             {/* HEADER */}
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
                 <Pressable
                     onPress={() =>
                         navigation.goBack()
                     }
-                    className="h-10 w-10 items-center justify-center rounded-xl bg-white/10"
+                    className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:opacity-70"
                 >
                     <ArrowLeft
-                        size={21}
+                        size={18}
                         color="#FFFFFF"
                     />
                 </Pressable>
 
                 <View className="ml-3 flex-1">
-                    <Text className="text-[10px] font-semibold text-[#CBD9E6]">
+                    <Text className="text-[11px] font-medium text-[#CBD9E6]">
                         Dịch vụ
                     </Text>
 
-                    <Text className="mt-0.5 text-[17px] font-black text-white">
+                    <Text className="mt-0.5 text-[19px] font-bold text-white">
                         Loại dịch vụ
                     </Text>
                 </View>
@@ -349,6 +349,7 @@ export default function ProviderServiceCategoriesScreen({
 
             <ScrollView
                 className="flex-1 bg-[#F5EFEB]"
+                keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={
                     false
                 }
@@ -357,10 +358,10 @@ export default function ProviderServiceCategoriesScreen({
                 }}
             >
                 {/* FORM */}
-                <View className="px-5 pt-5">
-                    <View className="rounded-2xl border border-border bg-white p-4">
-                        <View className="mb-4 flex-row items-center">
-                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                <View className="px-4 pt-3">
+                    <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
+                        <View className="mb-3 flex-row items-center">
+                            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EDF3F8]">
                                 {editingId ? (
                                     <Edit3
                                         size={18}
@@ -374,20 +375,20 @@ export default function ProviderServiceCategoriesScreen({
                                 )}
                             </View>
 
-                            <View className="ml-3">
-                                <Text className="text-[13px] font-bold text-text">
+                            <View className="ml-2.5 flex-1">
+                                <Text className="text-[13px] font-semibold text-[#2F416D]">
                                     {editingId
                                         ? "Cập nhật loại dịch vụ"
                                         : "Thêm loại dịch vụ mới"}
                                 </Text>
 
-                                <Text className="mt-0.5 text-[9px] text-text-secondary">
+                                <Text className="mt-0.5 text-[11px] text-[#475569]">
                                     Tạo nhóm dịch vụ riêng cho cửa hàng
                                 </Text>
                             </View>
                         </View>
 
-                        <Text className="mb-1.5 text-[11px] font-bold text-text">
+                        <Text className="mb-1.5 text-[12px] font-semibold text-[#2F416D]">
                             Tên loại dịch vụ *
                         </Text>
 
@@ -397,11 +398,11 @@ export default function ProviderServiceCategoriesScreen({
                                 setName
                             }
                             placeholder="Ví dụ: Làm sạch"
-                            placeholderTextColor="#94A3B8"
-                            className="h-11 rounded-xl border border-border bg-[#F8FAFC] px-3.5 text-[12px] text-text"
+                            placeholderTextColor="#64748B"
+                            className="h-11 rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3 text-[12px] text-[#2F416D]"
                         />
 
-                        <Text className="mb-1.5 mt-4 text-[11px] font-bold text-text">
+                        <Text className="mb-1.5 mt-3 text-[12px] font-semibold text-[#2F416D]">
                             Mô tả
                         </Text>
 
@@ -413,20 +414,20 @@ export default function ProviderServiceCategoriesScreen({
                                 setDescription
                             }
                             placeholder="Mô tả loại dịch vụ..."
-                            placeholderTextColor="#94A3B8"
+                            placeholderTextColor="#64748B"
                             multiline
                             textAlignVertical="top"
-                            className="min-h-[90px] rounded-xl border border-border bg-[#F8FAFC] px-3.5 py-3 text-[12px] leading-5 text-text"
+                            className="min-h-[76px] rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3 py-3 text-[12px] leading-5 text-[#2F416D]"
                         />
 
-                        <View className="mt-4 flex-row gap-3 border-t border-border pt-4">
+                        <View className="mt-3 flex-row gap-2 border-t border-[#EDF2F5] pt-3">
                             <Pressable
                                 onPress={
                                     resetForm
                                 }
-                                className="h-10 flex-1 items-center justify-center rounded-xl border border-border bg-white"
+                                className="h-10 flex-1 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white"
                             >
-                                <Text className="text-[11px] font-semibold text-[#587C8D]">
+                                <Text className="text-[12px] font-medium text-[#475569]">
                                     {editingId
                                         ? "Hủy"
                                         : "Làm mới"}
@@ -443,7 +444,7 @@ export default function ProviderServiceCategoriesScreen({
                                 className={`h-10 flex-[1.25] items-center justify-center rounded-xl ${
                                     saving
                                         ? "bg-slate-400"
-                                        : "bg-primary"
+                                        : "bg-[#2F416D]"
                                 }`}
                             >
                                 {saving ? (
@@ -452,7 +453,7 @@ export default function ProviderServiceCategoriesScreen({
                                         color="#FFFFFF"
                                     />
                                 ) : (
-                                    <Text className="text-[11px] font-bold text-white">
+                                    <Text className="text-[12px] font-semibold text-white">
                                         {editingId
                                             ? "Cập nhật"
                                             : "Thêm loại"}
@@ -464,38 +465,38 @@ export default function ProviderServiceCategoriesScreen({
                 </View>
 
                 {/* LIST */}
-                <View className="mt-6 px-5">
+                <View className="mt-4 px-4">
                     <View className="mb-3 flex-row items-center justify-between">
-                        <Text className="text-[15px] font-bold text-text">
+                        <Text className="text-[14px] font-semibold text-[#2F416D]">
                             Loại dịch vụ của bạn
                         </Text>
 
-                        <Text className="text-[10px] font-semibold text-text-secondary">
+                        <Text className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-[#475569]">
                             {categories.length} loại
                         </Text>
                     </View>
 
                     {loading ? (
-                        <View className="items-center py-10">
+                        <View className="items-center rounded-2xl border border-[#D9E6F2] bg-white py-7">
                             <ActivityIndicator
-                                size="large"
+                                size="small"
                                 color="#2F416D"
                             />
                         </View>
                     ) : categories.length ===
                       0 ? (
-                        <View className="items-center rounded-2xl border border-border bg-white py-8">
+                        <View className="items-center rounded-2xl border border-[#D9E6F2] bg-white py-8">
                             <FolderCog
-                                size={30}
-                                color="#94A3B8"
+                                size={24}
+                                color="#587C8D"
                             />
 
-                            <Text className="mt-2 text-[11px] font-semibold text-text">
+                            <Text className="mt-2 text-[11px] font-semibold text-[#2F416D]">
                                 Chưa có loại dịch vụ
                             </Text>
                         </View>
                     ) : (
-                        <View className="gap-3">
+                        <View className="gap-2">
                             {categories.map(
                                 (
                                     category,
@@ -538,9 +539,9 @@ function CategoryCard({
     onDelete: () => void;
 }) {
     return (
-        <View className="rounded-2xl border border-border bg-white p-4">
+        <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
             <View className="flex-row items-start">
-                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EDF3F8]">
                     <FolderCog
                         size={18}
                         color="#2F416D"
@@ -548,13 +549,13 @@ function CategoryCard({
                 </View>
 
                 <View className="ml-3 flex-1">
-                    <Text className="text-[12px] font-bold text-text">
+                    <Text className="text-[13px] font-semibold text-[#2F416D]">
                         {category.name}
                     </Text>
 
                     <Text
                         numberOfLines={2}
-                        className="mt-1 text-[10px] leading-4 text-text-secondary"
+                        className="mt-1 text-[11px] leading-4 text-[#475569]"
                     >
                         {category.description?.trim()
                             ? category.description
@@ -562,26 +563,28 @@ function CategoryCard({
                     </Text>
                 </View>
 
-                <View className="ml-2 flex-row gap-1.5">
+                <View className="ml-2 flex-row gap-2">
                     <Pressable
                         onPress={onEdit}
-                        hitSlop={8}
-                        className="h-7 w-7 items-center justify-center rounded-lg border border-border bg-[#F8FAFC]"
+                        accessibilityLabel={`Chỉnh sửa ${category.name}`}
+                        hitSlop={4}
+                        className="h-8 w-8 items-center justify-center rounded-lg border border-[#D9E6F2] bg-[#F8FAFC]"
                     >
                         <Edit3
-                            size={12}
+                            size={14}
                             color="#2F416D"
                         />
                     </Pressable>
 
                     <Pressable
                         onPress={onDelete}
-                        hitSlop={8}
-                        className="h-7 w-7 items-center justify-center rounded-lg border border-red-100 bg-red-50"
+                        accessibilityLabel={`Xóa ${category.name}`}
+                        hitSlop={4}
+                        className="h-8 w-8 items-center justify-center rounded-lg border border-[#F0DDE0] bg-[#FFF7F8]"
                     >
                         <Trash2
-                            size={12}
-                            color="#EF4444"
+                            size={14}
+                            color="#B45360"
                         />
                     </Pressable>
                 </View>

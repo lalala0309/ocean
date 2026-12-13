@@ -1,3 +1,5 @@
+import { LogBox } from "react-native";
+LogBox.ignoreAllLogs(true);
 
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";

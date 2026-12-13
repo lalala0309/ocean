@@ -679,7 +679,8 @@ export default function StaffMessages() {
         }
 
         if (room.roomType === "BOOKING_STAFF_CUSTOMER") {
-            return room.bookingCode || room.roomName || `#SO${room.bookingId}`;
+            return String(room.bookingCode || room.roomName || `#${room.bookingId}`)
+                .replace(/#SO(?=\d)/gi, "#");
         }
 
         return room.targetDisplayName || room.roomName || "Đoạn chat";

@@ -24,6 +24,9 @@ import {
     getMyEmployeeProfile,
 } from "../../api/ProviderApi";
 
+import { useNavigation } from "@react-navigation/native";
+import { useProviderNotifications } from "../../contexts/ProviderNotificationContext";
+
 import {
     useAuth,
 } from "../../hooks/useAuth";
@@ -71,6 +74,22 @@ export default function StaffHeader({
         logout,
     } = useAuth();
 
+    const navigation = useNavigation();
+    const notifications = useProviderNotifications();
+
+    const badgeCount = notifications.data.unreadCount;
+
+    const handlePressNotification =
+        onNotificationsPress ?? (() => notifications.open(navigation as any));
+
+    // Bấm avatar: nếu màn không truyền onProfilePress thì mở tab Hồ sơ
+    const handlePressProfile =
+        onProfilePress ??
+        (() =>
+            (navigation as any).navigate("StaffTabs", {
+                screen: "StaffProfile",
+            }));
+
     const [
         staffProfile,
         setStaffProfile,
@@ -114,7 +133,7 @@ export default function StaffHeader({
             {/* PROFILE */}
             <Pressable
                 onPress={
-                    onProfilePress
+                    handlePressProfile
                 }
                 className="flex-1 flex-row items-center active:opacity-70"
             >
@@ -153,17 +172,18 @@ export default function StaffHeader({
 
             {/* NOTIFICATION */}
             <Pressable
-                onPress={
-                    onNotificationsPress
-                }
-                className="relative ml-1 h-10 w-10 items-center justify-center rounded-xl active:bg-white"
+                onPress={handlePressNotification}
+                className="relative ml-1 h-10 w-10 items-center justify-center rounded-xl active:bg-white/10"
             >
-                <Bell
-                    size={20}
-                    color="#FFFFFF"
-                />
+                <Bell size={20} color="#FFFFFF" />
 
-                <View className="absolute right-[8px] top-[8px] h-2 w-2 rounded-full bg-red-500" />
+                {badgeCount > 0 && (
+                    <View className="absolute -right-1 -top-1 h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-500 px-1">
+                        <Text className="text-[9px] font-bold text-white">
+                            {badgeCount > 99 ? "99+" : badgeCount}
+                        </Text>
+                    </View>
+                )}
             </Pressable>
             
             {/* LOGOUT */}

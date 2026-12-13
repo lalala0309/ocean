@@ -9,12 +9,14 @@ import {
 
 import {
     useCallback,
+    useEffect,
     useMemo,
     useState,
 } from "react";
 
 import {
     ActivityIndicator,
+    DeviceEventEmitter,
     Pressable,
     ScrollView,
     Text,
@@ -40,6 +42,7 @@ import {
 } from "../../../api/ProviderApi";
 
 import ProviderHeader from "../../../components/provider/ProviderHeader";
+import { ORDER_NOTIFICATION_EVENT } from "../../../events/notificationEvents";
 
 import {
     useAuth,
@@ -249,6 +252,17 @@ export default function ProviderOrdersScreen() {
         }, [loadBookings]),
     );
 
+    useEffect(() => {
+        const sub = DeviceEventEmitter.addListener(
+            ORDER_NOTIFICATION_EVENT,
+            () => {
+                void loadBookings(true);
+            },
+        );
+
+        return () => sub.remove();
+    }, [loadBookings]);
+
     const getCount = (
         key: FilterKey,
     ) => {
@@ -360,14 +374,14 @@ export default function ProviderOrdersScreen() {
                     }}
                 >
                     {/* HEADER */}
-                    <View className="px-5 pb-4 pt-6">
+                    <View className="px-5 pb-3 pt-5">
                         <View className="flex-row items-start justify-between">
                             <View className="flex-1 pr-4">
-                                <Text className="text-[24px] font-black text-primary">
+                                <Text className="text-[19px] font-bold text-[#2F416D]">
                                     Quản lý đơn
                                 </Text>
 
-                                <Text className="mt-1.5 text-[12px] leading-5 text-text-secondary">
+                                <Text className="mt-1.5 text-[12px] leading-5 text-[#475569]">
                                     Theo dõi và xử lý
                                     các yêu cầu dịch vụ
                                     của khách hàng.
@@ -390,7 +404,7 @@ export default function ProviderOrdersScreen() {
                                     justify-center
                                     rounded-xl
                                     border
-                                    border-border
+                                    border-[#D9E6F2]
                                     bg-white
                                     active:opacity-70
                                 "
@@ -418,7 +432,7 @@ export default function ProviderOrdersScreen() {
                         }
                         contentContainerStyle={{
                             paddingHorizontal: 20,
-                            gap: 8,
+                            gap: 6,
                         }}
                     >
                         {FILTERS.filter(
@@ -446,25 +460,27 @@ export default function ProviderOrdersScreen() {
                                                 item.key,
                                             )
                                         }
+                                        accessibilityRole="tab"
+                                        accessibilityState={{ selected: active }}
                                         className={`
                                             flex-row
                                             items-center
-                                            rounded-full
+                                            rounded-xl
                                             border
-                                            px-3.5
-                                            py-2
+                                            px-3
+                                            py-2.5
                                             ${
                                                 active
-                                                    ? "border-primary bg-primary"
-                                                    : "border-border bg-white"
+                                                    ? "border-[#9DAFCD] bg-[#EAF0F8]"
+                                                    : "border-[#D9E6F2] bg-white"
                                             }
                                         `}
                                     >
                                         <Text
-                                            className={`text-[11px] font-bold ${
+                                            className={`text-[11px] font-semibold ${
                                                 active
-                                                    ? "text-white"
-                                                    : "text-text-secondary"
+                                                    ? "text-[#2F416D]"
+                                                    : "text-[#475569]"
                                             }`}
                                         >
                                             {
@@ -473,16 +489,16 @@ export default function ProviderOrdersScreen() {
                                         </Text>
 
                                         <View
-                                            className={`ml-1.5 min-w-[20px] items-center rounded-full px-1.5 py-0.5 ${
+                                            className={`ml-1.5 min-w-[20px] items-center rounded-md px-1.5 py-0.5 ${
                                                 active
-                                                    ? "bg-white/15"
+                                                    ? "bg-[#D8E3F2]"
                                                     : "bg-[#EEF2F7]"
                                             }`}
                                         >
                                             <Text
-                                                className={`text-[9px] font-bold ${
+                                                className={`text-[10px] font-bold ${
                                                     active
-                                                        ? "text-white"
+                                                        ? "text-[#2F416D]"
                                                         : "text-primary"
                                                 }`}
                                             >
@@ -498,12 +514,15 @@ export default function ProviderOrdersScreen() {
                     </ScrollView>
 
                     {/* LIST HEADER */}
-                    <View className="mb-3 mt-6 flex-row items-center justify-between px-5">
-                        <Text className="text-[16px] font-bold text-text">
-                            Danh sách đơn
-                        </Text>
+                    <View className="mb-3 mt-5 flex-row items-center justify-between px-5">
+                        <View className="flex-row items-center">
+                            <View className="mr-2 h-4 w-1 rounded-full bg-[#2F416D]" />
+                            <Text className="text-[15px] font-bold text-[#2F416D]">
+                                Danh sách đơn
+                            </Text>
+                        </View>
 
-                        <Text className="text-[11px] font-semibold text-text-secondary">
+                        <Text className="text-[11px] font-semibold text-[#475569]">
                             {
                                 filteredOrders.length
                             }{" "}
@@ -519,7 +538,7 @@ export default function ProviderOrdersScreen() {
                                 color="#2F416D"
                             />
 
-                            <Text className="mt-3 text-[12px] text-text-secondary">
+                            <Text className="mt-3 text-[12px] text-[#475569]">
                                 Đang tải danh
                                 sách đơn...
                             </Text>
@@ -553,7 +572,7 @@ export default function ProviderOrdersScreen() {
                         filteredOrders
                             .length ===
                             0 && (
-                            <View className="mx-5 items-center rounded-2xl border border-border bg-white px-5 py-10">
+                            <View className="mx-5 items-center rounded-2xl border border-[#D9E6F2] bg-white px-5 py-10">
                                 <Package
                                     size={30}
                                     color="#94A3B8"
@@ -564,7 +583,7 @@ export default function ProviderOrdersScreen() {
                                     hàng
                                 </Text>
 
-                                <Text className="mt-1 text-center text-[11px] leading-5 text-text-secondary">
+                                <Text className="mt-1 text-center text-[11px] leading-5 text-[#475569]">
                                     Chưa có đơn
                                     phù hợp với
                                     trạng thái
@@ -623,20 +642,13 @@ function OrderCard({
     return (
         <Pressable
             onPress={onPress}
-            className="
-                overflow-hidden
-                rounded-2xl
-                border
-                border-border
-                bg-white
-                active:opacity-80
-            "
+            className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white active:opacity-80"
         >
-            {/* TOP */}
-            <View className="flex-row items-center justify-between border-b border-border px-4 py-3">
-                <View className="flex-1 flex-row items-center gap-2">
-                    <Text className="text-[12px] font-black text-primary">
-                        #SO{order.bookingId}
+            {/* Mã đơn và trạng thái */}
+            <View className="flex-row items-center justify-between gap-2 border-b border-[#EAF0F5] px-3.5 py-2.5">
+                <View className="flex-1 flex-row flex-wrap items-center gap-1.5">
+                    <Text className="text-[12px] font-bold text-[#2F416D]">
+                        #{order.bookingId}
                     </Text>
 
                     <View
@@ -663,85 +675,66 @@ function OrderCard({
                 <StatusBadge status={order.status} />
             </View>
 
-            {/* BODY */}
-            <View className="p-4">
-                <View className="flex-row items-start">
-                    <View className="h-12 w-12 items-center justify-center rounded-xl bg-[#EEF2F7]">
-                        <Package
-                            size={21}
-                            color="#2F416D"
-                        />
+            {/* Dịch vụ và khách hàng */}
+            <View className="px-3.5 py-3">
+                <View className="flex-row items-center">
+                    <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#EDF3F8]">
+                        <Package size={20} color="#2F416D" />
                     </View>
 
                     <View className="ml-3 flex-1">
                         <Text
-                            numberOfLines={1}
-                            className="text-[14px] font-bold text-text"
+                            numberOfLines={2}
+                            className="text-[14px] font-bold leading-5 text-[#2F416D]"
                         >
-                            {order.serviceName ??
-                                "Dịch vụ"}
+                            {order.serviceName ?? "Dịch vụ"}
                         </Text>
 
                         <Text
-                            numberOfLines={1}
-                            className="mt-1 text-[11px] text-text-secondary"
+                            numberOfLines={2}
+                            className="mt-0.5 text-[11px] text-[#64748B]"
                         >
-                            {order.packageName ??
-                                "Gói dịch vụ"}
+                            {order.packageName ?? "Gói dịch vụ"}
                         </Text>
                     </View>
 
-                    <ChevronRight
-                        size={18}
-                        color="#94A3B8"
-                    />
+                    <ChevronRight size={17} color="#94A3B8" />
                 </View>
 
-                <View className="mt-4 gap-2">
-                    <View className="flex-row items-center">
-                        <UserRound
-                            size={14}
-                            color="#587C8D"
-                        />
+                <View className="mt-3 flex-row items-center">
+                    <UserRound size={14} color="#587C8D" />
 
-                        <Text className="ml-2 text-[11px] text-text-secondary">
-                            {order.customerName ??
-                                "Chưa có tên khách"}
-                        </Text>
-                    </View>
+                    <Text className="ml-2 flex-1 text-[11px] font-semibold text-[#475569]">
+                        {order.customerName ?? "Chưa có tên khách"}
+                    </Text>
+                </View>
 
-                    <View className="flex-row items-center">
-                        <CalendarDays
-                            size={14}
-                            color="#587C8D"
-                        />
+                {/* Lịch hẹn nổi bật nhẹ */}
+                <View className="mt-2 flex-row items-center rounded-lg bg-[#F2F6FA] px-2.5 py-2">
+                    <CalendarDays size={14} color="#587C8D" />
 
-                        <Text className="ml-2 text-[11px] text-text-secondary">
-                            {formatDateTime(
-                                order.scheduledTime,
-                            )}
-                        </Text>
-                    </View>
+                    <Text className="ml-2 flex-1 text-[11px] font-semibold text-[#2F416D]">
+                        {formatDateTime(order.scheduledTime)}
+                    </Text>
                 </View>
             </View>
 
-            {/* PRICE */}
-            <View className="flex-row items-center justify-between border-t border-border bg-[#FAFAFA] px-4 py-3">
-                <View className="flex-row items-center">
-                    <Clock3
-                        size={13}
-                        color="#94A3B8"
-                    />
+            {/* Tổng tiền và đường dẫn chi tiết */}
+            <View className="flex-row items-center justify-between gap-2 border-t border-[#EAF0F5] px-3.5 py-2.5">
+                <View className="flex-1 flex-row items-center">
+                    <Clock3 size={13} color="#64748B" />
 
-                    <Text className="ml-1.5 text-[10px] text-text-secondary">
+                    <Text className="ml-1.5 text-[10px] font-medium text-[#64748B]">
                         Xem chi tiết đơn
                     </Text>
                 </View>
 
-                <Text className="text-[15px] font-black text-red-500">
-                    {formatMoney(
-                        order.totalPrice,
-                    )}
+                <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    className="max-w-[55%] text-[17px] font-bold text-[#2F416D]"
+                >
+                    {formatMoney(order.totalPrice)}
                 </Text>
             </View>
         </Pressable>
@@ -800,8 +793,8 @@ function StatusBadge({
 }) {
     if (status === "PENDING") {
         return (
-            <View className="rounded-full bg-orange-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-orange-500">
+            <View className="rounded-md bg-orange-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-orange-700">
                     Chờ xác nhận
                 </Text>
             </View>
@@ -810,8 +803,8 @@ function StatusBadge({
 
     if (status === "CONFIRMED") {
         return (
-            <View className="rounded-full bg-blue-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-blue-600">
+            <View className="rounded-md bg-blue-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-blue-600">
                     Đã xác nhận
                 </Text>
             </View>
@@ -822,8 +815,8 @@ function StatusBadge({
         status === "ON_THE_WAY"
     ) {
         return (
-            <View className="rounded-full bg-blue-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-blue-600">
+            <View className="rounded-md bg-blue-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-blue-600">
                     Đang đến
                 </Text>
             </View>
@@ -835,8 +828,8 @@ function StatusBadge({
         "ARRIVAL_CONFIRMING"
     ) {
         return (
-            <View className="rounded-full bg-blue-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-blue-600">
+            <View className="rounded-md bg-blue-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-blue-600">
                     Chờ xác nhận đến
                 </Text>
             </View>
@@ -845,8 +838,8 @@ function StatusBadge({
 
     if (status === "ARRIVED") {
         return (
-            <View className="rounded-full bg-blue-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-blue-600">
+            <View className="rounded-md bg-blue-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-blue-600">
                     Đã tới nơi
                 </Text>
             </View>
@@ -855,8 +848,8 @@ function StatusBadge({
 
     if (status === "IN_PROGRESS") {
         return (
-            <View className="rounded-full bg-indigo-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-indigo-600">
+            <View className="rounded-md bg-indigo-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-indigo-600">
                     Đang thực hiện
                 </Text>
             </View>
@@ -868,8 +861,8 @@ function StatusBadge({
         "COMPLETION_CONFIRMING"
     ) {
         return (
-            <View className="rounded-full bg-yellow-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-yellow-600">
+            <View className="rounded-md bg-amber-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-amber-800">
                     Chờ khách xác nhận
                 </Text>
             </View>
@@ -878,8 +871,8 @@ function StatusBadge({
 
     if (status === "COMPLETED") {
         return (
-            <View className="rounded-full bg-emerald-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-emerald-600">
+            <View className="rounded-md bg-emerald-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-emerald-700">
                     Hoàn thành
                 </Text>
             </View>
@@ -888,8 +881,8 @@ function StatusBadge({
 
     if (status === "REJECTED") {
         return (
-            <View className="rounded-full bg-red-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-red-500">
+            <View className="rounded-md bg-red-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-red-700">
                     Đã từ chối
                 </Text>
             </View>
@@ -898,8 +891,8 @@ function StatusBadge({
 
     if (status === "CANCELLED") {
         return (
-            <View className="rounded-full bg-slate-100 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-slate-500">
+            <View className="rounded-md bg-slate-100 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-slate-500">
                     Đã hủy
                 </Text>
             </View>
@@ -908,8 +901,8 @@ function StatusBadge({
 
     if (status === "BOOM") {
         return (
-            <View className="rounded-full bg-rose-50 px-2.5 py-1">
-                <Text className="text-[10px] font-bold text-rose-600">
+            <View className="rounded-md bg-rose-50 px-2.5 py-1">
+                <Text className="text-[10px] font-semibold text-rose-600">
                     Khách không tiếp nhận
                 </Text>
             </View>
@@ -917,8 +910,8 @@ function StatusBadge({
     }
 
     return (
-        <View className="rounded-full bg-slate-100 px-2.5 py-1">
-            <Text className="text-[10px] font-bold text-slate-500">
+        <View className="rounded-md bg-slate-100 px-2.5 py-1">
+            <Text className="text-[10px] font-semibold text-slate-500">
                 {status}
             </Text>
         </View>

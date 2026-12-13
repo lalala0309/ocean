@@ -4,6 +4,7 @@ import {
     Clock3,
     CreditCard,
     Image as ImageIcon,
+    MessageCircle,
     MessageSquare,
     Navigation,
     Package,
@@ -67,9 +68,17 @@ import type {
     StaffStackParamList,
 } from "../../../navigation/types";
 
-const API_BASE_URL =
-    process.env.EXPO_PUBLIC_API_URL ??
-    "http://192.168.1.2:8080";
+import OrderCallBar from "../../../components/call/OrderCallBar";
+import StaffOrderCustomerReview from "../../../components/staff/StaffOrderCustomerReview";
+
+import {
+    createBookingStaffCustomerRoom,
+} from "../../../api/ChatApi";
+import ArrivalNoShowSection from "../../../components/booking/ArrivalNoShowSection";
+
+import {
+    API_BASE_URL,
+} from "../../../constants/env";
 
 type Props =
     NativeStackScreenProps<
@@ -123,6 +132,54 @@ export default function StaffOrderDetailScreen({
             type?: string;
         }[]
     >([]);
+
+    const [
+        openingChat,
+        setOpeningChat,
+    ] = useState(false);
+
+    const handleOpenCustomerChat = async () => {
+        if (!order?.bookingId || openingChat) {
+            return;
+        }
+
+        try {
+            setOpeningChat(true);
+
+            const res =
+                await createBookingStaffCustomerRoom({
+                    bookingId: order.bookingId,
+                });
+
+            const room = res.data;
+
+            navigation.navigate("StaffChatDetail", {
+                roomId: room.roomId,
+                roomName:
+                    order.customerName ||
+                    room.roomName ||
+                    "Khách hàng",
+                roomType:
+                    room.roomType ||
+                    "BOOKING_STAFF_CUSTOMER",
+                avatarUrl:
+                    room.roomAvatar ?? undefined,
+            });
+        } catch (err: any) {
+            console.error(
+                "OPEN CUSTOMER CHAT ERROR:",
+                err,
+            );
+
+            Alert.alert(
+                "Không thể mở trò chuyện",
+                err?.response?.data?.message ??
+                    "Không thể mở cuộc trò chuyện với khách hàng.",
+            );
+        } finally {
+            setOpeningChat(false);
+        }
+    };
 
     const loadBookingDetail =
         useCallback(async () => {
@@ -552,6 +609,7 @@ export default function StaffOrderDetailScreen({
             <SafeAreaView
                 edges={["top"]}
                 className="flex-1 bg-[#F5EFEB]"
+            style={{ backgroundColor: "#F5EFEB" }}
             >
                 <DetailHeader
                     navigation={
@@ -584,6 +642,7 @@ export default function StaffOrderDetailScreen({
             <SafeAreaView
                 edges={["top"]}
                 className="flex-1 bg-[#F5EFEB]"
+            style={{ backgroundColor: "#F5EFEB" }}
             >
                 <DetailHeader
                     navigation={
@@ -604,7 +663,7 @@ export default function StaffOrderDetailScreen({
                         onPress={() =>
                             void loadBookingDetail()
                         }
-                        className="mt-4 rounded-xl bg-[#2F416D] px-5 py-3 active:opacity-80"
+                        className="mt-4 rounded-xl bg-[#2F416D] px-4 py-3 active:opacity-80"
                     >
                         <Text className="text-[12px] font-bold text-white">
                             Thử lại
@@ -668,6 +727,7 @@ export default function StaffOrderDetailScreen({
         <SafeAreaView
             edges={["top"]}
             className="flex-1 bg-[#F5EFEB]"
+            style={{ backgroundColor: "#F5EFEB" }}
         >
             {/* HEADER */}
             <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
@@ -689,7 +749,7 @@ export default function StaffOrderDetailScreen({
                     </Text>
 
                     <Text className="mt-0.5 text-[17px] font-bold text-white">
-                        #SO
+                        #
                         {
                             order.bookingId
                         }
@@ -710,6 +770,7 @@ export default function StaffOrderDetailScreen({
 
             <ScrollView
                 className="flex-1 bg-[#F5EFEB]"
+            style={{ backgroundColor: "#F5EFEB" }}
                 showsVerticalScrollIndicator={
                     false
                 }
@@ -721,8 +782,8 @@ export default function StaffOrderDetailScreen({
                 }}
             >
                 {/* SERVICE */}
-                <View className="px-5 pt-5">
-                    <View className="overflow-hidden rounded-2xl border border-[#DDE5EC] bg-white">
+                <View className="px-4 pt-4">
+                    <View className="overflow-hidden rounded-xl border border-[#D9E6F2] bg-white">
                         <View className="flex-row items-center p-4">
                             <ServiceImage
                                 image={
@@ -731,7 +792,7 @@ export default function StaffOrderDetailScreen({
                             />
 
                             <View className="ml-3 flex-1">
-                                <Text className="text-[10px] font-semibold uppercase tracking-wide text-[#587C8D]">
+                                <Text className="text-[10px] font-semibold text-[#64748B]">
                                     {order.serviceCategoryName ??
                                         "Dịch vụ"}
                                 </Text>
@@ -740,7 +801,7 @@ export default function StaffOrderDetailScreen({
                                     numberOfLines={
                                         2
                                     }
-                                    className="mt-1 text-[16px] font-bold leading-5 text-[#1E293B]"
+                                    className="mt-1 text-[16px] font-bold leading-6 text-[#2F416D]"
                                 >
                                     {order.serviceName ??
                                         "Dịch vụ"}
@@ -750,7 +811,7 @@ export default function StaffOrderDetailScreen({
                                     numberOfLines={
                                         1
                                     }
-                                    className="mt-1.5 text-[11px] text-[#587C8D]"
+                                    className="mt-1.5 text-[11px] text-[#64748B]"
                                 >
                                     {order.packageName ??
                                         "Gói dịch vụ"}
@@ -758,27 +819,33 @@ export default function StaffOrderDetailScreen({
                             </View>
                         </View>
 
-                        <View className="flex-row border-t border-[#DDE5EC] bg-[#FAFAFA]">
-                            <View className="flex-1 px-4 py-3">
-                                <Text className="text-[9px] font-semibold uppercase text-[#587C8D]">
-                                    Lịch hẹn
-                                </Text>
+                        <View className="mx-3 mb-3 flex-row overflow-hidden rounded-lg border border-[#E7EDF2] bg-[#F4F7FA]">
+                            <View className="flex-1 px-3 py-2.5">
+                                <View className="flex-row items-center gap-1.5">
+                                    <CalendarDays size={12} color="#587C8D" />
+                                    <Text className="text-[10px] text-[#64748B]">
+                                        Lịch hẹn
+                                    </Text>
+                                </View>
 
-                                <Text className="mt-1 text-[11px] font-bold text-[#2F416D]">
+                                <Text className="mt-1 text-[12px] font-semibold text-[#2F416D]">
                                     {
                                         scheduledAt
                                     }
                                 </Text>
                             </View>
 
-                            <View className="w-px bg-[#DDE5EC]" />
+                            <View className="w-px bg-[#E7EDF2]" />
 
-                            <View className="flex-1 px-4 py-3">
-                                <Text className="text-[9px] font-semibold uppercase text-[#587C8D]">
-                                    Thời lượng
-                                </Text>
+                            <View className="flex-1 px-3 py-2.5">
+                                <View className="flex-row items-center gap-1.5">
+                                    <Clock3 size={12} color="#587C8D" />
+                                    <Text className="text-[10px] text-[#64748B]">
+                                        Thời lượng
+                                    </Text>
+                                </View>
 
-                                <Text className="mt-1 text-[11px] font-bold text-[#2F416D]">
+                                <Text className="mt-1 text-[12px] font-semibold text-[#2F416D]">
                                     {
                                         duration
                                     }
@@ -791,15 +858,15 @@ export default function StaffOrderDetailScreen({
                 {/* CUSTOMER */}
                 <Section title="Thông tin khách hàng">
                     <View className="flex-row items-center">
-                        <View className="h-12 w-12 items-center justify-center rounded-full bg-[#2F416D]">
+                        <View className="h-10 w-10 items-center justify-center rounded-full bg-[#EEF2F7]">
                             <UserRound
-                                size={21}
-                                color="#FFFFFF"
+                                size={19}
+                                color="#2F416D"
                             />
                         </View>
 
                         <View className="ml-3 flex-1">
-                            <Text className="text-[14px] font-bold text-[#1E293B]">
+                            <Text className="text-[14px] font-bold text-[#26354D]">
                                 {order.customerName ??
                                     "Chưa có tên khách"}
                             </Text>
@@ -810,25 +877,25 @@ export default function StaffOrderDetailScreen({
                                     color="#587C8D"
                                 />
 
-                                <Text className="ml-1.5 text-[11px] text-[#587C8D]">
+                                <Text className="ml-1.5 text-[11px] text-[#64748B]">
                                     {order.customerPhone ??
                                         "Chưa có SĐT"}
                                 </Text>
                             </View>
                         </View>
 
-                        <View className="rounded-xl bg-[#FFF7ED] px-3 py-2">
-                            <Text className="text-center text-[9px] font-semibold text-amber-600">
+                        <View className="rounded-lg border border-[#F3E5CE] bg-[#FFFAF2] px-2.5 py-2">
+                            <Text className="text-center text-[10px] font-medium text-amber-800">
                                 Uy tín
                             </Text>
 
-                            <View className="mt-1 flex-row items-center">
+                            <View className="mt-1 flex-row items-center justify-center">
                                 <Star
                                     size={12}
                                     color="#D97706"
                                 />
 
-                                <Text className="ml-1 text-[12px] font-bold text-amber-700">
+                                <Text className="ml-1 text-[13px] font-bold text-amber-800">
                                     {reputation ??
                                         "--"}
                                     /100
@@ -836,6 +903,29 @@ export default function StaffOrderDetailScreen({
                             </View>
                         </View>
                     </View>
+
+                    {/* Liên lạc với khách hàng: giữ thanh gọi riêng để tránh co hẹp nút. */}
+                    <OrderCallBar
+                        bookingId={order.bookingId}
+                        bookingStatus={order.status}
+                    />
+
+                    <Pressable
+                        onPress={() => void handleOpenCustomerChat()}
+                        disabled={openingChat}
+                        accessibilityRole="button"
+                        accessibilityLabel="Nhắn tin với khách hàng"
+                        className="mt-2 h-10 flex-row items-center justify-center gap-2 rounded-lg border border-[#D9E6F2] bg-[#F0F5F9] active:opacity-70 disabled:opacity-50"
+                    >
+                        {openingChat ? (
+                            <ActivityIndicator size="small" color="#2F416D" />
+                        ) : (
+                            <MessageCircle size={15} color="#2F416D" />
+                        )}
+                        <Text className="text-[12px] font-semibold text-[#2F416D]">
+                            Nhắn tin với khách hàng
+                        </Text>
+                    </Pressable>
 
                     <Divider />
 
@@ -867,6 +957,13 @@ export default function StaffOrderDetailScreen({
                         }
                     />
                 </Section>
+
+                {/* KHÁCH VẮNG MẶT (chờ khách / kết quả BOOM) */}
+                <ArrivalNoShowSection
+                    order={order}
+                    canResolve
+                    onResolved={loadBookingDetail}
+                />
 
                 {/* PACKAGE */}
                 <Section title="Gói dịch vụ">
@@ -902,7 +999,7 @@ export default function StaffOrderDetailScreen({
 
                 {/* NOTE */}
                 <Section title="Ghi chú của khách">
-                    <View className="flex-row items-start rounded-xl bg-[#FAFAFA] p-3">
+                    <View className="flex-row items-start rounded-xl border border-[#EEE4D7] bg-[#FCF8F3] p-3">
                         <MessageSquare
                             size={17}
                             color="#587C8D"
@@ -918,7 +1015,7 @@ export default function StaffOrderDetailScreen({
 
                 {/* PAYMENT */}
                 <Section title="Thanh toán">
-                    <View className="mb-4 flex-row items-center rounded-xl bg-[#EEF2F7] p-3">
+                    <View className="mb-3 flex-row items-center rounded-xl border border-[#E3EBF3] bg-[#F4F7FA] p-3">
                         <View className="h-9 w-9 items-center justify-center rounded-xl bg-white">
                             <CreditCard
                                 size={17}
@@ -985,14 +1082,14 @@ export default function StaffOrderDetailScreen({
                         )}
                     />
 
-                    <View className="my-3 h-px bg-[#DDE5EC]" />
+                    <View className="my-2.5 h-px bg-[#E7EDF2]" />
 
                     <View className="flex-row items-end justify-between">
                         <Text className="text-[11px] font-semibold text-[#587C8D]">
                             Tổng thanh toán
                         </Text>
 
-                        <Text className="text-[20px] font-bold text-red-500">
+                        <Text className="text-[18px] font-bold text-[#2F416D]">
                             {formatMoney(
                                 order.totalPrice,
                             )}
@@ -1016,7 +1113,7 @@ export default function StaffOrderDetailScreen({
                                                     source={{
                                                         uri: image.uri,
                                                     }}
-                                                    className="h-24 w-24 rounded-xl bg-slate-100"
+                                                    className="h-20 w-20 rounded-xl bg-slate-100"
                                                     resizeMode="cover"
                                                 />
 
@@ -1068,7 +1165,7 @@ export default function StaffOrderDetailScreen({
                                                     image,
                                                 ),
                                             }}
-                                            className="h-24 w-24 rounded-xl bg-slate-100"
+                                            className="h-20 w-20 rounded-xl bg-slate-100"
                                             resizeMode="cover"
                                         />
                                     ),
@@ -1090,10 +1187,17 @@ export default function StaffOrderDetailScreen({
                         ) : null}
                     </Section>
                 )}
+
+                {/* ĐÁNH GIÁ CỦA KHÁCH (đơn đã hoàn thành) */}
+                {order.status === "COMPLETED" && (
+                    <StaffOrderCustomerReview
+                        bookingId={order.bookingId}
+                    />
+                )}
             </ScrollView>
             
             {showBottomActions && (
-                <View className="absolute bottom-0 left-0 right-0 border-t border-[#DDE5EC] bg-white px-5 pb-4 pt-3">
+                <View className="absolute bottom-0 left-0 right-0 border-t border-[#D9E6F2] bg-white px-4 pb-4 pt-3">
                     {order.bookingType === "SCHEDULED" &&
                         order.status === "CONFIRMED" && (
                             <Pressable
@@ -1209,7 +1313,7 @@ export default function StaffOrderDetailScreen({
                                     justify-center
                                     rounded-xl
                                     border
-                                    border-[#DDE5EC]
+                                    border-[#D9E6F2]
                                     bg-white
                                     py-3
                                     active:opacity-80
@@ -1299,7 +1403,7 @@ function DetailHeader({
                 </Text>
 
                 <Text className="mt-0.5 text-[17px] font-bold text-white">
-                    #SO{bookingId}
+                    #{bookingId}
                 </Text>
             </View>
         </View>
@@ -1330,7 +1434,7 @@ function ServiceImage({
             source={{
                 uri,
             }}
-            className="h-14 w-14 rounded-2xl bg-[#EEF2F7]"
+            className="h-14 w-14 rounded-xl bg-[#EEF2F7]"
             resizeMode="cover"
         />
     );
@@ -1339,44 +1443,52 @@ function ServiceImage({
 function Section({
     title,
     children,
-}: {
-    title: string;
-    children: React.ReactNode;
-}) {
+}: { title: string; children: React.ReactNode }) {
     return (
-        <View className="mt-5 px-5">
-            <Text className="mb-2.5 text-[14px] font-bold text-[#1E293B]">
-                {title}
-            </Text>
+        <View className="mt-3 px-4">
+            <View className="rounded-xl border border-[#D9E6F2] bg-white p-3.5">
+                <View className="mb-3 flex-row items-center gap-2">
+                    <View className={`h-4 w-[3px] rounded-full ${
+                        title === "Thanh toán"
+                            ? "bg-[#459580]"
+                            : title === "Ghi chú của khách"
+                                ? "bg-[#C5A77D]"
+                                : "bg-[#7895B5]"
+                    }`} />
+                    <Text className="flex-1 text-[14px] font-bold text-[#2F416D]">
+                        {title}
+                    </Text>
+                </View>
 
-            <View className="rounded-2xl border border-[#DDE5EC] bg-white p-4">
                 {children}
             </View>
         </View>
     );
 }
 
+type InfoRowProps = {
+    icon: React.ReactNode;
+    label: string;
+    value: string;
+};
+
 function InfoRow({
     icon,
     label,
     value,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: string;
-}) {
+}: { icon: React.ReactNode; label: string; value: string }) {
     return (
         <View className="flex-row items-center">
-            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#F8FAFC]">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#F0F5F9]">
                 {icon}
             </View>
 
             <View className="ml-3 flex-1">
-                <Text className="text-[10px] text-[#587C8D]">
+                <Text className="text-[10px] text-[#64748B]">
                     {label}
                 </Text>
 
-                <Text className="mt-0.5 text-[12px] font-semibold text-[#1E293B]">
+                <Text className="mt-0.5 text-[12px] font-semibold text-[#334155]">
                     {value}
                 </Text>
             </View>
@@ -1418,7 +1530,7 @@ function PriceRow({
 
 function Divider() {
     return (
-        <View className="my-3 h-px bg-[#DDE5EC]" />
+        <View className="my-2.5 h-px bg-[#E7EDF2]" />
     );
 }
 

@@ -1,18 +1,20 @@
+import { useCallback } from "react";
+
 import {
     createBottomTabNavigator,
 } from "@react-navigation/bottom-tabs";
-
-import {
-    Text,
-    View,
-} from "react-native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 
 import StaffCustomTabBar from "../components/staff/StaffCustomTabBar";
+import { useRegisterWorkChatOpener } from "../components/chat/WorkChatToast";
+import { useChatSocket, type ChatToast } from "../contexts/ChatSocketProvider";
 
 import StaffHomeScreen from "../screens/staff/StaffHomeScreen";
 import StaffOrdersScreen from "../screens/staff/orders/StaffOrdersScreen";
 import StaffProfileScreen from "../screens/staff/StaffProfileScreen";
 import StaffMessagesScreen from "../screens/staff/chat/StaffMessagesScreen";
+
+import type { StaffStackParamList } from "./types";
 
 export type StaffTabParamList = {
     StaffHome: undefined;
@@ -24,27 +26,31 @@ export type StaffTabParamList = {
 const Tab =
     createBottomTabNavigator<StaffTabParamList>();
 
-function PlaceholderScreen({
-    title,
-}: {
-    title: string;
-}) {
-    return (
-        <View className="flex-1 items-center justify-center bg-[#F5EFEB]">
-            <Text className="text-[16px] font-semibold text-[#2F416D]">
-                {title}
-            </Text>
-        </View>
-    );
-}
+type Props = NativeStackScreenProps<StaffStackParamList, "StaffTabs">;
 
-function StaffProfilePlaceholder() {
-    return (
-        <PlaceholderScreen title="Hồ sơ" />
-    );
-}
+export default function StaffBottomTabs({ navigation }: Props) {
+    // Số tin nhắn chưa đọc thật, lấy từ ChatSocketProvider.
+    const { unreadCount } = useChatSocket();
 
-export default function StaffBottomTabs() {
+    // Bấm vào toast tin nhắn mới thì mở đúng phòng chat.
+    const openChatFromToast = useCallback(
+        (toast: ChatToast) => {
+            navigation.navigate("StaffChatDetail", {
+                roomId: Number(toast.roomId),
+                roomName:
+                    toast.roomType === "INTERNAL_STORE"
+                        ? `${toast.providerName || toast.roomName || "Cửa hàng"} - Nội bộ`
+                        : toast.roomType === "OWNER_STAFF"
+                          ? toast.providerName || toast.roomName || "Nhà cung cấp"
+                          : toast.targetDisplayName || toast.roomName || "Khách hàng",
+                roomType: String(toast.roomType),
+                avatarUrl: toast.targetAvatarUrl || toast.avatarUrl || null,
+            });
+        },
+        [navigation],
+    );
+    useRegisterWorkChatOpener(openChatFromToast);
+
     return (
         <Tab.Navigator
             initialRouteName="StaffHome"
@@ -81,6 +87,10 @@ export default function StaffBottomTabs() {
                 component={StaffMessagesScreen}
                 options={{
                     title: "Tin nhắn",
+                    tabBarBadge:
+                        unreadCount > 0
+                            ? unreadCount
+                            : undefined,
                 }}
             />
 

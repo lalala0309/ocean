@@ -992,9 +992,10 @@ export default function StaffRouteMapScreen({
         <SafeAreaView
             edges={["top"]}
             className="flex-1 bg-[#F5EFEB]"
+            style={{ backgroundColor: "#F5EFEB" }}
         >
             {/* HEADER */}
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-5 py-3">
                 <Pressable
                     onPress={() =>
                         navigation.goBack()
@@ -1020,12 +1021,12 @@ export default function StaffRouteMapScreen({
                         Theo dõi vị trí
                     </Text>
 
-                    <Text className="mt-0.5 text-[17px] font-black text-white">
+                    <Text className="mt-0.5 text-[19px] font-semibold text-white">
                         Bản đồ chỉ đường
                     </Text>
                 </View>
 
-                <View className="rounded-full bg-white/10 px-3 py-1.5">
+                <View className="rounded-lg border border-white/20 bg-white/10 px-3 py-1.5">
                     <Text className="text-[10px] font-bold text-white">
                         #{bookingId}
                     </Text>
@@ -1034,14 +1035,15 @@ export default function StaffRouteMapScreen({
 
             <ScrollView
                 className="flex-1 bg-[#F5EFEB]"
+                style={{ backgroundColor: "#F5EFEB" }}
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{
                     paddingHorizontal: 20,
-                    paddingTop: 20,
+                    paddingTop: 14,
                     paddingBottom: 30,
                 }}
             >
-                <View className="rounded-2xl border border-border bg-white p-4">
+                <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                     {loadingGps ? (
                         <View className="items-center py-4">
                             <ActivityIndicator
@@ -1049,13 +1051,13 @@ export default function StaffRouteMapScreen({
                                 color="#2F416D"
                             />
 
-                            <Text className="mt-2 text-[11px] text-text-secondary">
+                            <Text className="mt-2 text-[11px] text-[#64748B]">
                                 Đang xác định vị trí của bạn...
                             </Text>
                         </View>
                     ) : gpsError ? (
                         <View className="flex-row items-center">
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-red-50">
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-red-50">
                                 <Crosshair
                                     size={20}
                                     color="#EF4444"
@@ -1067,14 +1069,14 @@ export default function StaffRouteMapScreen({
                                     Không thể lấy vị trí
                                 </Text>
 
-                                <Text className="mt-1 text-[10px] leading-4 text-text-secondary">
+                                <Text className="mt-1 text-[11px] leading-4 text-[#64748B]">
                                     {gpsError}
                                 </Text>
                             </View>
                         </View>
                     ) : currentPosition ? (
                         <View className="flex-row items-center">
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-emerald-50">
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-emerald-50">
                                 <Crosshair
                                     size={20}
                                     color="#059669"
@@ -1083,7 +1085,7 @@ export default function StaffRouteMapScreen({
 
                             <View className="ml-3 flex-1">
                                 <View className="flex-row items-center">
-                                    <Text className="text-[12px] font-bold text-primary">
+                                    <Text className="text-[13px] font-bold text-[#2F416D]">
                                         GPS đang hoạt động
                                     </Text>
 
@@ -1096,13 +1098,13 @@ export default function StaffRouteMapScreen({
                                     />
                                 </View>
 
-                                <Text className="mt-1 text-[10px] leading-4 text-text-secondary">
+                                <Text className="mt-1 text-[11px] leading-4 text-[#64748B]">
                                     Vị trí thật đang được cập nhật liên tục.
                                 </Text>
                             </View>
 
-                            <View className="ml-2 rounded-full bg-emerald-50 px-2.5 py-1.5">
-                                <Text className="text-[10px] font-bold text-emerald-600">
+                            <View className="ml-2 rounded-lg bg-emerald-50 px-2.5 py-1.5">
+                                <Text className="text-[10px] font-bold text-emerald-700">
                                     ±
                                     {currentPosition.accuracy !== null
                                         ? Math.round(
@@ -1117,10 +1119,10 @@ export default function StaffRouteMapScreen({
                 </View>
 
                 {/* VỊ TRÍ KHÁCH HÀNG */}
-                <View className="mt-3 rounded-2xl border border-border bg-white p-4">
+                <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                     {customerError ? (
                         <View className="flex-row items-center">
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-red-50">
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-red-50">
                                 <MapPin
                                     size={20}
                                     color="#EF4444"
@@ -1132,14 +1134,14 @@ export default function StaffRouteMapScreen({
                                     Không thể lấy điểm đến
                                 </Text>
 
-                                <Text className="mt-1 text-[10px] leading-4 text-text-secondary">
+                                <Text className="mt-1 text-[11px] leading-4 text-[#64748B]">
                                     {customerError}
                                 </Text>
                             </View>
                         </View>
                     ) : customerPosition ? (
                         <View className="flex-row items-center">
-                            <View className="h-11 w-11 items-center justify-center rounded-xl bg-rose-50">
+                            <View className="h-10 w-10 items-center justify-center rounded-xl bg-rose-50">
                                 <MapPin
                                     size={20}
                                     color="#E11D48"
@@ -1147,17 +1149,17 @@ export default function StaffRouteMapScreen({
                             </View>
 
                             <View className="ml-3 flex-1">
-                                <Text className="text-[12px] font-bold text-primary">
+                                <Text className="text-[13px] font-bold text-[#2F416D]">
                                     Điểm đến khách hàng
                                 </Text>
 
-                                <Text className="mt-1 text-[10px] leading-4 text-text-secondary">
+                                <Text className="mt-1 text-[11px] leading-4 text-[#64748B]">
                                     Vị trí khách đã chọn cho đơn hàng.
                                 </Text>
                             </View>
 
-                            <View className="ml-2 rounded-full bg-rose-50 px-2.5 py-1.5">
-                                <Text className="text-[9px] font-bold text-rose-600">
+                            <View className="ml-2 rounded-lg bg-rose-50 px-2.5 py-1.5">
+                                <Text className="text-[9px] font-bold text-rose-700">
                                     Đã xác định
                                 </Text>
                             </View>
@@ -1169,7 +1171,7 @@ export default function StaffRouteMapScreen({
                                 color="#2F416D"
                             />
 
-                            <Text className="ml-3 text-[11px] text-text-secondary">
+                            <Text className="ml-3 text-[11px] text-[#64748B]">
                                 Đang lấy điểm đến khách hàng...
                             </Text>
                         </View>
@@ -1177,7 +1179,7 @@ export default function StaffRouteMapScreen({
                 </View>
 
                 {/* THÔNG TIN LỘ TRÌNH */}
-                <View className="mt-3 rounded-2xl border border-border bg-white p-4">
+                <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                     <View className="flex-row items-center">
                         <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
                             <Navigation
@@ -1187,41 +1189,41 @@ export default function StaffRouteMapScreen({
                         </View>
 
                         <View className="ml-3 flex-1">
-                            <Text className="text-[12px] font-bold text-primary">
+                            <Text className="text-[13px] font-bold text-[#2F416D]">
                                 Lộ trình di chuyển
                             </Text>
 
-                            <Text className="mt-0.5 text-[10px] text-text-secondary">
+                            <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                 Khoảng cách và thời gian dự kiến
                             </Text>
                         </View>
                     </View>
 
                     {routeInfo ? (
-                        <View className="mt-4 flex-row gap-3">
-                            <View className="flex-1 rounded-xl bg-[#F8FAFC] px-3 py-3">
-                                <Text className="text-[9px] font-semibold uppercase text-text-secondary">
+                        <View className="mt-3 flex-row gap-2">
+                            <View className="flex-1 rounded-xl border border-[#E3EBF3] bg-[#F1F5F9] px-3 py-3">
+                                <Text className="text-[10px] font-medium text-[#64748B]">
                                     Quãng đường
                                 </Text>
 
-                                <Text className="mt-1 text-[15px] font-black text-primary">
+                                <Text className="mt-1 text-[19px] font-bold text-[#2F416D]">
                                     {routeInfo.distanceKm} km
                                 </Text>
                             </View>
 
-                            <View className="flex-1 rounded-xl bg-[#F8FAFC] px-3 py-3">
+                            <View className="flex-1 rounded-xl border border-[#E3EBF3] bg-[#F1F5F9] px-3 py-3">
                                 <View className="flex-row items-center">
                                     <Clock3
                                         size={13}
                                         color="#587C8D"
                                     />
 
-                                    <Text className="ml-1.5 text-[9px] font-semibold uppercase text-text-secondary">
+                                    <Text className="ml-1.5 text-[10px] font-medium text-[#64748B]">
                                         Thời gian
                                     </Text>
                                 </View>
 
-                                <Text className="mt-1 text-[15px] font-black text-primary">
+                                <Text className="mt-1 text-[19px] font-bold text-[#2F416D]">
                                     {routeInfo.durationMinutes} phút
                                 </Text>
                             </View>
@@ -1233,138 +1235,17 @@ export default function StaffRouteMapScreen({
                                 color="#2F416D"
                             />
 
-                            <Text className="ml-2 text-[10px] text-text-secondary">
+                            <Text className="ml-2 text-[10px] text-[#64748B]">
                                 Đang tính tuyến đường...
                             </Text>
                         </View>
                     )}
                 </View>
 
-                {/* TRẠNG THÁI BÁO ĐÃ ĐẾN */}
-                <View
-                    className={`mt-3 rounded-2xl border p-4 ${
-                        arrivalEligibility.allowed
-                            ? "border-emerald-200 bg-emerald-50"
-                            : "border-amber-200 bg-amber-50"
-                    }`}
-                >
-                    {/* HEADER TRẠNG THÁI */}
-                    <View className="flex-row items-center">
-                        <View
-                            className={`h-11 w-11 items-center justify-center rounded-xl ${
-                                arrivalEligibility.allowed
-                                    ? "bg-emerald-100"
-                                    : "bg-amber-100"
-                            }`}
-                        >
-                            {arrivalEligibility.allowed ? (
-                                <CheckCircle2
-                                    size={21}
-                                    color="#059669"
-                                />
-                            ) : (
-                                <Crosshair
-                                    size={21}
-                                    color="#D97706"
-                                />
-                            )}
-                        </View>
-
-                        <View className="ml-3 flex-1">
-                            <Text
-                                className={`text-[12px] font-black ${
-                                    arrivalEligibility.allowed
-                                        ? "text-emerald-700"
-                                        : "text-amber-700"
-                                }`}
-                            >
-                                {arrivalEligibility.allowed
-                                    ? "Đủ điều kiện báo đã đến"
-                                    : "Chưa thể báo đã đến"}
-                            </Text>
-
-                            <Text className="mt-1 text-[10px] leading-4 text-text-secondary">
-                                {arrivalEligibility.allowed
-                                    ? "Bạn đang ở trong phạm vi cho phép để báo đã đến."
-                                    : arrivalEligibility.reason}
-                            </Text>
-                        </View>
-                    </View>
-
-                    {/* THÔNG TIN GPS */}
-                    {(arrivalEligibility.distanceMeters !== null ||
-                        arrivalEligibility.accuracy !== null) && (
-                        <View className="mt-4 flex-row gap-3">
-                            <View className="flex-1 rounded-xl bg-white/70 px-3 py-2.5">
-                                <Text className="text-[9px] font-semibold uppercase text-text-secondary">
-                                    Cách khách hàng
-                                </Text>
-
-                                <Text className="mt-1 text-[14px] font-black text-primary">
-                                    {arrivalEligibility.distanceMeters !== null
-                                        ? `${Math.round(
-                                            arrivalEligibility.distanceMeters,
-                                        )} m`
-                                        : "--"}
-                                </Text>
-                            </View>
-
-                            <View className="flex-1 rounded-xl bg-white/70 px-3 py-2.5">
-                                <Text className="text-[9px] font-semibold uppercase text-text-secondary">
-                                    Sai số GPS
-                                </Text>
-
-                                <Text className="mt-1 text-[14px] font-black text-primary">
-                                    {arrivalEligibility.accuracy !== null
-                                        ? `±${Math.round(
-                                            arrivalEligibility.accuracy,
-                                        )} m`
-                                        : "--"}
-                                </Text>
-                            </View>
-                        </View>
-                    )}
-
-                    {/* NÚT XÁC NHẬN */}
-                    <Pressable
-                        disabled={
-                            !arrivalEligibility.allowed ||
-                            confirmingArrival
-                        }
-                        onPress={() =>
-                            void handleConfirmArrival()
-                        }
-                        className={`mt-4 flex-row items-center justify-center rounded-xl py-3.5 ${
-                            arrivalEligibility.allowed &&
-                            !confirmingArrival
-                                ? "bg-primary active:opacity-80"
-                                : "bg-slate-300"
-                        }`}
-                    >
-                        {confirmingArrival ? (
-                            <ActivityIndicator
-                                size="small"
-                                color="#FFFFFF"
-                            />
-                        ) : (
-                            <>
-                                <CheckCircle2
-                                    size={16}
-                                    color="#FFFFFF"
-                                />
-
-                                <Text className="ml-2 text-[12px] font-bold text-white">
-                                    Xác nhận đã đến
-                                </Text>
-                            </>
-                        )}
-                    </Pressable>
-                </View>
-
                 {/* BẢN ĐỒ */}
                 {currentPosition &&
                     customerPosition && (
-                        <View className="mt-3 rounded-2xl border border-border bg-white p-4">
+                        <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                             {/* HEADER BẢN ĐỒ */}
                             <View className="flex-row items-center">
                                 <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
@@ -1375,11 +1256,11 @@ export default function StaffRouteMapScreen({
                                 </View>
 
                                 <View className="ml-3 flex-1">
-                                    <Text className="text-[12px] font-bold text-primary">
+                                    <Text className="text-[13px] font-bold text-[#2F416D]">
                                         Bản đồ trực tiếp
                                     </Text>
 
-                                    <Text className="mt-0.5 text-[10px] text-text-secondary">
+                                    <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                         Theo dõi vị trí và tuyến đường hiện tại
                                     </Text>
                                 </View>
@@ -1390,7 +1271,7 @@ export default function StaffRouteMapScreen({
                                 <View className="mr-4 flex-row items-center">
                                     <View className="h-2.5 w-2.5 rounded-full bg-blue-500" />
 
-                                    <Text className="ml-1.5 text-[10px] font-semibold text-text-secondary">
+                                    <Text className="ml-1.5 text-[10px] font-semibold text-[#64748B]">
                                         Vị trí của bạn
                                     </Text>
                                 </View>
@@ -1398,14 +1279,14 @@ export default function StaffRouteMapScreen({
                                 <View className="flex-row items-center">
                                     <View className="h-2.5 w-2.5 rounded-full bg-red-500" />
 
-                                    <Text className="ml-1.5 text-[10px] font-semibold text-text-secondary">
+                                    <Text className="ml-1.5 text-[10px] font-semibold text-[#64748B]">
                                         Khách hàng
                                     </Text>
                                 </View>
                             </View>
 
                             {/* MAP */}
-                            <View className="relative mt-3 h-[360px] overflow-hidden rounded-2xl border border-border">
+                            <View className="relative mt-3 h-[360px] overflow-hidden rounded-xl border border-[#D9E6F2]">
                                 <MapView
                                     ref={mapRef}
                                     onMapReady={fitOverview}
@@ -1434,7 +1315,7 @@ export default function StaffRouteMapScreen({
                                         />
                                     )}
 
-                                    {/* PROVIDER */}
+                                    {/* Vị trí nhân viên */}
                                     <Marker
                                         coordinate={{
                                             latitude:
@@ -1443,7 +1324,7 @@ export default function StaffRouteMapScreen({
                                                 currentPosition.longitude,
                                         }}
                                         title="Vị trí của bạn"
-                                        description="Nhà cung cấp"
+                                        description="Nhân viên"
                                         pinColor="blue"
                                     />
 
@@ -1474,7 +1355,7 @@ export default function StaffRouteMapScreen({
                                         justify-center
                                         rounded-xl
                                         border
-                                        border-slate-200
+                                        border-[#D9E6F2]
                                         bg-white
                                         shadow-sm
                                         active:opacity-80
@@ -1488,6 +1369,128 @@ export default function StaffRouteMapScreen({
                             </View>
                         </View>
                     )}
+
+                {/* TRẠNG THÁI BÁO ĐÃ ĐẾN */}
+                <View
+                    className={`mt-3 rounded-2xl border p-4 ${
+                        arrivalEligibility.allowed
+                            ? "border-emerald-200 bg-white"
+                            : "border-amber-200 bg-white"
+                    }`}
+                >
+                    {/* HEADER TRẠNG THÁI */}
+                    <View className="flex-row items-center">
+                        <View
+                            className={`h-10 w-10 items-center justify-center rounded-xl ${
+                                arrivalEligibility.allowed
+                                    ? "bg-emerald-50"
+                                    : "bg-amber-50"
+                            }`}
+                        >
+                            {arrivalEligibility.allowed ? (
+                                <CheckCircle2
+                                    size={21}
+                                    color="#059669"
+                                />
+                            ) : (
+                                <Crosshair
+                                    size={21}
+                                    color="#D97706"
+                                />
+                            )}
+                        </View>
+
+                        <View className="ml-3 flex-1">
+                            <Text
+                                className={`text-[12px] font-bold ${
+                                    arrivalEligibility.allowed
+                                        ? "text-emerald-700"
+                                        : "text-amber-700"
+                                }`}
+                            >
+                                {arrivalEligibility.allowed
+                                    ? "Đủ điều kiện báo đã đến"
+                                    : "Chưa thể báo đã đến"}
+                            </Text>
+
+                            <Text className="mt-1 text-[11px] leading-4 text-[#64748B]">
+                                {arrivalEligibility.allowed
+                                    ? "Bạn đang ở trong phạm vi cho phép để báo đã đến."
+                                    : arrivalEligibility.reason}
+                            </Text>
+                        </View>
+                    </View>
+
+                    {/* THÔNG TIN GPS */}
+                    {(arrivalEligibility.distanceMeters !== null ||
+                        arrivalEligibility.accuracy !== null) && (
+                        <View className="mt-3 flex-row gap-2">
+                            <View className="flex-1 rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+                                <Text className="text-[10px] font-medium text-[#64748B]">
+                                    Cách khách hàng
+                                </Text>
+
+                                <Text className="mt-1 text-[16px] font-bold text-[#2F416D]">
+                                    {arrivalEligibility.distanceMeters !== null
+                                        ? `${Math.round(
+                                            arrivalEligibility.distanceMeters,
+                                        )} m`
+                                        : "--"}
+                                </Text>
+                            </View>
+
+                            <View className="flex-1 rounded-xl bg-[#F8FAFC] px-3 py-2.5">
+                                <Text className="text-[10px] font-medium text-[#64748B]">
+                                    Sai số GPS
+                                </Text>
+
+                                <Text className="mt-1 text-[16px] font-bold text-[#2F416D]">
+                                    {arrivalEligibility.accuracy !== null
+                                        ? `±${Math.round(
+                                            arrivalEligibility.accuracy,
+                                        )} m`
+                                        : "--"}
+                                </Text>
+                            </View>
+                        </View>
+                    )}
+
+                    {/* NÚT XÁC NHẬN */}
+                    <Pressable
+                        disabled={
+                            !arrivalEligibility.allowed ||
+                            confirmingArrival
+                        }
+                        onPress={() =>
+                            void handleConfirmArrival()
+                        }
+                        className={`mt-4 flex-row items-center justify-center rounded-xl py-3.5 ${
+                            arrivalEligibility.allowed &&
+                            !confirmingArrival
+                                ? "bg-[#2F416D] active:opacity-80"
+                                : "bg-slate-400"
+                        }`}
+                    >
+                        {confirmingArrival ? (
+                            <ActivityIndicator
+                                size="small"
+                                color="#FFFFFF"
+                            />
+                        ) : (
+                            <>
+                                <CheckCircle2
+                                    size={16}
+                                    color="#FFFFFF"
+                                />
+
+                                <Text className="ml-2 text-[12px] font-bold text-white">
+                                    Xác nhận đã đến
+                                </Text>
+                            </>
+                        )}
+                    </Pressable>
+                </View>
+
             </ScrollView>
         </SafeAreaView>
     );

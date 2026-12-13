@@ -252,13 +252,19 @@ export const cancelComplaint = async (
  * Lấy danh sách khiếu nại
  * liên quan đến Provider.
  */
-export const getProviderComplaints = async () => {
+export const getProviderComplaints = async (
+    params?: {
+        page?: number;
+        size?: number;
+    },
+) => {
     const headers = await getAuthHeaders();
 
     return apiClient.get<ProviderComplaint[]>(
         `${COMPLAINT_BASE}/provider`,
         {
             headers,
+            params,
         },
     );
 };
@@ -267,13 +273,19 @@ export const getProviderComplaints = async () => {
  * Lấy danh sách khiếu nại
  * liên quan đến Staff.
  */
-export const getStaffComplaints = async () => {
+export const getStaffComplaints = async (
+    params?: {
+        page?: number;
+        size?: number;
+    },
+) => {
     const headers = await getAuthHeaders();
 
     return apiClient.get<StaffComplaint[]>(
         `${COMPLAINT_BASE}/staff`,
         {
             headers,
+            params,
         },
     );
 };
@@ -401,6 +413,22 @@ export const decideAdminComplaint = async (
     return apiClient.put(
         `${ADMIN_COMPLAINT_BASE}/${complaintId}/decision`,
         data,
+        {
+            headers,
+        },
+    );
+};
+
+/**
+ * Provider: số lần bị ghi nhận phạt
+ * (do khiếu nại được admin duyệt).
+ * Backend trả { penaltyCount: number }.
+ */
+export const getProviderPenaltyCount = async () => {
+    const headers = await getAuthHeaders();
+
+    return apiClient.get<{ penaltyCount: number }>(
+        `${COMPLAINT_BASE}/provider/penalty-count`,
         {
             headers,
         },

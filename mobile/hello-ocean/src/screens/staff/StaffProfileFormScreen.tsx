@@ -304,7 +304,7 @@ export default function StaffProfileFormScreen({
                     );
 
                 /*
-                 * 1. Cập nhật thông tin cá nhân
+                 * Cập nhật thông tin cá nhân
                  */
                 await updateStaffProfileByAuthId(
                     authId,
@@ -330,7 +330,7 @@ export default function StaffProfileFormScreen({
                 );
 
                 /*
-                 * 2. Upload avatar nếu Staff đã chọn ảnh mới
+                 * Upload avatar nếu Staff đã chọn ảnh mới
                  */
                 if (avatarFile) {
                     await uploadStaffAvatarByAuthId(
@@ -340,7 +340,7 @@ export default function StaffProfileFormScreen({
                 }
 
                 /*
-                 * 3. Upload cover nếu Staff đã chọn ảnh mới
+                 * Upload cover nếu Staff đã chọn ảnh mới
                  */
                 if (coverFile) {
                     await uploadStaffCoverByAuthId(
@@ -381,7 +381,8 @@ export default function StaffProfileFormScreen({
         return (
             <SafeAreaView
                 edges={["top"]}
-                className="flex-1 bg-[#F5EFEB]"
+                className="flex-1"
+                style={{ backgroundColor: "#F5EFEB" }}
             >
                 <FormHeader
                     onBack={() =>
@@ -418,7 +419,8 @@ export default function StaffProfileFormScreen({
     return (
         <SafeAreaView
             edges={["top"]}
-            className="flex-1 bg-[#F5EFEB]"
+            className="flex-1"
+                style={{ backgroundColor: "#F5EFEB" }}
         >
             <FormHeader
                 onBack={() =>
@@ -430,25 +432,26 @@ export default function StaffProfileFormScreen({
                 showsVerticalScrollIndicator={
                     false
                 }
+                style={{ backgroundColor: "#F5EFEB" }}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{
                     paddingBottom: 110,
                 }}
             >
                 {/* COVER + AVATAR */}
-                <View className="px-5 pt-5">
-                    <View className="overflow-hidden rounded-[22px] border border-[#DDE5EC] bg-white">
+                <View className="px-4 pt-4">
+                    <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
                         <View className="relative">
                             {coverUri ? (
                                 <Image
                                     source={{
                                         uri: coverUri,
                                     }}
-                                    className="h-[145px] w-full bg-slate-100"
+                                    className="h-[155px] w-full bg-slate-100"
                                     resizeMode="cover"
                                 />
                             ) : (
-                                <View className="h-[145px] w-full items-center justify-center bg-[#CBD9E6]">
+                                <View className="h-[155px] w-full items-center justify-center bg-[#CBD9E6]">
                                     <Camera
                                         size={28}
                                         color="#587C8D"
@@ -463,7 +466,7 @@ export default function StaffProfileFormScreen({
                                 onPress={() =>
                                     void pickCover()
                                 }
-                                className="absolute bottom-3 right-3 flex-row items-center rounded-xl bg-black/55 px-3 py-2 active:opacity-80"
+                                className="absolute bottom-3 right-3 flex-row items-center rounded-xl bg-[#2F416D]/90 px-3 py-2 active:opacity-80"
                             >
                                 <Camera
                                     size={14}
@@ -484,11 +487,11 @@ export default function StaffProfileFormScreen({
                                             source={{
                                                 uri: avatarUri,
                                             }}
-                                            className="h-[76px] w-[76px] rounded-[16px] bg-slate-100"
+                                            className="h-[82px] w-[82px] rounded-[16px] bg-slate-100"
                                             resizeMode="cover"
                                         />
                                     ) : (
-                                        <View className="h-[76px] w-[76px] items-center justify-center rounded-[16px] bg-[#EEF2F7]">
+                                        <View className="h-[82px] w-[82px] items-center justify-center rounded-[16px] bg-[#EEF2F7]">
                                             <UserRound
                                                 size={28}
                                                 color="#2F416D"
@@ -513,7 +516,7 @@ export default function StaffProfileFormScreen({
                                 </View>
 
                                 <View className="ml-3 flex-1 pb-1">
-                                    <Text className="text-[16px] font-bold text-[#1E293B]">
+                                    <Text className="text-[19px] font-bold text-[#2F416D]">
                                         {form.fullName ||
                                             "Nhân viên"}
                                     </Text>
@@ -625,7 +628,7 @@ export default function StaffProfileFormScreen({
 
                     {/* GENDER */}
                     <View>
-                        <Text className="mb-2 text-[10px] font-semibold text-[#587C8D]">
+                        <Text className="mb-2 text-[11px] font-semibold text-[#475569]">
                             Giới tính
                         </Text>
 
@@ -655,14 +658,14 @@ export default function StaffProfileFormScreen({
                                             }
                                             className={`flex-1 items-center rounded-xl border py-3 ${
                                                 active
-                                                    ? "border-[#2F416D] bg-[#2F416D]"
-                                                    : "border-[#DDE5EC] bg-[#F8FAFC]"
+                                                    ? "border-[#B8CBE0] bg-[#EAF1FA]"
+                                                    : "border-[#D9E6F2] bg-[#F8FAFC]"
                                             }`}
                                         >
                                             <Text
                                                 className={`text-[11px] font-semibold ${
                                                     active
-                                                        ? "text-white"
+                                                        ? "text-[#2F416D]"
                                                         : "text-[#587C8D]"
                                                 }`}
                                             >
@@ -679,9 +682,9 @@ export default function StaffProfileFormScreen({
                 </FormSection>
 
                 {/* NOTE */}
-                <View className="px-5 pt-4">
-                    <View className="rounded-xl bg-[#EEF2F7] px-4 py-3">
-                        <Text className="text-[10px] leading-5 text-[#587C8D]">
+                <View className="px-4 pt-3">
+                    <View className="rounded-xl border border-[#D9E6F2] bg-[#EEF3F8] px-3 py-3">
+                        <Text className="text-[11px] leading-[17px] text-[#587C8D]">
                             Thông tin về mã nhân viên,
                             cửa hàng, trạng thái và ngày
                             vào làm được quản lý bởi nhà
@@ -693,13 +696,13 @@ export default function StaffProfileFormScreen({
             </ScrollView>
 
             {/* SAVE */}
-            <View className="absolute bottom-0 left-0 right-0 border-t border-[#DDE5EC] bg-white px-5 pb-5 pt-3">
+            <View className="absolute bottom-0 left-0 right-0 border-t border-[#D9E6F2] bg-white px-4 pb-5 pt-3">
                 <Pressable
                     disabled={saving}
                     onPress={() =>
                         void handleSave()
                     }
-                    className="flex-row items-center justify-center rounded-xl bg-[#2F416D] py-3.5 active:opacity-85 disabled:opacity-50"
+                    className="flex-row items-center justify-center rounded-xl bg-[#2F416D] py-3 active:opacity-85 disabled:opacity-50"
                 >
                     {saving ? (
                         <ActivityIndicator
@@ -733,10 +736,10 @@ function FormHeader({
         <View className="flex-row items-center bg-[#2F416D] px-4 py-3">
             <Pressable
                 onPress={onBack}
-                className="h-10 w-10 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
+                className="h-9 w-9 items-center justify-center rounded-xl bg-white/10 active:bg-white/20"
             >
                 <ArrowLeft
-                    size={21}
+                    size={19}
                     color="#FFFFFF"
                 />
             </Pressable>
@@ -764,18 +767,18 @@ function FormSection({
     children: React.ReactNode;
 }) {
     return (
-        <View className="px-5 pt-5">
-            <Text className="text-[14px] font-bold text-[#2F416D]">
+        <View className="px-4 pt-4">
+            <Text className="text-[15px] font-bold text-[#2F416D]">
                 {title}
             </Text>
 
             {subtitle && (
-                <Text className="mt-1 text-[9px] text-[#7A8A9A]">
+                <Text className="mt-1 text-[11px] text-[#64748B]">
                     {subtitle}
                 </Text>
             )}
 
-            <View className="mt-3 gap-4 rounded-2xl border border-[#DDE5EC] bg-white p-4">
+            <View className="mt-3 gap-3 rounded-2xl border border-[#D9E6F2] bg-white p-4">
                 {children}
             </View>
         </View>
@@ -794,17 +797,17 @@ function FormInput({
 }) {
     return (
         <View>
-            <Text className="mb-2 text-[10px] font-semibold text-[#587C8D]">
+            <Text className="mb-2 text-[11px] font-semibold text-[#475569]">
                 {label}
             </Text>
 
-            <View className="flex-row items-center rounded-xl border border-[#DDE5EC] bg-[#F8FAFC] px-3">
+            <View className="flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#F8FAFC] px-3 min-h-[44px]">
                 {icon}
 
                 <TextInput
                     {...props}
                     placeholderTextColor="#94A3B8"
-                    className="ml-2 flex-1 py-3 text-[12px] text-[#1E293B]"
+                    className="ml-2 flex-1 py-2.5 text-[12px] text-[#1E293B]"
                 />
             </View>
         </View>

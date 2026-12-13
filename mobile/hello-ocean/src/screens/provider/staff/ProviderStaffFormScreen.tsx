@@ -488,7 +488,7 @@ export default function ProviderStaffFormScreen({
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[12px] text-[#587C8D]">
+                    <Text className="mt-3 text-[12px] text-[#475569]">
                         Đang tải thông tin nhân viên...
                     </Text>
                 </View>
@@ -513,13 +513,13 @@ export default function ProviderStaffFormScreen({
                 </Pressable>
 
                 <View className="ml-3 flex-1">
-                    <Text className="text-[16px] font-bold text-white">
+                    <Text className="text-[19px] font-semibold text-white">
                         {isEdit
                             ? "Chỉnh sửa nhân viên"
                             : "Thêm nhân viên"}
                     </Text>
 
-                    <Text className="mt-0.5 text-[10px] text-white/70">
+                    <Text className="mt-0.5 text-[10px] text-[#CBD9E6]">
                         {isEdit
                             ? currentEmployee?.fullName ??
                               "Thông tin nhân viên"
@@ -535,11 +535,11 @@ export default function ProviderStaffFormScreen({
                     false
                 }
                 contentContainerStyle={{
-                    padding: 20,
+                    padding: 16,
                     paddingBottom: 40,
                 }}
             >
-                <View className="rounded-2xl border border-[#DDE5EC] bg-white p-4">
+                <View className="rounded-xl border border-[#D9E6F2] bg-white p-3.5">
                     <SectionTitle
                         icon={
                             <UserRound
@@ -550,7 +550,7 @@ export default function ProviderStaffFormScreen({
                         title="Thông tin nhân viên"
                     />
 
-                    <View className="mb-3 items-center">
+                    <View className="mb-2 mt-3 items-center">
                         <Pressable
                             onPress={() =>
                                 void handlePickAvatar()
@@ -562,7 +562,7 @@ export default function ProviderStaffFormScreen({
                                     source={{
                                         uri: selectedAvatar.uri,
                                     }}
-                                    className="h-24 w-24 rounded-full bg-[#EEF2F7]"
+                                    className="h-20 w-20 rounded-full bg-[#EEF2F7]"
                                     resizeMode="cover"
                                 />
                             ) : currentEmployee?.avatarUrl ? (
@@ -572,19 +572,19 @@ export default function ProviderStaffFormScreen({
                                             currentEmployee.avatarUrl,
                                         ),
                                     }}
-                                    className="h-24 w-24 rounded-full bg-[#EEF2F7]"
+                                    className="h-20 w-20 rounded-full bg-[#EEF2F7]"
                                     resizeMode="cover"
                                 />
                             ) : (
-                                <View className="h-24 w-24 items-center justify-center rounded-full bg-[#EEF2F7]">
+                                <View className="h-20 w-20 items-center justify-center rounded-full bg-[#EEF2F7]">
                                     <UserRound
-                                        size={32}
+                                        size={27}
                                         color="#587C8D"
                                     />
                                 </View>
                             )}
 
-                            <View className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#2F416D]">
+                            <View className="absolute bottom-0 right-0 h-7 w-7 items-center justify-center rounded-full border-2 border-white bg-[#2F416D]">
                                 <Camera
                                     size={14}
                                     color="#FFFFFF"
@@ -592,7 +592,7 @@ export default function ProviderStaffFormScreen({
                             </View>
                         </Pressable>
 
-                        <Text className="mt-2 text-[10px] font-semibold text-[#587C8D]">
+                        <Text className="mt-2 text-[11px] font-medium text-[#475569]">
                             Chạm để chọn ảnh đại diện
                         </Text>
                     </View>
@@ -605,8 +605,8 @@ export default function ProviderStaffFormScreen({
                             value={fullName}
                             onChangeText={setFullName}
                             placeholder="Nhập họ và tên"
-                            placeholderTextColor="#94A3B8"
-                            className="h-11 rounded-xl border border-[#D7E0E8] bg-[#F8FAFC] px-3 text-[12px] text-[#1E293B]"
+                            placeholderTextColor="#64748B"
+                            className="h-11 rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3 text-[12px] text-[#1E293B]"
                         />
                     </FormField>
 
@@ -614,10 +614,10 @@ export default function ProviderStaffFormScreen({
                         label="Email"
                         required
                     >
-                        <View className="h-11 flex-row items-center rounded-xl border border-[#D7E0E8] bg-[#F8FAFC] px-3">
+                        <View className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3">
                             <Mail
                                 size={15}
-                                color="#94A3B8"
+                                color="#587C8D"
                             />
 
                             <TextInput
@@ -628,7 +628,7 @@ export default function ProviderStaffFormScreen({
                                 autoCapitalize="none"
                                 keyboardType="email-address"
                                 placeholder="example@email.com"
-                                placeholderTextColor="#94A3B8"
+                                placeholderTextColor="#64748B"
                                 className="ml-2 flex-1 text-[12px] text-[#1E293B]"
                             />
                         </View>
@@ -638,10 +638,10 @@ export default function ProviderStaffFormScreen({
                         label="Số điện thoại"
                         required
                     >
-                        <View className="h-11 flex-row items-center rounded-xl border border-[#D7E0E8] bg-[#F8FAFC] px-3">
+                        <View className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3">
                             <Phone
                                 size={15}
-                                color="#94A3B8"
+                                color="#587C8D"
                             />
 
                             <TextInput
@@ -651,7 +651,7 @@ export default function ProviderStaffFormScreen({
                                 }
                                 keyboardType="phone-pad"
                                 placeholder="Nhập số điện thoại"
-                                placeholderTextColor="#94A3B8"
+                                placeholderTextColor="#64748B"
                                 className="ml-2 flex-1 text-[12px] text-[#1E293B]"
                             />
                         </View>
@@ -665,18 +665,18 @@ export default function ProviderStaffFormScreen({
                             onPress={() =>
                                 setShowDatePicker(true)
                             }
-                            className="h-11 flex-row items-center rounded-xl border border-[#D7E0E8] bg-[#F8FAFC] px-3"
+                            className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3"
                         >
                             <CalendarDays
                                 size={15}
-                                color="#94A3B8"
+                                color="#587C8D"
                             />
 
                             <Text
                                 className={`ml-2 flex-1 text-[12px] ${
                                     dateOfBirth
                                         ? "text-[#1E293B]"
-                                        : "text-[#94A3B8]"
+                                        : "text-[#64748B]"
                                 }`}
                             >
                                 {dateOfBirth
@@ -784,7 +784,7 @@ export default function ProviderStaffFormScreen({
                             label="Mật khẩu"
                             required
                         >
-                            <View className="h-11 flex-row items-center rounded-xl border border-[#D7E0E8] bg-[#F8FAFC] px-3">
+                            <View className="h-11 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#FAFCFD] px-3">
                                 <TextInput
                                     value={
                                         password
@@ -796,7 +796,7 @@ export default function ProviderStaffFormScreen({
                                         !showPassword
                                     }
                                     placeholder="Nhập mật khẩu"
-                                    placeholderTextColor="#94A3B8"
+                                    placeholderTextColor="#64748B"
                                     className="flex-1 text-[12px] text-[#1E293B]"
                                 />
 
@@ -826,49 +826,51 @@ export default function ProviderStaffFormScreen({
                     )}
                 </View>
 
-                <Pressable
-                    disabled={submitting}
-                    onPress={() =>
-                        void handleSubmit()
-                    }
-                    className={`mt-5 h-12 flex-row items-center justify-center rounded-xl ${
-                        submitting
-                            ? "bg-slate-400"
-                            : "bg-[#2F416D]"
-                    }`}
-                >
-                    {submitting ? (
-                        <ActivityIndicator
-                            size="small"
-                            color="#FFFFFF"
-                        />
-                    ) : (
-                        <>
-                            <Check
-                                size={17}
+                <View className="mt-4 flex-row gap-2.5">
+                    <Pressable
+                        disabled={submitting}
+                        onPress={() =>
+                            navigation.goBack()
+                        }
+                        className="h-11 flex-1 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white"
+                    >
+                        <Text className="text-[11px] font-semibold text-[#475569]">
+                            Hủy
+                        </Text>
+                    </Pressable>
+                    <Pressable
+                        disabled={submitting}
+                        onPress={() =>
+                            void handleSubmit()
+                        }
+                        className={`h-11 flex-[1.5] flex-row items-center justify-center rounded-xl ${
+                            submitting
+                                ? "bg-slate-400"
+                                : "bg-[#2F416D]"
+                        }`}
+                    >
+                        {submitting ? (
+                            <ActivityIndicator
+                                size="small"
                                 color="#FFFFFF"
                             />
+                        ) : (
+                            <>
+                                <Check
+                                    size={17}
+                                    color="#FFFFFF"
+                                />
 
-                            <Text className="ml-2 text-[12px] font-bold text-white">
-                                {isEdit
-                                    ? "Lưu thay đổi"
-                                    : "Thêm nhân viên"}
-                            </Text>
-                        </>
-                    )}
-                </Pressable>
+                                <Text className="ml-2 text-[12px] font-semibold text-white">
+                                    {isEdit
+                                        ? "Lưu thay đổi"
+                                        : "Thêm nhân viên"}
+                                </Text>
+                            </>
+                        )}
+                    </Pressable>
 
-                <Pressable
-                    disabled={submitting}
-                    onPress={() =>
-                        navigation.goBack()
-                    }
-                    className="mt-3 h-11 items-center justify-center rounded-xl border border-[#D7E0E8] bg-white"
-                >
-                    <Text className="text-[11px] font-bold text-[#587C8D]">
-                        Hủy
-                    </Text>
-                </Pressable>
+                </View>
             </ScrollView>
 
             <Modal
@@ -887,7 +889,7 @@ export default function ProviderStaffFormScreen({
                         }
                     />
 
-                    <View className="rounded-t-[28px] bg-white px-5 pb-8 pt-5">
+                    <View className="rounded-t-2xl bg-white px-5 pb-8 pt-5">
                         {/* HEADER */}
                         <View className="mb-3 flex-row items-center justify-between">
                             <Pressable
@@ -948,7 +950,7 @@ export default function ProviderStaffFormScreen({
                             }}
                         />
 
-                        <Text className="mt-2 text-center text-[11px] text-[#94A3B8]">
+                        <Text className="mt-2 text-center text-[11px] text-[#64748B]">
                             Vuốt lên hoặc xuống để chọn ngày, tháng và năm
                         </Text>
                     </View>
@@ -968,8 +970,8 @@ function FormField({
     children: React.ReactNode;
 }) {
     return (
-        <View className="mt-4">
-            <Text className="mb-2 text-[11px] font-bold text-[#2F416D]">
+        <View className="mt-3">
+            <Text className="mb-1.5 text-[12px] font-semibold text-[#2F416D]">
                 {label}
 
                 {required && (
@@ -992,12 +994,12 @@ function SectionTitle({
     title: string;
 }) {
     return (
-        <View className="mb-1 flex-row items-center">
-            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
+        <View className="mb-2 flex-row items-center">
+            <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#EEF2F7]">
                 {icon}
             </View>
 
-            <Text className="ml-3 text-[14px] font-bold text-[#2F416D]">
+            <Text className="ml-2.5 text-[14px] font-semibold text-[#2F416D]">
                 {title}
             </Text>
         </View>
@@ -1020,14 +1022,14 @@ function GenderButton({
             className={`h-10 flex-1 items-center justify-center rounded-xl border ${
                 selected
                     ? "border-[#2F416D] bg-[#EEF2F7]"
-                    : "border-[#D7E0E8] bg-white"
+                    : "border-[#D9E6F2] bg-white"
             }`}
         >
             <Text
-                className={`text-[11px] font-bold ${
+                className={`text-[12px] font-semibold ${
                     selected
                         ? "text-[#2F416D]"
-                        : "text-[#587C8D]"
+                        : "text-[#475569]"
                 }`}
             >
                 {label}

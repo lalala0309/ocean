@@ -436,7 +436,7 @@ export default function ProviderTrackStaffMapScreen({
 
     return (
         <ProviderLayout>
-            <View className="flex-row items-center bg-primary px-4 py-3">
+            <View className="flex-row items-center bg-[#2F416D] px-5 py-3">
                 <Pressable
                     onPress={() =>
                         navigation.goBack()
@@ -462,13 +462,13 @@ export default function ProviderTrackStaffMapScreen({
                         Theo dõi nhân viên
                     </Text>
 
-                    <Text className="mt-0.5 text-[17px] font-black text-white">
+                    <Text className="mt-0.5 text-[19px] font-semibold text-white">
                         {staffName ??
                             "Nhân viên"}
                     </Text>
                 </View>
 
-                <View className="rounded-full bg-white/10 px-3 py-1.5">
+                <View className="rounded-lg bg-white/10 px-3 py-1.5">
                     <Text className="text-[10px] font-bold text-white">
                         #{bookingId}
                     </Text>
@@ -482,7 +482,7 @@ export default function ProviderTrackStaffMapScreen({
                 }
                 contentContainerStyle={{
                     paddingHorizontal: 20,
-                    paddingTop: 20,
+                    paddingTop: 16,
                     paddingBottom: 30,
                 }}
             >
@@ -493,7 +493,7 @@ export default function ProviderTrackStaffMapScreen({
                             color="#2F416D"
                         />
 
-                        <Text className="mt-3 text-[11px] text-text-secondary">
+                        <Text className="mt-3 text-[11px] text-[#475569]">
                             Đang tải vị trí nhân viên...
                         </Text>
                     </View>
@@ -505,9 +505,10 @@ export default function ProviderTrackStaffMapScreen({
                     </View>
                 ) : (
                     <>
-                        <View className="rounded-2xl border border-border bg-white p-4">
+                        <View className="rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
+                            {/* Thông tin nhân viên đang theo dõi */}
                             <View className="flex-row items-center">
-                                <View className="h-11 w-11 items-center justify-center rounded-xl bg-blue-50">
+                                <View className="h-10 w-10 items-center justify-center rounded-full bg-blue-50">
                                     <UserRound
                                         size={20}
                                         color="#2563EB"
@@ -515,12 +516,12 @@ export default function ProviderTrackStaffMapScreen({
                                 </View>
 
                                 <View className="ml-3 flex-1">
-                                    <Text className="text-[12px] font-bold text-primary">
+                                    <Text className="text-[13px] font-bold text-[#2F416D]">
                                         {staffName ??
                                             "Nhân viên"}
                                     </Text>
 
-                                    <Text className="mt-1 text-[10px] text-text-secondary">
+                                    <Text className={`mt-1 text-[11px] ${staffPosition ? "text-[#047857]" : "text-[#92400E]"}`}>
                                         {staffPosition
                                             ? "Vị trí đang được cập nhật theo thời gian thực."
                                             : "Đang chờ vị trí từ nhân viên."}
@@ -529,9 +530,10 @@ export default function ProviderTrackStaffMapScreen({
                             </View>
                         </View>
 
-                        <View className="mt-3 rounded-2xl border border-border bg-white p-4">
+                        {/* Thông tin lộ trình dự kiến */}
+                        <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                             <View className="flex-row items-center">
-                                <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                                <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
                                     <Navigation
                                         size={18}
                                         color="#2F416D"
@@ -539,24 +541,24 @@ export default function ProviderTrackStaffMapScreen({
                                 </View>
 
                                 <View className="ml-3 flex-1">
-                                    <Text className="text-[12px] font-bold text-primary">
+                                    <Text className="text-[13px] font-bold text-[#2F416D]">
                                         Lộ trình hiện tại
                                     </Text>
 
-                                    <Text className="mt-0.5 text-[10px] text-text-secondary">
+                                    <Text className="mt-0.5 text-[11px] text-[#475569]">
                                         Từ nhân viên đến khách hàng
                                     </Text>
                                 </View>
                             </View>
 
                             {routeInfo ? (
-                                <View className="mt-4 flex-row gap-3">
-                                    <View className="flex-1 rounded-xl bg-[#F8FAFC] px-3 py-3">
-                                        <Text className="text-[9px] font-semibold uppercase text-text-secondary">
+                                <View className="mt-3 flex-row gap-2">
+                                    <View className="flex-1 rounded-xl border border-[#E2EAF3] bg-[#F2F6FA] px-3 py-2.5">
+                                        <Text className="text-[10px] font-medium text-[#475569]">
                                             Quãng đường
                                         </Text>
 
-                                        <Text className="mt-1 text-[15px] font-black text-primary">
+                                        <Text className="mt-1 text-[19px] font-bold text-[#2F416D]">
                                             {
                                                 routeInfo.distanceKm
                                             }{" "}
@@ -564,7 +566,7 @@ export default function ProviderTrackStaffMapScreen({
                                         </Text>
                                     </View>
 
-                                    <View className="flex-1 rounded-xl bg-[#F8FAFC] px-3 py-3">
+                                    <View className="flex-1 rounded-xl border border-[#E2EAF3] bg-[#F2F6FA] px-3 py-2.5">
                                         <View className="flex-row items-center">
                                             <Clock3
                                                 size={
@@ -573,12 +575,12 @@ export default function ProviderTrackStaffMapScreen({
                                                 color="#587C8D"
                                             />
 
-                                            <Text className="ml-1.5 text-[9px] font-semibold uppercase text-text-secondary">
+                                            <Text className="ml-1.5 text-[10px] font-medium text-[#475569]">
                                                 Thời gian
                                             </Text>
                                         </View>
 
-                                        <Text className="mt-1 text-[15px] font-black text-primary">
+                                        <Text className="mt-1 text-[19px] font-bold text-[#2F416D]">
                                             {
                                                 routeInfo.durationMinutes
                                             }{" "}
@@ -587,17 +589,18 @@ export default function ProviderTrackStaffMapScreen({
                                     </View>
                                 </View>
                             ) : (
-                                <Text className="mt-4 text-center text-[10px] text-text-secondary">
+                                <Text className="mt-4 text-center text-[11px] text-[#475569]">
                                     Đang chờ đủ vị trí để tính tuyến đường...
                                 </Text>
                             )}
                         </View>
 
+                        {/* Bản đồ và chú thích vị trí */}
                         {staffPosition &&
                             customerPosition && (
-                                <View className="mt-3 rounded-2xl border border-border bg-white p-4">
+                                <View className="mt-3 rounded-2xl border border-[#D9E6F2] bg-white p-3.5">
                                     <View className="flex-row items-center">
-                                        <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                                        <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF2F7]">
                                             <MapPin
                                                 size={
                                                     18
@@ -607,11 +610,11 @@ export default function ProviderTrackStaffMapScreen({
                                         </View>
 
                                         <View className="ml-3 flex-1">
-                                            <Text className="text-[12px] font-bold text-primary">
+                                            <Text className="text-[13px] font-bold text-[#2F416D]">
                                                 Bản đồ trực tiếp
                                             </Text>
 
-                                            <Text className="mt-0.5 text-[10px] text-text-secondary">
+                                            <Text className="mt-0.5 text-[11px] text-[#475569]">
                                                 Theo dõi vị trí nhân viên realtime
                                             </Text>
                                         </View>
@@ -621,7 +624,7 @@ export default function ProviderTrackStaffMapScreen({
                                         <View className="mr-4 flex-row items-center">
                                             <View className="h-2.5 w-2.5 rounded-full bg-blue-500" />
 
-                                            <Text className="ml-1.5 text-[10px] font-semibold text-text-secondary">
+                                            <Text className="ml-1.5 text-[10px] font-semibold text-[#475569]">
                                                 Nhân viên
                                             </Text>
                                         </View>
@@ -629,13 +632,13 @@ export default function ProviderTrackStaffMapScreen({
                                         <View className="flex-row items-center">
                                             <View className="h-2.5 w-2.5 rounded-full bg-red-500" />
 
-                                            <Text className="ml-1.5 text-[10px] font-semibold text-text-secondary">
+                                            <Text className="ml-1.5 text-[10px] font-semibold text-[#475569]">
                                                 Khách hàng
                                             </Text>
                                         </View>
                                     </View>
 
-                                    <View className="relative mt-3 h-[360px] overflow-hidden rounded-2xl border border-border">
+                                    <View className="relative mt-3 h-[360px] overflow-hidden rounded-xl border border-[#D9E6F2]">
                                         <MapView
                                             ref={
                                                 mapRef
@@ -710,7 +713,7 @@ export default function ProviderTrackStaffMapScreen({
                                                 justify-center
                                                 rounded-xl
                                                 border
-                                                border-slate-200
+                                                border-[#D9E6F2]
                                                 bg-white
                                                 shadow-sm
                                                 active:opacity-80

@@ -1,7 +1,8 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
     ActivityIndicator,
     Alert,
+    DeviceEventEmitter,
     FlatList,
     Image,
     KeyboardAvoidingView,
@@ -29,6 +30,7 @@ import {
     X,
 } from "lucide-react-native";
 
+import { LEAVE_NOTIFICATION_EVENT } from "../../../events/notificationEvents";
 import ProviderHeader from "../../../components/provider/ProviderHeader";
 import ProviderLayout from "../../../layouts/ProviderLayout";
 
@@ -367,6 +369,17 @@ export default function ProviderLeaveRequestsScreen() {
             loadRequests,
         ]),
     );
+
+    useEffect(() => {
+        const sub = DeviceEventEmitter.addListener(
+            LEAVE_NOTIFICATION_EVENT,
+            () => {
+                void loadRequests(true);
+            },
+        );
+
+        return () => sub.remove();
+    }, [loadRequests]);
 
     const requestCount =
         useMemo(

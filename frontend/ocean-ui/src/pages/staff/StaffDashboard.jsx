@@ -28,6 +28,7 @@ import {
 import { Link } from "react-router-dom";
 import { API_BASE_URL } from "../../api/apiClient";
 import { getStaffBookings } from "../../api/BookingApi";
+import { getStaffReviews } from "../../api/ReviewApi";
 
 import {
     getMyEmployeeProfile,
@@ -504,7 +505,40 @@ export default function StaffDashboard() {
 
                 if (cancelled) return;
 
-                setEmployee(employeeData);
+                // Số sao lưu sẵn có thể thiếu, tính lại từ đánh giá thật
+                let employeeWithRating = employeeData;
+
+                try {
+                    const reviews = await getStaffReviews(
+                        localStorage.getItem("token"),
+                        staffId
+                    );
+
+                    const valid = (Array.isArray(reviews) ? reviews : [])
+                        .filter((review) => {
+                            const rating = Number(review?.rating);
+                            return rating >= 1 && rating <= 5;
+                        });
+
+                    if (valid.length > 0) {
+                        employeeWithRating = {
+                            ...employeeData,
+                            ratingCount: valid.length,
+                            ratingAvg:
+                                valid.reduce(
+                                    (sum, review) =>
+                                        sum + Number(review.rating),
+                                    0
+                                ) / valid.length,
+                        };
+                    }
+                } catch (reviewError) {
+                    console.warn("LOAD STAFF RATING ERROR", reviewError);
+                }
+
+                if (cancelled) return;
+
+                setEmployee(employeeWithRating);
 
                 const [
                     storeResult,

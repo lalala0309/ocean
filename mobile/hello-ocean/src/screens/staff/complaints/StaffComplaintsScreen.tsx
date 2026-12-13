@@ -1,26 +1,37 @@
 import {
     ActivityIndicator,
+    FlatList,
     Pressable,
+    RefreshControl,
     ScrollView,
     Text,
+    TextInput,
     View,
 } from "react-native";
 
 import {
-    useEffect,
+    useCallback,
     useMemo,
+    useRef,
     useState,
 } from "react";
 
 import {
     AlertCircle,
+    ArrowLeft,
     CalendarDays,
     RefreshCcw,
+    Search,
+    X,
 } from "lucide-react-native";
 
 import {
     SafeAreaView,
 } from "react-native-safe-area-context";
+
+import {
+    useFocusEffect,
+} from "@react-navigation/native";
 
 import type {
     NativeStackScreenProps,
@@ -43,38 +54,102 @@ type Props =
         "StaffComplaints"
     >;
 
+/* =========================================================
+ * TABS
+ * Theo đúng trạng thái backend (ComplaintStatus):
+ * PENDING, WAITING_PROVIDER_RESPONSE, UNDER_REVIEW,
+ * RESOLVED, CLOSED, REJECTED. CANCELLED backend đã loại sẵn.
+ * ======================================================= */
+
 type ComplaintTab =
     | "ALL"
     | "PENDING"
+    | "WAITING"
     | "UNDER_REVIEW"
-    | "RESOLVED"
-    | "CANCELLED_GROUP";
+    | "DONE"
+    | "REJECTED";
 
 const TABS: {
     key: ComplaintTab;
     label: string;
 }[] = [
-    {
-        key: "ALL",
-        label: "Tất cả",
-    },
-    {
-        key: "PENDING",
-        label: "Mới gửi",
-    },
-    {
-        key: "UNDER_REVIEW",
-        label: "Đang xem xét",
-    },
-    {
-        key: "RESOLVED",
-        label: "Đã xử lý",
-    },
-    {
-        key: "CANCELLED_GROUP",
-        label: "Huỷ / Từ chối",
-    },
+    { key: "ALL", label: "Tất cả" },
+    { key: "PENDING", label: "Mới gửi" },
+    { key: "WAITING", label: "Chờ phản hồi" },
+    { key: "UNDER_REVIEW", label: "Đang xem xét" },
+    { key: "DONE", label: "Đã xử lý" },
+    { key: "REJECTED", label: "Từ chối / Hủy" },
 ];
+
+const TAB_STATUSES: Record<
+    Exclude<ComplaintTab, "ALL">,
+    string[]
+> = {
+    PENDING: ["PENDING", "OPEN"],
+    WAITING: ["WAITING_PROVIDER_RESPONSE"],
+    UNDER_REVIEW: ["UNDER_REVIEW"],
+    DONE: ["RESOLVED", "CLOSED"],
+    REJECTED: ["REJECTED", "CANCELLED"],
+};
+
+// Mỗi lần tải 10 khiếu nại, cuộn gần cuối mới tải trang kế.
+const PAGE_SIZE = 10;
+
+function matchesTab(
+    complaint: StaffComplaint,
+    tab: ComplaintTab,
+) {
+    if (tab === "ALL") {
+        return true;
+    }
+
+    const status =
+        String(complaint.status ?? "")
+            .trim()
+            .toUpperCase();
+
+    return TAB_STATUSES[tab].includes(status);
+}
+
+function matchesKeyword(
+    complaint: StaffComplaint,
+    keyword: string,
+) {
+    if (!keyword) {
+        return true;
+    }
+
+    const searchable = [
+        complaint.complaintId,
+        complaint.bookingId,
+        complaint.title,
+        complaint.description,
+        complaint.serviceName,
+        complaint.packageName,
+        getTypeLabel(complaint.complaintType),
+    ]
+        .filter(
+            (value) =>
+                value !== null &&
+                value !== undefined,
+        )
+        .map(String)
+        .join(" ")
+        .toLowerCase();
+
+    return searchable.includes(keyword);
+}
+
+function getErrorMessage(
+    error: any,
+    fallback: string,
+) {
+    return (
+        error?.response?.data?.message ??
+        error?.message ??
+        fallback
+    );
+}
 
 export default function StaffComplaintsScreen({
     navigation,
@@ -85,236 +160,394 @@ export default function StaffComplaintsScreen({
     ] = useState<StaffComplaint[]>([]);
 
     const [
+        page,
+        setPage,
+    ] = useState(0);
+
+    const [
+        hasMore,
+        setHasMore,
+    ] = useState(true);
+
+    const [
         loading,
         setLoading,
     ] = useState(true);
+
+    const [
+        refreshing,
+        setRefreshing,
+    ] = useState(false);
+
+    const [
+        loadingMore,
+        setLoadingMore,
+    ] = useState(false);
+
+    const [
+        error,
+        setError,
+    ] = useState("");
 
     const [
         activeTab,
         setActiveTab,
     ] = useState<ComplaintTab>("ALL");
 
-    const loadComplaints =
-        async () => {
+    const [
+        searchText,
+        setSearchText,
+    ] = useState("");
+
+    // Chặn gọi trùng khi onEndReached bắn nhiều lần.
+    const requestingRef = useRef(false);
+
+    // Tải danh sách khiếu nại
+
+    const loadFirstPage =
+        useCallback(
+            async (
+                mode: "initial" | "refresh" = "initial",
+            ) => {
+                if (requestingRef.current) {
+                    return;
+                }
+
+                requestingRef.current = true;
+
+                try {
+                    if (mode === "refresh") {
+                        setRefreshing(true);
+                    } else {
+                        setLoading(true);
+                    }
+
+                    setError("");
+
+                    const response =
+                        await getStaffComplaints({
+                            page: 0,
+                            size: PAGE_SIZE,
+                        });
+
+                    const data =
+                        Array.isArray(response.data)
+                            ? response.data
+                            : [];
+
+                    setComplaints(data);
+                    setPage(0);
+                    setHasMore(
+                        data.length === PAGE_SIZE,
+                    );
+                } catch (err) {
+                    console.error(
+                        "LOAD STAFF COMPLAINTS ERROR:",
+                        err,
+                    );
+
+                    setError(
+                        getErrorMessage(
+                            err,
+                            "Không thể tải danh sách khiếu nại.",
+                        ),
+                    );
+                } finally {
+                    requestingRef.current = false;
+                    setLoading(false);
+                    setRefreshing(false);
+                }
+            },
+            [],
+        );
+
+    const loadMore =
+        useCallback(async () => {
+            if (
+                requestingRef.current ||
+                !hasMore ||
+                loading
+            ) {
+                return;
+            }
+
+            requestingRef.current = true;
+
             try {
-                setLoading(true);
+                setLoadingMore(true);
+
+                const nextPage = page + 1;
 
                 const response =
-                    await getStaffComplaints();
+                    await getStaffComplaints({
+                        page: nextPage,
+                        size: PAGE_SIZE,
+                    });
 
-                console.log(
-                    "STAFF COMPLAINTS DATA:",
-                    response.data,
-                );
-
-                setComplaints(
+                const data =
                     Array.isArray(response.data)
                         ? response.data
-                        : [],
+                        : [];
+
+                setComplaints((previous) => {
+                    const ids = new Set(
+                        previous.map(
+                            (item) =>
+                                item.complaintId,
+                        ),
+                    );
+
+                    return [
+                        ...previous,
+                        ...data.filter(
+                            (item) =>
+                                !ids.has(
+                                    item.complaintId,
+                                ),
+                        ),
+                    ];
+                });
+
+                setPage(nextPage);
+                setHasMore(
+                    data.length === PAGE_SIZE,
                 );
-            } catch (error) {
+            } catch (err) {
                 console.error(
-                    "LOAD STAFF COMPLAINTS ERROR:",
-                    error,
+                    "LOAD MORE STAFF COMPLAINTS ERROR:",
+                    err,
                 );
 
-                setComplaints([]);
+                setError(
+                    getErrorMessage(
+                        err,
+                        "Không thể tải thêm khiếu nại.",
+                    ),
+                );
             } finally {
-                setLoading(false);
+                requestingRef.current = false;
+                setLoadingMore(false);
             }
-        };
+        }, [hasMore, loading, page]);
 
-    useEffect(() => {
-        void loadComplaints();
-    }, []);
+    // Mỗi lần quay lại màn này (ví dụ sau khi gửi phản hồi)
+    // thì tải lại trang đầu, giống web tải lại sau khi phản hồi.
+    useFocusEffect(
+        useCallback(() => {
+            void loadFirstPage();
+        }, [loadFirstPage]),
+    );
 
-    /* =====================================================
-     * FILTER
-     * =================================================== */
+    // Lọc và tìm kiếm trên các trang đã tải
 
     const filteredComplaints =
         useMemo(() => {
-            if (
-                activeTab === "ALL"
-            ) {
-                return complaints;
-            }
-
-            if (
-                activeTab ===
-                "PENDING"
-            ) {
-                return complaints.filter(
-                    (item) =>
-                        item.status ===
-                            "PENDING" ||
-                        item.status ===
-                            "OPEN",
-                );
-            }
-
-            if (
-                activeTab ===
-                "CANCELLED_GROUP"
-            ) {
-                return complaints.filter(
-                    (item) =>
-                        item.status ===
-                            "CANCELLED" ||
-                        item.status ===
-                            "REJECTED",
-                );
-            }
+            const keyword =
+                searchText.trim().toLowerCase();
 
             return complaints.filter(
                 (item) =>
-                    item.status ===
-                    activeTab,
+                    matchesTab(item, activeTab) &&
+                    matchesKeyword(item, keyword),
             );
         }, [
             complaints,
             activeTab,
+            searchText,
         ]);
 
     const getCount = (
         tab: ComplaintTab,
-    ) => {
-        if (
-            tab === "ALL"
-        ) {
-            return complaints.length;
-        }
-
-        if (
-            tab === "PENDING"
-        ) {
-            return complaints.filter(
-                (item) =>
-                    item.status ===
-                        "PENDING" ||
-                    item.status ===
-                        "OPEN",
-            ).length;
-        }
-
-        if (
-            tab ===
-            "CANCELLED_GROUP"
-        ) {
-            return complaints.filter(
-                (item) =>
-                    item.status ===
-                        "CANCELLED" ||
-                    item.status ===
-                        "REJECTED",
-            ).length;
-        }
-
-        return complaints.filter(
-            (item) =>
-                item.status ===
-                tab,
+    ) =>
+        complaints.filter((item) =>
+            matchesTab(item, tab),
         ).length;
-    };
+
+    // Phần đầu danh sách
+
+    const listHeader = (
+        <View>
+            {/* Tiêu đề trang */}
+            <View className="px-4 pb-3 pt-4">
+                <View className="flex-row items-center justify-between">
+                    <Pressable
+                        onPress={() => navigation.goBack()}
+                        className="mr-2.5 h-9 w-9 items-center justify-center rounded-xl border active:opacity-70"
+                        style={{
+                            backgroundColor: "#FFFFFF",
+                            borderColor: "#D9E6F2",
+                        }}
+                        accessibilityLabel="Quay lại"
+                    >
+                        <ArrowLeft
+                            size={18}
+                            color="#2F416D"
+                        />
+                    </Pressable>
+
+                    <View className="flex-1 pr-2">
+                        <Text className="text-[19px] font-bold text-[#2F416D]">
+                            Quản lý khiếu nại
+                        </Text>
+
+                        <Text className="mt-1 text-[11px] text-[#587C8D]">
+                            Theo dõi và phản hồi các khiếu nại được phân công cho bạn.
+                        </Text>
+                    </View>
+
+                    <Pressable
+                        disabled={loading || refreshing}
+                        onPress={() =>
+                            void loadFirstPage("refresh")
+                        }
+                        className="h-9 w-9 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:bg-slate-50 disabled:opacity-50"
+                    >
+                        {loading || refreshing ? (
+                            <ActivityIndicator
+                                size="small"
+                                color="#2F416D"
+                            />
+                        ) : (
+                            <RefreshCcw
+                                size={18}
+                                color="#2F416D"
+                            />
+                        )}
+                    </Pressable>
+                </View>
+            </View>
+
+            {/* Tìm kiếm */}
+            <View className="mx-4 mb-3 flex-row items-center rounded-xl border border-[#D9E6F2] bg-white px-3">
+                <Search
+                    size={16}
+                    color="#8196A0"
+                />
+
+                <TextInput
+                    value={searchText}
+                    onChangeText={setSearchText}
+                    placeholder="Tìm theo mã, mã đơn, tiêu đề, nội dung..."
+                    placeholderTextColor="#94A3B8"
+                    className="ml-2 flex-1 py-2.5 text-[12px] text-[#2F416D]"
+                    returnKeyType="search"
+                />
+
+                {searchText.length > 0 && (
+                    <Pressable
+                        onPress={() =>
+                            setSearchText("")
+                        }
+                        hitSlop={8}
+                    >
+                        <X
+                            size={16}
+                            color="#8196A0"
+                        />
+                    </Pressable>
+                )}
+            </View>
+
+            {/* Bộ lọc trạng thái */}
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{
+                    paddingHorizontal: 16,
+                    gap: 6,
+                }}
+            >
+                {TABS.map((tab) => {
+                    const selected =
+                        activeTab === tab.key;
+
+                    return (
+                        <Pressable
+                            key={tab.key}
+                            onPress={() =>
+                                setActiveTab(tab.key)
+                            }
+                            className={`flex-row items-center rounded-xl border px-3 py-2 ${
+                                selected
+                                    ? "border-[#B9CDE6] bg-[#EAF1FA]"
+                                    : "border-[#D9E6F2] bg-white"
+                            }`}
+                        >
+                            <Text
+                                className={`text-[11px] font-semibold ${
+                                    selected
+                                        ? "text-[#2F416D]"
+                                        : "text-[#587C8D]"
+                                }`}
+                            >
+                                {tab.label}
+                            </Text>
+
+                            <View
+                                className={`ml-1.5 min-w-[20px] items-center rounded-full px-1.5 py-0.5 ${
+                                    selected ? "bg-[#D8E5F5]" : "bg-[#F0F4F8]"
+                                }`}
+                            >
+                                <Text className="text-[10px] font-semibold text-[#2F416D]">
+                                    {getCount(tab.key)}
+                                </Text>
+                            </View>
+                        </Pressable>
+                    );
+                })}
+            </ScrollView>
+
+            {/* Thông báo lỗi */}
+            {!!error && (
+                <View className="mx-4 mt-4 flex-row items-center rounded-xl border border-red-200 bg-red-50 px-3 py-2.5">
+                    <AlertCircle
+                        size={16}
+                        color="#EF4444"
+                    />
+
+                    <Text className="ml-2 flex-1 text-[11px] text-red-600">
+                        {error}
+                    </Text>
+                </View>
+            )}
+
+            <View className="h-3" />
+        </View>
+    );
 
     return (
         <SafeAreaView
             edges={["top", "left", "right"]}
-            className="flex-1 bg-[#F5EFEB]"
+            style={{ flex: 1, backgroundColor: "#F5EFEB" }}
         >
             <StaffHeader />
 
-            <View className="flex-1 bg-[#F5EFEB]">
-                <ScrollView
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={{
-                        paddingBottom: 40,
-                    }}
-                >
-                    {/* PAGE HEADER */}
-                    <View className="px-5 pb-4 pt-6">
-                        <View className="flex-row items-start justify-between">
-                            <View className="flex-1 pr-3">
-                                <Text className="text-[24px] font-black text-[#2F416D]">
-                                    Quản lý khiếu nại
-                                </Text>
-
-                                <Text className="mt-1.5 text-[12px] leading-5 text-[#587C8D]">
-                                    Theo dõi và phản hồi các khiếu nại được phân công cho bạn.
-                                </Text>
-                            </View>
-
-                            <Pressable
-                                disabled={loading}
-                                onPress={() =>
-                                    void loadComplaints()
-                                }
-                                className="h-10 w-10 items-center justify-center rounded-xl border border-[#DDE5EC] bg-white active:bg-slate-50 disabled:opacity-50"
-                            >
-                                {loading ? (
-                                    <ActivityIndicator
-                                        size="small"
-                                        color="#2F416D"
-                                    />
-                                ) : (
-                                    <RefreshCcw
-                                        size={18}
-                                        color="#2F416D"
-                                    />
-                                )}
-                            </Pressable>
-                        </View>
+            <FlatList
+                style={{ backgroundColor: "#F5EFEB" }}
+                data={loading ? [] : filteredComplaints}
+                keyExtractor={(item) =>
+                    String(item.complaintId)
+                }
+                renderItem={({ item }) => (
+                    <View className="px-4">
+                        <ComplaintCard
+                            complaint={item}
+                            onPress={() =>
+                                navigation.navigate(
+                                    "StaffComplaintDetail",
+                                    {
+                                        complaintId:
+                                            item.complaintId,
+                                        complaint: item,
+                                    },
+                                )
+                            }
+                        />
                     </View>
-
-                    {/* TABS */}
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        className="mt-1"
-                        contentContainerStyle={{
-                            paddingHorizontal: 20,
-                            gap: 8,
-                        }}
-                    >
-                        {TABS.map((tab) => {
-                            const selected =
-                                activeTab === tab.key;
-
-                            return (
-                                <Pressable
-                                    key={tab.key}
-                                    onPress={() =>
-                                        setActiveTab(tab.key)
-                                    }
-                                    className={`
-                                        rounded-full
-                                        border
-                                        px-3.5
-                                        py-2
-                                        ${
-                                            selected
-                                                ? "border-[#2F416D] bg-[#2F416D]"
-                                                : "border-[#DDE5EC] bg-white"
-                                        }
-                                    `}
-                                >
-                                    <Text
-                                        className={`text-[11px] font-bold ${
-                                            selected
-                                                ? "text-white"
-                                                : "text-[#587C8D]"
-                                        }`}
-                                    >
-                                        {tab.label}{" "}
-                                        ({getCount(tab.key)})
-                                    </Text>
-                                </Pressable>
-                            );
-                        })}
-                    </ScrollView>
-
-                    {/* LOADING */}
-                    {loading && (
+                )}
+                ListHeaderComponent={listHeader}
+                ListEmptyComponent={
+                    loading ? (
                         <View className="items-center px-5 py-12">
                             <ActivityIndicator
                                 size="large"
@@ -325,66 +558,67 @@ export default function StaffComplaintsScreen({
                                 Đang tải khiếu nại...
                             </Text>
                         </View>
-                    )}
-
-                    {/* EMPTY */}
-                    {!loading &&
-                        filteredComplaints.length === 0 && (
-                            <View className="mx-5 mt-6 items-center rounded-2xl border border-[#DDE5EC] bg-white px-5 py-10">
-                                <View className="h-12 w-12 items-center justify-center rounded-full bg-[#F1F5F9]">
-                                    <AlertCircle
-                                        size={24}
-                                        color="#94A3B8"
-                                    />
-                                </View>
-
-                                <Text className="mt-3 text-[13px] font-bold text-[#1E293B]">
-                                    Không có khiếu nại
-                                </Text>
-
-                                <Text className="mt-1 text-center text-[11px] leading-5 text-[#587C8D]">
-                                    Không tìm thấy khiếu nại phù hợp với trạng thái này.
-                                </Text>
+                    ) : (
+                        <View className="mx-4 mt-2 items-center rounded-2xl border border-[#D9E6F2] bg-white px-5 py-10">
+                            <View className="h-12 w-12 items-center justify-center rounded-full bg-[#F1F5F9]">
+                                <AlertCircle
+                                    size={24}
+                                    color="#94A3B8"
+                                />
                             </View>
-                        )}
 
-                    {/* COMPLAINT LIST */}
-                    {!loading &&
-                        filteredComplaints.length > 0 && (
-                            <View className="mt-6 gap-3 px-5">
-                                {filteredComplaints.map(
-                                    (complaint) => (
-                                        <ComplaintCard
-                                            key={
-                                                complaint.complaintId
-                                            }
-                                            complaint={
-                                                complaint
-                                            }
-                                            onPress={() =>
-                                                navigation.navigate(
-                                                    "StaffComplaintDetail",
-                                                    {
-                                                        complaintId:
-                                                            complaint.complaintId,
-                                                        complaint,
-                                                    },
-                                                )
-                                            }
-                                        />
-                                    ),
-                                )}
-                            </View>
-                        )}
-                </ScrollView>
-            </View>
+                            <Text className="mt-3 text-[13px] font-bold text-[#1E293B]">
+                                Không có khiếu nại
+                            </Text>
+
+                            <Text className="mt-1 text-center text-[11px] leading-5 text-[#587C8D]">
+                                {hasMore
+                                    ? "Chưa thấy khiếu nại phù hợp trong các trang đã tải. Kéo xuống để tải thêm."
+                                    : "Không tìm thấy khiếu nại phù hợp."}
+                            </Text>
+                        </View>
+                    )
+                }
+                ListFooterComponent={
+                    loadingMore ? (
+                        <View className="items-center py-4">
+                            <ActivityIndicator
+                                size="small"
+                                color="#2F416D"
+                            />
+                        </View>
+                    ) : !loading &&
+                      !hasMore &&
+                      complaints.length > 0 ? (
+                        <Text className="py-4 text-center text-[10px] text-[#64748B]">
+                            Đã tải hết {complaints.length} khiếu nại
+                        </Text>
+                    ) : undefined
+                }
+                onEndReached={() =>
+                    void loadMore()
+                }
+                onEndReachedThreshold={0.4}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() =>
+                            void loadFirstPage("refresh")
+                        }
+                        tintColor="#2F416D"
+                    />
+                }
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={{
+                    paddingBottom: 40,
+                }}
+            />
         </SafeAreaView>
     );
 }
 
-/* =========================================================
- * COMPLAINT CARD
- * ======================================================= */
+// Thẻ khiếu nại
 
 function ComplaintCard({
     complaint,
@@ -397,17 +631,17 @@ function ComplaintCard({
         <Pressable
             onPress={onPress}
             className="
-                mb-3
+                mb-2.5
                 overflow-hidden
                 rounded-2xl
                 border
-                border-[#DDE5EC]
+                border-[#D9E6F2]
                 bg-white
                 active:opacity-80
             "
         >
-            {/* CARD HEADER */}
-            <View className="flex-row items-center justify-between border-b border-[#EDF1F4] bg-[#FAFAFA] px-4 py-3">
+            {/* Mã và trạng thái khiếu nại */}
+            <View className="flex-row items-center justify-between border-b border-[#EDF1F4] bg-[#F7F9FC] px-3 py-2.5">
                 <Text className="text-[11px] font-bold text-[#2F416D]">
                     Khiếu nại #
                     {
@@ -422,11 +656,11 @@ function ComplaintCard({
                 />
             </View>
 
-            {/* CARD BODY */}
-            <View className="p-4">
+            {/* Nội dung khiếu nại */}
+            <View className="px-3 py-3">
                 <Text
                     numberOfLines={2}
-                    className="text-[14px] font-bold leading-5 text-[#1E293B]"
+                    className="text-[13px] font-semibold leading-5 text-[#2F416D]"
                 >
                     {complaint.title ??
                         "Khiếu nại không có tiêu đề"}
@@ -434,14 +668,14 @@ function ComplaintCard({
 
                 <Text
                     numberOfLines={2}
-                    className="mt-2 text-[11px] leading-5 text-[#587C8D]"
+                    className="mt-1 text-[11px] leading-4 text-[#475569]"
                 >
                     {complaint.description ??
                         "Không có nội dung mô tả."}
                 </Text>
 
-                {/* TYPE + PRIORITY */}
-                <View className="mt-3 flex-row flex-wrap gap-2">
+                {/* Loại và mức độ ưu tiên */}
+                <View className="mt-2 flex-row flex-wrap gap-1.5">
                     <MiniBadge
                         text={getTypeLabel(
                             complaint.complaintType,
@@ -455,8 +689,8 @@ function ComplaintCard({
                     />
                 </View>
 
-                {/* FOOTER */}
-                <View className="mt-4 flex-row items-center justify-between border-t border-[#EDF1F4] pt-3">
+                {/* Thời gian và mã đơn */}
+                <View className="mt-3 flex-row items-center justify-between border-t border-[#EDF1F4] pt-2">
                     <View className="flex-row items-center">
                         <CalendarDays
                             size={13}
@@ -482,9 +716,7 @@ function ComplaintCard({
     );
 }
 
-/* =========================================================
- * STATUS BADGE
- * ======================================================= */
+// Nhãn trạng thái
 
 function StatusBadge({
     status,
@@ -514,6 +746,25 @@ function StatusBadge({
         bg = "bg-orange-50";
         text =
             "text-orange-600";
+    }
+
+    if (
+        normalized ===
+        "WAITING_PROVIDER_RESPONSE"
+    ) {
+        label = "Chờ phản hồi";
+        bg = "bg-amber-50";
+        text =
+            "text-amber-700";
+    }
+
+    if (
+        normalized === "CLOSED"
+    ) {
+        label = "Đã đóng";
+        bg = "bg-slate-100";
+        text =
+            "text-slate-600";
     }
 
     if (
@@ -562,7 +813,7 @@ function StatusBadge({
             className={`rounded-full px-2.5 py-1 ${bg}`}
         >
             <Text
-                className={`text-[9px] font-bold ${text}`}
+                className={`text-[10px] font-semibold ${text}`}
             >
                 {label}
             </Text>
@@ -570,9 +821,7 @@ function StatusBadge({
     );
 }
 
-/* =========================================================
- * PRIORITY BADGE
- * ======================================================= */
+// Nhãn mức độ ưu tiên
 
 function PriorityBadge({
     priority,
@@ -634,7 +883,7 @@ function PriorityBadge({
             className={`rounded-lg px-2 py-1 ${bg}`}
         >
             <Text
-                className={`text-[9px] font-bold ${text}`}
+                className={`text-[10px] font-semibold ${text}`}
             >
                 {label}
             </Text>
@@ -642,9 +891,7 @@ function PriorityBadge({
     );
 }
 
-/* =========================================================
- * MINI BADGE
- * ======================================================= */
+// Nhãn loại khiếu nại
 
 function MiniBadge({
     text,
@@ -652,17 +899,15 @@ function MiniBadge({
     text: string;
 }) {
     return (
-        <View className="rounded-lg border border-[#DDE5EC] bg-[#F8FAFC] px-2 py-1">
-            <Text className="text-[9px] font-bold text-[#587C8D]">
+        <View className="rounded-md bg-[#EDF3F8] px-2 py-1">
+            <Text className="text-[10px] font-semibold text-[#587C8D]">
                 {text}
             </Text>
         </View>
     );
 }
 
-/* =========================================================
- * HELPERS
- * ======================================================= */
+// Định dạng dữ liệu
 
 function getTypeLabel(
     value?: string | null,

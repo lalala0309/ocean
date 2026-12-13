@@ -106,6 +106,7 @@ export function Button({ label, onPress, disabled = false, busy = false, seconda
         disabled={disabled || busy}
         onPress={onPress}
         className={`min-h-[40px] flex-row items-center justify-center gap-1.5 rounded-md px-3 py-2 ${secondary ? "border border-[#CBD9E6] bg-white" : danger ? "bg-red-600" : "bg-[#2F416D]"} ${disabled || busy ? "opacity-50" : ""}`}
+        style={{ backgroundColor: secondary ? "#FFFFFF" : danger ? "#DC2626" : NAVY }}
     >
         {busy ? <ActivityIndicator
             size="small"

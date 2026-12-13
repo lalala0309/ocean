@@ -309,322 +309,160 @@ export default function ProviderServicesScreen({
 
     return (
         <ProviderLayout>
-            <ProviderHeader/>
+            <ProviderHeader />
 
             <View className="flex-1 bg-[#F5EFEB]">
                 <ScrollView
-                    showsVerticalScrollIndicator={
-                        false
-                    }
-                    contentContainerStyle={{
-                        paddingBottom: 30,
-                    }}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                    contentContainerStyle={{ paddingBottom: 32 }}
                 >
-                    {/* PAGE HEADER */}
-                    <View className="px-5 pb-4 pt-6">
-                        <View className="flex-row items-start">
-                            <Pressable
-                                onPress={() => navigation.goBack()}
-                                className="
-                                    mr-3
-                                    h-10
-                                    w-10
-                                    items-center
-                                    justify-center
-                                    rounded-xl
-                                    bg-white
-                                    active:opacity-70
-                                "
-                            >
-                                <ArrowLeft
-                                    size={22}
-                                    color="#2F416D"
-                                />
-                            </Pressable>
+                    {/* Tiêu đề trang */}
+                    <View className="flex-row items-center gap-3 px-5 pb-4 pt-5">
+                        <Pressable
+                            onPress={() => navigation.goBack()}
+                            accessibilityLabel="Quay lại"
+                            className="h-10 w-10 items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:opacity-70"
+                        >
+                            <ArrowLeft size={18} color="#2F416D" />
+                        </Pressable>
 
-                            <View className="flex-1">
-                                <Text className="text-[24px] font-black text-primary">
-                                    Quản lý dịch vụ
-                                </Text>
-
-                                <Text className="mt-1.5 text-[12px] leading-5 text-text-secondary">
-                                    Quản lý dịch vụ,
-                                    gói dịch vụ và các
-                                    cấu hình liên quan.
-                                </Text>
-                            </View>
+                        <View className="flex-1">
+                            <Text className="text-[19px] font-bold text-[#2F416D]">
+                                Quản lý dịch vụ
+                            </Text>
+                            <Text className="mt-1 text-[11px] leading-4 text-[#475569]">
+                                Quản lý dịch vụ, gói dịch vụ và các cấu hình liên quan.
+                            </Text>
                         </View>
                     </View>
 
-                    {/* ACTIONS */}
-                    <View className="flex-row gap-3 px-5">
+                    {/* Thao tác quản lý */}
+                    <View className="flex-row gap-2.5 px-5">
                         <Pressable
-                            onPress={() =>
-                                navigation.navigate(
-                                    "ProviderServiceForm",
-                                    {},
-                                )
-                            }
-                            className="
-                                h-[40px]
-                                flex-[1.35]
-                                flex-row
-                                items-center
-                                justify-center
-                                rounded-2xl
-                                bg-primary
-                                active:opacity-80
-                            "
+                            onPress={() => navigation.navigate("ProviderServiceForm", {})}
+                            className="h-11 flex-1 flex-row items-center justify-center rounded-xl bg-[#2F416D] active:opacity-80"
                         >
-                            <Plus
-                                size={19}
-                                color="#FFFFFF"
-                            />
-
-                            <Text className="ml-2.5 text-[13px] font-bold text-white">
+                            <Plus size={16} color="#FFFFFF" />
+                            <Text className="ml-2 text-[12px] font-semibold text-white">
                                 Thêm dịch vụ
                             </Text>
                         </Pressable>
-
                         <Pressable
-                            onPress={() =>
-                                navigation.navigate(
-                                    "ProviderServiceCategories",
-                                )
-                            }
-                            className="
-                                h-[40px]
-                                flex-1
-                                flex-row
-                                items-center
-                                justify-center
-                                rounded-2xl
-                                border
-                                border-[#D7DEE8]
-                                bg-white
-                                active:bg-slate-50
-                            "
+                            onPress={() => navigation.navigate("ProviderServiceCategories")}
+                            className="h-11 flex-1 flex-row items-center justify-center rounded-xl border border-[#D9E6F2] bg-white active:opacity-70"
                         >
-                            <FolderCog
-                                size={19}
-                                color="#2F416D"
-                            />
-
-                            <Text className="ml-2.5 text-[13px] font-bold text-primary">
+                            <FolderCog size={16} color="#2F416D" />
+                            <Text className="ml-2 text-[12px] font-semibold text-[#2F416D]">
                                 Loại dịch vụ
                             </Text>
                         </Pressable>
                     </View>
 
-                    {/* SEARCH */}
-                    <View className="mt-5 px-5">
-                        <View
-                            className="
-                                flex-row
-                                items-center
-                                rounded-xl
-                                border
-                                border-border
-                                bg-white
-                                px-3
-                            "
-                        >
-                            <Search
-                                size={17}
-                                color="#94A3B8"
-                            />
-
+                    {/* Tìm kiếm và lọc theo loại dịch vụ */}
+                    <View className="mt-3 px-5">
+                        <View className="min-h-[42px] flex-row items-center rounded-xl border border-[#D9E6F2] bg-white px-3">
+                            <Search size={16} color="#64748B" />
                             <TextInput
-                                value={
-                                    searchText
-                                }
-                                onChangeText={
-                                    setSearchText
-                                }
+                                value={searchText}
+                                onChangeText={setSearchText}
                                 placeholder="Tìm dịch vụ..."
-                                placeholderTextColor="#94A3B8"
-                                className="ml-2 flex-1 py-3 text-[12px] text-text"
+                                placeholderTextColor="#64748B"
+                                className="ml-2 flex-1 py-2.5 text-[12px] text-[#2F416D]"
                             />
                         </View>
                     </View>
 
-                    {/* CATEGORY FILTER */}
-                    {!loading &&
-                        !error && (
-                            <ScrollView
-                                horizontal
-                                showsHorizontalScrollIndicator={
-                                    false
-                                }
-                                className="mt-4"
-                                contentContainerStyle={{
-                                    paddingHorizontal: 20,
-                                    gap: 8,
-                                }}
-                            >
-                                {categoryFilters.map(
-                                    (
-                                        category,
-                                    ) => {
-                                        const active =
-                                            category.id ===
-                                            activeCategory;
+                    {!loading && !error && (
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            className="mt-3"
+                            contentContainerStyle={{ paddingHorizontal: 20, gap: 7 }}
+                        >
+                            {categoryFilters.map((category) => {
+                                const active = category.id === activeCategory;
 
-                                        return (
-                                            <Pressable
-                                                key={
-                                                    category.id
-                                                }
-                                                onPress={() =>
-                                                    setActiveCategory(
-                                                        category.id,
-                                                    )
-                                                }
-                                                className={`
-                                                    flex-row
-                                                    items-center
-                                                    rounded-full
-                                                    border
-                                                    px-3.5
-                                                    py-2
-                                                    ${
-                                                        active
-                                                            ? "border-primary bg-primary"
-                                                            : "border-border bg-white"
-                                                    }
-                                                `}
-                                            >
-                                                <Text
-                                                    className={`text-[11px] font-bold ${
-                                                        active
-                                                            ? "text-white"
-                                                            : "text-text-secondary"
-                                                    }`}
-                                                >
-                                                    {
-                                                        category.name
-                                                    }
-                                                </Text>
-
-                                                <View
-                                                    className={`ml-1.5 min-w-[20px] items-center rounded-full px-1.5 py-0.5 ${
-                                                        active
-                                                            ? "bg-white/15"
-                                                            : "bg-[#EEF2F7]"
-                                                    }`}
-                                                >
-                                                    <Text
-                                                        className={`text-[9px] font-bold ${
-                                                            active
-                                                                ? "text-white"
-                                                                : "text-primary"
-                                                        }`}
-                                                    >
-                                                        {
-                                                            category.count
-                                                        }
-                                                    </Text>
-                                                </View>
-                                            </Pressable>
-                                        );
-                                    },
-                                )}
-                            </ScrollView>
-                        )}
-
-                    {/* SPACING AFTER FILTER */}
-                    <View className="h-6" />
-
-                    {/* LOADING */}
-                    {loading && (
-                        <View className="items-center px-5 py-12">
-                            <ActivityIndicator
-                                size="large"
-                                color="#2F416D"
-                            />
-
-                            <Text className="mt-3 text-[12px] text-text-secondary">
-                                Đang tải dịch
-                                vụ...
-                            </Text>
-                        </View>
+                                return (
+                                    <Pressable
+                                        key={category.id}
+                                        onPress={() => setActiveCategory(category.id)}
+                                        accessibilityState={{ selected: active }}
+                                        className={`min-h-[34px] flex-row items-center rounded-xl border px-3 py-1.5 ${
+                                            active
+                                                ? "border-[#2F416D] bg-[#2F416D]"
+                                                : "border-[#D9E6F2] bg-white"
+                                        }`}
+                                    >
+                                        <Text className={`text-[11px] font-semibold ${active ? "text-white" : "text-[#475569]"}`}>
+                                            {category.name}
+                                        </Text>
+                                        <View className={`ml-1.5 min-w-[20px] items-center rounded-md px-1.5 py-0.5 ${active ? "bg-white/20" : "bg-[#EEF2F7]"}`}>
+                                            <Text className={`text-[10px] font-medium ${active ? "text-white" : "text-[#2F416D]"}`}>
+                                                {category.count}
+                                            </Text>
+                                        </View>
+                                    </Pressable>
+                                );
+                            })}
+                        </ScrollView>
                     )}
 
-                    {/* ERROR */}
-                    {!loading &&
-                        error && (
-                            <View className="mx-5 rounded-2xl border border-red-100 bg-white p-5">
-                                <Text className="text-center text-[12px] font-semibold text-red-500">
+                    {/* Danh sách và các trạng thái tải dữ liệu */}
+                    <View className="mt-4 px-5">
+                        {loading && (
+                            <View className="items-center rounded-2xl border border-[#D9E6F2] bg-white py-8">
+                                <ActivityIndicator size="small" color="#2F416D" />
+                                <Text className="mt-3 text-[11px] text-[#475569]">
+                                    Đang tải dịch vụ...
+                                </Text>
+                            </View>
+                        )}
+
+                        {!loading && error && (
+                            <View className="rounded-2xl border border-red-100 bg-white p-4">
+                                <Text className="text-center text-[12px] font-medium text-red-700">
                                     {error}
                                 </Text>
-
                                 <Pressable
-                                    onPress={() =>
-                                        void loadServices()
-                                    }
-                                    className="mt-4 items-center rounded-xl bg-primary py-2.5"
+                                    onPress={() => void loadServices()}
+                                    className="mt-3 items-center rounded-xl bg-[#2F416D] py-2.5"
                                 >
-                                    <Text className="text-[12px] font-bold text-white">
+                                    <Text className="text-[12px] font-semibold text-white">
                                         Thử lại
                                     </Text>
                                 </Pressable>
                             </View>
                         )}
 
-                    {/* EMPTY */}
-                    {!loading &&
-                        !error &&
-                        filteredServices.length ===
-                            0 && (
-                            <View className="mx-5 items-center rounded-2xl border border-border bg-white px-5 py-10">
-                                <Package
-                                    size={30}
-                                    color="#94A3B8"
-                                />
-
-                                <Text className="mt-3 text-[13px] font-bold text-text">
-                                    Không có dịch
-                                    vụ
+                        {!loading && !error && filteredServices.length === 0 && (
+                            <View className="items-center rounded-2xl border border-[#D9E6F2] bg-white px-5 py-8">
+                                <View className="h-11 w-11 items-center justify-center rounded-xl bg-[#EEF2F7]">
+                                    <Package size={22} color="#587C8D" />
+                                </View>
+                                <Text className="mt-3 text-[13px] font-semibold text-[#2F416D]">
+                                    Không có dịch vụ
                                 </Text>
-
-                                <Text className="mt-1 text-center text-[11px] text-text-secondary">
-                                    Không tìm thấy
-                                    dịch vụ phù hợp.
+                                <Text className="mt-1 text-center text-[11px] text-[#64748B]">
+                                    Không tìm thấy dịch vụ phù hợp.
                                 </Text>
                             </View>
                         )}
 
-                    {/* SERVICE LIST */}
-                    {!loading &&
-                        !error &&
-                        filteredServices.length >
-                            0 && (
-                            <View className="gap-4 px-5">
-                                {filteredServices.map(
-                                    (
-                                        service,
-                                    ) => (
-                                        <ServiceCard
-                                            key={
-                                                service.serviceId
-                                            }
-                                            service={
-                                                service
-                                            }
-                                            onPress={() =>
-                                                navigation.navigate(
-                                                    "ProviderServiceDetail",
-                                                    {
-                                                        serviceId:
-                                                            service.serviceId,
-                                                    },
-                                                )
-                                            }
-                                        />
-                                    ),
-                                )}
+                        {!loading && !error && filteredServices.length > 0 && (
+                            <View className="gap-2.5">
+                                {filteredServices.map((service) => (
+                                    <ServiceCard
+                                        key={service.serviceId}
+                                        service={service}
+                                        onPress={() => navigation.navigate("ProviderServiceDetail", {
+                                            serviceId: service.serviceId,
+                                        })}
+                                    />
+                                ))}
                             </View>
                         )}
+                    </View>
                 </ScrollView>
             </View>
         </ProviderLayout>
@@ -648,98 +486,67 @@ function ServiceCard({
     return (
         <Pressable
             onPress={onPress}
-            className="
-                overflow-hidden
-                rounded-2xl
-                border
-                border-border
-                bg-white
-                active:opacity-85
-            "
+            className="rounded-2xl border border-[#D9E6F2] bg-white p-3 active:opacity-80"
         >
-            {/* IMAGE */}
-            <View className="h-[155px] bg-slate-100">
-                {imageUrl ? (
-                    <Image
-                        source={{
-                            uri: imageUrl,
-                        }}
-                        className="h-full w-full"
-                        resizeMode="cover"
-                    />
-                ) : (
-                    <View className="h-full w-full items-center justify-center bg-[#EEF2F7]">
-                        <Package
-                            size={32}
-                            color="#94A3B8"
+            {/* Ảnh và thông tin dịch vụ */}
+            <View className="flex-row items-start gap-3">
+                <View className="h-[88px] w-[88px] overflow-hidden rounded-xl bg-[#EEF2F7]">
+                    {imageUrl ? (
+                        <Image
+                            source={{ uri: imageUrl }}
+                            className="h-full w-full"
+                            resizeMode="cover"
                         />
-                    </View>
-                )}
-
-                <View className="absolute left-3 top-3 rounded-full bg-black/45 px-2.5 py-1">
-                    <Text className="text-[10px] font-bold text-white">
-                        {service.categoryName}
-                    </Text>
+                    ) : (
+                        <View className="h-full w-full items-center justify-center">
+                            <Package size={26} color="#587C8D" />
+                        </View>
+                    )}
                 </View>
 
-                <View
-                    className={`absolute right-3 top-3 rounded-full px-2.5 py-1 ${
-                        service.isActive
-                            ? "bg-emerald-50"
-                            : "bg-red-50"
-                    }`}
-                >
+                <View className="flex-1">
                     <Text
-                        className={`text-[10px] font-bold ${
-                            service.isActive
-                                ? "text-emerald-600"
-                                : "text-red-500"
-                        }`}
+                        numberOfLines={2}
+                        className="text-[13px] font-semibold leading-[18px] text-[#2F416D]"
                     >
-                        {service.isActive
-                            ? "Hoạt động"
-                            : "Tạm dừng"}
+                        {service.name}
+                    </Text>
+
+                    <View className="mt-1.5 flex-row flex-wrap items-center gap-1.5">
+                        <View className="max-w-full rounded-md bg-[#EEF2F7] px-2 py-1">
+                            <Text className="text-[10px] font-medium text-[#475569]">
+                                {service.categoryName}
+                            </Text>
+                        </View>
+                        <View className={`rounded-md px-2 py-1 ${service.isActive ? "bg-[#ECF8F1]" : "bg-[#FFF0F0]"}`}>
+                            <Text className={`text-[10px] font-medium ${service.isActive ? "text-[#276749]" : "text-[#B45360]"}`}>
+                                {service.isActive ? "Hoạt động" : "Tạm dừng"}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <Text
+                        numberOfLines={2}
+                        className="mt-1.5 text-[11px] leading-4 text-[#475569]"
+                    >
+                        {service.shortDescription?.trim()
+                            ? service.shortDescription
+                            : "Chưa có mô tả ngắn."}
                     </Text>
                 </View>
             </View>
 
-            {/* CONTENT */}
-            <View className="p-4">
-                <Text
-                    numberOfLines={1}
-                    className="text-[15px] font-black text-text"
-                >
-                    {service.name}
-                </Text>
-
-                <Text
-                    numberOfLines={2}
-                    className="mt-1.5 text-[11px] leading-5 text-text-secondary"
-                >
-                    {service.shortDescription?.trim()
-                        ? service.shortDescription
-                        : "Chưa có mô tả ngắn."}
-                </Text>
-
-                <View className="mt-4 flex-row items-center justify-between">
-                    <View className="flex-row items-center rounded-xl bg-[#EEF2F7] px-3 py-2">
-                        <Package
-                            size={14}
-                            color="#2F416D"
-                        />
-
-                        <Text className="ml-1.5 text-[11px] font-bold text-primary">
-                            {
-                                service.packageCount
-                            }{" "}
-                            gói
-                        </Text>
-                    </View>
-
-                    <Text className="text-[11px] font-bold text-primary">
-                        Xem chi tiết →
+            {/* Số gói và liên kết chi tiết */}
+            <View className="mt-3 flex-row items-center justify-between border-t border-[#EDF2F5] pt-2.5">
+                <View className="flex-row items-center gap-1.5">
+                    <Package size={14} color="#587C8D" />
+                    <Text className="text-[11px] font-medium text-[#475569]">
+                        {service.packageCount} gói
                     </Text>
                 </View>
+                <Text className="text-[11px] font-semibold text-[#2F416D]">
+                    Xem chi tiết →
+                </Text>
             </View>
         </Pressable>
     );

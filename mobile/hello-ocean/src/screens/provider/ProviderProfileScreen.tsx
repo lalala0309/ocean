@@ -42,9 +42,16 @@ import {
 import {
     getProviderCurrentOpenStatus,
     getProviderProfile,
+    updateProviderAddressLocation,
     updateProviderAvailability,
     type ProviderProfile,
 } from "../../api/ProviderApi";
+
+import {
+    getAddressByCommuneCode,
+} from "../../api/AreaApi";
+
+import ProviderServiceAreaSection from "../../components/provider/ProviderServiceAreaSection";
 
 const API_ORIGIN =
     (
@@ -127,6 +134,41 @@ export default function ProviderProfileScreen() {
         setUpdatingAvailability,
     ] = useState(false);
 
+    // Tên xã / tỉnh lấy từ mã xã trong hồ sơ.
+    const [
+        addressNames,
+        setAddressNames,
+    ] = useState<{ commune?: string; province?: string } | null>(null);
+
+    const [
+        updatingLocation,
+        setUpdatingLocation,
+    ] = useState(false);
+
+    // Chỉ provider tổ chức: chép vị trí đăng nhập gần nhất vào địa chỉ cửa hàng.
+    const handleUpdateAddressLocation = async () => {
+        if (!user?.authId || updatingLocation) return;
+
+        try {
+            setUpdatingLocation(true);
+
+            await updateProviderAddressLocation(Number(user.authId));
+
+            Alert.alert("Thành công", "Cập nhật tọa độ cửa hàng thành công.");
+        } catch (caught: any) {
+            const data = caught?.response?.data;
+
+            Alert.alert(
+                "Không thể cập nhật",
+                (typeof data === "string" && data) ||
+                    data?.message ||
+                    "Cập nhật tọa độ cửa hàng thất bại.",
+            );
+        } finally {
+            setUpdatingLocation(false);
+        }
+    };
+
     const [
         loading,
         setLoading,
@@ -166,6 +208,19 @@ export default function ProviderProfileScreen() {
                 );
 
                 setProfile(data);
+
+                if (data?.communeCode) {
+                    getAddressByCommuneCode(String(data.communeCode))
+                        .then((result) =>
+                            setAddressNames({
+                                commune: result?.commune?.name,
+                                province: result?.province?.name,
+                            }),
+                        )
+                        .catch(() => setAddressNames(null));
+                } else {
+                    setAddressNames(null);
+                }
 
                 // Chỉ Provider tập thể mới có lịch hoạt động
                 if (
@@ -397,7 +452,7 @@ export default function ProviderProfileScreen() {
                         color="#2F416D"
                     />
 
-                    <Text className="mt-3 text-[11px] text-text-secondary">
+                    <Text className="mt-3 text-[12px] text-[#64748B]">
                         Đang tải hồ sơ...
                     </Text>
                 </View>
@@ -411,7 +466,7 @@ export default function ProviderProfileScreen() {
                 <ProviderHeader/>
 
                 <View className="flex-1 items-center justify-center bg-[#F5EFEB] px-6">
-                    <Text className="text-center text-[12px] font-semibold text-red-500">
+                    <Text className="text-center text-[13px] font-semibold text-red-500">
                         {error ??
                             "Không thể tải hồ sơ."}
                     </Text>
@@ -420,9 +475,9 @@ export default function ProviderProfileScreen() {
                         onPress={() =>
                             void loadProfile()
                         }
-                        className="mt-4 rounded-xl bg-primary px-5 py-3"
+                        className="mt-4 rounded-xl bg-[#2F416D] px-5 py-3"
                     >
-                        <Text className="text-[11px] font-bold text-white">
+                        <Text className="text-[12px] font-bold text-white">
                             Thử lại
                         </Text>
                     </Pressable>
@@ -474,7 +529,7 @@ export default function ProviderProfileScreen() {
             >
                 {/* HEADER PROFILE */}
                 <View className="px-5 pt-5">
-                    <View className="overflow-hidden rounded-2xl border border-border bg-white">
+                    <View className="overflow-hidden rounded-2xl border border-[#D9E6F2] bg-white">
                         <Image
                             source={{
                                 uri: coverUrl,
@@ -489,21 +544,21 @@ export default function ProviderProfileScreen() {
                                     source={{
                                         uri: avatarUrl,
                                     }}
-                                    className="h-[78px] w-[78px] rounded-2xl border-4 border-white bg-slate-100"
+                                    className="h-[82px] w-[82px] rounded-2xl border-4 border-white bg-slate-100"
                                     resizeMode="cover"
                                 />
 
                                 <View className="ml-3 flex-1 pb-1">
                                     <Text
-                                        numberOfLines={1}
-                                        className="text-[17px] font-black text-text"
+                                        numberOfLines={2}
+                                        className="text-[19px] font-bold text-[#2F416D]"
                                     >
                                         {displayValue(
                                             profile.shopName,
                                         )}
                                     </Text>
 
-                                    <Text className="mt-1 text-[10px] font-semibold text-[#587C8D]">
+                                    <Text className="mt-1 text-[12px] font-semibold text-[#587C8D]">
                                         {displayValue(
                                             profile.serviceCategoryName,
                                         )}
@@ -556,7 +611,7 @@ export default function ProviderProfileScreen() {
                             {/* ĐIỀU KHIỂN TRẠNG THÁI - CHỈ PROVIDER TỔ CHỨC */}
                             {profile.providerType ===
                                 "ORGANIZATION" && (
-                                <View className="mt-3 rounded-xl border border-[#DCE5EC] bg-[#F8FAFC] px-3.5 py-3">
+                                <View className="mt-3 rounded-xl border border-[#D9E6F2] bg-[#F8FAFC] px-3.5 py-3">
                                     <View className="flex-row items-center">
                                         <View
                                             className={`h-9 w-9 items-center justify-center rounded-xl ${
@@ -576,15 +631,15 @@ export default function ProviderProfileScreen() {
                                         </View>
 
                                         <View className="ml-3 flex-1">
-                                            <Text className="text-[9px] font-semibold text-text-secondary">
+                                            <Text className="text-[11px] font-semibold text-[#64748B]">
                                                 Trạng thái cửa hàng
                                             </Text>
 
                                             <Text
-                                                className={`mt-0.5 text-[11px] font-bold ${
+                                                className={`mt-0.5 text-[12px] font-bold ${
                                                     storeStatus.open
                                                         ? "text-emerald-600"
-                                                        : "text-primary"
+                                                        : "text-[#2F416D]"
                                                 }`}
                                             >
                                                 {storeStatus.text}
@@ -598,7 +653,7 @@ export default function ProviderProfileScreen() {
                                             onPress={
                                                 handleToggleAvailability
                                             }
-                                            className={`min-w-[76px] items-center rounded-lg border px-3 py-2 ${
+                                            className={`min-w-[80px] items-center rounded-lg border px-3 py-2 ${
                                                 profile.isOpen === false
                                                     ? "border-emerald-200 bg-emerald-50"
                                                     : "border-[#E7CDB3] bg-[#FFF8F1]"
@@ -615,7 +670,7 @@ export default function ProviderProfileScreen() {
                                                 />
                                             ) : (
                                                 <Text
-                                                    className={`text-[9px] font-bold ${
+                                                    className={`text-[11px] font-bold ${
                                                         profile.isOpen ===
                                                         false
                                                             ? "text-emerald-600"
@@ -635,7 +690,7 @@ export default function ProviderProfileScreen() {
 
                             {/* NHÓM QUẢN LÝ */}
                             <View className="mt-3">
-                                <Text className="mb-2 text-[9px] font-bold uppercase text-text-secondary">
+                                <Text className="mb-2 text-[12px] font-semibold text-[#64748B]">
                                     {profile.providerType ===
                                     "ORGANIZATION"
                                         ? "Quản lý cửa hàng"
@@ -650,26 +705,26 @@ export default function ProviderProfileScreen() {
                                                 "ProviderProfileForm",
                                             )
                                         }
-                                        className={`flex-1 flex-row items-center rounded-xl border border-[#DCE5EC] bg-white px-3 py-3 active:bg-[#F8FAFC] ${
+                                        className={`flex-1 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#F8FAFC] px-2.5 py-3 active:opacity-75 ${
                                             profile.providerType ===
                                             "ORGANIZATION"
                                                 ? "mr-2"
                                                 : ""
                                         }`}
                                     >
-                                        <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF5FF]">
+                                        <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#E8EFF9]">
                                             <Edit3
                                                 size={16}
                                                 color="#2F416D"
                                             />
                                         </View>
 
-                                        <View className="ml-2.5 flex-1">
-                                            <Text className="text-[10px] font-bold text-primary">
+                                        <View className="ml-2 flex-1">
+                                            <Text className="text-[12px] font-bold text-[#2F416D]">
                                                 Chỉnh sửa
                                             </Text>
 
-                                            <Text className="mt-0.5 text-[8px] text-text-secondary">
+                                            <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                                 Hồ sơ nhà cung cấp
                                             </Text>
                                         </View>
@@ -684,21 +739,21 @@ export default function ProviderProfileScreen() {
                                                     "ProviderWorkingHours",
                                                 )
                                             }
-                                            className="flex-1 flex-row items-center rounded-xl border border-[#DCE5EC] bg-white px-3 py-3 active:bg-[#F8FAFC]"
+                                            className="flex-1 flex-row items-center rounded-xl border border-[#D9E6F2] bg-[#F8FAFC] px-2.5 py-3 active:opacity-75"
                                         >
-                                            <View className="h-9 w-9 items-center justify-center rounded-xl bg-[#EEF5FF]">
+                                            <View className="h-8 w-8 items-center justify-center rounded-lg bg-[#E8EFF9]">
                                                 <CalendarDays
                                                     size={16}
                                                     color="#2F416D"
                                                 />
                                             </View>
 
-                                            <View className="ml-2.5 flex-1">
-                                                <Text className="text-[10px] font-bold text-primary">
+                                            <View className="ml-2 flex-1">
+                                                <Text className="text-[12px] font-bold text-[#2F416D]">
                                                     Lịch hoạt động
                                                 </Text>
 
-                                                <Text className="mt-0.5 text-[8px] text-text-secondary">
+                                                <Text className="mt-0.5 text-[10px] text-[#64748B]">
                                                     Giờ mở cửa
                                                 </Text>
                                             </View>
@@ -766,7 +821,13 @@ export default function ProviderProfileScreen() {
                     <InfoRow
                         label="Địa chỉ"
                         value={displayValue(
-                            profile.addressDetail,
+                            [
+                                profile.addressDetail,
+                                addressNames?.commune,
+                                addressNames?.province,
+                            ]
+                                .filter(Boolean)
+                                .join(", "),
                         )}
                         icon={
                             <MapPin
@@ -776,12 +837,31 @@ export default function ProviderProfileScreen() {
                         }
                     />
 
-                    <View className="mt-4 rounded-xl bg-[#EEF5FF] p-3.5">
-                        <Text className="text-[10px] font-bold text-primary">
+                    {profile.providerType === "ORGANIZATION" && (
+                        <Pressable
+                            onPress={() => void handleUpdateAddressLocation()}
+                            disabled={updatingLocation}
+                            className="mt-3 min-h-[40px] flex-row items-center justify-center self-start rounded-lg bg-[#2F416D] px-3"
+                            style={{ opacity: updatingLocation ? 0.6 : 1 }}
+                        >
+                            {updatingLocation ? (
+                                <ActivityIndicator size="small" color="#FFFFFF" />
+                            ) : (
+                                <MapPin size={13} color="#FFFFFF" />
+                            )}
+
+                            <Text className="ml-1.5 text-[12px] font-semibold text-white">
+                                Cập nhật tọa độ cửa hàng
+                            </Text>
+                        </Pressable>
+                    )}
+
+                    <View className="mt-4 rounded-xl border border-[#E1EAF5] bg-[#F3F7FC] p-3.5">
+                        <Text className="text-[12px] font-bold text-[#2F416D]">
                             Mô tả cửa hàng
                         </Text>
 
-                        <Text className="mt-1.5 text-[10px] leading-5 text-text-secondary">
+                        <Text className="mt-1.5 text-[12px] leading-5 text-[#64748B]">
                             {displayValue(
                                 profile.description,
                             )}
@@ -860,7 +940,7 @@ export default function ProviderProfileScreen() {
                         )}
                     />
 
-                    <View className="mt-4 flex-row rounded-xl bg-[#F7EFE8] p-3.5">
+                    <View className="mt-4 flex-row rounded-xl border border-[#EDE0D2] bg-[#FAF4ED] p-3.5">
                         <View className="mt-0.5">
                             <BadgeCheck
                                 size={18}
@@ -868,17 +948,20 @@ export default function ProviderProfileScreen() {
                             />
                         </View>
 
-                        <View className="ml-2.5 flex-1">
-                            <Text className="text-[10px] font-bold text-[#7A552E]">
+                        <View className="ml-2 flex-1">
+                            <Text className="text-[12px] font-bold text-[#7A552E]">
                                 Vai trò
                             </Text>
 
-                            <Text className="mt-1 text-[10px] leading-5 text-text-secondary">
+                            <Text className="mt-1 text-[12px] leading-5 text-[#64748B]">
                                 Chủ sở hữu và người quản lý chính của hồ sơ nhà cung cấp.
                             </Text>
                         </View>
                     </View>
                 </ProfileSection>
+
+                {/* KHU VỰC HOẠT ĐỘNG */}
+                <ProviderServiceAreaSection />
 
                 {/* THỐNG KÊ */}
                 <ProfileSection
@@ -923,14 +1006,14 @@ function ProfileSection({
     children: React.ReactNode;
 }) {
     return (
-        <View className="mt-5 px-5">
-            <View className="rounded-2xl border border-border bg-white p-4">
-                <View className="mb-4 flex-row items-center">
+        <View className="mt-4 px-5">
+            <View className="rounded-2xl border border-[#D9E6F2] bg-white p-4">
+                <View className="mb-3 flex-row items-center">
                     <View className="h-10 w-10 items-center justify-center rounded-xl bg-[#EEF2F7]">
                         {icon}
                     </View>
 
-                    <Text className="ml-3 text-[14px] font-bold text-text">
+                    <Text className="ml-3 text-[15px] font-bold text-[#2F416D]">
                         {title}
                     </Text>
                 </View>
@@ -952,7 +1035,7 @@ function InfoRow({
 }) {
     return (
         <View className="flex-row items-start">
-            <Text className="w-[120px] text-[10px] text-text-secondary">
+            <Text className="w-[116px] pr-2 text-[12px] text-[#64748B]">
                 {label}
             </Text>
 
@@ -963,7 +1046,7 @@ function InfoRow({
                     </View>
                 )}
 
-                <Text className="flex-1 text-[10px] font-semibold leading-4 text-text">
+                <Text className="flex-1 text-[12px] font-medium leading-5 text-[#334155]">
                     {value}
                 </Text>
             </View>
@@ -982,19 +1065,19 @@ function StatusBadge({
 }) {
     return (
         <View
-            className={`flex-row items-center rounded-full px-2.5 py-1.5 ${
+            className={`flex-row items-center rounded-full border px-2.5 py-1.5 ${
                 active
-                    ? "bg-emerald-50"
-                    : "bg-[#EEF2F7]"
+                    ? "border-emerald-100 bg-emerald-50"
+                    : "border-[#D9E6F2] bg-[#EEF2F7]"
             }`}
         >
             {icon}
 
             <Text
-                className={`ml-1.5 text-[9px] font-bold ${
+                className={`ml-1.5 text-[11px] font-bold ${
                     active
                         ? "text-emerald-600"
-                        : "text-primary"
+                        : "text-[#2F416D]"
                 }`}
             >
                 {text}
@@ -1011,12 +1094,12 @@ function MiniStat({
     value: string;
 }) {
     return (
-        <View className="flex-1 rounded-xl bg-[#F8FAFC] p-3.5">
-            <Text className="text-[18px] font-black text-primary">
+        <View className="flex-1 rounded-xl border border-[#E1EAF5] bg-[#F3F7FC] p-3.5">
+            <Text className="text-[21px] font-bold text-[#2F416D]">
                 {value}
             </Text>
 
-            <Text className="mt-1 text-[9px] font-semibold text-text-secondary">
+            <Text className="mt-1 text-[11px] font-semibold text-[#64748B]">
                 {label}
             </Text>
         </View>
@@ -1025,6 +1108,6 @@ function MiniStat({
 
 function Divider() {
     return (
-        <View className="my-3.5 h-px bg-border" />
+        <View className="my-3 h-px bg-[#E8EEF4]" />
     );
 }
